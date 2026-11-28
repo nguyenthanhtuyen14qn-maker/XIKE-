@@ -11,6 +11,7 @@ Cổng (mọi cổng cần header X-Token, trừ OPTIONS):
   POST /close             đóng lệnh theo ticket
 
   GET  /candles?symbol=XAUUSD&tf=M15&count=500   nến cho biểu đồ XIKE
+  GET  /stream?symbol=XAUUSD                      tick trực tiếp (text/event-stream), mỗi tick mới một dòng
 
 Hai chế độ (biến XIKE_MODE):
   mt5     (mặc định) qua MetaTrader 5 trên VPS Windows
@@ -19,12 +20,13 @@ Hai chế độ (biến XIKE_MODE):
 Chạy:  set XIKE_TOKEN=chuoi-dai-ngau-nhien  &&  python server.py
 """
 import hmac
+import json
 import os
 import threading
 import time
 from datetime import datetime, timedelta, timezone
 
-from flask import Flask, jsonify, request
+from flask import Flask, Response, jsonify, request
 
 MODE = os.environ.get("XIKE_MODE", "mt5").strip().lower()
 if MODE == "exness":
@@ -292,6 +294,52 @@ def candles():
     return ok({"ok": True, "symbol": sym, "tf": tf, "source": "MT5", "bars": bars})
 
 
+STREAM_POLL = 0.05        # đọc tick MT5 mỗi 50 ms
+STREAM_LIFE = 600         # mỗi kết nối sống 10 phút rồi app tự nối lại (giải phóng luồng)
+STREAMS = [0]             # số kết nối đang mở
+STREAM_MAX = 4
+
+
+@app.get("/stream")
+def stream():
+    """Đẩy tick mới nhất về app ngay khi MT5 nhận được: data: {"t": mili giây, "b": bid, "a": ask}."""
+    if EXN:
+        return err("Chế độ Exness API chưa có tick trực tiếp, app sẽ tự hỏi giá định kỳ", 501)
+    asked = str(request.args.get("symbol", "")).strip()
+    sym = ALLOWED_BY_KEY.get(asked.lower(), "") if asked else next(iter(ALLOWED), "")
+    if not sym:
+        return err("Mã " + asked + " không được phép trên VPS (XIKE_SYMBOLS)")
+    with LOCK:
+        bad, _ = need_account()
+        if bad:
+            return bad
+        mt5.symbol_select(sym, True)
+    if STREAMS[0] >= STREAM_MAX:
+        return err("Quá nhiều kết nối tick cùng lúc", 429)
+
+    def gen():
+        STREAMS[0] += 1
+        try:
+            yield ": xike\n\n"
+            last, quiet, end = 0, time.time(), time.time() + STREAM_LIFE
+            while time.time() < end:
+                with LOCK:
+                    tk = mt5.symbol_info_tick(sym)
+                if tk is not None and tk.time_msc != last and tk.bid > 0:
+                    last = tk.time_msc
+                    yield "data: " + json.dumps({"t": int(tk.time_msc), "b": tk.bid, "a": tk.ask}) + "\n\n"
+                    quiet = time.time()
+                elif time.time() - quiet > 15:
+                    yield ": ping\n\n"                  # giữ kết nối khi thị trường đứng yên
+                    quiet = time.time()
+                time.sleep(STREAM_POLL)
+        finally:
+            STREAMS[0] -= 1
+
+    return Response(gen(), mimetype="text/event-stream",
+                    headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
 def filling_for(sym_info):
     # Chọn kiểu khớp lệnh broker cho phép (bit 1 = FOK, bit 2 = IOC)
     fm = getattr(sym_info, "filling_mode", 0)
@@ -428,7 +476,7 @@ def main():
         print("MT5:", e or "đã kết nối terminal")
     print(f"XIKE Bridge ({MODE}) chạy ở http://{HOST}:{PORT}  (mã cho phép: {', '.join(sorted(ALLOWED))}, lot tối đa {MAX_LOT})")
     from waitress import serve
-    serve(app, host=HOST, port=PORT, threads=4)
+    serve(app, host=HOST, port=PORT, threads=8, send_bytes=1)
 
 
 if __name__ == "__main__":

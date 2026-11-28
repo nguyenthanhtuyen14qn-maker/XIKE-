@@ -691,15 +691,16 @@ async function tdLoadClick() {
     clampAnchor();
     schedule();
     tdSay(FD_NAME[cfg.prov] + &#x27;: đã tải &#x27; + bars.length + &#x27; nến &#x27; + cfg.tf + &#x27; · nến cuối &#x27; + fmtTs(bars[bars.length - 1].t, &#x27;dhm&#x27;) +
-      (cfg.every ? (cfg.every &lt;= 5 ? &#x27; · thời gian thực (mỗi &#x27; + cfg.every + &#x27; giây)&#x27; : &#x27; · tự cập nhật mỗi &#x27; + cfg.every + &#x27; giây&#x27;) : &#x27;&#x27;), &#x27;ok&#x27;);
+      (cfg.every ? (cfg.prov === &#x27;vps&#x27; ? &#x27; · tick trực tiếp từ MT5&#x27; : cfg.every &lt;= 5 ? &#x27; · thời gian thực (mỗi &#x27; + cfg.every + &#x27; giây)&#x27; : &#x27; · tự cập nhật mỗi &#x27; + cfg.every + &#x27; giây&#x27;) : &#x27;&#x27;), &#x27;ok&#x27;);
     if (cfg.every) tdTimer = setInterval(tdTick, cfg.every * 1000);
+    tickStop(); tkUnsup = false; tkFail = 0; tkNext = 0; tickWatch();
   } catch (err) {
     tdSay(&#x27;Không kết nối được: &#x27; + (err.message || &#x27;Lỗi không rõ.&#x27;), &#x27;err&#x27;);
   } finally { tdBusy = false; }
 }
 // Cập nhật vài nến mới nhất; bỏ qua khi app ẩn hoặc không ở tab Biểu đồ để tiết kiệm lượt gọi
 async function tdTick() {
-  if (tdBusy || document.hidden || window.innerWidth &lt; 10 || !/^Live (Twelve Data|OANDA|Exness\/MT5 qua VPS) /.test(baseName)) return;
+  if (tdBusy || document.hidden || !chartShown() || !/^Live (Twelve Data|OANDA|Exness\/MT5 qua VPS) /.test(baseName)) return;
   const cfg = tdStored();
   if (!fdReady(cfg)) return;
   // Thị trường đóng cửa: không gọi Twelve Data (đỡ tốn lượt gọi, không sinh nến giả)
@@ -708,6 +709,7 @@ async function tdTick() {
     return;
   }
   tdClosedSaid = false;
+  if (cfg.prov === &#x27;vps&#x27; &amp;&amp; tickAlive() &amp;&amp; Date.now() - tdFullAt &lt; 15000) return;
   tdBusy = true;
   try {
     const bars = await tdFetch(cfg, 3);
@@ -715,7 +717,8 @@ async function tdTick() {
     XK_SAVE_LAZY = true;   // cập nhật dày: lưu nến vào máy thưa thôi, đỡ nặng máy
     try { for (const b of bars) if (xkUpsertBar(Object.assign({ sec: baseSec }, b))) n++; } finally { XK_SAVE_LAZY = false; }
     baseName = fdLabel(cfg);
-    if (n) tdSay(FD_NAME[cfg.prov || &#x27;twelve&#x27;] + (cfg.every &lt;= 5 ? &#x27; · thời gian thực · &#x27; : &#x27;: cập nhật &#x27;) + acctClock() + &#x27; · giá &#x27; + bars[bars.length - 1].c);
+    tdFullAt = Date.now();
+    if (n &amp;&amp; !tickAlive()) tdSay(FD_NAME[cfg.prov || &#x27;twelve&#x27;] + (cfg.every &lt;= 5 ? &#x27; · thời gian thực · &#x27; : &#x27;: cập nhật &#x27;) + acctClock() + &#x27; · giá &#x27; + bars[bars.length - 1].c);
   } catch (err) {
     tdSay(err.message + &#x27; (lần cập nhật &#x27; + acctClock() + &#x27;)&#x27;);
   } finally { tdBusy = false; }
@@ -723,8 +726,94 @@ async function tdTick() {
 function tdStopClick() {
   clearInterval(tdTimer);
   tdTimer = 0;
+  tickStop();
+  tkUnsup = true;   // dừng hẳn cho tới khi bấm Lưu và tải nến
   tdSay(&#x27;Đã dừng tự cập nhật. Bấm Lưu và tải nến để chạy lại.&#x27;);
 }
+/* ===== Tick trực tiếp từ VPS (MT5): giá và nến đang chạy nhảy theo từng tick ===== */
+// Cầu nối giữ một kết nối mở (GET /stream) và đẩy về mỗi tick mới: data: {&quot;t&quot;: mili giây, &quot;b&quot;: bid, &quot;a&quot;: ask}.
+// Gom tick 100 ms một lần để máy không nặng; nến lịch sử vẫn đối chiếu với /candles mỗi 15 giây.
+let tkCtl = null, tkNext = 0, tkFail = 0, tkLast = 0, tkPend = null, tkTimer = 0, tkUnsup = false, tdFullAt = 0, tkCount = 0;
+// Đang xem tab Biểu đồ của app? (khung bị ẩn vẫn giữ kích thước nên không dựa vào innerWidth được)
+function chartShown() {
+  try { if (XK_HOST) { const v = XK_HOST.getElementById(&#x27;view-chart&#x27;); if (v) return v.classList.contains(&#x27;on&#x27;); } } catch (err) { /* bỏ qua */ }
+  return window.innerWidth &gt;= 10;
+}
+function tickWanted() {
+  const c = tdStored();
+  return c.prov === &#x27;vps&#x27; &amp;&amp; Number(c.every) &gt; 0 &amp;&amp; !tkUnsup &amp;&amp; /^Live Exness\/MT5 qua VPS/.test(baseName) &amp;&amp;
+    !document.hidden &amp;&amp; chartShown() &amp;&amp; hasData;
+}
+const tickAlive = () =&gt; !!tkCtl &amp;&amp; Date.now() - tkLast &lt; 20000;
+function tickStop() {
+  if (tkCtl) { try { tkCtl.abort(); } catch (err) { /* bỏ qua */ } }
+  tkCtl = null;
+}
+async function tickStart() {
+  if (tkCtl || !tickWanted()) return;
+  const acc = acctStored(), base = acctBase(acc.url), token = String(acc.token || &#x27;&#x27;);
+  if (!base || !token) return;
+  const cfg = tdStored(), ctl = new AbortController();
+  tkCtl = ctl;
+  try {
+    const q = cfg.sym ? &#x27;?symbol=&#x27; + encodeURIComponent(cfg.sym) : &#x27;&#x27;;
+    const res = await fetch(base + &#x27;/stream&#x27; + q, { headers: { &#x27;X-Token&#x27;: token }, cache: &#x27;no-store&#x27;, signal: ctl.signal });
+    if (res.status === 404 || res.status === 501) {
+      tkUnsup = true;
+      tdSay(&#x27;VPS chưa có tick trực tiếp (cập nhật server.py mới, hoặc chế độ Exness API): đang hỏi giá mỗi &#x27; + cfg.every + &#x27; giây.&#x27;);
+      return;
+    }
+    if (!res.ok || !res.body) throw new Error(&#x27;HTTP &#x27; + res.status);
+    tkFail = 0;
+    const rd = res.body.getReader(), dec = new TextDecoder();
+    let buf = &#x27;&#x27;;
+    for (;;) {
+      const { value, done } = await rd.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let k;
+      while ((k = buf.indexOf(&#x27;\n\n&#x27;)) &gt;= 0) {
+        const ev = buf.slice(0, k); buf = buf.slice(k + 2);
+        tkLast = Date.now();   // cả dòng ping cũng tính là kết nối còn sống
+        for (const ln of ev.split(&#x27;\n&#x27;)) {
+          if (ln.startsWith(&#x27;data:&#x27;)) { try { tickQueue(JSON.parse(ln.slice(5))); } catch (err) { /* dòng hỏng: bỏ */ } }
+        }
+      }
+    }
+    tkNext = Date.now() + 500;                         // VPS đóng kết nối (mỗi 10 phút): nối lại ngay
+  } catch (err) {
+    if (ctl.signal.aborted) return;
+    tkFail += 1;
+    tkNext = Date.now() + Math.min(15000, 1000 * 2 ** tkFail);
+  } finally {
+    if (tkCtl === ctl) tkCtl = null;
+  }
+}
+function tickQueue(p) {
+  tkPend = p;
+  if (!tkTimer) tkTimer = setTimeout(tickFlush, 100);
+}
+function tickFlush() {
+  tkTimer = 0;
+  tkCount += 1;
+  const p = tkPend;
+  tkPend = null;
+  const px = Number(p &amp;&amp; p.b);
+  if (!hasData || !(px &gt; 0) || !Number.isFinite(Number(p.t))) return;
+  const sec = baseSec, t = Math.floor(Number(p.t) / 1000 / sec) * sec, last = BASE[BASE.length - 1];
+  let bar;
+  if (last &amp;&amp; last.t === t) bar = { t, o: last.o, h: Math.max(last.h, px), l: Math.min(last.l, px), c: px, v: (last.v || 0) + 1 };
+  else if (!last || t &gt; last.t) bar = { t, o: px, h: px, l: px, c: px, v: 1 };
+  else return;
+  XK_SAVE_LAZY = true;
+  try { xkUpsertBar(Object.assign({ sec }, bar)); } finally { XK_SAVE_LAZY = false; }
+  say(&#x27;Exness/MT5 qua VPS · tick trực tiếp · &#x27; + acctClock() + &#x27; · giá &#x27; + px);
+}
+function tickWatch() {
+  if (!tickWanted()) { tickStop(); return; }
+  if (!tkCtl &amp;&amp; Date.now() &gt;= tkNext) tickStart();
+}
+
 function tdAutoStart() {
   const cfg = tdStored();
   if (fdReady(Object.assign({ prov: &#x27;twelve&#x27; }, cfg)) &amp;&amp; TD_IV[cfg.tf]) setTimeout(tdLoadClick, 300);
@@ -1169,6 +1258,8 @@ function start(st) {
   if (XK_APP) { $(&#x27;bFull&#x27;).hidden = false; setFullBtn(); }
   if (document.fonts &amp;&amp; document.fonts.ready) document.fonts.ready.then(schedule);
   setInterval(() =&gt; { if (hasData &amp;&amp; /^Live/.test(baseName) &amp;&amp; !document.hidden) schedule(); }, 1000);   // đồng hồ đếm ngược nến
+  setInterval(tickWatch, 1000);                                                                       // tick trực tiếp từ VPS
+  document.addEventListener(&#x27;visibilitychange&#x27;, tickWatch);
   if (!XK_APP) loadDemo();                       // bản artifact: dữ liệu mô phỏng
   else if (!xkLoadBars()) { updateInfo(); say(&#x27;Chưa có nến. Bấm Nạp file để nạp CSV, hoặc Demo.&#x27;); }
   tdAutoStart();                                  // đã có khoá Twelve Data: tự tải nến thật
