@@ -146,6 +146,7 @@ def health():
             "ok": True, "build": ver[1],
             "connected": bool(term and term.connected),
             "trade_allowed": bool(term and term.trade_allowed),     # nút Algo Trading
+            "trade_expert": bool(acc and getattr(acc, "trade_expert", True)),   # broker cho đặt lệnh tự động
             "login": acc.login if acc else 0,
             "server": acc.server if acc else "",
         })
@@ -358,6 +359,21 @@ def remember(cid, result):
                 SEEN.pop(k, None)
 
 
+# Mã lỗi MT5 hay gặp: giải thích tiếng Việt và cách sửa
+RETCODE_VI = {
+    10026: "Exness/broker không cho tài khoản này đặt lệnh tự động (AutoTrading disabled by server). "
+           "Đặt lệnh bằng tay trong MT5 vẫn được, nhưng lệnh từ app bị chặn. Cách sửa: dùng tài khoản demo, "
+           "hỏi hỗ trợ Exness bật giao dịch thuật toán, hoặc chạy cầu nối chế độ Exness API (chay_exness.bat)",
+    10027: "MT5 trên VPS đang tắt Algo Trading: bấm nút Algo Trading cho xanh",
+    10018: "Thị trường đang đóng cửa",
+    10019: "Không đủ tiền ký quỹ cho khối lượng này",
+    10014: "Khối lượng (lot) không hợp lệ với mã này",
+    10016: "SL hoặc TP không hợp lệ (quá gần giá hoặc sai phía)",
+    10017: "Tài khoản đang bị cấm giao dịch (chỉ xem)",
+    10044: "Mã này chỉ cho đóng lệnh, không cho mở lệnh mới",
+}
+
+
 @app.post("/order")
 def order():
     if EXN:
@@ -390,6 +406,10 @@ def order():
         term = mt5.terminal_info()
         if not (term and term.trade_allowed):
             return err("MT5 đang tắt Algo Trading. Bật nút Algo Trading trên VPS.", 503)
+        if not getattr(a, "trade_expert", True):
+            return err(RETCODE_VI[10026], 403, retcode=10026)
+        if not getattr(a, "trade_allowed", True):
+            return err(RETCODE_VI[10017], 403, retcode=10017)
         if not mt5.symbol_select(sym, True):
             return err("Không chọn được mã " + sym, 503, detail=mt5_error())
         info = mt5.symbol_info(sym)
@@ -413,7 +433,8 @@ def order():
     if r is None:
         return err("MT5 không phản hồi", 503, detail=mt5_error())
     if r.retcode != mt5.TRADE_RETCODE_DONE:
-        return err(r.comment or "Lệnh bị từ chối", 400, retcode=r.retcode)
+        vi = RETCODE_VI.get(r.retcode)
+        return err(vi + " (" + (r.comment or "") + ")" if vi else (r.comment or "Lệnh bị từ chối"), 400, retcode=r.retcode)
     out = {"ok": True, "ticket": r.order, "price": r.price, "retcode": r.retcode}
     remember(cid, out)
     return ok(out)
