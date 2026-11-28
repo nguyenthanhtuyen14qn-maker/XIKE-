@@ -1937,7 +1937,8 @@ function render() {
     // Giá cuối kèm đồng hồ đếm ngược tới lúc đóng nến (như TradingView), chỉ khi dữ liệu live
     const left = last.t + ser.sec - Date.now() / 1000;
     let sub = &#x27;&#x27;;
-    if (/^Live/.test(baseName) &amp;&amp; left &gt; 0 &amp;&amp; left &lt;= ser.sec) {
+    if (/^Live/.test(baseName) &amp;&amp; !mktOpen(Date.now() / 1000, true)) sub = &#x27;Nghỉ&#x27;;
+    else if (/^Live/.test(baseName) &amp;&amp; left &gt; 0 &amp;&amp; left &lt;= ser.sec) {
       const sl = Math.floor(left), hh = Math.floor(sl / 3600), mm = Math.floor(sl % 3600 / 60), ss = sl % 60;
       sub = (hh ? hh + &#x27;:&#x27; + pad2(mm) : pad2(mm)) + &#x27;:&#x27; + pad2(ss);
     }
@@ -3464,7 +3465,7 @@ const TD_IV = { M1: &#x27;1min&#x27;, M5: &#x27;5min&#x27;, M15: &#x27;15min&#x2
 const OA_HOST = { practice: &#x27;https://api-fxpractice.oanda.com&#x27;, live: &#x27;https://api-fxtrade.oanda.com&#x27; };
 const FD_NAME = { twelve: &#x27;Twelve Data&#x27;, oanda: &#x27;OANDA&#x27;, vps: &#x27;Exness/MT5 qua VPS&#x27; };
 const FD_SYM = { twelve: &#x27;XAU/USD&#x27;, oanda: &#x27;XAU_USD&#x27;, vps: &#x27;&#x27; };   // VPS: để trống = mã đầu tiên trong XIKE_SYMBOLS
-let tdTimer = 0, tdBusy = false;
+let tdTimer = 0, tdBusy = false, tdClosedSaid = false;
 
 function tdStored() {
   try { const v = JSON.parse(localStorage.getItem(TD_KEY) || &#x27;null&#x27;); return v &amp;&amp; typeof v === &#x27;object&#x27; ? v : {}; }
@@ -3566,7 +3567,25 @@ async function vpsFetch(cfg, size) {
 }
 async function tdFetch(cfg, size) {
   const bars = await (cfg.prov === &#x27;oanda&#x27; ? oandaFetch(cfg, size) : cfg.prov === &#x27;vps&#x27; ? vpsFetch(cfg, size) : twelveFetch(cfg, size));
-  return bars.filter(b =&gt; [b.t, b.o, b.h, b.l, b.c].every(Number.isFinite)).sort((a, b) =&gt; a.t - b.t);
+  // Twelve Data vẫn trả nến lúc thị trường đóng cửa (giá gần như đứng yên): bỏ đi để chỉ báo không bị kéo sai.
+  // OANDA và VPS (MT5) không có nến lúc nghỉ nên giữ nguyên.
+  const gold = /XAU/i.test(cfg.sym || &#x27;&#x27;);
+  return bars.filter(b =&gt; [b.t, b.o, b.h, b.l, b.c].every(Number.isFinite) &amp;&amp; (cfg.prov !== &#x27;twelve&#x27; || mktOpen(b.t, gold)))
+    .sort((a, b) =&gt; a.t - b.t);
+}
+// Giờ New York: -4 (giờ hè, Chủ nhật thứ 2 của tháng 3 đến Chủ nhật đầu tháng 11) hoặc -5
+function nyOffset(t) {
+  const y = new Date(t * 1000).getUTCFullYear();
+  const sun = (m, n) =&gt; { const wd = new Date(Date.UTC(y, m, 1)).getUTCDay(); return 1 + (7 - wd) % 7 + (n - 1) * 7; };
+  const a = Date.UTC(y, 2, sun(2, 2), 7) / 1000, z = Date.UTC(y, 10, sun(10, 1), 6) / 1000;
+  return t &gt;= a &amp;&amp; t &lt; z ? -4 : -5;
+}
+// Thị trường mở? Vàng (giờ New York): nghỉ từ 17:00 thứ Sáu đến 18:00 Chủ nhật, và nghỉ 17:00–18:00 mỗi ngày.
+// Ngoại hối: nghỉ từ 17:00 thứ Sáu đến 17:00 Chủ nhật.
+function mktOpen(t, gold) {
+  const n = new Date((t + nyOffset(t) * 3600) * 1000), wd = n.getUTCDay(), h = n.getUTCHours();
+  if (wd === 6 || (wd === 5 &amp;&amp; h &gt;= 17) || (wd === 0 &amp;&amp; h &lt; (gold ? 18 : 17))) return false;
+  return !(gold &amp;&amp; h === 17);
 }
 function tdRead() {
   const prov = FD_NAME[$(&#x27;fdProv&#x27;).value] ? $(&#x27;fdProv&#x27;).value : &#x27;twelve&#x27;;
@@ -3607,6 +3626,12 @@ async function tdTick() {
   if (tdBusy || document.hidden || window.innerWidth &lt; 10 || !/^Live (Twelve Data|OANDA|Exness\/MT5 qua VPS) /.test(baseName)) return;
   const cfg = tdStored();
   if (!fdReady(cfg)) return;
+  // Thị trường đóng cửa: không gọi Twelve Data (đỡ tốn lượt gọi, không sinh nến giả)
+  if (cfg.prov === &#x27;twelve&#x27; &amp;&amp; !mktOpen(Date.now() / 1000, /XAU/i.test(cfg.sym || &#x27;&#x27;))) {
+    if (!tdClosedSaid) { tdClosedSaid = true; tdSay(&#x27;Thị trường vàng đang đóng cửa: tạm dừng cập nhật, tự chạy lại khi mở cửa.&#x27;); }
+    return;
+  }
+  tdClosedSaid = false;
   tdBusy = true;
   try {
     const bars = await tdFetch(cfg, 3);

@@ -555,7 +555,8 @@ function render() {
     // Giá cuối kèm đồng hồ đếm ngược tới lúc đóng nến (như TradingView), chỉ khi dữ liệu live
     const left = last.t + ser.sec - Date.now() / 1000;
     let sub = &#x27;&#x27;;
-    if (/^Live/.test(baseName) &amp;&amp; left &gt; 0 &amp;&amp; left &lt;= ser.sec) {
+    if (/^Live/.test(baseName) &amp;&amp; !mktOpen(Date.now() / 1000, true)) sub = &#x27;Nghỉ&#x27;;
+    else if (/^Live/.test(baseName) &amp;&amp; left &gt; 0 &amp;&amp; left &lt;= ser.sec) {
       const sl = Math.floor(left), hh = Math.floor(sl / 3600), mm = Math.floor(sl % 3600 / 60), ss = sl % 60;
       sub = (hh ? hh + &#x27;:&#x27; + pad2(mm) : pad2(mm)) + &#x27;:&#x27; + pad2(ss);
     }
