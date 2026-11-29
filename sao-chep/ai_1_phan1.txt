@@ -201,7 +201,7 @@ body.chart-full > *:not(#view-chart):not(#viewer) { display: none !important; }
 .chart-actions button:disabled { opacity: .55; }
 body.chart-full .chart-actions { display: none; }
 /* Khung đặt lệnh dưới biểu đồ */
-.trade { flex: none; display: grid; gap: 8px; padding: 8px 10px 10px; border-top: 1px solid var(--line); max-height: 46vh; overflow-y: auto; }
+.trade { flex: none; display: grid; grid-auto-rows: max-content; gap: 8px; padding: 8px 10px 10px; border-top: 1px solid var(--line); max-height: 46vh; overflow-y: auto; }
 .trade[hidden] { display: none !important; }
 .trade input { margin: 0; padding: 9px 10px; font: 600 14px/1.2 ui-monospace, "Roboto Mono", monospace; min-width: 0; }
 .tr-row { display: flex; gap: 8px; align-items: center; }
@@ -225,6 +225,10 @@ body.chart-full .chart-actions { display: none; }
 .tr-side button:disabled { opacity: .45; }
 .tr-more summary { font-size: 12.5px; color: var(--muted); padding: 2px 0; }
 .tr-more[open] summary { margin-bottom: 8px; }
+.tr-sum { margin-left: 6px; color: var(--gold); font-weight: 600; }
+.tr-trail .tr-on { margin: 8px 0 4px; }
+.tr-trail .tr-row { margin-bottom: 4px; }
+.tr-trail .tr-f { font-size: 11px; }
 .trade .note { margin: 0; }
 .trade select { margin: 4px 0 0; padding: 9px 10px; font-size: 14px; }
 .tr-f[hidden], .note[hidden] { display: none !important; }
@@ -232,6 +236,12 @@ body.chart-full .chart-actions { display: none; }
 .tr-calc { flex: 1 1 0; align-self: flex-end; min-height: 40px; border: 1px solid var(--line); border-radius: 10px; background: #000000; color: var(--gold); font-size: 13px; font-weight: 600; }
 /* Nút trên từng lệnh: sửa SL/TP, hoà vốn, đóng một nửa, đóng */
 .pos-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.pos-watch { margin-top: 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); font: 500 12px/1.45 system-ui, sans-serif; }
+.pos-watch.tp { border-color: rgba(253, 216, 53, .55); }
+.pos-watch.warn { border-color: rgba(255, 152, 0, .65); background: rgba(255, 152, 0, .08); }
+.pos-watch.strong { border-color: rgba(242, 54, 69, .7); background: rgba(242, 54, 69, .1); }
+.pos-watch b { font-weight: 700; }
+.al-watch-opt { grid-template-columns: 1fr 1fr; margin: 4px 0 8px; }
 .pos-acts button { flex: 1 1 auto; min-height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: #000000; color: var(--text); font: 600 12px/1 system-ui, sans-serif; }
 .pos-acts button.danger { color: var(--sell); border-color: rgba(248, 113, 113, .5); }
 .pos-acts button.arm { background: var(--gold); color: var(--gold-ink); border-color: var(--gold); }
@@ -1465,4 +1475,63 @@ function instResult(inst) {
 function paneInsts() { return S.inds.filter(x =&gt; x.on &amp;&amp; IND_BY_ID[x.id].pane); }
 function overlayInsts() { return S.inds.filter(x =&gt; x.on &amp;&amp; !IND_BY_ID[x.id].pane &amp;&amp; !IND_BY_ID[x.id].volume); }
 function volumeOn() { return hasData &amp;&amp; S.inds.some(x =&gt; x.on &amp;&amp; IND_BY_ID[x.id].volume) &amp;&amp; series(S.tf).hasVol; }
+
+// Vùng giá chính ở trên, mỗi chỉ báo dao động có một ô riêng ở dưới, cuối cùng là trục thời gian.
+function layout() {
+  const w = view.w, h = view.h;
+  const axisR = 64, axisB = 22;
+  const plotW = Math.max(40, w - axisR);
+  const totalH = Math.max(120, h - axisB);
+  const nPanes = paneInsts().length;
+  let paneH = 0, mainH = totalH;
+  if (nPanes) {
+    paneH = clamp(Math.floor(totalH * 0.2), 56, 112);
+    mainH = totalH - nPanes * paneH;
+    if (mainH &lt; 130) {
+      mainH = 130;
+      paneH = Math.max(40, Math.floor((totalH - 130) / nPanes));
+    }
+  }
+  const volH = volumeOn() ? Math.round(mainH * 0.16) : 0;
+  return {
+    w, h, axisR, axisB, plotW, totalH, mainH, paneH, nPanes, volH,
+    candleTop: 8, candleBottom: mainH - volH - 6
+  };
+}
+
+const xOf = i =&gt; LAY.plotW - (S.anchor - i + 0.5) * S.barW;
+const idxAtX = x =&gt; S.anchor + 0.5 - (LAY.plotW - x) / S.barW;
+const yOf = p =&gt; LAY.candleTop + (VP.pMax - p) / (VP.pMax - VP.pMin) * (LAY.candleBottom - LAY.candleTop);
+const priceAtY = y =&gt; VP.pMax - (y - LAY.candleTop) / (LAY.candleBottom - LAY.candleTop) * (VP.pMax - VP.pMin);
+
+function clampAnchor() {
+  if (!hasData) return;
+  const n = series(S.tf).bars.length;
+  const lo = Math.min(5, n - 1);
+  const hi = Math.max(lo, n - 1 + (LAY.plotW * 0.3) / S.barW);
+  S.anchor = clamp(S.anchor, lo, hi);
+}
+
+function fitView() {
+  Y_LOCK = null;
+  LAY = layout();
+  const n = series(S.tf).bars.length;
+  S.barW = clamp(LAY.plotW / 72, 4, 16);
+  S.anchor = n - 1 + 4;
+  clampAnchor();
+}
+
+function zoomAt(x, factor) {
+  const iC = idxAtX(x);
+  S.barW = clamp(S.barW * factor, 1.5, 40);
+  S.anchor = iC - 0.5 + (LAY.plotW - x) / S.barW;
+  clampAnchor();
+}
+
+function snapshotState() {
+  const o = {};
+  for (const k of STATE_KEYS) o[k] = S[k];
+  o.inds = S.inds.map(x =&gt; ({ id: x.id, p: x.p, on: x.on }));
+  return o;
+}
 

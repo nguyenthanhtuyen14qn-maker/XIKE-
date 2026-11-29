@@ -201,7 +201,7 @@ body.chart-full > *:not(#view-chart):not(#viewer) { display: none !important; }
 .chart-actions button:disabled { opacity: .55; }
 body.chart-full .chart-actions { display: none; }
 /* Khung đặt lệnh dưới biểu đồ */
-.trade { flex: none; display: grid; gap: 8px; padding: 8px 10px 10px; border-top: 1px solid var(--line); max-height: 46vh; overflow-y: auto; }
+.trade { flex: none; display: grid; grid-auto-rows: max-content; gap: 8px; padding: 8px 10px 10px; border-top: 1px solid var(--line); max-height: 46vh; overflow-y: auto; }
 .trade[hidden] { display: none !important; }
 .trade input { margin: 0; padding: 9px 10px; font: 600 14px/1.2 ui-monospace, "Roboto Mono", monospace; min-width: 0; }
 .tr-row { display: flex; gap: 8px; align-items: center; }
@@ -225,6 +225,10 @@ body.chart-full .chart-actions { display: none; }
 .tr-side button:disabled { opacity: .45; }
 .tr-more summary { font-size: 12.5px; color: var(--muted); padding: 2px 0; }
 .tr-more[open] summary { margin-bottom: 8px; }
+.tr-sum { margin-left: 6px; color: var(--gold); font-weight: 600; }
+.tr-trail .tr-on { margin: 8px 0 4px; }
+.tr-trail .tr-row { margin-bottom: 4px; }
+.tr-trail .tr-f { font-size: 11px; }
 .trade .note { margin: 0; }
 .trade select { margin: 4px 0 0; padding: 9px 10px; font-size: 14px; }
 .tr-f[hidden], .note[hidden] { display: none !important; }
@@ -232,6 +236,12 @@ body.chart-full .chart-actions { display: none; }
 .tr-calc { flex: 1 1 0; align-self: flex-end; min-height: 40px; border: 1px solid var(--line); border-radius: 10px; background: #000000; color: var(--gold); font-size: 13px; font-weight: 600; }
 /* Nút trên từng lệnh: sửa SL/TP, hoà vốn, đóng một nửa, đóng */
 .pos-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.pos-watch { margin-top: 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); font: 500 12px/1.45 system-ui, sans-serif; }
+.pos-watch.tp { border-color: rgba(253, 216, 53, .55); }
+.pos-watch.warn { border-color: rgba(255, 152, 0, .65); background: rgba(255, 152, 0, .08); }
+.pos-watch.strong { border-color: rgba(242, 54, 69, .7); background: rgba(242, 54, 69, .1); }
+.pos-watch b { font-weight: 700; }
+.al-watch-opt { grid-template-columns: 1fr 1fr; margin: 4px 0 8px; }
 .pos-acts button { flex: 1 1 auto; min-height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: #000000; color: var(--text); font: 600 12px/1 system-ui, sans-serif; }
 .pos-acts button.danger { color: var(--sell); border-color: rgba(248, 113, 113, .5); }
 .pos-acts button.arm { background: var(--gold); color: var(--gold-ink); border-color: var(--gold); }
@@ -3257,6 +3267,10 @@ function bindUI() {
   }
   alBind();
   lockBind();
+  trBind();
+  setInterval(watchPoll, WATCH_EVERY);
+  setTimeout(watchPoll, 3000);
+  document.addEventListener(&#x27;visibilitychange&#x27;, () =&gt; { if (!document.hidden) watchPoll(); });
   $(&#x27;ordLotUp&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; ordStep(1));
   $(&#x27;iTz&#x27;).addEventListener(&#x27;change&#x27;, applyTz);
   for (const [id, k] of [[&#x27;vInds&#x27;, &#x27;inds&#x27;], [&#x27;vOhlc&#x27;, &#x27;ohlc&#x27;]]) {
@@ -3409,6 +3423,11 @@ function acctRenderPos(list, c) {
   acctRenderPosInto($(&#x27;tradePos&#x27;), list, c);
 }
 function acctRenderPosInto(box, list, c) {
+  // Đang gõ SL/TP hoặc nút đang chờ bấm Xác nhận: giữ nguyên các dòng (trừ khi danh sách lệnh đã đổi)
+  if (list &amp;&amp; (box.querySelector(&#x27;.pos-edit&#x27;) || (posArm.btn &amp;&amp; box.contains(posArm.btn)))) {
+    const shown = Array.from(box.querySelectorAll(&#x27;[data-tk]&#x27;), x =&gt; x.dataset.tk).sort().join(&#x27;,&#x27;);
+    if (shown === list.map(o =&gt; String(o.ticket)).sort().join(&#x27;,&#x27;)) return;
+  }
   box.textContent = &#x27;&#x27;;
   if (!list) return;
   if (!list.length) { acctEmpty(box, &#x27;Không có lệnh đang mở.&#x27;); return; }
@@ -3419,6 +3438,9 @@ function acctRenderPosInto(box, list, c) {
     r.textContent = [o.symbol, o.type, Number(o.volume).toFixed(2) + &#x27; lot&#x27;, &#x27;vào &#x27; + o.price_open,
       &#x27;SL &#x27; + (Number(o.sl) ? o.sl : &#x27;—&#x27;), &#x27;TP &#x27; + (Number(o.tp) ? o.tp : &#x27;—&#x27;), &#x27;L/L &#x27; + acctNum(o.profit, c)].join(&#x27; · &#x27;);
     const tk = Number(o.ticket);
+    r.dataset.tk = String(o.ticket);
+    const wl = posWatchEl(o);
+    if (wl) r.appendChild(wl);
     if ($(&#x27;ordEnable&#x27;).checked &amp;&amp; Number.isInteger(tk) &amp;&amp; tk &gt; 0) posActions(r, o, tk);
     box.appendChild(r);
   }
@@ -4349,6 +4371,7 @@ async function posPost(path, body, okText) {
   try {
     const d = await ordPost(c.base, c.token, path, Object.assign({ client_id: ordId() }, body));
     ordSay(okText(d), &#x27;ok&#x27;);
+    for (const id of [&#x27;acctPos&#x27;, &#x27;tradePos&#x27;]) { const bx = $(id); if (bx) bx.querySelectorAll(&#x27;.pos-edit&#x27;).forEach(x =&gt; x.remove()); }
     return true;
   } catch (err) {
     ordSay(err.message || &#x27;Lỗi không rõ.&#x27;, &#x27;err&#x27;);
@@ -4402,6 +4425,7 @@ function posActions(row, o, tk) {
       posPost(&#x27;/close&#x27;, { ticket: tk, volume: half }, (d) =&gt; &#x27;Đã đóng &#x27; + half.toFixed(2) + &#x27; lot #&#x27; + tk + (d.price ? &#x27; giá &#x27; + d.price : &#x27;&#x27;) + &#x27;.&#x27;);
     });
   }
+  mk(&#x27;🤖 AI&#x27;, &#x27;&#x27;, () =&gt; aiAskPos(o, false));
   mk(&#x27;Đóng&#x27;, &#x27;danger&#x27;, (b) =&gt; {
     if (!armOnce(b, &#x27;cl&#x27; + tk, &#x27;Xác nhận đóng&#x27;)) { ordSay(&#x27;Bấm Xác nhận đóng để đóng hết #&#x27; + tk + &#x27;.&#x27;); return; }
     posPost(&#x27;/close&#x27;, { ticket: tk }, (d) =&gt; &#x27;Đã đóng lệnh #&#x27; + tk + (d.price ? &#x27; giá &#x27; + d.price : &#x27;&#x27;) + &#x27;.&#x27;);
@@ -4467,6 +4491,16 @@ function alRender() {
   $(&#x27;alEma&#x27;).checked = !!s.ema;
   $(&#x27;alTrix&#x27;).checked = !!s.trix;
   $(&#x27;alStoch&#x27;).checked = !!s.stoch;
+  if ($(&#x27;alWatch&#x27;)) {
+    const wt = alCfg.watch || {};
+    $(&#x27;alWatch&#x27;).checked = wt.on !== false;
+    $(&#x27;alWatchTp&#x27;).checked = wt.tp !== false;
+    $(&#x27;alWatchRev&#x27;).checked = wt.rev !== false;
+    $(&#x27;alWatchPct&#x27;).value = String(wt.tp_pct || 80);
+    $(&#x27;alWatchTf&#x27;).value = wt.tf || &#x27;M15&#x27;;
+    $(&#x27;alWatchAI&#x27;).checked = watchAiOn();
+  }
+  trRender();
   const box = $(&#x27;alList&#x27;);
   box.textContent = &#x27;&#x27;;
   for (const p of alCfg.price || []) {
@@ -4608,6 +4642,20 @@ function alBind() {
     });
   }
   $(&#x27;alPos&#x27;).addEventListener(&#x27;change&#x27;, () =&gt; alPost({ positions: $(&#x27;alPos&#x27;).checked }, $(&#x27;alPos&#x27;).checked ? &#x27;Sẽ báo khi lệnh mở và đóng.&#x27; : &#x27;Đã tắt báo lệnh.&#x27;));
+  if ($(&#x27;alWatch&#x27;)) {
+    for (const id of [&#x27;alWatch&#x27;, &#x27;alWatchTp&#x27;, &#x27;alWatchRev&#x27;, &#x27;alWatchPct&#x27;, &#x27;alWatchTf&#x27;]) {
+      $(id).addEventListener(&#x27;change&#x27;, () =&gt; {
+        const wt = { on: $(&#x27;alWatch&#x27;).checked, tp: $(&#x27;alWatchTp&#x27;).checked, rev: $(&#x27;alWatchRev&#x27;).checked, tp_pct: Number($(&#x27;alWatchPct&#x27;).value), tf: $(&#x27;alWatchTf&#x27;).value };
+        const parts = [wt.tp ? &#x27;sắp chạm TP (&#x27; + wt.tp_pct + &#x27;%)&#x27; : &#x27;&#x27;, wt.rev ? &#x27;có thể quay đầu (khung &#x27; + wt.tf + &#x27;)&#x27; : &#x27;&#x27;].filter(Boolean);
+        alPost({ watch: wt }, wt.on &amp;&amp; parts.length ? &#x27;Đã lưu: lệnh đang chạy sẽ báo &#x27; + parts.join(&#x27; và &#x27;) + &#x27;.&#x27; : &#x27;Đã tắt theo dõi lệnh đang chạy.&#x27;);
+      });
+    }
+    $(&#x27;alWatchAI&#x27;).addEventListener(&#x27;change&#x27;, () =&gt; {
+      try { localStorage.setItem(WATCH_AI_KEY, $(&#x27;alWatchAI&#x27;).checked ? &#x27;1&#x27; : &#x27;0&#x27;); } catch (err) { /* bỏ qua */ }
+      alSay($(&#x27;alWatchAI&#x27;).checked ? &#x27;Có cảnh báo quay đầu lúc app đang mở: AI tự phân tích lệnh đó (mỗi cảnh báo một lần).&#x27; : &#x27;AI chỉ phân tích khi bạn bấm 🤖 AI.&#x27;, &#x27;ok&#x27;);
+      watchPoll();
+    });
+  }
   for (const id of [&#x27;alSig&#x27;, &#x27;alTf&#x27;, &#x27;alEma&#x27;, &#x27;alTrix&#x27;, &#x27;alStoch&#x27;]) {
     $(id).addEventListener(&#x27;change&#x27;, () =&gt; alPost(alSignals(), $(&#x27;alSig&#x27;).checked ? &#x27;Đã lưu: báo tín hiệu khung &#x27; + $(&#x27;alTf&#x27;).value + &#x27;.&#x27; : &#x27;Đã tắt báo tín hiệu.&#x27;));
   }
@@ -4673,7 +4721,187 @@ function aiPosText() {
   if (!pos.length) return &#x27;Lệnh đang mở trên tài khoản: không có.&#x27;;
   return &#x27;Lệnh đang mở trên tài khoản (hãy nhận định riêng từng lệnh: nên giữ, dời SL về hoà vốn, chốt một phần hay đóng, và vì sao): &#x27; +
     pos.map(p =&gt; p.type + &#x27; &#x27; + Number(p.volume).toFixed(2) + &#x27; lot &#x27; + p.symbol + &#x27; vào &#x27; + p.price_open + &#x27; · SL &#x27; + (Number(p.sl) || &#x27;không có&#x27;) +
-      &#x27; · TP &#x27; + (Number(p.tp) || &#x27;không có&#x27;) + &#x27; · lãi/lỗ hiện tại &#x27; + p.profit + &#x27; · #&#x27; + p.ticket).join(&#x27;; &#x27;);
+      &#x27; · TP &#x27; + (Number(p.tp) || &#x27;không có&#x27;) + &#x27; · lãi/lỗ hiện tại &#x27; + p.profit + &#x27; · #&#x27; + p.ticket + watchText(p.watch)).join(&#x27;; &#x27;);
+}
+
+/* ===== 🛰️ Lệnh đang chạy: phân tích của VPS (sắp chạm TP, có thể quay đầu) và AI xem lệnh ===== */
+const WATCH_AI_KEY = &#x27;xike-watch-ai-v1&#x27;, WATCH_SEEN_KEY = &#x27;xike-watch-seen-v1&#x27;;
+const WATCH_EVERY = 30000;
+let watchBusy = false;
+function watchAiOn() { try { return localStorage.getItem(WATCH_AI_KEY) === &#x27;1&#x27;; } catch (err) { return false; } }
+function watchText(w) {
+  if (!w) return &#x27;&#x27;;
+  const out = [];
+  if (Number.isFinite(w.tp_pct)) out.push(&#x27;đã đi &#x27; + w.tp_pct + &#x27;% quãng tới TP&#x27;);
+  if (w.warn) out.push(&#x27;VPS cảnh báo có thể quay đầu (khung &#x27; + w.warn.tf + &#x27;, mức &#x27; + w.warn.level + &#x27;, &#x27; + w.warn.score + &#x27; điểm): &#x27; + (w.warn.reasons || []).join(&#x27;; &#x27;));
+  return out.length ? &#x27; · &#x27; + out.join(&#x27; · &#x27;) : &#x27;&#x27;;
+}
+// Dòng phân tích dưới mỗi lệnh đang mở
+function posWatchEl(o) {
+  const w = o &amp;&amp; o.watch;
+  if (!w || (!w.warn &amp;&amp; !Number.isFinite(w.tp_pct) &amp;&amp; !(w.trail &amp;&amp; w.trail.steps &amp;&amp; w.trail.steps.length))) return null;
+  const d = document.createElement(&#x27;div&#x27;);
+  d.className = &#x27;pos-watch&#x27;;
+  const add = (b, t) =&gt; {
+    const line = document.createElement(&#x27;div&#x27;);
+    const k = document.createElement(&#x27;b&#x27;);
+    k.textContent = b;
+    line.append(k, document.createTextNode(t));
+    d.appendChild(line);
+  };
+  if (w.warn) {
+    d.classList.add(w.warn.level === &#x27;mạnh&#x27; ? &#x27;strong&#x27; : &#x27;warn&#x27;);
+    add(&#x27;⚠️ Có thể quay đầu · &#x27; + w.warn.tf + &#x27; · &#x27; + w.warn.level + &#x27; (&#x27; + w.warn.score + &#x27; điểm): &#x27;, (w.warn.reasons || []).join(&#x27;; &#x27;) + &#x27;.&#x27;);
+  }
+  const tr = w.trail &amp;&amp; Array.isArray(w.trail.steps) ? w.trail.steps : [];
+  if (tr.length) {
+    add(&#x27;🛡️ Tự dời SL: &#x27;, tr.map(st =&gt; (st.done ? &#x27;✓ &#x27; : &#x27;&#x27;) + &#x27;giá tới &#x27; + st.at + &#x27; → SL &#x27; + st.sl).join(&#x27; · &#x27;) + &#x27;.&#x27;);
+  }
+  if (Number.isFinite(w.tp_pct)) {
+    if (!w.warn &amp;&amp; w.tp_pct &gt;= 70) d.classList.add(&#x27;tp&#x27;);
+    const pct = Math.max(-100, Math.min(100, w.tp_pct));
+    add(&#x27;🎯 &#x27;, pct &gt;= 0 ? &#x27;Đã đi &#x27; + pct + &#x27;% quãng tới TP &#x27; + o.tp + &#x27;.&#x27; : &#x27;Giá đang ngược lệnh (&#x27; + pct + &#x27;% so với quãng tới TP).&#x27;);
+  }
+  return d;
+}
+function watchSeen() {
+  try { const v = JSON.parse(localStorage.getItem(WATCH_SEEN_KEY) || &#x27;[]&#x27;); return Array.isArray(v) ? v : []; } catch (err) { return []; }
+}
+function watchMark(id) {
+  const v = watchSeen().filter(x =&gt; x !== id);
+  v.push(id);
+  try { localStorage.setItem(WATCH_SEEN_KEY, JSON.stringify(v.slice(-40))); } catch (err) { /* bỏ qua */ }
+}
+// 🤖 AI xem riêng một lệnh đang mở (bấm nút, hoặc tự chạy khi VPS vừa cảnh báo quay đầu)
+async function aiAskPos(o, auto) {
+  // Tự chạy chỉ khi đang xem Biểu đồ hoặc Chat: không nhảy màn hình lúc đang ở Cài đặt, Quy tắc...
+  if (auto) {
+    let v = &#x27;&#x27;;
+    try { v = (XK_HOST.querySelector(&#x27;.view.on&#x27;) || {}).id || &#x27;&#x27;; } catch (err) { v = &#x27;&#x27;; }
+    if (v !== &#x27;view-chart&#x27; &amp;&amp; v !== &#x27;view-chat&#x27;) return false;
+  }
+  const w = o.watch || {}, warn = w.warn;
+  const desc = &#x27;#&#x27; + o.ticket + &#x27; &#x27; + o.type + &#x27; &#x27; + Number(o.volume).toFixed(2) + &#x27; lot &#x27; + o.symbol + &#x27; vào &#x27; + o.price_open +
+    &#x27; · SL &#x27; + (Number(o.sl) || &#x27;không có&#x27;) + &#x27; · TP &#x27; + (Number(o.tp) || &#x27;không có&#x27;) + &#x27; · lãi/lỗ hiện tại &#x27; + o.profit;
+  const text = [
+    &#x27;TRỌNG TÂM LẦN NÀY: quản lý lệnh đang mở &#x27; + desc + &#x27;.&#x27;,
+    warn ? &#x27;VPS vừa cảnh báo giá có thể quay đầu ngược lệnh (khung &#x27; + warn.tf + &#x27;, mức &#x27; + warn.level + &#x27;, &#x27; + warn.score + &#x27; điểm): &#x27; + (warn.reasons || []).join(&#x27;; &#x27;) + &#x27;.&#x27; : &#x27;&#x27;,
+    Number.isFinite(w.tp_pct) ? &#x27;Lệnh đã đi &#x27; + w.tp_pct + &#x27;% quãng từ giá vào tới TP.&#x27; : &#x27;&#x27;,
+    &#x27;Trả lời trước tiên cho lệnh này: nên GIỮ, DỜI SL VỀ HOÀ VỐN (hoặc khoá lãi ở mức nào), CHỐT MỘT PHẦN hay ĐÓNG NGAY, và vì sao.&#x27;,
+    &#x27;Ghi rõ mức giá xác nhận giá quay đầu thật, và mức giá cho thấy xu hướng cũ vẫn tiếp tục. Sau đó mới đến các mục phân tích ở trên (mục 4 là kế hoạch cho lệnh đang mở, không phải lệnh mới).&#x27;
+  ].filter(Boolean).join(&#x27;\n&#x27;);
+  const label = &#x27;🤖 &#x27; + (auto ? &#x27;AI tự xem lệnh&#x27; : &#x27;AI xem lệnh&#x27;) + &#x27; #&#x27; + o.ticket + &#x27; &#x27; + o.type + (warn ? &#x27; · cảnh báo quay đầu &#x27; + warn.tf : Number.isFinite(w.tp_pct) ? &#x27; · &#x27; + w.tp_pct + &#x27;% tới TP&#x27; : &#x27;&#x27;);
+  try {
+    return await window.parent.runAI({ text, label, auto: !!auto, tf: warn &amp;&amp; warn.tf, query: &#x27;quản lý lệnh đang mở, giá quay đầu, dời SL hoà vốn, chốt lời một phần&#x27; });
+  } catch (err) {
+    if (!auto) ordSay(&#x27;Không mở được AI: &#x27; + (err.message || &#x27;lỗi không rõ&#x27;), &#x27;err&#x27;);
+    return false;
+  }
+}
+// Mỗi 30 giây (và khi mở lại app): lấy lệnh đang mở; có cảnh báo quay đầu mới thì AI tự phân tích
+async function watchPoll() {
+  if (watchBusy || !watchAiOn() || document.hidden) return;
+  const c = vpsConn();
+  if (!c) return;
+  watchBusy = true;
+  try {
+    const list = await acctGet(c.base, c.token, &#x27;/positions&#x27;);
+    if (!Array.isArray(list)) return;
+    Object.assign(acctLast, { positions: list, at: Date.now() });
+    const cur = (acctLast.account &amp;&amp; acctLast.account.currency) || &#x27;&#x27;;
+    acctRenderPos(list, cur);
+    const seen = watchSeen();
+    const o = list.find(x =&gt; x.watch &amp;&amp; x.watch.warn &amp;&amp; !seen.includes(x.watch.warn.id));
+    if (o &amp;&amp; (await aiAskPos(o, true))) watchMark(o.watch.warn.id);   // AI đang bận: lần sau thử lại
+  } catch (err) { /* mất mạng: lần sau thử lại */ } finally { watchBusy = false; }
+}
+
+/* ===== 🛡️ Tự dời SL (VPS làm, cả khi tắt app): chỉnh trong khung Đặt lệnh ===== */
+let trDirty = false, trBusy = false;
+function trSay(t, kind) {
+  const el = $(&#x27;trMsg&#x27;);
+  if (!el) return;
+  el.hidden = !t;
+  el.textContent = t || &#x27;&#x27;;
+  el.className = &#x27;note&#x27; + (kind ? &#x27; &#x27; + kind : &#x27;&#x27;);
+}
+function trFromInputs() {
+  const n = id =&gt; Number(String($(id).value || &#x27;&#x27;).trim().replace(&#x27;,&#x27;, &#x27;.&#x27;));
+  return { on: $(&#x27;trOn&#x27;).checked, s1: { on: $(&#x27;trS1&#x27;).checked, at: n(&#x27;trS1At&#x27;), sl: n(&#x27;trS1Sl&#x27;) }, s2: { on: $(&#x27;trS2&#x27;).checked, at: n(&#x27;trS2At&#x27;), lock: n(&#x27;trS2Lock&#x27;) } };
+}
+function trSummary(t) {
+  if (!t || !t.on) return &#x27;đang tắt&#x27;;
+  const a = [];
+  if (t.s1 &amp;&amp; t.s1.on) a.push(t.s1.at + &#x27;% → SL còn &#x27; + t.s1.sl + &#x27;%&#x27;);
+  if (t.s2 &amp;&amp; t.s2.on) a.push(t.s2.at + &#x27;% → khoá lãi &#x27; + t.s2.lock + &#x27;%&#x27;);
+  return a.length ? &#x27;đang bật · &#x27; + a.join(&#x27; · &#x27;) : &#x27;đang bật (chưa chọn bước nào)&#x27;;
+}
+// Giống trail_plan trong canh_bao.py
+function trPlan(side, entry, tp, sl0, t) {
+  if (!(entry &amp;&amp; tp &amp;&amp; sl0) || tp === entry) return [];
+  const g = side === &#x27;BUY&#x27; ? 1 : -1, dTp = Math.abs(tp - entry), out = [];
+  if (g * (tp - entry) &lt;= 0) return [];
+  const r2 = x =&gt; Math.round(x * 1000) / 1000;
+  if (t.s1 &amp;&amp; t.s1.on &amp;&amp; g * (entry - sl0) &gt; 0) out.push({ n: 1, at: r2(entry + g * dTp * t.s1.at / 100), sl: r2(entry - g * Math.abs(entry - sl0) * t.s1.sl / 100) });
+  if (t.s2 &amp;&amp; t.s2.on) out.push({ n: 2, at: r2(entry + g * dTp * t.s2.at / 100), sl: r2(entry + g * dTp * t.s2.lock / 100) });
+  return out;
+}
+// Xem trước theo SL/TP đang nhập ở khung Đặt lệnh
+function trPreview() {
+  const el = $(&#x27;trPreview&#x27;);
+  if (!el) return;
+  const t = trFromInputs();
+  const sl = ordNum(&#x27;ordSl&#x27;), tp = ordNum(&#x27;ordTp&#x27;);
+  const entry = $(&#x27;ordKind&#x27;).value === &#x27;market&#x27; ? ordChartPrice() : ordNum(&#x27;ordPx&#x27;);
+  if (!(sl &gt; 0) || !(tp &gt; 0) || !(entry &gt; 0)) { el.textContent = &#x27;Nhập SL và TP ở trên để xem trước các mức dời SL.&#x27;; return; }
+  const side = sl &lt; entry ? &#x27;BUY&#x27; : &#x27;SELL&#x27;;
+  const plan = trPlan(side, entry, tp, sl, t);
+  if (!plan.length) { el.textContent = &#x27;SL/TP đang nhập chưa đúng phía của lệnh &#x27; + side + &#x27; (giá vào khoảng &#x27; + entry + &#x27;).&#x27;; return; }
+  const pip = x =&gt; Math.abs(x).toFixed(2) + &#x27; giá ≈ &#x27; + Math.round(Math.abs(x) * 10) + &#x27; pip&#x27;;
+  el.textContent = &#x27;Xem trước lệnh &#x27; + side + &#x27; vào khoảng &#x27; + entry + &#x27; · SL &#x27; + sl + &#x27; · TP &#x27; + tp + &#x27;: &#x27; + plan.map(st =&gt; &#x27;giá tới &#x27; + st.at + &#x27; → SL &#x27; + st.sl +
+    (st.n === 1 ? &#x27; (rủi ro còn &#x27; + pip(entry - st.sl) + &#x27;)&#x27; : &#x27; (khoá lãi &#x27; + pip(st.sl - entry) + &#x27;)&#x27;)).join(&#x27;; &#x27;) + (t.on ? &#x27;.&#x27; : &#x27;. (Chưa bật: tích ô ở trên rồi bấm Lưu.)&#x27;);
+}
+function trRender() {
+  if (!$(&#x27;trOn&#x27;) || !alCfg || !alCfg.trail) return;
+  const t = alCfg.trail;
+  $(&#x27;trSum&#x27;).textContent = trSummary(t);
+  if (trDirty) return;                    // đang sửa dở: không ghi đè chữ đang gõ
+  $(&#x27;trOn&#x27;).checked = !!t.on;
+  $(&#x27;trS1&#x27;).checked = !t.s1 || t.s1.on !== false;
+  $(&#x27;trS2&#x27;).checked = !t.s2 || t.s2.on !== false;
+  if (t.s1) { $(&#x27;trS1At&#x27;).value = String(t.s1.at); $(&#x27;trS1Sl&#x27;).value = String(t.s1.sl); }
+  if (t.s2) { $(&#x27;trS2At&#x27;).value = String(t.s2.at); $(&#x27;trS2Lock&#x27;).value = String(t.s2.lock); }
+  trPreview();
+}
+async function trSave() {
+  const c = vpsConn();
+  if (!c) { trSay(&#x27;Chưa kết nối VPS.&#x27;, &#x27;err&#x27;); return; }
+  if (trBusy) return;
+  const t = trFromInputs();
+  for (const v of [t.s1.at, t.s1.sl, t.s2.at, t.s2.lock]) if (!Number.isFinite(v)) { trSay(&#x27;Nhập số cho các ô phần trăm.&#x27;, &#x27;err&#x27;); return; }
+  trBusy = true;
+  trSay(&#x27;Đang lưu lên VPS...&#x27;);
+  try {
+    alCfg = await ordPost(c.base, c.token, &#x27;/alerts&#x27;, { trail: t });
+    trDirty = false;
+    trRender();
+    alRender();
+    trSay(t.on ? &#x27;Đã bật: VPS tự dời SL (&#x27; + trSummary(alCfg.trail).replace(&#x27;đang bật · &#x27;, &#x27;&#x27;) + &#x27;).&#x27; : &#x27;Đã tắt tự dời SL.&#x27;, &#x27;ok&#x27;);
+  } catch (err) {
+    trSay(/50[01]|404/.test(err.message || &#x27;&#x27;) ? &#x27;Cần cầu nối VPS bản mới: chạy lại cai_dat.ps1 trên VPS rồi mở lại XIKE Bridge.&#x27; : (err.message || &#x27;Lỗi không rõ.&#x27;), &#x27;err&#x27;);
+  } finally { trBusy = false; }
+}
+function trBind() {
+  if (!$(&#x27;trOn&#x27;)) return;
+  for (const id of [&#x27;trOn&#x27;, &#x27;trS1&#x27;, &#x27;trS1At&#x27;, &#x27;trS1Sl&#x27;, &#x27;trS2&#x27;, &#x27;trS2At&#x27;, &#x27;trS2Lock&#x27;]) {
+    $(id).addEventListener(&#x27;input&#x27;, () =&gt; { trDirty = true; trPreview(); });
+    $(id).addEventListener(&#x27;change&#x27;, () =&gt; { trDirty = true; trPreview(); });
+  }
+  for (const id of [&#x27;ordSl&#x27;, &#x27;ordTp&#x27;, &#x27;ordPx&#x27;, &#x27;ordKind&#x27;]) if ($(id)) $(id).addEventListener(&#x27;input&#x27;, trPreview);
+  if ($(&#x27;ordKind&#x27;)) $(&#x27;ordKind&#x27;).addEventListener(&#x27;change&#x27;, trPreview);
+  $(&#x27;trSave&#x27;).addEventListener(&#x27;click&#x27;, trSave);
+  $(&#x27;trBox&#x27;).addEventListener(&#x27;toggle&#x27;, () =&gt; { if ($(&#x27;trBox&#x27;).open) { trPreview(); alLoad(true); } });
+  trPreview();
 }
 
 function start(st) {
@@ -4846,6 +5074,24 @@ else xkBoot();
     <div id="mt5Help" class="mt5-help" hidden></div>
     <div class="acct-pos" id="tradePos"></div>
     <div class="acct-pos" id="tradeOrders"></div>
+    <details class="tr-more tr-trail" id="trBox">
+      <summary>🛡️ Tự dời SL <span id="trSum" class="tr-sum">đang tắt</span></summary>
+      <label class="tr-on"><input type="checkbox" id="trOn"> VPS tự dời SL cho mọi lệnh đang mở có SL và TP (chạy cả khi tắt app)</label>
+      <label class="tr-on"><input type="checkbox" id="trS1" checked> Bước 1: giảm rủi ro</label>
+      <div class="tr-row">
+        <label class="tr-f">Khi giá đi được (% quãng tới TP)<input id="trS1At" type="text" inputmode="decimal" value="50"></label>
+        <label class="tr-f">SL còn (% khoảng SL ban đầu, 0 = hoà vốn)<input id="trS1Sl" type="text" inputmode="decimal" value="50"></label>
+      </div>
+      <label class="tr-on"><input type="checkbox" id="trS2" checked> Bước 2: khoá lãi</label>
+      <div class="tr-row">
+        <label class="tr-f">Khi giá đi được (% quãng tới TP)<input id="trS2At" type="text" inputmode="decimal" value="66.7"></label>
+        <label class="tr-f">SL lên khoá lãi (% quãng tới TP)<input id="trS2Lock" type="text" inputmode="decimal" value="33.3"></label>
+      </div>
+      <div class="tr-row"><button type="button" id="trSave" class="tr-calc">💾 Lưu lên VPS</button></div>
+      <p class="note" id="trPreview"></p>
+      <p class="note" id="trMsg" hidden></p>
+      <p class="note">Mặc định: giá đi 1/2 quãng tới TP thì SL còn 1/2 khoảng ban đầu; đi 2/3 quãng thì SL lên khoá lãi 1/3 TP. SL chỉ được dời về phía an toàn, không bao giờ nới ra xa. Áp dụng cho cả lệnh đặt tay trên MT5.</p>
+    </details>
     <details class="tr-more">
       <summary>Tuỳ chọn</summary>
       <div class="tr-row">
@@ -5042,6 +5288,18 @@ else xkBoot();
         <label class="vchk"><input type="checkbox" id="alTrix"> TRIX 25/15</label>
         <label class="vchk"><input type="checkbox" id="alStoch"> Stoch RSI PRO</label>
       </div>
+      <h3 class="acct-sub">🛰️ Lệnh đang chạy</h3>
+      <label class="vchk"><input type="checkbox" id="alWatch"> Theo dõi lệnh đang mở (VPS phân tích cả khi tắt app)</label>
+      <div class="al-sig">
+        <label class="vchk"><input type="checkbox" id="alWatchTp"> 🎯 Báo khi giá sắp chạm TP</label>
+        <label class="vchk"><input type="checkbox" id="alWatchRev"> ⚠️ Báo khi giá có thể quay đầu ngược lệnh</label>
+        <div class="al-news-opt al-watch-opt">
+          <label>Sắp chạm TP khi đi được<select id="alWatchPct"><option value="70">70%</option><option value="80" selected>80%</option><option value="90">90%</option></select></label>
+          <label>Khung phân tích quay đầu<select id="alWatchTf"><option value="M5">M5</option><option value="M15" selected>M15</option><option value="M30">M30</option><option value="H1">H1</option></select></label>
+        </div>
+        <label class="vchk"><input type="checkbox" id="alWatchAI"> 🤖 AI tự phân tích lệnh khi có cảnh báo (lúc app đang mở)</label>
+      </div>
+      <p class="hint">Quay đầu = nhiều chỉ báo cùng đi ngược lệnh trên nến vừa đóng: giá đóng qua EMA 34, MACD, TRIX, Stoch RSI, nến nhấn chìm hoặc rút râu, phá đáy/đỉnh gần nhất. Mức <b>chú ý</b> khi giá đã đóng qua EMA 34, mức <b>mạnh</b> khi EMA 34 đã cắt EMA 80. Chỉ là cảnh báo sớm, không tự đóng lệnh.</p>
       <h3 class="acct-sub">📰 Tin kinh tế mạnh</h3>
       <label class="vchk"><input type="checkbox" id="alNews"> Báo trước khi tin mạnh ra (và nhắc lại trước 5 phút)</label>
       <div class="al-news-opt">
@@ -5448,6 +5706,10 @@ function show(name) {
   }
   if (name === "rules" && !rulesLoaded) loadRules();
   if (name === "chat") scrollLogEnd();
+  // Vào Biểu đồ hoặc Chat: nếu VPS vừa cảnh báo lệnh có thể quay đầu thì AI tự phân tích (khi đã bật)
+  if (name === "chart" || name === "chat") {
+    setTimeout(() => { try { const f = fw(); if (f && typeof f.watchPoll === "function") f.watchPoll(); } catch (e) { /* bỏ qua */ } }, 900);
+  }
   // Tab Cài đặt có phần tài khoản MT5: báo khung biểu đồ bật/tắt làm mới số liệu
   try {
     const fw = $("xauFrame").contentWindow;
@@ -5579,21 +5841,29 @@ function nativeAlerts(on, topic, server) {
 }
 
 // 🤖 AI: phân tích bằng dữ liệu nến và chỉ báo XIKE (không cần ảnh)
-async function runAI() {
-  if (chatBusy) { show("chat"); hint("AI đang trả lời câu trước, đợi xong rồi bấm lại."); return; }
+// focus (không bắt buộc): { text, label, query, tf } để AI xem riêng một lệnh đang mở.
+// Trả true nếu đã bắt đầu phân tích.
+async function runAI(focus) {
+  if (focus && !focus.text) focus = null;          // gọi từ nút bấm: tham số là sự kiện click
+  if (chatBusy) { if (!focus || !focus.auto) { show("chat"); hint("AI đang trả lời câu trước, đợi xong rồi bấm lại."); } return false; }
   const w = fw();
-  if (!w || typeof w.aiSnapshot !== "function") { show("chat"); hint("Biểu đồ XIKE chưa sẵn sàng, thử lại sau vài giây."); return; }
+  if (!w || typeof w.aiSnapshot !== "function") { if (!focus || !focus.auto) { show("chat"); hint("Biểu đồ XIKE chưa sẵn sàng, thử lại sau vài giây."); } return false; }
+  // Cảnh báo theo khung nào thì AI đọc khung đó
+  if (focus && focus.tf && typeof w.xkSetTf === "function") { try { w.xkSetTf(focus.tf); } catch (e) { /* giữ khung đang xem */ } }
   // Lấy lệnh đang mở mới nhất để AI nhận định cả lệnh (tối đa 4 giây)
   if (typeof w.aiPosRefresh === "function") {
     $("actAI").disabled = true;
     try { await Promise.race([w.aiPosRefresh(), new Promise((r) => setTimeout(r, 4000))]); } catch (e) { /* bỏ qua */ }
     $("actAI").disabled = false;
   }
+  // AI tự chạy: cần khung biểu đồ hiện ra để chụp (đang ở Chat thì chuyển qua Biểu đồ một chút, xong quay lại Chat)
+  if (focus && focus.auto && current !== "chart") { show("chart"); await new Promise((r) => setTimeout(r, 700)); }
   const snap = w.aiSnapshot();
-  if (snap.error) { openSettings("data"); showNote("tdMsg", snap.error, "warn"); return; }
+  if (snap.error) { if (!focus || !focus.auto) { openSettings("data"); showNote("tdMsg", snap.error, "warn"); } return false; }
   $("actAI").disabled = true;
   $("actAI").textContent = "🤖 Đang…";
-  sendLive(Object.assign({ type: "xk-analyze" }, snap));
+  sendLive(Object.assign({ type: "xk-analyze" }, snap), focus);
+  return true;
 }
 
 // 📊 Chỉ báo: bảng tín hiệu XIKE của nến mới nhất
@@ -6265,16 +6535,18 @@ async function send(analyze) {
 }
 
 // Nhận gói dữ liệu từ biểu đồ (nút 🤖 AI), gửi số liệu cho AI, vẽ kết quả lên ảnh biểu đồ đúng thang giá
-async function sendLive(snap) {
+async function sendLive(snap, focus) {
   if (chatBusy) { show("chat"); hint("AI đang trả lời câu trước, đợi xong rồi bấm lại."); return; }
-  const note = $("msg").value.trim();
-  const text = LIVE_PROMPT + (note ? "\n\nGhi chú của tôi: " + note : "") + "\n\nDỮ LIỆU:\n" + snap.text;
+  // Xem riêng một lệnh: không lấy (và không xoá) chữ đang gõ dở trong ô chat
+  const note = focus ? "" : $("msg").value.trim();
+  const text = LIVE_PROMPT + (focus ? "\n\n" + focus.text : "") + (note ? "\n\nGhi chú của tôi: " + note : "") + "\n\nDỮ LIỆU:\n" + snap.text;
   let thumb = "";
   try { thumb = (await shrink(snap.image, 900, 0.8)).dataUrl; } catch (e) { thumb = ""; }
-  const entry = { role: "user", text, display: "📈 Phân tích dữ liệu live " + snap.tf + (note ? " · " + note : ""), thumb, full: snap.image, t: Date.now() };
+  const label = focus ? focus.label + " · " + snap.tf : "📈 Phân tích dữ liệu live " + snap.tf + (note ? " · " + note : "");
+  const entry = { role: "user", text, display: label, thumb, full: snap.image, t: Date.now() };
   history.push(entry);
   const bubble = addToLog(messageEl(entry));
-  $("msg").value = "";
+  if (!focus) $("msg").value = "";
   growComposer();
   setChatBusy(true);
   const waiting = addToLog(typingEl("AI đang đọc dữ liệu " + snap.tf + "…"));
@@ -6287,7 +6559,7 @@ async function sendLive(snap) {
   try {
     const r = await api("chat", {
       history: recent, imageB64: "", imageMime: "", analyze: true,
-      query: note || ANALYZE_QUERY, extraContext: extra
+      query: (focus && focus.query) || note || ANALYZE_QUERY, extraContext: extra
     });
     const ex = extractDraw(r.text);
     const reply = { role: "model", text: ex.clean, model: r.model, rules: r.rules || [], note: r.note || "", t: Date.now() };
@@ -6318,7 +6590,7 @@ async function sendLive(snap) {
     waiting.remove();
     bubble.remove();
     history.pop();
-    $("msg").value = note;
+    if (!focus) $("msg").value = note;
     growComposer();
     addToLog(errorEl(e.message));
   } finally {

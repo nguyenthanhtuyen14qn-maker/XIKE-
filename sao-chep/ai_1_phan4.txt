@@ -1,3 +1,31 @@
+function xkBarFrom(o) {
+  if (!o || typeof o !== &#x27;object&#x27;) return null;
+  const b = { t: Math.floor(Number(o.t)), o: Number(o.o), h: Number(o.h), l: Number(o.l), c: Number(o.c), v: Number(o.v) || 0 };
+  if (![b.t, b.o, b.h, b.l, b.c].every(Number.isFinite)) return null;
+  b.h = Math.max(b.h, b.o, b.c);
+  b.l = Math.min(b.l, b.o, b.c);
+  return b;
+}
+
+let XK_SAVE_LAZY = false, xkSavedAt = 0;
+function xkSaveBars() {
+  if (!XK_APP) return;
+  if (XK_SAVE_LAZY &amp;&amp; Date.now() - xkSavedAt &lt; 30000) return;
+  xkSavedAt = Date.now();
+  try { localStorage.setItem(XK_STORE, JSON.stringify({ sec: baseSec, name: baseName, bars: BASE.slice(-XK_KEEP) })); }
+  catch (err) { /* hết bộ nhớ: biểu đồ vẫn chạy, chỉ không lưu được */ }
+}
+
+function xkLoadBars() {
+  try {
+    const v = JSON.parse(localStorage.getItem(XK_STORE) || &#x27;null&#x27;);
+    const bars = v &amp;&amp; Array.isArray(v.bars) ? v.bars.map(xkBarFrom).filter(Boolean) : [];
+    if (!bars.length) return false;
+    setBase(bars, v.name || &#x27;Live XAUUSD&#x27;);
+    return hasData;
+  } catch (err) { return false; }
+}
+
 // Nhận một nến đã đóng từ app: cùng thời điểm thì thay nến cuối, mới hơn thì thêm vào cuối.
 function xkUpsertBar(o) {
   const b = xkBarFrom(o);
@@ -72,6 +100,24 @@ else xkBoot();
     <div id="mt5Help" class="mt5-help" hidden></div>
     <div class="acct-pos" id="tradePos"></div>
     <div class="acct-pos" id="tradeOrders"></div>
+    <details class="tr-more tr-trail" id="trBox">
+      <summary>🛡️ Tự dời SL <span id="trSum" class="tr-sum">đang tắt</span></summary>
+      <label class="tr-on"><input type="checkbox" id="trOn"> VPS tự dời SL cho mọi lệnh đang mở có SL và TP (chạy cả khi tắt app)</label>
+      <label class="tr-on"><input type="checkbox" id="trS1" checked> Bước 1: giảm rủi ro</label>
+      <div class="tr-row">
+        <label class="tr-f">Khi giá đi được (% quãng tới TP)<input id="trS1At" type="text" inputmode="decimal" value="50"></label>
+        <label class="tr-f">SL còn (% khoảng SL ban đầu, 0 = hoà vốn)<input id="trS1Sl" type="text" inputmode="decimal" value="50"></label>
+      </div>
+      <label class="tr-on"><input type="checkbox" id="trS2" checked> Bước 2: khoá lãi</label>
+      <div class="tr-row">
+        <label class="tr-f">Khi giá đi được (% quãng tới TP)<input id="trS2At" type="text" inputmode="decimal" value="66.7"></label>
+        <label class="tr-f">SL lên khoá lãi (% quãng tới TP)<input id="trS2Lock" type="text" inputmode="decimal" value="33.3"></label>
+      </div>
+      <div class="tr-row"><button type="button" id="trSave" class="tr-calc">💾 Lưu lên VPS</button></div>
+      <p class="note" id="trPreview"></p>
+      <p class="note" id="trMsg" hidden></p>
+      <p class="note">Mặc định: giá đi 1/2 quãng tới TP thì SL còn 1/2 khoảng ban đầu; đi 2/3 quãng thì SL lên khoá lãi 1/3 TP. SL chỉ được dời về phía an toàn, không bao giờ nới ra xa. Áp dụng cho cả lệnh đặt tay trên MT5.</p>
+    </details>
     <details class="tr-more">
       <summary>Tuỳ chọn</summary>
       <div class="tr-row">
@@ -268,6 +314,18 @@ else xkBoot();
         <label class="vchk"><input type="checkbox" id="alTrix"> TRIX 25/15</label>
         <label class="vchk"><input type="checkbox" id="alStoch"> Stoch RSI PRO</label>
       </div>
+      <h3 class="acct-sub">🛰️ Lệnh đang chạy</h3>
+      <label class="vchk"><input type="checkbox" id="alWatch"> Theo dõi lệnh đang mở (VPS phân tích cả khi tắt app)</label>
+      <div class="al-sig">
+        <label class="vchk"><input type="checkbox" id="alWatchTp"> 🎯 Báo khi giá sắp chạm TP</label>
+        <label class="vchk"><input type="checkbox" id="alWatchRev"> ⚠️ Báo khi giá có thể quay đầu ngược lệnh</label>
+        <div class="al-news-opt al-watch-opt">
+          <label>Sắp chạm TP khi đi được<select id="alWatchPct"><option value="70">70%</option><option value="80" selected>80%</option><option value="90">90%</option></select></label>
+          <label>Khung phân tích quay đầu<select id="alWatchTf"><option value="M5">M5</option><option value="M15" selected>M15</option><option value="M30">M30</option><option value="H1">H1</option></select></label>
+        </div>
+        <label class="vchk"><input type="checkbox" id="alWatchAI"> 🤖 AI tự phân tích lệnh khi có cảnh báo (lúc app đang mở)</label>
+      </div>
+      <p class="hint">Quay đầu = nhiều chỉ báo cùng đi ngược lệnh trên nến vừa đóng: giá đóng qua EMA 34, MACD, TRIX, Stoch RSI, nến nhấn chìm hoặc rút râu, phá đáy/đỉnh gần nhất. Mức <b>chú ý</b> khi giá đã đóng qua EMA 34, mức <b>mạnh</b> khi EMA 34 đã cắt EMA 80. Chỉ là cảnh báo sớm, không tự đóng lệnh.</p>
       <h3 class="acct-sub">📰 Tin kinh tế mạnh</h3>
       <label class="vchk"><input type="checkbox" id="alNews"> Báo trước khi tin mạnh ra (và nhắc lại trước 5 phút)</label>
       <div class="al-news-opt">
@@ -674,6 +732,10 @@ function show(name) {
   }
   if (name === "rules" && !rulesLoaded) loadRules();
   if (name === "chat") scrollLogEnd();
+  // Vào Biểu đồ hoặc Chat: nếu VPS vừa cảnh báo lệnh có thể quay đầu thì AI tự phân tích (khi đã bật)
+  if (name === "chart" || name === "chat") {
+    setTimeout(() => { try { const f = fw(); if (f && typeof f.watchPoll === "function") f.watchPoll(); } catch (e) { /* bỏ qua */ } }, 900);
+  }
   // Tab Cài đặt có phần tài khoản MT5: báo khung biểu đồ bật/tắt làm mới số liệu
   try {
     const fw = $("xauFrame").contentWindow;
@@ -805,21 +867,29 @@ function nativeAlerts(on, topic, server) {
 }
 
 // 🤖 AI: phân tích bằng dữ liệu nến và chỉ báo XIKE (không cần ảnh)
-async function runAI() {
-  if (chatBusy) { show("chat"); hint("AI đang trả lời câu trước, đợi xong rồi bấm lại."); return; }
+// focus (không bắt buộc): { text, label, query, tf } để AI xem riêng một lệnh đang mở.
+// Trả true nếu đã bắt đầu phân tích.
+async function runAI(focus) {
+  if (focus && !focus.text) focus = null;          // gọi từ nút bấm: tham số là sự kiện click
+  if (chatBusy) { if (!focus || !focus.auto) { show("chat"); hint("AI đang trả lời câu trước, đợi xong rồi bấm lại."); } return false; }
   const w = fw();
-  if (!w || typeof w.aiSnapshot !== "function") { show("chat"); hint("Biểu đồ XIKE chưa sẵn sàng, thử lại sau vài giây."); return; }
+  if (!w || typeof w.aiSnapshot !== "function") { if (!focus || !focus.auto) { show("chat"); hint("Biểu đồ XIKE chưa sẵn sàng, thử lại sau vài giây."); } return false; }
+  // Cảnh báo theo khung nào thì AI đọc khung đó
+  if (focus && focus.tf && typeof w.xkSetTf === "function") { try { w.xkSetTf(focus.tf); } catch (e) { /* giữ khung đang xem */ } }
   // Lấy lệnh đang mở mới nhất để AI nhận định cả lệnh (tối đa 4 giây)
   if (typeof w.aiPosRefresh === "function") {
     $("actAI").disabled = true;
     try { await Promise.race([w.aiPosRefresh(), new Promise((r) => setTimeout(r, 4000))]); } catch (e) { /* bỏ qua */ }
     $("actAI").disabled = false;
   }
+  // AI tự chạy: cần khung biểu đồ hiện ra để chụp (đang ở Chat thì chuyển qua Biểu đồ một chút, xong quay lại Chat)
+  if (focus && focus.auto && current !== "chart") { show("chart"); await new Promise((r) => setTimeout(r, 700)); }
   const snap = w.aiSnapshot();
-  if (snap.error) { openSettings("data"); showNote("tdMsg", snap.error, "warn"); return; }
+  if (snap.error) { if (!focus || !focus.auto) { openSettings("data"); showNote("tdMsg", snap.error, "warn"); } return false; }
   $("actAI").disabled = true;
   $("actAI").textContent = "🤖 Đang…";
-  sendLive(Object.assign({ type: "xk-analyze" }, snap));
+  sendLive(Object.assign({ type: "xk-analyze" }, snap), focus);
+  return true;
 }
 
 // 📊 Chỉ báo: bảng tín hiệu XIKE của nến mới nhất
@@ -1491,16 +1561,18 @@ async function send(analyze) {
 }
 
 // Nhận gói dữ liệu từ biểu đồ (nút 🤖 AI), gửi số liệu cho AI, vẽ kết quả lên ảnh biểu đồ đúng thang giá
-async function sendLive(snap) {
+async function sendLive(snap, focus) {
   if (chatBusy) { show("chat"); hint("AI đang trả lời câu trước, đợi xong rồi bấm lại."); return; }
-  const note = $("msg").value.trim();
-  const text = LIVE_PROMPT + (note ? "\n\nGhi chú của tôi: " + note : "") + "\n\nDỮ LIỆU:\n" + snap.text;
+  // Xem riêng một lệnh: không lấy (và không xoá) chữ đang gõ dở trong ô chat
+  const note = focus ? "" : $("msg").value.trim();
+  const text = LIVE_PROMPT + (focus ? "\n\n" + focus.text : "") + (note ? "\n\nGhi chú của tôi: " + note : "") + "\n\nDỮ LIỆU:\n" + snap.text;
   let thumb = "";
   try { thumb = (await shrink(snap.image, 900, 0.8)).dataUrl; } catch (e) { thumb = ""; }
-  const entry = { role: "user", text, display: "📈 Phân tích dữ liệu live " + snap.tf + (note ? " · " + note : ""), thumb, full: snap.image, t: Date.now() };
+  const label = focus ? focus.label + " · " + snap.tf : "📈 Phân tích dữ liệu live " + snap.tf + (note ? " · " + note : "");
+  const entry = { role: "user", text, display: label, thumb, full: snap.image, t: Date.now() };
   history.push(entry);
   const bubble = addToLog(messageEl(entry));
-  $("msg").value = "";
+  if (!focus) $("msg").value = "";
   growComposer();
   setChatBusy(true);
   const waiting = addToLog(typingEl("AI đang đọc dữ liệu " + snap.tf + "…"));
@@ -1513,7 +1585,7 @@ async function sendLive(snap) {
   try {
     const r = await api("chat", {
       history: recent, imageB64: "", imageMime: "", analyze: true,
-      query: note || ANALYZE_QUERY, extraContext: extra
+      query: (focus && focus.query) || note || ANALYZE_QUERY, extraContext: extra
     });
     const ex = extractDraw(r.text);
     const reply = { role: "model", text: ex.clean, model: r.model, rules: r.rules || [], note: r.note || "", t: Date.now() };
@@ -1544,7 +1616,7 @@ async function sendLive(snap) {
     waiting.remove();
     bubble.remove();
     history.pop();
-    $("msg").value = note;
+    if (!focus) $("msg").value = note;
     growComposer();
     addToLog(errorEl(e.message));
   } finally {

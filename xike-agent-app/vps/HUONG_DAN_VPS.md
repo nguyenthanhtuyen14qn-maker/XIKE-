@@ -121,6 +121,22 @@ Cầu nối (chế độ MT5) tự theo dõi trên VPS, kể cả khi app XIKE �
 Cài app **ntfy** (CH Play), bấm **+**, nhập đúng **tên kênh** hiện trong app XIKE → ⚙️ Cài đặt → 🔔 Cảnh báo, rồi bấm **Gửi thử**.
 Tên kênh lưu trong `C:\xike\vps\canh_bao.json`. Ai biết tên kênh thì đọc được thông báo, nên giữ kín như mật khẩu.
 
+## Lệnh đang chạy: sắp chạm TP, có thể quay đầu, tự dời SL
+VPS theo dõi mọi lệnh đang mở (kể cả lệnh đặt tay trên MT5), chạy cả khi tắt app:
+- 🎯 **Sắp chạm TP**: giá đi được 80% quãng từ giá vào tới TP (chọn 70/80/90% trong ⚙️ Cài đặt → 🔔 Cảnh báo → Lệnh đang chạy).
+- ⚠️ **Có thể quay đầu**: chấm điểm trên nến vừa đóng (mặc định M15). Các dấu hiệu ngược lệnh gồm:
+  - giá đóng qua EMA 34, MACD qua signal, TRIX qua đường tín hiệu (mỗi dấu hiệu 1 điểm);
+  - Stoch RSI quay đầu từ vùng quá mua hoặc quá bán, nến nhấn chìm, nến rút râu tại đỉnh hoặc đáy, phá đáy/đỉnh 10 nến (mỗi dấu hiệu 1 điểm);
+  - EMA 34 qua EMA 80 (2 điểm).
+
+  Từ 3 điểm (giá đã đóng qua EMA 34) thì báo mức **chú ý**, từ 5 điểm thì báo mức **mạnh**. Mỗi lần vượt ngưỡng báo một lần, không báo lặp mỗi nến.
+- 🤖 Bấm **🤖 AI** dưới lệnh để AI phân tích riêng lệnh đó: giữ, dời SL hoà vốn, chốt một phần hay đóng. Bật **AI tự phân tích** thì khi có cảnh báo quay đầu và app đang mở ở Biểu đồ hoặc Chat, AI tự phân tích một lần.
+- 🛡️ **Tự dời SL** (mặc định tắt, bật trong 💰 Đặt lệnh → 🛡️ Tự dời SL). VPS sửa SL thật trên tài khoản:
+  - bước 1: giá đi **1/2** quãng tới TP thì SL dời về còn **1/2** khoảng SL ban đầu;
+  - bước 2: giá đi **2/3** quãng tới TP thì SL lên **khoá lãi 1/3** quãng TP.
+
+  Các mức % chỉnh được. SL chỉ được dời về phía an toàn, không bao giờ nới ra xa. SL ban đầu của từng lệnh lưu ở `tu_doi_sl.json`, nên VPS khởi động lại cũng không dời nhầm. MT5 từ chối (thị trường đóng, tắt Algo Trading) thì app báo một lần và VPS tự thử lại sau mỗi 30 giây.
+
 ## Lỗi thường gặp
 | App báo | Cách sửa |
 |---|---|

@@ -227,6 +227,8 @@ def positions():
         "type": "BUY" if p.type == mt5.POSITION_TYPE_BUY else "SELL",
         "volume": p.volume, "price_open": p.price_open, "price_current": p.price_current,
         "sl": p.sl, "tp": p.tp, "profit": p.profit, "swap": p.swap, "time": p.time,
+        # phân tích của luồng cảnh báo: % đã đi tới TP, dấu hiệu quay đầu gần nhất
+        "watch": ALERTS.watch_info(p.ticket) if ALERTS else None,
     } for p in ps])
 
 
