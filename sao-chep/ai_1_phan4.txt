@@ -533,52 +533,52 @@ function toggleTrade() {
 
 // 📲 Mở app MetaTrader 5 trên điện thoại để đặt lệnh tay.
 // Lệnh tay không bị chặn như lệnh tự động (tài khoản bị tắt giao dịch thuật toán vẫn đặt tay được).
-// Cần app hỗ trợ lệnh "openApp" (Kotlin, xem web/MO_MT5.md); chưa có thì hiện lệnh điền sẵn để chép qua MT5.
+// Trang mở link aixike://open-app?...; MainActivity.kt bắt link này và mở MT5 (chưa cài thì mở CH Play).
+// App bản cũ chưa bắt link: không có gì xảy ra, trang hiện lệnh điền sẵn để tự chép qua MT5.
 const MT5_PKG = "net.metaquotes.metatrader5";
 const MT5_STORE = "https://play.google.com/store/apps/details?id=" + MT5_PKG;
 function ordSummary() {
   const v = (id) => String(($(id) && $(id).value) || "").trim();
-  const side = $("ordBuy") && $("ordBuy").classList.contains("arm") ? "BUY" : $("ordSell") && $("ordSell").classList.contains("arm") ? "SELL" : "BUY/SELL";
-  return side + " " + (v("ordSym") || "XAUUSD") + " · " + (v("ordVol") || "0.01") + " lot · SL " + (v("ordSl") || "—") + " · TP " + (v("ordTp") || "—");
+  return (v("ordSym") || "XAUUSD") + " · " + (v("ordVol") || "0.01") + " lot · SL " + (v("ordSl") || "—") + " · TP " + (v("ordTp") || "—");
 }
-function mt5Help(html) {
+function mt5Help(html, order) {
   const box = $("mt5Help");
   box.innerHTML = html;
   box.hidden = false;
+  const o = $("mt5Order");
+  if (o) o.textContent = order;
   const cp = $("mt5Copy");
   if (cp) {
     cp.addEventListener("click", async () => {
-      const txt = $("mt5Order").textContent;
-      try { await navigator.clipboard.writeText(txt); cp.textContent = "✓ Đã chép"; }
+      try { await navigator.clipboard.writeText(order); cp.textContent = "✓ Đã chép"; }
       catch (e) { cp.textContent = "Chạm giữ dòng lệnh để chép"; }
     });
   }
   const cl = $("mt5Close");
   if (cl) cl.addEventListener("click", () => { box.hidden = true; });
 }
-async function openMt5() {
-  const order = ordSummary();
-  const btn = $("ordMt5");
+function openMt5() {
+  const order = ordSummary(), btn = $("ordMt5");
+  let left = false;
+  const onHide = () => { if (document.hidden) left = true; };
+  document.addEventListener("visibilitychange", onHide);
   btn.disabled = true;
-  try {
-    const r = await Promise.race([
-      api("openApp", { package: MT5_PKG, fallback: MT5_STORE }),
-      new Promise((_, rej) => setTimeout(() => rej(new Error("hết giờ")), 2500)),
-    ]);
-    mt5Help(r === "store"
-      ? "Chưa cài MetaTrader 5: đã mở CH Play để cài. Cài xong, đăng nhập tài khoản Exness rồi bấm lại nút này."
-      : "Đã mở MT5. Lệnh cần đặt:<span class=\"mt5-order\" id=\"mt5Order\"></span>Trong MT5: chọn mã → <b>Giao dịch / Trade</b> → nhập lot, SL, TP → bấm Mua hoặc Bán.");
-  } catch (e) {
-    mt5Help("<b>App XIKE bản hiện tại chưa tự mở được app khác.</b> Mở app <b>MetaTrader 5</b> trên điện thoại (cài từ CH Play nếu chưa có), " +
-      "đăng nhập tài khoản Exness (số tài khoản, mật khẩu giao dịch, server), rồi đặt lệnh:" +
-      "<span class=\"mt5-order\" id=\"mt5Order\"></span>" +
-      "Lệnh tay trong MT5 không bị chặn như lệnh tự động. Muốn nút này mở thẳng MT5: thêm lệnh <b>openApp</b> vào code Kotlin của app (hướng dẫn trong web/MO_MT5.md)." +
-      "<div class=\"row\"><button type=\"button\" class=\"mini\" id=\"mt5Copy\">📋 Chép lệnh</button><button type=\"button\" class=\"mini\" id=\"mt5Close\">Đóng</button></div>");
-  } finally {
+  try { location.href = "aixike://open-app?package=" + MT5_PKG + "&fallback=" + encodeURIComponent(MT5_STORE); }
+  catch (e) { /* trình duyệt thường: không mở được */ }
+  const tail = "<div class=\"row\"><button type=\"button\" class=\"mini\" id=\"mt5Copy\">📋 Chép lệnh</button>" +
+    "<button type=\"button\" class=\"mini\" id=\"mt5Close\">Đóng</button></div>";
+  setTimeout(() => {
+    document.removeEventListener("visibilitychange", onHide);
     btn.disabled = false;
-    const o = $("mt5Order");
-    if (o) o.textContent = order;
-  }
+    if (left || document.hidden) {
+      mt5Help("Đã mở MetaTrader 5 (hoặc CH Play nếu máy chưa cài). Lệnh cần đặt:<span class=\"mt5-order\" id=\"mt5Order\"></span>" +
+        "Trong MT5: chọn mã → <b>Giao dịch / Trade</b> → nhập lot, SL, TP → bấm Mua hoặc Bán." + tail, order);
+    } else {
+      mt5Help("<b>Chưa mở được MT5 tự động</b> (app cần bản MainActivity.kt mới, xem web/MO_MT5.md). " +
+        "Tự mở app <b>MetaTrader 5</b> trên điện thoại, đăng nhập tài khoản Exness rồi đặt lệnh:" +
+        "<span class=\"mt5-order\" id=\"mt5Order\"></span>Lệnh tay trong MT5 không bị chặn như lệnh tự động." + tail, order);
+    }
+  }, 1500);
 }
 
 // 🤖 AI: phân tích bằng dữ liệu nến và chỉ báo XIKE (không cần ảnh)
