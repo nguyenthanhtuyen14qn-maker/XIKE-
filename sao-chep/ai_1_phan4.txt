@@ -1,87 +1,3 @@
-// Nhận một nến đã đóng từ app: cùng thời điểm thì thay nến cuối, mới hơn thì thêm vào cuối.
-function xkUpsertBar(o) {
-  const b = xkBarFrom(o);
-  if (!b) return false;
-  const step = Number(o.sec) || 0;
-  if (hasData &amp;&amp; step &amp;&amp; step !== baseSec) return false;     // khác khung đang vẽ: bỏ
-  const first = !hasData, n = BASE.length, last = n ? BASE[n - 1] : null;
-  if (!first &amp;&amp; last &amp;&amp; b.t &lt; last.t) return false;          // nến cũ hơn nến cuối: bỏ
-  const margin = first ? 4 : S.anchor - (n - 1);
-  const follow = first || (margin &gt;= -1 &amp;&amp; margin &lt;= 6);     // đang nhìn sát nến mới nhất thì giữ mép phải
-  if (first) {
-    BASE = [b]; baseSec = step || 60; baseName = &#x27;Live XAUUSD&#x27;; hasData = true;
-    const ok = TFS.filter(x =&gt; x.sec &gt;= baseSec);
-    if (ok.length &amp;&amp; !ok.some(x =&gt; x.id === S.tf)) S.tf = (ok.find(x =&gt; x.id === &#x27;M15&#x27;) || ok[0]).id;
-  } else if (last &amp;&amp; b.t === last.t) BASE[n - 1] = b;
-  else BASE.push(b);
-  cache = {}; dataGen += 1; legendKey = &#x27;&#x27;;
-  if (first) fitView();
-  else { if (follow) S.anchor = BASE.length - 1 + margin; clampAnchor(); }
-  xkSaveBars();
-  if (!$(&#x27;trade&#x27;).hidden) ordPrices();
-  updateTFButtons();
-  updateInfo();
-  say(&#x27;Live · &#x27; + BASE.length + &#x27; nến · nến mới nhất &#x27; + fmtTs(b.t, &#x27;dhm&#x27;));
-  schedule();
-  return true;
-}
-
-window.claude?.hot?.snapshot?.(snapshotState);
-function xkBoot() { window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {}); }
-if (XK_HOST &amp;&amp; XK_HOST.readyState === &#x27;loading&#x27;) XK_HOST.addEventListener(&#x27;DOMContentLoaded&#x27;, xkBoot);
-else xkBoot();
-&lt;/script&gt;
-&lt;/body&gt;
-&lt;/html&gt;
-"></iframe>
-  </div>
-  <div id="trade" class="trade" hidden>
-    <div class="tr-row">
-      <input id="ordSym" class="tr-sym" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" value="XAUUSD" aria-label="Mã (Exness Standard: XAUUSDm)" placeholder="XAUUSD hoặc XAUUSDm">
-      <div class="tr-lot" role="group" aria-label="Khối lượng">
-        <button type="button" id="ordLotDn" aria-label="Giảm lot">−</button>
-        <input id="ordVol" type="text" inputmode="decimal" value="0.01" aria-label="Khối lượng (lot)">
-        <button type="button" id="ordLotUp" aria-label="Tăng lot">+</button>
-      </div>
-      <label class="tr-on"><input type="checkbox" id="ordEnable"> Bật</label>
-    </div>
-    <div class="tr-row">
-      <label class="tr-f">SL<input id="ordSl" type="text" inputmode="decimal" placeholder="bắt buộc"></label>
-      <label class="tr-f">TP<input id="ordTp" type="text" inputmode="decimal" placeholder="có thể trống"></label>
-    </div>
-    <div class="tr-side">
-      <button type="button" id="ordSell" disabled><b>SELL</b><small id="ordSellPx">—</small></button>
-      <button type="button" id="ordBuy" disabled><b>BUY</b><small id="ordBuyPx">—</small></button>
-    </div>
-    <p class="note ord-msg" id="ordMsg">Đặt lệnh đang tắt.</p>
-    <div class="acct-pos" id="tradePos"></div>
-    <details class="tr-more">
-      <summary>Tuỳ chọn</summary>
-      <div class="tr-row">
-        <label class="tr-f">Lot tối đa<input id="ordMax" type="text" inputmode="decimal" value="0.10"></label>
-        <label class="tr-f">Ghi chú<input id="ordNote" type="text" autocomplete="off" maxlength="20" placeholder="XIKE"></label>
-      </div>
-      <p class="note">Lệnh thị trường qua VPS trong Cài đặt. Bấm BUY/SELL một lần để xem lại, bấm lần nữa trong 6 giây mới gửi. Giá trên nút là giá đóng nến mới nhất của biểu đồ, giá khớp thật do MT5 quyết định.</p>
-    </details>
-  </div>
-  <div class="chart-actions" role="toolbar" aria-label="Công cụ biểu đồ">
-    <button type="button" id="actAI">🤖 AI</button>
-    <button type="button" id="actInd">📊 Chỉ báo</button>
-    <button type="button" id="actOrd">💰 Đặt lệnh</button>
-    <button type="button" id="actDraw">✏️ Ẩn vẽ</button>
-  </div>
-  <!-- Bảng tín hiệu XIKE -->
-  <div id="sigSheet" class="sig-sheet" hidden>
-    <div class="sig-head">
-      <b>Chỉ báo XIKE</b>
-      <span id="sigSrc" class="sig-src"></span>
-      <button type="button" id="sigClose" class="mini">✕</button>
-    </div>
-    <div id="sigTfs" class="sig-tfs"></div>
-    <div id="sigBody" class="sig-body"></div>
-  </div>
-</section>
-
 <!-- QUY TẮC -->
 <section id="view-rules" class="view">
   <div class="scroll">
@@ -613,6 +529,56 @@ function toggleTrade() {
       if (!panel.hidden && !w.mtVps()) w.ordSay("Chưa kết nối VPS: vào ⚙️ Cài đặt, nhập địa chỉ VPS, token và đăng nhập MT5.", "err");
     }
   } catch (e) { /* khung chưa sẵn sàng */ }
+}
+
+// 📲 Mở app MetaTrader 5 trên điện thoại để đặt lệnh tay.
+// Lệnh tay không bị chặn như lệnh tự động (tài khoản bị tắt giao dịch thuật toán vẫn đặt tay được).
+// Cần app hỗ trợ lệnh "openApp" (Kotlin, xem web/MO_MT5.md); chưa có thì hiện lệnh điền sẵn để chép qua MT5.
+const MT5_PKG = "net.metaquotes.metatrader5";
+const MT5_STORE = "https://play.google.com/store/apps/details?id=" + MT5_PKG;
+function ordSummary() {
+  const v = (id) => String(($(id) && $(id).value) || "").trim();
+  const side = $("ordBuy") && $("ordBuy").classList.contains("arm") ? "BUY" : $("ordSell") && $("ordSell").classList.contains("arm") ? "SELL" : "BUY/SELL";
+  return side + " " + (v("ordSym") || "XAUUSD") + " · " + (v("ordVol") || "0.01") + " lot · SL " + (v("ordSl") || "—") + " · TP " + (v("ordTp") || "—");
+}
+function mt5Help(html) {
+  const box = $("mt5Help");
+  box.innerHTML = html;
+  box.hidden = false;
+  const cp = $("mt5Copy");
+  if (cp) {
+    cp.addEventListener("click", async () => {
+      const txt = $("mt5Order").textContent;
+      try { await navigator.clipboard.writeText(txt); cp.textContent = "✓ Đã chép"; }
+      catch (e) { cp.textContent = "Chạm giữ dòng lệnh để chép"; }
+    });
+  }
+  const cl = $("mt5Close");
+  if (cl) cl.addEventListener("click", () => { box.hidden = true; });
+}
+async function openMt5() {
+  const order = ordSummary();
+  const btn = $("ordMt5");
+  btn.disabled = true;
+  try {
+    const r = await Promise.race([
+      api("openApp", { package: MT5_PKG, fallback: MT5_STORE }),
+      new Promise((_, rej) => setTimeout(() => rej(new Error("hết giờ")), 2500)),
+    ]);
+    mt5Help(r === "store"
+      ? "Chưa cài MetaTrader 5: đã mở CH Play để cài. Cài xong, đăng nhập tài khoản Exness rồi bấm lại nút này."
+      : "Đã mở MT5. Lệnh cần đặt:<span class=\"mt5-order\" id=\"mt5Order\"></span>Trong MT5: chọn mã → <b>Giao dịch / Trade</b> → nhập lot, SL, TP → bấm Mua hoặc Bán.");
+  } catch (e) {
+    mt5Help("<b>App XIKE bản hiện tại chưa tự mở được app khác.</b> Mở app <b>MetaTrader 5</b> trên điện thoại (cài từ CH Play nếu chưa có), " +
+      "đăng nhập tài khoản Exness (số tài khoản, mật khẩu giao dịch, server), rồi đặt lệnh:" +
+      "<span class=\"mt5-order\" id=\"mt5Order\"></span>" +
+      "Lệnh tay trong MT5 không bị chặn như lệnh tự động. Muốn nút này mở thẳng MT5: thêm lệnh <b>openApp</b> vào code Kotlin của app (hướng dẫn trong web/MO_MT5.md)." +
+      "<div class=\"row\"><button type=\"button\" class=\"mini\" id=\"mt5Copy\">📋 Chép lệnh</button><button type=\"button\" class=\"mini\" id=\"mt5Close\">Đóng</button></div>");
+  } finally {
+    btn.disabled = false;
+    const o = $("mt5Order");
+    if (o) o.textContent = order;
+  }
 }
 
 // 🤖 AI: phân tích bằng dữ liệu nến và chỉ báo XIKE (không cần ảnh)
@@ -1747,6 +1713,7 @@ function bind() {
   $("actInd").addEventListener("click", openIndicators);
   $("sigClose").addEventListener("click", () => toggleSignals(false));
   $("actOrd").addEventListener("click", toggleTrade);
+  $("ordMt5").addEventListener("click", openMt5);
   $("actDraw").addEventListener("click", toggleDrawBar);
   syncDrawBtn();
 
