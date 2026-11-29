@@ -287,7 +287,7 @@ async function oandaFetch(cfg, size) {
 async function vpsFetch(cfg, size) {
   const acc = acctStored();
   const base = acctBase(acc.url), token = String(acc.token || &#x27;&#x27;);
-  if (!base || !token) throw new Error(&#x27;Chưa có địa chỉ VPS và token. Nhập ở thẻ Tài khoản MT5 (qua VPS) bên dưới.&#x27;);
+  if (!base || !token) throw new Error(&#x27;Chưa có địa chỉ VPS và token. Nhập ở mục 🏦 Tài khoản (⚙️ Cài đặt).&#x27;);
   const q = new URLSearchParams({ tf: cfg.tf, count: String(Math.min(5000, size)) });
   if (cfg.sym) q.set(&#x27;symbol&#x27;, cfg.sym);
   const { res, data } = await fdGet(base + &#x27;/candles?&#x27; + q.toString(), { &#x27;X-Token&#x27;: token }, &#x27;VPS&#x27;);
@@ -333,7 +333,7 @@ const fdReady = cfg =&gt; (cfg.prov === &#x27;oanda&#x27; ? !!cfg.oaKey : cfg.pr
 const fdLabel = cfg =&gt; &#x27;Live &#x27; + FD_NAME[cfg.prov || &#x27;twelve&#x27;] + &#x27; &#x27; + (cfg.sym || cfg.symShown || &#x27;&#x27;);
 async function tdLoadClick() {
   const cfg = tdRead();
-  if (!fdReady(cfg)) { tdSay(cfg.prov === &#x27;oanda&#x27; ? &#x27;Dán token OANDA trước.&#x27; : cfg.prov === &#x27;vps&#x27; ? &#x27;Nhập địa chỉ VPS và token ở thẻ Tài khoản MT5 (qua VPS), bấm Lưu và kết nối, rồi tải nến.&#x27; : &#x27;Dán khoá API Twelve Data trước.&#x27;, &#x27;err&#x27;); return; }
+  if (!fdReady(cfg)) { tdSay(cfg.prov === &#x27;oanda&#x27; ? &#x27;Dán token OANDA trước.&#x27; : cfg.prov === &#x27;vps&#x27; ? &#x27;Nhập địa chỉ VPS và token ở mục 🏦 Tài khoản, bấm Lưu và kết nối, rồi quay lại đây tải nến.&#x27; : &#x27;Dán khoá API Twelve Data trước.&#x27;, &#x27;err&#x27;); return; }
   try { localStorage.setItem(TD_KEY, JSON.stringify(cfg)); } catch (err) { /* không lưu được: vẫn dùng trong phiên */ }
   $(&#x27;tdEvery&#x27;).value = String(cfg.every);
   clearInterval(tdTimer);
@@ -1440,5 +1440,24 @@ function xkBarFrom(o) {
   b.h = Math.max(b.h, b.o, b.c);
   b.l = Math.min(b.l, b.o, b.c);
   return b;
+}
+
+let XK_SAVE_LAZY = false, xkSavedAt = 0;
+function xkSaveBars() {
+  if (!XK_APP) return;
+  if (XK_SAVE_LAZY &amp;&amp; Date.now() - xkSavedAt &lt; 30000) return;
+  xkSavedAt = Date.now();
+  try { localStorage.setItem(XK_STORE, JSON.stringify({ sec: baseSec, name: baseName, bars: BASE.slice(-XK_KEEP) })); }
+  catch (err) { /* hết bộ nhớ: biểu đồ vẫn chạy, chỉ không lưu được */ }
+}
+
+function xkLoadBars() {
+  try {
+    const v = JSON.parse(localStorage.getItem(XK_STORE) || &#x27;null&#x27;);
+    const bars = v &amp;&amp; Array.isArray(v.bars) ? v.bars.map(xkBarFrom).filter(Boolean) : [];
+    if (!bars.length) return false;
+    setBase(bars, v.name || &#x27;Live XAUUSD&#x27;);
+    return hasData;
+  } catch (err) { return false; }
 }
 

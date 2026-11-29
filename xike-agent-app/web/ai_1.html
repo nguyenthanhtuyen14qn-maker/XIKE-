@@ -244,6 +244,8 @@ body.chart-full .chart-actions { display: none; }
 #alertsCard .vchk input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--gold); }
 .al-sig { padding-left: 26px; }
 .al-in { flex: 1 1 120px; min-width: 0; margin: 0; }
+/* Cài đặt: 4 mục, chỉ hiện mục đang chọn */
+.set-pane[hidden] { display: none !important; }
 .al-news-opt { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 6px; }
 .al-news-opt label { margin: 0; font-size: 12px; }
 .al-news-opt select { padding: 8px 6px; font-size: 13px; }
@@ -3595,7 +3597,7 @@ async function oandaFetch(cfg, size) {
 async function vpsFetch(cfg, size) {
   const acc = acctStored();
   const base = acctBase(acc.url), token = String(acc.token || &#x27;&#x27;);
-  if (!base || !token) throw new Error(&#x27;Chưa có địa chỉ VPS và token. Nhập ở thẻ Tài khoản MT5 (qua VPS) bên dưới.&#x27;);
+  if (!base || !token) throw new Error(&#x27;Chưa có địa chỉ VPS và token. Nhập ở mục 🏦 Tài khoản (⚙️ Cài đặt).&#x27;);
   const q = new URLSearchParams({ tf: cfg.tf, count: String(Math.min(5000, size)) });
   if (cfg.sym) q.set(&#x27;symbol&#x27;, cfg.sym);
   const { res, data } = await fdGet(base + &#x27;/candles?&#x27; + q.toString(), { &#x27;X-Token&#x27;: token }, &#x27;VPS&#x27;);
@@ -3641,7 +3643,7 @@ const fdReady = cfg =&gt; (cfg.prov === &#x27;oanda&#x27; ? !!cfg.oaKey : cfg.pr
 const fdLabel = cfg =&gt; &#x27;Live &#x27; + FD_NAME[cfg.prov || &#x27;twelve&#x27;] + &#x27; &#x27; + (cfg.sym || cfg.symShown || &#x27;&#x27;);
 async function tdLoadClick() {
   const cfg = tdRead();
-  if (!fdReady(cfg)) { tdSay(cfg.prov === &#x27;oanda&#x27; ? &#x27;Dán token OANDA trước.&#x27; : cfg.prov === &#x27;vps&#x27; ? &#x27;Nhập địa chỉ VPS và token ở thẻ Tài khoản MT5 (qua VPS), bấm Lưu và kết nối, rồi tải nến.&#x27; : &#x27;Dán khoá API Twelve Data trước.&#x27;, &#x27;err&#x27;); return; }
+  if (!fdReady(cfg)) { tdSay(cfg.prov === &#x27;oanda&#x27; ? &#x27;Dán token OANDA trước.&#x27; : cfg.prov === &#x27;vps&#x27; ? &#x27;Nhập địa chỉ VPS và token ở mục 🏦 Tài khoản, bấm Lưu và kết nối, rồi quay lại đây tải nến.&#x27; : &#x27;Dán khoá API Twelve Data trước.&#x27;, &#x27;err&#x27;); return; }
   try { localStorage.setItem(TD_KEY, JSON.stringify(cfg)); } catch (err) { /* không lưu được: vẫn dùng trong phiên */ }
   $(&#x27;tdEvery&#x27;).value = String(cfg.every);
   clearInterval(tdTimer);
@@ -4907,7 +4909,8 @@ else xkBoot();
 <!-- CÀI ĐẶT -->
 <section id="view-settings" class="view">
   <div class="scroll">
-    <!-- KẾT NỐI: nguồn dữ liệu biểu đồ và tài khoản MT5 (phần xử lý chạy trong khung biểu đồ) -->
+    <!-- 4 mục, chọn bằng thanh nút ở dưới (giống thanh nút của tab Biểu đồ) -->
+    <div class="set-pane" data-pane="data">
     <div class="card" id="feed">
       <h2>Nguồn dữ liệu biểu đồ</h2>
       <p class="hint">Nến XAU/USD thật cho tab Biểu đồ và cho nút 🤖 AI.</p>
@@ -4925,7 +4928,7 @@ else xkBoot();
         </label>
       </div>
       <div id="fdVps" hidden>
-        <p class="hint"><b>Giá đúng tài khoản giao dịch của bạn</b>: nến lấy từ cầu nối VPS (chế độ Exness API hoặc MT5). Dùng địa chỉ và token ở thẻ <b>Tài khoản MT5 (qua VPS)</b> bên dưới, không cần khoá riêng. Mã để trống thì VPS dùng mã đầu tiên trong XIKE_SYMBOLS (ví dụ XAUUSDm).</p>
+        <p class="hint"><b>Giá đúng tài khoản giao dịch của bạn</b>: nến lấy từ cầu nối VPS (chế độ Exness API hoặc MT5). Dùng địa chỉ và token ở mục <b>🏦 Tài khoản</b>, không cần khoá riêng. Mã để trống thì VPS dùng mã đầu tiên trong XIKE_SYMBOLS (ví dụ XAUUSDm).</p>
       </div>
       <div id="fdOanda">
         <p class="hint"><b>Giá XAU/USD thật của OANDA</b> (cùng giá OANDA:XAUUSD trên TradingView): biểu đồ, chỉ báo và 🤖 AI tính trên đúng nến bạn đang xem. Tạo token ở OANDA, mục Manage API Access. Nên dùng tài khoản <b>demo (practice)</b>: giá vẫn là giá thật, còn token OANDA có quyền giao dịch nên dùng demo cho an toàn; app chỉ dùng để đọc giá.</p>
@@ -4965,6 +4968,9 @@ else xkBoot();
       </details>
     </div>
 
+    </div>
+
+    <div class="set-pane" data-pane="acct" hidden>
     <div class="card" id="acct">
       <h2>Tài khoản MT5 (qua VPS)</h2>
       <p class="hint">Địa chỉ và token của cầu nối VPS. Dùng cho khung Đặt lệnh dưới biểu đồ.</p>
@@ -5010,6 +5016,9 @@ else xkBoot();
       <div class="acct-pos" id="acctHist"></div>
     </div>
 
+    </div>
+
+    <div class="set-pane" data-pane="alert" hidden>
     <div class="card" id="alertsCard">
       <h2>🔔 Cảnh báo về điện thoại</h2>
       <p class="hint">VPS tự theo dõi và gửi thông báo qua app <b>ntfy</b> (miễn phí trên CH Play), kể cả khi app XIKE đang tắt. Cài ntfy → bấm <b>+</b> → nhập đúng <b>tên kênh</b> dưới đây → Subscribe. Giữ kín tên kênh như mật khẩu.</p>
@@ -5048,9 +5057,12 @@ else xkBoot();
         <button type="button" id="alAdd" class="btn gold">Thêm</button>
       </div>
       <div class="acct-pos" id="alList"></div>
-      <p class="note info" id="alMsg">Kết nối VPS ở thẻ trên để bật cảnh báo.</p>
+      <p class="note info" id="alMsg">Kết nối VPS ở mục 🏦 Tài khoản để bật cảnh báo.</p>
     </div>
 
+    </div>
+
+    <div class="set-pane" data-pane="keys" hidden>
     <div class="card">
       <h2>Khoá và kết nối</h2>
       <p class="hint">Khoá chỉ lưu trong app trên máy này, không nằm trong code. Ô khoá để trống thì giữ khoá cũ.</p>
@@ -5105,6 +5117,13 @@ else xkBoot();
       <pre id="sqlBox" class="sql"></pre>
       <button id="sqlCopy" class="btn block">Sao chép SQL</button>
     </div>
+    </div>
+  </div>
+  <div class="chart-actions set-tabs" role="tablist" aria-label="Mục cài đặt">
+    <button type="button" data-set="data">📈 Dữ liệu</button>
+    <button type="button" data-set="acct">🏦 Tài khoản</button>
+    <button type="button" data-set="alert">🔔 Cảnh báo</button>
+    <button type="button" data-set="keys">🔑 Khoá AI</button>
   </div>
 </section>
 
@@ -5392,6 +5411,21 @@ function toggleZoom(ev) {
 const VIEWS = ["chart", "chat", "rules", "settings"];
 let current = "chat";
 
+// Tab Cài đặt chia 4 mục: Dữ liệu, Tài khoản, Cảnh báo, Khoá AI. Nhớ mục đang mở.
+const SET_TABS = ["data", "acct", "alert", "keys"], SET_KEY = "xike-set-tab";
+function setTab(name) {
+  if (!SET_TABS.includes(name)) name = "data";
+  for (const p of document.querySelectorAll("#view-settings .set-pane")) p.hidden = p.dataset.pane !== name;
+  for (const b of document.querySelectorAll("#view-settings .set-tabs button")) b.classList.toggle("on", b.dataset.set === name);
+  try { localStorage.setItem(SET_KEY, name); } catch (e) { /* bỏ qua */ }
+  const sc = document.querySelector("#view-settings .scroll");
+  if (sc) sc.scrollTop = 0;
+}
+function openSettings(tab) {
+  if (tab) setTab(tab);
+  show("settings");
+}
+
 function show(name) {
   current = name;
   if (name !== "chart" && document.body.classList.contains("chart-full")) setChartFull(false);
@@ -5543,7 +5577,7 @@ async function runAI() {
     $("actAI").disabled = false;
   }
   const snap = w.aiSnapshot();
-  if (snap.error) { show("settings"); showNote("setMsg", snap.error, "warn"); return; }
+  if (snap.error) { openSettings("data"); showNote("tdMsg", snap.error, "warn"); return; }
   $("actAI").disabled = true;
   $("actAI").textContent = "🤖 Đang…";
   sendLive(Object.assign({ type: "xk-analyze" }, snap));
@@ -6087,7 +6121,7 @@ function errorEl(message) {
     const b = document.createElement("button");
     b.className = "link";
     b.textContent = "Mở Cài đặt";
-    b.addEventListener("click", () => show("settings"));
+    b.addEventListener("click", () => openSettings("keys"));
     el.appendChild(b);
   }
   return el;
@@ -6445,7 +6479,7 @@ async function loadRules() {
       const b = document.createElement("button");
       b.className = "link";
       b.textContent = "Mở Cài đặt";
-      b.addEventListener("click", () => show("settings"));
+      b.addEventListener("click", () => openSettings("keys"));
       $("ruleList").appendChild(b);
     }
   }
@@ -6591,7 +6625,7 @@ async function loadSettings() {
     applySettings(s);
     if (!s.hasGemini && !s.hasClaude) {
       showNote("setIntro", "Nhập khoá Gemini hoặc khoá Claude để bắt đầu. Khoá Supabase cần cho phần quy tắc.", "info");
-      show("settings");
+      openSettings("keys");
     }
   } catch (e) {
     showNote("setMsg", e.message, "err");
@@ -6669,6 +6703,10 @@ function bind() {
   $("actInd").addEventListener("click", openIndicators);
   $("sigClose").addEventListener("click", () => toggleSignals(false));
   $("actOrd").addEventListener("click", toggleTrade);
+  for (const b of document.querySelectorAll("#view-settings .set-tabs button")) b.addEventListener("click", () => setTab(b.dataset.set));
+  let lastTab = "data";
+  try { lastTab = localStorage.getItem(SET_KEY) || "data"; } catch (e) { /* bỏ qua */ }
+  setTab(lastTab);
   $("ordMt5").addEventListener("click", openMt5);
   $("actDraw").addEventListener("click", toggleDrawBar);
   syncDrawBtn();
