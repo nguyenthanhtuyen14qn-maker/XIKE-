@@ -78,6 +78,16 @@ Cầu nối gọi thẳng API của Exness, VPS Linux hay Windows đều chạy 
 | Khoá chỉ đọc | Tạo khoá quyền Trading – Full để đặt lệnh |
 | Mã ... không được phép | Thêm mã vào `XIKE_SYMBOLS` |
 
+## Địa chỉ cố định miễn phí, không cần tên miền (Tailscale Funnel)
+Trên VPS (PowerShell Admin):
+```
+iwr -useb https://raw.githubusercontent.com/nguyenthanhtuyen14qn-maker/XIKE-/claude/new-session-seevus/xike-agent-app/vps/tailscale_co_dinh.ps1 | iex
+```
+- Cài Tailscale (dịch vụ Windows, tự chạy khi VPS bật).
+- Mở địa chỉ `https://login.tailscale.com/...` mà script in ra bằng Chrome trên VPS, đăng nhập bằng Google, bấm Connect.
+- Lần đầu có thể hiện thêm địa chỉ để bật Funnel: mở, bấm **Enable**.
+- Xong có địa chỉ cố định dạng `https://ten-may.tenmang.ts.net`. Nhập vào app một lần.
+
 ## Địa chỉ cố định (không cần thẻ quốc tế)
 1. Mua tên miền ở nhà cung cấp Việt Nam (Mắt Bão, PA Việt Nam, iNET, Tenten...), trả bằng chuyển khoản hoặc ví điện tử.
 2. Tạo tài khoản dash.cloudflare.com (miễn phí) → **Add a domain** → gõ tên miền → gói **Free**.

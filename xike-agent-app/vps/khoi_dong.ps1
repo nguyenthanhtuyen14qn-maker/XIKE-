@@ -26,6 +26,11 @@ if (-not (Get-Process python -ErrorAction SilentlyContinue)) {
 
 # 3a) Da cai duong ham co dinh (dich vu Windows "cloudflared", dia chi https://mt5.ten-mien...): chi can bat dich vu.
 #     Khong mo duong ham tam trycloudflare, khong gui dia chi moi (dia chi khong doi).
+# Da co dia chi co dinh qua Tailscale Funnel (tailscale_co_dinh.ps1): Tailscale tu chay, khong can duong ham tam
+if (Test-Path "$dir\DIA_CHI_CO_DINH.txt") {
+  Note ('Dia chi co dinh (Tailscale): ' + (Get-Content "$dir\DIA_CHI_CO_DINH.txt" -Raw).Trim())
+  exit 0
+}
 $svc = Get-Service cloudflared -ErrorAction SilentlyContinue
 if ($svc) {
   if ($svc.Status -ne 'Running') { Start-Service cloudflared }
