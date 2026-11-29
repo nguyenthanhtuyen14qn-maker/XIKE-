@@ -1,12 +1,3 @@
-function xkBarFrom(o) {
-  if (!o || typeof o !== &#x27;object&#x27;) return null;
-  const b = { t: Math.floor(Number(o.t)), o: Number(o.o), h: Number(o.h), l: Number(o.l), c: Number(o.c), v: Number(o.v) || 0 };
-  if (![b.t, b.o, b.h, b.l, b.c].every(Number.isFinite)) return null;
-  b.h = Math.max(b.h, b.o, b.c);
-  b.l = Math.min(b.l, b.o, b.c);
-  return b;
-}
-
 let XK_SAVE_LAZY = false, xkSavedAt = 0;
 function xkSaveBars() {
   if (!XK_APP) return;
@@ -269,6 +260,8 @@ else xkBoot();
       <h2>🔔 Cảnh báo về điện thoại</h2>
       <p class="hint">VPS tự theo dõi và gửi thông báo qua app <b>ntfy</b> (miễn phí trên CH Play), kể cả khi app XIKE đang tắt. Cài ntfy → bấm <b>+</b> → nhập đúng <b>tên kênh</b> dưới đây → Subscribe. Giữ kín tên kênh như mật khẩu.</p>
       <div class="acct-br-row al-topic"><span>Tên kênh</span><b id="alTopic">Chưa kết nối VPS</b></div>
+      <label class="vchk"><input type="checkbox" id="alApp"> 📲 Hiện thông báo ngay trong app XIKE (nổi trên màn hình, kể cả khi app tắt, không cần app ntfy)</label>
+      <p class="hint" id="alAppHint" hidden>Lần đầu điện thoại hỏi quyền thông báo: bấm <b>Cho phép</b>. Nên vào Cài đặt điện thoại → Ứng dụng → AI XIKE → Pin → <b>Không hạn chế</b> để Android không tắt XIKE khi chạy ngầm. Đã đăng ký kênh trong app ntfy thì huỷ bên đó để khỏi nhận 2 lần.</p>
       <div class="row">
         <button type="button" id="alCopy" class="btn">📋 Chép tên kênh</button>
         <button type="button" id="alTest" class="btn">Gửi thử</button>
@@ -737,6 +730,15 @@ function openMt5() {
         "<span class=\"mt5-order\" id=\"mt5Order\"></span>Lệnh tay trong MT5 không bị chặn như lệnh tự động." + tail, order);
     }
   }, 1500);
+}
+
+// 📲 Bật/tắt thông báo hệ thống của app (AlertService.kt trong app Android).
+// MainActivity.kt bắt link aixike://alerts?...; app bản cũ không bắt thì link không làm gì.
+function nativeAlerts(on, topic, server) {
+  try {
+    location.href = "aixike://alerts?on=" + (on ? 1 : 0) + "&topic=" + encodeURIComponent(topic || "") +
+      "&server=" + encodeURIComponent(server || "https://ntfy.sh");
+  } catch (e) { /* trình duyệt thường: bỏ qua */ }
 }
 
 // 🤖 AI: phân tích bằng dữ liệu nến và chỉ báo XIKE (không cần ảnh)

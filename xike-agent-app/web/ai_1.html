@@ -4428,6 +4428,24 @@ function alRender() {
 function alRemember() {
   if (!alCfg || !alCfg.topic) return;
   try { localStorage.setItem(AL_KEY, JSON.stringify({ topic: alCfg.topic, server: alCfg.server || &#x27;https://ntfy.sh&#x27; })); } catch (err) { /* bỏ qua */ }
+  alAppSync(false);
+}
+// Thông báo hệ thống của app: gửi cấu hình cho app Android khi bật/tắt hoặc khi đổi kênh
+const AL_APP_KEY = &#x27;xike-app-notify-v1&#x27;;
+function alAppState() {
+  try { return JSON.parse(localStorage.getItem(AL_APP_KEY) || &#x27;null&#x27;) || { on: false, sent: &#x27;&#x27; }; } catch (err) { return { on: false, sent: &#x27;&#x27; }; }
+}
+function alAppSync(force) {
+  const st = alAppState();
+  if ($(&#x27;alApp&#x27;)) { $(&#x27;alApp&#x27;).checked = !!st.on; $(&#x27;alAppHint&#x27;).hidden = !st.on; }
+  const topic = alCfg &amp;&amp; alCfg.topic, server = (alCfg &amp;&amp; alCfg.server) || &#x27;https://ntfy.sh&#x27;;
+  const key = (st.on ? 1 : 0) + &#x27;|&#x27; + (topic || &#x27;&#x27;) + &#x27;|&#x27; + server;
+  if (!force &amp;&amp; key === st.sent) return;
+  if (!force &amp;&amp; !st.on &amp;&amp; !st.sent) return;       // chưa từng bật: không cần báo app
+  if (st.on &amp;&amp; !topic) return;                    // chưa biết tên kênh: chờ lần Làm mới
+  try { window.parent.nativeAlerts(st.on, topic || &#x27;&#x27;, server); } catch (err) { return; }
+  st.sent = key;
+  try { localStorage.setItem(AL_APP_KEY, JSON.stringify(st)); } catch (err) { /* bỏ qua */ }
 }
 async function alLoad(force) {
   const c = vpsConn();
@@ -4469,6 +4487,17 @@ function alBind() {
     try { await navigator.clipboard.writeText(t); alSay(&#x27;Đã chép tên kênh. Dán vào app ntfy (nút +).&#x27;, &#x27;ok&#x27;); }
     catch (err) { alSay(&#x27;Chạm giữ tên kênh để chép.&#x27;, &#x27;warn&#x27;); }
   });
+  if ($(&#x27;alApp&#x27;)) {
+    alAppSync(false);
+    $(&#x27;alApp&#x27;).addEventListener(&#x27;change&#x27;, () =&gt; {
+      const st = alAppState();
+      st.on = $(&#x27;alApp&#x27;).checked;
+      try { localStorage.setItem(AL_APP_KEY, JSON.stringify(st)); } catch (err) { /* bỏ qua */ }
+      if (st.on &amp;&amp; !(alCfg &amp;&amp; alCfg.topic)) { alSay(&#x27;Bấm Làm mới để lấy tên kênh, rồi bật lại ô này.&#x27;, &#x27;warn&#x27;); $(&#x27;alApp&#x27;).checked = false; st.on = false; try { localStorage.setItem(AL_APP_KEY, JSON.stringify(st)); } catch (err) { /* bỏ qua */ } return; }
+      alAppSync(true);
+      alSay(st.on ? &#x27;Đã bật thông báo trong app XIKE. Bấm Gửi thử để kiểm tra (cần bản app có AlertService.kt).&#x27; : &#x27;Đã tắt thông báo trong app XIKE.&#x27;, &#x27;ok&#x27;);
+    });
+  }
   $(&#x27;alPos&#x27;).addEventListener(&#x27;change&#x27;, () =&gt; alPost({ positions: $(&#x27;alPos&#x27;).checked }, $(&#x27;alPos&#x27;).checked ? &#x27;Sẽ báo khi lệnh mở và đóng.&#x27; : &#x27;Đã tắt báo lệnh.&#x27;));
   for (const id of [&#x27;alSig&#x27;, &#x27;alTf&#x27;, &#x27;alEma&#x27;, &#x27;alTrix&#x27;, &#x27;alStoch&#x27;]) {
     $(id).addEventListener(&#x27;change&#x27;, () =&gt; alPost(alSignals(), $(&#x27;alSig&#x27;).checked ? &#x27;Đã lưu: báo tín hiệu khung &#x27; + $(&#x27;alTf&#x27;).value + &#x27;.&#x27; : &#x27;Đã tắt báo tín hiệu.&#x27;));
@@ -4877,6 +4906,8 @@ else xkBoot();
       <h2>🔔 Cảnh báo về điện thoại</h2>
       <p class="hint">VPS tự theo dõi và gửi thông báo qua app <b>ntfy</b> (miễn phí trên CH Play), kể cả khi app XIKE đang tắt. Cài ntfy → bấm <b>+</b> → nhập đúng <b>tên kênh</b> dưới đây → Subscribe. Giữ kín tên kênh như mật khẩu.</p>
       <div class="acct-br-row al-topic"><span>Tên kênh</span><b id="alTopic">Chưa kết nối VPS</b></div>
+      <label class="vchk"><input type="checkbox" id="alApp"> 📲 Hiện thông báo ngay trong app XIKE (nổi trên màn hình, kể cả khi app tắt, không cần app ntfy)</label>
+      <p class="hint" id="alAppHint" hidden>Lần đầu điện thoại hỏi quyền thông báo: bấm <b>Cho phép</b>. Nên vào Cài đặt điện thoại → Ứng dụng → AI XIKE → Pin → <b>Không hạn chế</b> để Android không tắt XIKE khi chạy ngầm. Đã đăng ký kênh trong app ntfy thì huỷ bên đó để khỏi nhận 2 lần.</p>
       <div class="row">
         <button type="button" id="alCopy" class="btn">📋 Chép tên kênh</button>
         <button type="button" id="alTest" class="btn">Gửi thử</button>
@@ -5345,6 +5376,15 @@ function openMt5() {
         "<span class=\"mt5-order\" id=\"mt5Order\"></span>Lệnh tay trong MT5 không bị chặn như lệnh tự động." + tail, order);
     }
   }, 1500);
+}
+
+// 📲 Bật/tắt thông báo hệ thống của app (AlertService.kt trong app Android).
+// MainActivity.kt bắt link aixike://alerts?...; app bản cũ không bắt thì link không làm gì.
+function nativeAlerts(on, topic, server) {
+  try {
+    location.href = "aixike://alerts?on=" + (on ? 1 : 0) + "&topic=" + encodeURIComponent(topic || "") +
+      "&server=" + encodeURIComponent(server || "https://ntfy.sh");
+  } catch (e) { /* trình duyệt thường: bỏ qua */ }
 }
 
 // 🤖 AI: phân tích bằng dữ liệu nến và chỉ báo XIKE (không cần ảnh)

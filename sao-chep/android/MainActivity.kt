@@ -109,6 +109,9 @@ class MainActivity : Activity() {
         loadPage(journalView, "index.html")
         loadPage(aiView, "ai.html")
 
+        // Cảnh báo XIKE trên màn hình: chạy dịch vụ nếu đã bật trong thẻ 🔔 Cảnh báo
+        AlertService.start(this)
+
         tabJournal.setOnClickListener { showTab(false) }
         tabAi.setOnClickListener { showTab(true) }
         showTab(savedInstanceState?.getBoolean("showingAi") ?: false)
@@ -164,6 +167,16 @@ class MainActivity : Activity() {
                 // Nút "📲 Mở MT5": aixike://open-app?package=...&fallback=...
                 if (url.scheme == "aixike" && url.host == "open-app") {
                     openOtherApp(url.getQueryParameter("package") ?: "", url.getQueryParameter("fallback") ?: "")
+                    return true
+                }
+                // Ô "Hiện thông báo ngay trong app XIKE": aixike://alerts?on=1&topic=...&server=...
+                if (url.scheme == "aixike" && url.host == "alerts") {
+                    AlertService.configure(
+                        this@MainActivity,
+                        url.getQueryParameter("on") == "1",
+                        url.getQueryParameter("topic") ?: "",
+                        url.getQueryParameter("server") ?: "https://ntfy.sh"
+                    )
                     return true
                 }
                 if (url.scheme == "http" || url.scheme == "https") {

@@ -1,111 +1,3 @@
-/* ===== Gắn sự kiện và khởi động ===== */
-function bindUI() {
-  $(&#x27;bFile&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; $(&#x27;picker&#x27;).click());
-  $(&#x27;picker&#x27;).addEventListener(&#x27;change&#x27;, () =&gt; {
-    const f = $(&#x27;picker&#x27;).files &amp;&amp; $(&#x27;picker&#x27;).files[0];
-    if (!f) return;
-    const rd = new FileReader();
-    rd.onload = () =&gt; {
-      try { setBase(parseCSV(String(rd.result)), f.name); }
-      catch (err) { say(&#x27;Lỗi đọc file: &#x27; + err.message); }
-      $(&#x27;picker&#x27;).value = &#x27;&#x27;;
-    };
-    rd.onerror = () =&gt; say(&#x27;Không đọc được file này.&#x27;);
-    rd.readAsText(f);
-  });
-  $(&#x27;bDemo&#x27;).addEventListener(&#x27;click&#x27;, loadDemo);
-  $(&#x27;bType&#x27;).addEventListener(&#x27;click&#x27;, toggleCtype);
-  $(&#x27;bCur&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; setMode(&#x27;pan&#x27;));
-  $(&#x27;bSig&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; { closeSheet(); try { window.parent.toggleSignals(true); } catch (err) { /* bỏ qua */ } });
-  $(&#x27;bFull&#x27;).addEventListener(&#x27;click&#x27;, toggleFull);
-  $(&#x27;bFan&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; setMode(S.mode === &#x27;fan&#x27; ? &#x27;pan&#x27; : &#x27;fan&#x27;));
-  $(&#x27;bHl&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; setMode(S.mode === &#x27;hline&#x27; ? &#x27;pan&#x27; : &#x27;hline&#x27;));
-  $(&#x27;bDraw&#x27;).addEventListener(&#x27;click&#x27;, drawSheetOpen);
-  bindDraw();
-  $(&#x27;bClr&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; {
-    if (S.drawings.length) { lastDel = { items: S.drawings.map((d, idx) =&gt; ({ d, idx })) }; showUndo(&#x27;Đã xóa toàn bộ hình vẽ.&#x27;); }
-    selDraw = null;
-    S.drawings = [];
-    S.pendingFan = null;
-    S.pendingDraw = [];
-    saveDrawings();
-    say(&#x27;Đã xóa toàn bộ hình vẽ.&#x27;);
-    schedule();
-  });
-  $(&#x27;bBlock&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; {
-    S.showBlock = !S.showBlock;
-    setOn(&#x27;bBlock&#x27;, S.showBlock);
-    legendKey = &#x27;&#x27;;
-    schedule();
-  });
-  $(&#x27;bSet&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; {
-    const panel = $(&#x27;settings&#x27;);
-    panel.hidden = !panel.hidden;
-    setOn(&#x27;bSet&#x27;, !panel.hidden);
-    resize();
-    acctPanelChanged(acctWanted());
-    updateInfo();
-  });
-  $(&#x27;bOrd&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; {
-    const panel = $(&#x27;trade&#x27;);
-    panel.hidden = !panel.hidden;
-    setOn(&#x27;bOrd&#x27;, !panel.hidden);
-    resize();
-    ordPrices();
-    acctPanelChanged(acctWanted());
-    if (!panel.hidden &amp;&amp; !mtVps()) ordSay(&#x27;Chưa kết nối VPS: vào Cài đặt, nhập địa chỉ VPS, token và đăng nhập MT5.&#x27;, &#x27;err&#x27;);
-  });
-  $(&#x27;ordLotDn&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; ordStep(-1));
-  if ($(&#x27;ordKind&#x27;)) {
-    $(&#x27;ordKind&#x27;).addEventListener(&#x27;change&#x27;, ordKindChange);
-    $(&#x27;ordPx&#x27;).addEventListener(&#x27;input&#x27;, () =&gt; { if (ordArm) { ordDisarm(); ordSay(&#x27;Đã đổi giá đặt: bấm lại BUY hoặc SELL.&#x27;); } });
-    $(&#x27;ordCalc&#x27;).addEventListener(&#x27;click&#x27;, ordCalcLot);
-  }
-  alBind();
-  $(&#x27;ordLotUp&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; ordStep(1));
-  $(&#x27;iTz&#x27;).addEventListener(&#x27;change&#x27;, applyTz);
-  for (const [id, k] of [[&#x27;vInds&#x27;, &#x27;inds&#x27;], [&#x27;vOhlc&#x27;, &#x27;ohlc&#x27;]]) {
-    $(id).addEventListener(&#x27;change&#x27;, () =&gt; { VIEW[k] = $(id).checked; saveView(); syncLegendBtn(); legendKey = &#x27;&#x27;; schedule(); });
-  }
-  $(&#x27;bLegend&#x27;).addEventListener(&#x27;click&#x27;, toggleLegendInds);
-  $(&#x27;bAuto&#x27;).addEventListener(&#x27;click&#x27;, yAuto);
-  $(&#x27;acctSave&#x27;).addEventListener(&#x27;click&#x27;, acctSaveClick);
-  $(&#x27;acctRefresh&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; acctRefresh());
-  $(&#x27;fdProv&#x27;).addEventListener(&#x27;change&#x27;, fdProvChange);
-  $(&#x27;tdLoad&#x27;).addEventListener(&#x27;click&#x27;, tdLoadClick);
-  for (const id of [&#x27;tdKey&#x27;, &#x27;oaKey&#x27;]) $(id).addEventListener(&#x27;keydown&#x27;, e =&gt; { if (e.key === &#x27;Enter&#x27;) { e.preventDefault(); tdLoadClick(); } });
-  $(&#x27;tdStop&#x27;).addEventListener(&#x27;click&#x27;, tdStopClick);
-  $(&#x27;bAI&#x27;).addEventListener(&#x27;click&#x27;, aiClick);
-  $(&#x27;mtLoginBtn&#x27;).addEventListener(&#x27;click&#x27;, mtLoginClick);
-  $(&#x27;mtLogoutBtn&#x27;).addEventListener(&#x27;click&#x27;, mtLogoutClick);
-  $(&#x27;mtPass&#x27;).addEventListener(&#x27;keydown&#x27;, e =&gt; { if (e.key === &#x27;Enter&#x27;) mtLoginClick(); });
-  $(&#x27;ordEnable&#x27;).addEventListener(&#x27;change&#x27;, () =&gt; { ordSync(); if (acctLast.positions) acctRenderPos(acctLast.positions, (acctLast.account &amp;&amp; acctLast.account.currency) || &#x27;&#x27;); });
-  $(&#x27;ordBuy&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; ordClick(&#x27;BUY&#x27;));
-  $(&#x27;ordSell&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; ordClick(&#x27;SELL&#x27;));
-  for (const id of [&#x27;ordSym&#x27;, &#x27;ordVol&#x27;, &#x27;ordSl&#x27;, &#x27;ordTp&#x27;, &#x27;ordMax&#x27;, &#x27;ordNote&#x27;]) {
-    $(id).addEventListener(&#x27;input&#x27;, () =&gt; { if (ordArm) { ordDisarm(); ordSay(&#x27;Đã đổi số liệu: bấm lại BUY hoặc SELL.&#x27;); } });
-    $(id).addEventListener(&#x27;change&#x27;, ordStore);
-  }
-
-  // Bảng chỉ báo
-  $(&#x27;bInd&#x27;).addEventListener(&#x27;click&#x27;, openSheet);
-  $(&#x27;sheetClose&#x27;).addEventListener(&#x27;click&#x27;, closeSheet);
-  $(&#x27;scrim&#x27;).addEventListener(&#x27;click&#x27;, closeSheet);
-  $(&#x27;sheetBack&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; showSheetView(&#x27;lib&#x27;));
-  $(&#x27;indSearch&#x27;).addEventListener(&#x27;input&#x27;, e =&gt; { libQuery = e.target.value; renderLib(); });
-  $(&#x27;edSave&#x27;).addEventListener(&#x27;click&#x27;, saveEditor);
-  $(&#x27;edReset&#x27;).addEventListener(&#x27;click&#x27;, resetEditor);
-  $(&#x27;edRemove&#x27;).addEventListener(&#x27;click&#x27;, removeEditing);
-  $(&#x27;legend&#x27;).addEventListener(&#x27;click&#x27;, e =&gt; {
-    if (e.target.closest &amp;&amp; e.target.closest(&#x27;[data-tog]&#x27;)) { toggleLegendInds(); return; }
-    const row = e.target.closest ? e.target.closest(&#x27;[data-uid]&#x27;) : null;
-    if (row) openEditorSheet(Number(row.dataset.uid));
-  });
-  document.addEventListener(&#x27;keydown&#x27;, e =&gt; {
-    if (e.key === &#x27;Escape&#x27; &amp;&amp; !$(&#x27;sheet&#x27;).hidden) closeSheet();
-  });
-}
-
 /* ===== Kết nối tài khoản MT5 (chỉ xem), nằm trong phần Cài đặt ===== */
 const ACCT_KEY = &#x27;xau-chart-acct-v1&#x27;;   // địa chỉ VPS và token, lưu trong máy
 const ACCT_EVERY = 20000;               // làm mới mỗi 20 giây khi đang mở Cài đặt
@@ -1247,6 +1139,24 @@ function alRender() {
 function alRemember() {
   if (!alCfg || !alCfg.topic) return;
   try { localStorage.setItem(AL_KEY, JSON.stringify({ topic: alCfg.topic, server: alCfg.server || &#x27;https://ntfy.sh&#x27; })); } catch (err) { /* bỏ qua */ }
+  alAppSync(false);
+}
+// Thông báo hệ thống của app: gửi cấu hình cho app Android khi bật/tắt hoặc khi đổi kênh
+const AL_APP_KEY = &#x27;xike-app-notify-v1&#x27;;
+function alAppState() {
+  try { return JSON.parse(localStorage.getItem(AL_APP_KEY) || &#x27;null&#x27;) || { on: false, sent: &#x27;&#x27; }; } catch (err) { return { on: false, sent: &#x27;&#x27; }; }
+}
+function alAppSync(force) {
+  const st = alAppState();
+  if ($(&#x27;alApp&#x27;)) { $(&#x27;alApp&#x27;).checked = !!st.on; $(&#x27;alAppHint&#x27;).hidden = !st.on; }
+  const topic = alCfg &amp;&amp; alCfg.topic, server = (alCfg &amp;&amp; alCfg.server) || &#x27;https://ntfy.sh&#x27;;
+  const key = (st.on ? 1 : 0) + &#x27;|&#x27; + (topic || &#x27;&#x27;) + &#x27;|&#x27; + server;
+  if (!force &amp;&amp; key === st.sent) return;
+  if (!force &amp;&amp; !st.on &amp;&amp; !st.sent) return;       // chưa từng bật: không cần báo app
+  if (st.on &amp;&amp; !topic) return;                    // chưa biết tên kênh: chờ lần Làm mới
+  try { window.parent.nativeAlerts(st.on, topic || &#x27;&#x27;, server); } catch (err) { return; }
+  st.sent = key;
+  try { localStorage.setItem(AL_APP_KEY, JSON.stringify(st)); } catch (err) { /* bỏ qua */ }
 }
 async function alLoad(force) {
   const c = vpsConn();
@@ -1288,6 +1198,17 @@ function alBind() {
     try { await navigator.clipboard.writeText(t); alSay(&#x27;Đã chép tên kênh. Dán vào app ntfy (nút +).&#x27;, &#x27;ok&#x27;); }
     catch (err) { alSay(&#x27;Chạm giữ tên kênh để chép.&#x27;, &#x27;warn&#x27;); }
   });
+  if ($(&#x27;alApp&#x27;)) {
+    alAppSync(false);
+    $(&#x27;alApp&#x27;).addEventListener(&#x27;change&#x27;, () =&gt; {
+      const st = alAppState();
+      st.on = $(&#x27;alApp&#x27;).checked;
+      try { localStorage.setItem(AL_APP_KEY, JSON.stringify(st)); } catch (err) { /* bỏ qua */ }
+      if (st.on &amp;&amp; !(alCfg &amp;&amp; alCfg.topic)) { alSay(&#x27;Bấm Làm mới để lấy tên kênh, rồi bật lại ô này.&#x27;, &#x27;warn&#x27;); $(&#x27;alApp&#x27;).checked = false; st.on = false; try { localStorage.setItem(AL_APP_KEY, JSON.stringify(st)); } catch (err) { /* bỏ qua */ } return; }
+      alAppSync(true);
+      alSay(st.on ? &#x27;Đã bật thông báo trong app XIKE. Bấm Gửi thử để kiểm tra (cần bản app có AlertService.kt).&#x27; : &#x27;Đã tắt thông báo trong app XIKE.&#x27;, &#x27;ok&#x27;);
+    });
+  }
   $(&#x27;alPos&#x27;).addEventListener(&#x27;change&#x27;, () =&gt; alPost({ positions: $(&#x27;alPos&#x27;).checked }, $(&#x27;alPos&#x27;).checked ? &#x27;Sẽ báo khi lệnh mở và đóng.&#x27; : &#x27;Đã tắt báo lệnh.&#x27;));
   for (const id of [&#x27;alSig&#x27;, &#x27;alTf&#x27;, &#x27;alEma&#x27;, &#x27;alTrix&#x27;, &#x27;alStoch&#x27;]) {
     $(id).addEventListener(&#x27;change&#x27;, () =&gt; alPost(alSignals(), $(&#x27;alSig&#x27;).checked ? &#x27;Đã lưu: báo tín hiệu khung &#x27; + $(&#x27;alTf&#x27;).value + &#x27;.&#x27; : &#x27;Đã tắt báo tín hiệu.&#x27;));
@@ -1424,4 +1345,13 @@ window.addEventListener(&#x27;message&#x27;, e =&gt; {
 const XK_APP = !!window.XiKeLive;                 // true khi trang chạy trong app; bản artifact thì false
 const XK_STORE = &#x27;xau-chart-bars-v1&#x27;;             // nến đã nhận, lưu trong máy để mở app vẫn có biểu đồ
 const XK_KEEP = 6000;                             // số nến tối đa giữ lại
+
+function xkBarFrom(o) {
+  if (!o || typeof o !== &#x27;object&#x27;) return null;
+  const b = { t: Math.floor(Number(o.t)), o: Number(o.o), h: Number(o.h), l: Number(o.l), c: Number(o.c), v: Number(o.v) || 0 };
+  if (![b.t, b.o, b.h, b.l, b.c].every(Number.isFinite)) return null;
+  b.h = Math.max(b.h, b.o, b.c);
+  b.l = Math.min(b.l, b.o, b.c);
+  return b;
+}
 
