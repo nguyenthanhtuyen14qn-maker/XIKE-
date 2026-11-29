@@ -63,7 +63,13 @@ function iconBtn(name, label) {
 let cv = null, cx = null, wrapEl = null, statusEl = null, DPR = 1, raf = 0, blockPat = null;
 let libGroup = &#x27;all&#x27;, libQuery = &#x27;&#x27;, editUid = null, legendKey = &#x27;&#x27;, indsVer = 0;
 
-function say(msg) { if (statusEl) statusEl.textContent = msg; }
+let sayHold = 0;   // giữ thông báo quan trọng vài giây, dòng giá tick không đè lên
+function say(msg, holdMs) {
+  if (!statusEl) return;
+  if (!holdMs &amp;&amp; Date.now() &lt; sayHold) return;
+  statusEl.textContent = msg;
+  if (holdMs) sayHold = Date.now() + holdMs;
+}
 function smallFont() { return &#x27;12px &#x27; + FONT.num; }
 // Vẽ sắc nét: đường mảnh đúng 1 điểm ảnh CSS, đặt trùng lưới điểm ảnh thật của màn hình
 function hair() { return Math.max(1, Math.round(DPR)) / DPR; }
@@ -315,6 +321,7 @@ function render() {
   let lastDay = null;
   cx.textAlign = &#x27;center&#x27;;
   cx.fillStyle = COL.axis;
+  const tLabels = [];
   for (let i = Math.max(1, iL); i &lt;= iR; i++) {
     const tt = bars[i].t + tzSec, tp = bars[i - 1].t + tzSec;
     if (Math.floor(tt / P) === Math.floor(tp / P)) continue;
@@ -330,7 +337,15 @@ function render() {
     const xl = crisp(x);
     cx.strokeStyle = COL.line; cx.lineWidth = hair();
     cx.beginPath(); cx.moveTo(xl, 0); cx.lineTo(xl, L.totalH); cx.stroke();
-    cx.fillText(label, x, L.totalH + L.axisB / 2);
+    tLabels.push({ x, label, w: cx.measureText(label).width });
+  }
+  // Nhãn sát nhau (vd thứ Sáu và thứ Hai, vì bỏ trống cuối tuần): giữ nhãn mới hơn, bỏ nhãn cũ bị đè
+  let leftEdge = Infinity;
+  for (let k = tLabels.length - 1; k &gt;= 0; k--) {
+    const t = tLabels[k];
+    if (t.x + t.w / 2 + 8 &gt; leftEdge) continue;
+    cx.fillText(t.label, t.x, L.totalH + L.axisB / 2);
+    leftEdge = t.x - t.w / 2;
   }
 
   // Giờ cấm: cột chéo đỏ phủ cả vùng giá lẫn vùng chỉ báo
@@ -1585,7 +1600,7 @@ function updateInfo() {
 function updateTFButtons() {
   for (const b of Array.from($(&#x27;tfs&#x27;).children)) {
     const def = TFS.find(x =&gt; x.id === b.dataset.id);
-    b.disabled = !hasData || !def || def.sec &lt; baseSec;
+    b.disabled = !hasData || !def || (def.sec &lt; baseSec &amp;&amp; !vpsLive());   // VPS: khung nào cũng tải được nến thật
     b.classList.toggle(&#x27;on&#x27;, hasData &amp;&amp; b.dataset.id === S.tf);
   }
 }
@@ -1599,7 +1614,9 @@ function buildTFButtons() {
     b.textContent = tfLabel(tf.id);
     b.dataset.id = tf.id;
     b.addEventListener(&#x27;click&#x27;, () =&gt; {
-      if (!hasData || tf.sec &lt; baseSec) return;
+      if (!hasData) return;
+      if (vpsLive() &amp;&amp; (tf.sec !== baseSec || tf.id !== S.tf)) { vpsSwitchTf(tf.id); return; }
+      if (tf.sec &lt; baseSec) return;
       S.tf = tf.id;
       fitView();
       updateTFButtons();
@@ -1624,6 +1641,7 @@ function setBase(bars, name) {
   baseSec = step;
   cache = {};
   dataGen += 1;
+  baseGen += 1;
   legendKey = &#x27;&#x27;;
   hasData = true;
   if (!ok.some(t =&gt; t.id === S.tf)) S.tf = (ok.find(t =&gt; t.id === &#x27;M15&#x27;) || ok[0]).id;

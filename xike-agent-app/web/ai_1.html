@@ -657,6 +657,7 @@ const S = {
   showBlock: true, tz: 7, inds: []
 };
 let BASE = [], baseSec = 60, baseName = &#x27;&#x27;, hasData = false, cache = {}, dataGen = 0, UID = 0;
+let baseGen = 0;   // tăng mỗi lần nạp cả bộ nến mới (đổi khung, tải lại), không tăng theo tick
 let VP = { pMin: 0, pMax: 1 };
 let XK_FIT = null;
 // Thang giá chỉnh tay: null = tự co giãn theo nến; { pMin, pMax } = đã kéo lên/xuống hoặc co giãn trục giá
@@ -1600,7 +1601,13 @@ function iconBtn(name, label) {
 let cv = null, cx = null, wrapEl = null, statusEl = null, DPR = 1, raf = 0, blockPat = null;
 let libGroup = &#x27;all&#x27;, libQuery = &#x27;&#x27;, editUid = null, legendKey = &#x27;&#x27;, indsVer = 0;
 
-function say(msg) { if (statusEl) statusEl.textContent = msg; }
+let sayHold = 0;   // giữ thông báo quan trọng vài giây, dòng giá tick không đè lên
+function say(msg, holdMs) {
+  if (!statusEl) return;
+  if (!holdMs &amp;&amp; Date.now() &lt; sayHold) return;
+  statusEl.textContent = msg;
+  if (holdMs) sayHold = Date.now() + holdMs;
+}
 function smallFont() { return &#x27;12px &#x27; + FONT.num; }
 // Vẽ sắc nét: đường mảnh đúng 1 điểm ảnh CSS, đặt trùng lưới điểm ảnh thật của màn hình
 function hair() { return Math.max(1, Math.round(DPR)) / DPR; }
@@ -1852,6 +1859,7 @@ function render() {
   let lastDay = null;
   cx.textAlign = &#x27;center&#x27;;
   cx.fillStyle = COL.axis;
+  const tLabels = [];
   for (let i = Math.max(1, iL); i &lt;= iR; i++) {
     const tt = bars[i].t + tzSec, tp = bars[i - 1].t + tzSec;
     if (Math.floor(tt / P) === Math.floor(tp / P)) continue;
@@ -1867,7 +1875,15 @@ function render() {
     const xl = crisp(x);
     cx.strokeStyle = COL.line; cx.lineWidth = hair();
     cx.beginPath(); cx.moveTo(xl, 0); cx.lineTo(xl, L.totalH); cx.stroke();
-    cx.fillText(label, x, L.totalH + L.axisB / 2);
+    tLabels.push({ x, label, w: cx.measureText(label).width });
+  }
+  // Nhãn sát nhau (vd thứ Sáu và thứ Hai, vì bỏ trống cuối tuần): giữ nhãn mới hơn, bỏ nhãn cũ bị đè
+  let leftEdge = Infinity;
+  for (let k = tLabels.length - 1; k &gt;= 0; k--) {
+    const t = tLabels[k];
+    if (t.x + t.w / 2 + 8 &gt; leftEdge) continue;
+    cx.fillText(t.label, t.x, L.totalH + L.axisB / 2);
+    leftEdge = t.x - t.w / 2;
   }
 
   // Giờ cấm: cột chéo đỏ phủ cả vùng giá lẫn vùng chỉ báo
@@ -3122,7 +3138,7 @@ function updateInfo() {
 function updateTFButtons() {
   for (const b of Array.from($(&#x27;tfs&#x27;).children)) {
     const def = TFS.find(x =&gt; x.id === b.dataset.id);
-    b.disabled = !hasData || !def || def.sec &lt; baseSec;
+    b.disabled = !hasData || !def || (def.sec &lt; baseSec &amp;&amp; !vpsLive());   // VPS: khung nào cũng tải được nến thật
     b.classList.toggle(&#x27;on&#x27;, hasData &amp;&amp; b.dataset.id === S.tf);
   }
 }
@@ -3136,7 +3152,9 @@ function buildTFButtons() {
     b.textContent = tfLabel(tf.id);
     b.dataset.id = tf.id;
     b.addEventListener(&#x27;click&#x27;, () =&gt; {
-      if (!hasData || tf.sec &lt; baseSec) return;
+      if (!hasData) return;
+      if (vpsLive() &amp;&amp; (tf.sec !== baseSec || tf.id !== S.tf)) { vpsSwitchTf(tf.id); return; }
+      if (tf.sec &lt; baseSec) return;
       S.tf = tf.id;
       fitView();
       updateTFButtons();
@@ -3161,6 +3179,7 @@ function setBase(bars, name) {
   baseSec = step;
   cache = {};
   dataGen += 1;
+  baseGen += 1;
   legendKey = &#x27;&#x27;;
   hasData = true;
   if (!ok.some(t =&gt; t.id === S.tf)) S.tf = (ok.find(t =&gt; t.id === &#x27;M15&#x27;) || ok[0]).id;
@@ -3527,7 +3546,7 @@ function acctSaveClick() {
 
 /* ===== Nguồn dữ liệu Twelve Data: tải nến XAU/USD thật, tự cập nhật ===== */
 const TD_KEY = &#x27;xau-chart-twelvedata-v1&#x27;;   // khoá API (chỉ đọc giá), mã, khung gốc, chu kỳ cập nhật
-const TD_IV = { M1: &#x27;1min&#x27;, M5: &#x27;5min&#x27;, M15: &#x27;15min&#x27;, M30: &#x27;30min&#x27;, H1: &#x27;1h&#x27; };
+const TD_IV = { M1: &#x27;1min&#x27;, M5: &#x27;5min&#x27;, M15: &#x27;15min&#x27;, M30: &#x27;30min&#x27;, H1: &#x27;1h&#x27;, H4: &#x27;4h&#x27;, D1: &#x27;1day&#x27; };
 const OA_HOST = { practice: &#x27;https://api-fxpractice.oanda.com&#x27;, live: &#x27;https://api-fxtrade.oanda.com&#x27; };
 const FD_NAME = { twelve: &#x27;Twelve Data&#x27;, oanda: &#x27;OANDA&#x27;, vps: &#x27;Exness/MT5 qua VPS&#x27; };
 const FD_SYM = { twelve: &#x27;XAU/USD&#x27;, oanda: &#x27;XAU_USD&#x27;, vps: &#x27;&#x27; };   // VPS: để trống = mã đầu tiên trong XIKE_SYMBOLS
@@ -3585,7 +3604,8 @@ async function fdGet(url, headers, who) {
     return { res, data };
   } catch (err) {
     if (err.name === &#x27;AbortError&#x27;) throw new Error(who + &#x27; không trả lời (hết 20 giây).&#x27;);
-    if (err instanceof TypeError) throw new Error(who + &#x27; không phản hồi (mạng, hoặc app chặn kết nối ra ngoài). Mở &#x27; + (who === &#x27;OANDA&#x27; ? &#x27;oanda.com&#x27; : &#x27;twelvedata.com&#x27;) + &#x27; bằng trình duyệt điện thoại để kiểm tra mạng.&#x27;);
+    if (err instanceof TypeError) throw new Error(who === &#x27;VPS&#x27; ? &#x27;VPS không phản hồi: kiểm tra mạng điện thoại, VPS còn bật và cửa sổ XIKE Bridge còn chạy.&#x27;
+      : who + &#x27; không phản hồi (mạng, hoặc app chặn kết nối ra ngoài). Mở &#x27; + (who === &#x27;OANDA&#x27; ? &#x27;oanda.com&#x27; : &#x27;twelvedata.com&#x27;) + &#x27; bằng trình duyệt điện thoại để kiểm tra mạng.&#x27;);
     throw err;
   } finally { clearTimeout(timer); }
 }
@@ -3604,7 +3624,7 @@ async function twelveFetch(cfg, size) {
 }
 // OANDA v20: GET /v3/instruments/{mã}/candles, giá giữa (mid), tối đa 5000 nến mỗi lần
 async function oandaFetch(cfg, size) {
-  const q = new URLSearchParams({ granularity: cfg.tf, count: String(Math.min(5000, size)), price: &#x27;M&#x27; });
+  const q = new URLSearchParams({ granularity: cfg.tf === &#x27;D1&#x27; ? &#x27;D&#x27; : cfg.tf, count: String(Math.min(5000, size)), price: &#x27;M&#x27; });
   const url = OA_HOST[cfg.oaEnv] + &#x27;/v3/instruments/&#x27; + encodeURIComponent(cfg.sym) + &#x27;/candles?&#x27; + q.toString();
   const { res, data } = await fdGet(url, { Authorization: &#x27;Bearer &#x27; + cfg.oaKey }, &#x27;OANDA&#x27;);
   if (!res.ok) {
@@ -3701,8 +3721,10 @@ async function tdTick() {
   tdClosedSaid = false;
   if (cfg.prov === &#x27;vps&#x27; &amp;&amp; tickAlive() &amp;&amp; Date.now() - tdFullAt &lt; 15000) return;
   tdBusy = true;
+  const gen = baseGen;
   try {
     const bars = await tdFetch(cfg, 3);
+    if (gen !== baseGen || cfg.tf !== tdStored().tf) return;   // vừa đổi khung hoặc tải lại: bỏ kết quả cũ
     let n = 0;
     XK_SAVE_LAZY = true;   // cập nhật dày: lưu nến vào máy thưa thôi, đỡ nặng máy
     try { for (const b of bars) if (xkUpsertBar(Object.assign({ sec: baseSec }, b))) n++; } finally { XK_SAVE_LAZY = false; }
@@ -3712,6 +3734,52 @@ async function tdTick() {
   } catch (err) {
     tdSay(err.message + &#x27; (lần cập nhật &#x27; + acctClock() + &#x27;)&#x27;);
   } finally { tdBusy = false; }
+}
+/* ===== Nguồn VPS: mỗi khung thời gian lấy nến thật của chính khung đó từ MT5 (như TradingView) ===== */
+const VPS_TF_CACHE = {};             // khung -&gt; { bars, at }: chuyển qua lại không phải chờ
+const VPS_TF_KEEP = 300000;          // giữ 5 phút
+let vpsTfSeq = 0;
+function vpsLive() {
+  return tdStored().prov === &#x27;vps&#x27; &amp;&amp; /^Live Exness\/MT5 qua VPS/.test(baseName);
+}
+// Chỉ ghi nhớ khung mới khi đã có nến của khung đó (tải lỗi thì giữ nguyên khung cũ)
+function vpsApply(bars, cfg, id) {
+  cfg.tf = id;
+  try { localStorage.setItem(TD_KEY, JSON.stringify(cfg)); } catch (err) { /* không lưu được: vẫn dùng trong phiên */ }
+  if ($(&#x27;tdTf&#x27;)) $(&#x27;tdTf&#x27;).value = id;
+  S.tf = id;
+  setBase(bars, fdLabel(cfg));
+  S.anchor = series(S.tf).bars.length - 1 + 6;
+  clampAnchor();
+  schedule();
+}
+async function vpsSwitchTf(id) {
+  const tf = TFS.find(t =&gt; t.id === id);
+  const cfg = tdStored();
+  if (!tf || cfg.prov !== &#x27;vps&#x27;) return false;
+  const seq = ++vpsTfSeq;
+  // Nến khung đang xem giữ lại để quay về nhanh
+  const curId = (TFS.find(t =&gt; t.sec === baseSec) || {}).id;
+  if (curId &amp;&amp; hasData) VPS_TF_CACHE[curId] = { bars: BASE.slice(), at: Date.now() };
+  const hit = VPS_TF_CACHE[id];
+  if (hit &amp;&amp; Date.now() - hit.at &lt; VPS_TF_KEEP) vpsApply(hit.bars, cfg, id);
+  say(&#x27;Đang tải nến &#x27; + tfLabel(id) + &#x27; từ VPS...&#x27;);
+  tdBusy = true;
+  try {
+    const bars = await tdFetch(Object.assign({}, cfg, { tf: id }), 5000);
+    if (seq !== vpsTfSeq) return false;               // đã bấm khung khác trong lúc chờ
+    if (bars.length &lt; 2) throw new Error(&#x27;VPS không có nến &#x27; + id + &#x27;.&#x27;);
+    VPS_TF_CACHE[id] = { bars, at: Date.now() };
+    vpsApply(bars, cfg, id);
+    tdFullAt = Date.now();
+    say(&#x27;Exness/MT5 qua VPS · &#x27; + bars.length + &#x27; nến &#x27; + tfLabel(id) + &#x27; · nến cuối &#x27; + fmtTs(bars[bars.length - 1].t, &#x27;dhm&#x27;));
+    return true;
+  } catch (err) {
+    if (seq === vpsTfSeq) say(&#x27;⚠️ Không tải được nến &#x27; + tfLabel(id) + &#x27;: &#x27; + (err.message || &#x27;lỗi không rõ&#x27;) + &#x27; Đang giữ khung &#x27; + tfLabel(S.tf) + &#x27;.&#x27;, 5000);
+    return false;
+  } finally {
+    if (seq === vpsTfSeq) tdBusy = false;
+  }
 }
 function tdStopClick() {
   clearInterval(tdTimer);
@@ -3894,6 +3962,7 @@ window.addEventListener(&#x27;message&#x27;, e =&gt; {
 // Bảng tín hiệu XIKE cho trang app (khi biểu đồ chính là TradingView): số liệu nến mới nhất
 function xkSetTf(id) {
   const tf = TFS.find(t =&gt; t.id === id);
+  if (hasData &amp;&amp; tf &amp;&amp; vpsLive() &amp;&amp; tf.sec !== baseSec) return vpsSwitchTf(tf.id);   // Promise: chờ tải xong
   if (!hasData || !tf || tf.sec &lt; baseSec) return false;
   S.tf = tf.id;
   fitView();
@@ -5206,6 +5275,8 @@ else xkBoot();
             <option value="M15" selected>M15 (khoảng 52 ngày)</option>
             <option value="M30">M30 (khoảng 104 ngày)</option>
             <option value="H1">H1 (khoảng 7 tháng)</option>
+            <option value="H4">H4 (khoảng 3 năm)</option>
+            <option value="D1">D1 (nhiều năm)</option>
           </select>
         </label>
         <label>Tự cập nhật (giây, 0 = tắt)
@@ -5849,7 +5920,10 @@ async function runAI(focus) {
   const w = fw();
   if (!w || typeof w.aiSnapshot !== "function") { if (!focus || !focus.auto) { show("chat"); hint("Biểu đồ XIKE chưa sẵn sàng, thử lại sau vài giây."); } return false; }
   // Cảnh báo theo khung nào thì AI đọc khung đó
-  if (focus && focus.tf && typeof w.xkSetTf === "function") { try { w.xkSetTf(focus.tf); } catch (e) { /* giữ khung đang xem */ } }
+  if (focus && focus.tf && typeof w.xkSetTf === "function") {
+    // Nguồn VPS: đổi khung là tải nến thật của khung đó, chờ tối đa 8 giây
+    try { await Promise.race([Promise.resolve(w.xkSetTf(focus.tf)), new Promise((r) => setTimeout(r, 8000))]); } catch (e) { /* giữ khung đang xem */ }
+  }
   // Lấy lệnh đang mở mới nhất để AI nhận định cả lệnh (tối đa 4 giây)
   if (typeof w.aiPosRefresh === "function") {
     $("actAI").disabled = true;
@@ -5888,7 +5962,10 @@ function renderSignals() {
     b.type = "button";
     b.textContent = id;
     if (id === r.tf) b.className = "on";
-    b.addEventListener("click", () => { try { w.xkSetTf(id); } catch (e) { /* bỏ qua */ } renderSignals(); });
+    b.addEventListener("click", async () => {
+      try { await Promise.race([Promise.resolve(w.xkSetTf(id)), new Promise((r) => setTimeout(r, 8000))]); } catch (e) { /* bỏ qua */ }
+      renderSignals();
+    });
     tfs.appendChild(b);
   }
   const row = (k, v, tone, note) => {

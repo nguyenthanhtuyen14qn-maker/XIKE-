@@ -1,3 +1,28 @@
+/* ===== Phóng to: khung biểu đồ lấp kín màn hình (chỉ trong app). Trang app ẩn thanh chọn, nút nằm ở góc phải thanh trên. ===== */
+let XK_FULL = false;
+function setFullBtn() {
+  const bt = $(&#x27;bFull&#x27;);
+  if (!bt) return;
+  setIcon(bt, XK_FULL ? &#x27;shrink&#x27; : &#x27;expand&#x27;);
+  const label = XK_FULL ? &#x27;Thu nhỏ biểu đồ&#x27; : &#x27;Phóng to biểu đồ&#x27;;
+  bt.title = label;
+  bt.setAttribute(&#x27;aria-label&#x27;, label);
+}
+function toggleFull() {
+  if (!XK_APP || window.parent === window) return;
+  window.parent.postMessage({ type: &#x27;xk-full&#x27;, on: !XK_FULL }, &#x27;*&#x27;);
+}
+window.addEventListener(&#x27;message&#x27;, e =&gt; {
+  if (e.source !== window.parent || !e.data || e.data.type !== &#x27;xk-full&#x27;) return;
+  XK_FULL = !!e.data.on;
+  setFullBtn();
+});
+
+/* ===== Cầu nối live: app Android nạp nến qua WebView (XauChartActivity.kt) ===== */
+const XK_APP = !!window.XiKeLive;                 // true khi trang chạy trong app; bản artifact thì false
+const XK_STORE = &#x27;xau-chart-bars-v1&#x27;;             // nến đã nhận, lưu trong máy để mở app vẫn có biểu đồ
+const XK_KEEP = 6000;                             // số nến tối đa giữ lại
+
 function xkBarFrom(o) {
   if (!o || typeof o !== &#x27;object&#x27;) return null;
   const b = { t: Math.floor(Number(o.t)), o: Number(o.o), h: Number(o.h), l: Number(o.l), c: Number(o.c), v: Number(o.v) || 0 };
@@ -232,6 +257,8 @@ else xkBoot();
             <option value="M15" selected>M15 (khoảng 52 ngày)</option>
             <option value="M30">M30 (khoảng 104 ngày)</option>
             <option value="H1">H1 (khoảng 7 tháng)</option>
+            <option value="H4">H4 (khoảng 3 năm)</option>
+            <option value="D1">D1 (nhiều năm)</option>
           </select>
         </label>
         <label>Tự cập nhật (giây, 0 = tắt)
@@ -875,7 +902,10 @@ async function runAI(focus) {
   const w = fw();
   if (!w || typeof w.aiSnapshot !== "function") { if (!focus || !focus.auto) { show("chat"); hint("Biểu đồ XIKE chưa sẵn sàng, thử lại sau vài giây."); } return false; }
   // Cảnh báo theo khung nào thì AI đọc khung đó
-  if (focus && focus.tf && typeof w.xkSetTf === "function") { try { w.xkSetTf(focus.tf); } catch (e) { /* giữ khung đang xem */ } }
+  if (focus && focus.tf && typeof w.xkSetTf === "function") {
+    // Nguồn VPS: đổi khung là tải nến thật của khung đó, chờ tối đa 8 giây
+    try { await Promise.race([Promise.resolve(w.xkSetTf(focus.tf)), new Promise((r) => setTimeout(r, 8000))]); } catch (e) { /* giữ khung đang xem */ }
+  }
   // Lấy lệnh đang mở mới nhất để AI nhận định cả lệnh (tối đa 4 giây)
   if (typeof w.aiPosRefresh === "function") {
     $("actAI").disabled = true;
@@ -914,7 +944,10 @@ function renderSignals() {
     b.type = "button";
     b.textContent = id;
     if (id === r.tf) b.className = "on";
-    b.addEventListener("click", () => { try { w.xkSetTf(id); } catch (e) { /* bỏ qua */ } renderSignals(); });
+    b.addEventListener("click", async () => {
+      try { await Promise.race([Promise.resolve(w.xkSetTf(id)), new Promise((r) => setTimeout(r, 8000))]); } catch (e) { /* bỏ qua */ }
+      renderSignals();
+    });
     tfs.appendChild(b);
   }
   const row = (k, v, tone, note) => {
