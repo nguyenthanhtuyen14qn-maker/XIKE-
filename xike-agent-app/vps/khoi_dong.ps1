@@ -24,7 +24,16 @@ if (-not (Get-Process python -ErrorAction SilentlyContinue)) {
   Start-Sleep 10
 }
 
-# 3) Duong ham Cloudflare (dia chi trycloudflare doi moi lan chay)
+# 3a) Da cai duong ham co dinh (dich vu Windows "cloudflared", dia chi https://mt5.ten-mien...): chi can bat dich vu.
+#     Khong mo duong ham tam trycloudflare, khong gui dia chi moi (dia chi khong doi).
+$svc = Get-Service cloudflared -ErrorAction SilentlyContinue
+if ($svc) {
+  if ($svc.Status -ne 'Running') { Start-Service cloudflared }
+  Note 'Duong ham co dinh: dich vu cloudflared dang chay'
+  exit 0
+}
+
+# 3b) Chua co duong ham co dinh: mo duong ham tam (dia chi trycloudflare doi moi lan chay)
 if (-not (Test-Path "$dir\cloudflared.exe")) {
   Invoke-WebRequest https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe -OutFile "$dir\cloudflared.exe" -UseBasicParsing
 }
