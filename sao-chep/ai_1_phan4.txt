@@ -1,3 +1,131 @@
+function xkBarFrom(o) {
+  if (!o || typeof o !== &#x27;object&#x27;) return null;
+  const b = { t: Math.floor(Number(o.t)), o: Number(o.o), h: Number(o.h), l: Number(o.l), c: Number(o.c), v: Number(o.v) || 0 };
+  if (![b.t, b.o, b.h, b.l, b.c].every(Number.isFinite)) return null;
+  b.h = Math.max(b.h, b.o, b.c);
+  b.l = Math.min(b.l, b.o, b.c);
+  return b;
+}
+
+let XK_SAVE_LAZY = false, xkSavedAt = 0;
+function xkSaveBars() {
+  if (!XK_APP) return;
+  if (XK_SAVE_LAZY &amp;&amp; Date.now() - xkSavedAt &lt; 30000) return;
+  xkSavedAt = Date.now();
+  try { localStorage.setItem(XK_STORE, JSON.stringify({ sec: baseSec, name: baseName, bars: BASE.slice(-XK_KEEP) })); }
+  catch (err) { /* hết bộ nhớ: biểu đồ vẫn chạy, chỉ không lưu được */ }
+}
+
+function xkLoadBars() {
+  try {
+    const v = JSON.parse(localStorage.getItem(XK_STORE) || &#x27;null&#x27;);
+    const bars = v &amp;&amp; Array.isArray(v.bars) ? v.bars.map(xkBarFrom).filter(Boolean) : [];
+    if (!bars.length) return false;
+    setBase(bars, v.name || &#x27;Live XAUUSD&#x27;);
+    return hasData;
+  } catch (err) { return false; }
+}
+
+// Nhận một nến đã đóng từ app: cùng thời điểm thì thay nến cuối, mới hơn thì thêm vào cuối.
+function xkUpsertBar(o) {
+  const b = xkBarFrom(o);
+  if (!b) return false;
+  const step = Number(o.sec) || 0;
+  if (hasData &amp;&amp; step &amp;&amp; step !== baseSec) return false;     // khác khung đang vẽ: bỏ
+  const first = !hasData, n = BASE.length, last = n ? BASE[n - 1] : null;
+  if (!first &amp;&amp; last &amp;&amp; b.t &lt; last.t) return false;          // nến cũ hơn nến cuối: bỏ
+  const margin = first ? 4 : S.anchor - (n - 1);
+  const follow = first || (margin &gt;= -1 &amp;&amp; margin &lt;= 6);     // đang nhìn sát nến mới nhất thì giữ mép phải
+  if (first) {
+    BASE = [b]; baseSec = step || 60; baseName = &#x27;Live XAUUSD&#x27;; hasData = true;
+    const ok = TFS.filter(x =&gt; x.sec &gt;= baseSec);
+    if (ok.length &amp;&amp; !ok.some(x =&gt; x.id === S.tf)) S.tf = (ok.find(x =&gt; x.id === &#x27;M15&#x27;) || ok[0]).id;
+  } else if (last &amp;&amp; b.t === last.t) BASE[n - 1] = b;
+  else BASE.push(b);
+  cache = {}; dataGen += 1; legendKey = &#x27;&#x27;;
+  if (first) fitView();
+  else { if (follow) S.anchor = BASE.length - 1 + margin; clampAnchor(); }
+  xkSaveBars();
+  if (!$(&#x27;trade&#x27;).hidden) ordPrices();
+  updateTFButtons();
+  updateInfo();
+  say(&#x27;Live · &#x27; + BASE.length + &#x27; nến · nến mới nhất &#x27; + fmtTs(b.t, &#x27;dhm&#x27;));
+  schedule();
+  return true;
+}
+
+window.claude?.hot?.snapshot?.(snapshotState);
+function xkBoot() { window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {}); }
+if (XK_HOST &amp;&amp; XK_HOST.readyState === &#x27;loading&#x27;) XK_HOST.addEventListener(&#x27;DOMContentLoaded&#x27;, xkBoot);
+else xkBoot();
+&lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;
+"></iframe>
+  </div>
+  <div id="trade" class="trade" hidden>
+    <div class="tr-row">
+      <input id="ordSym" class="tr-sym" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" value="XAUUSD" aria-label="Mã (Exness Standard: XAUUSDm)" placeholder="XAUUSD hoặc XAUUSDm">
+      <div class="tr-lot" role="group" aria-label="Khối lượng">
+        <button type="button" id="ordLotDn" aria-label="Giảm lot">−</button>
+        <input id="ordVol" type="text" inputmode="decimal" value="0.01" aria-label="Khối lượng (lot)">
+        <button type="button" id="ordLotUp" aria-label="Tăng lot">+</button>
+      </div>
+      <label class="tr-on"><input type="checkbox" id="ordEnable"> Bật</label>
+    </div>
+    <div class="tr-row">
+      <label class="tr-f">SL<input id="ordSl" type="text" inputmode="decimal" placeholder="bắt buộc"></label>
+      <label class="tr-f">TP<input id="ordTp" type="text" inputmode="decimal" placeholder="có thể trống"></label>
+    </div>
+    <div class="tr-row">
+      <label class="tr-f">Loại lệnh<select id="ordKind">
+        <option value="market">Thị trường</option>
+        <option value="limit">Limit (chờ giá tốt hơn)</option>
+        <option value="stop">Stop (chờ phá vỡ)</option>
+      </select></label>
+      <label class="tr-f" id="ordPxWrap" hidden>Giá đặt<input id="ordPx" type="text" inputmode="decimal" placeholder="giá chờ"></label>
+    </div>
+    <div class="tr-row">
+      <label class="tr-f">Rủi ro % số dư<input id="ordRisk" type="text" inputmode="decimal" value="1"></label>
+      <button type="button" id="ordCalc" class="tr-calc">🧮 Tính lot theo SL</button>
+    </div>
+    <p class="note" id="ordCalcMsg" hidden></p>
+    <div class="tr-side">
+      <button type="button" id="ordSell" disabled><b>SELL</b><small id="ordSellPx">—</small></button>
+      <button type="button" id="ordBuy" disabled><b>BUY</b><small id="ordBuyPx">—</small></button>
+    </div>
+    <p class="note ord-msg" id="ordMsg">Đặt lệnh đang tắt.</p>
+    <button type="button" id="ordMt5" class="tr-mt5">📲 Mở MT5 đặt lệnh tay</button>
+    <div id="mt5Help" class="mt5-help" hidden></div>
+    <div class="acct-pos" id="tradePos"></div>
+    <div class="acct-pos" id="tradeOrders"></div>
+    <details class="tr-more">
+      <summary>Tuỳ chọn</summary>
+      <div class="tr-row">
+        <label class="tr-f">Lot tối đa<input id="ordMax" type="text" inputmode="decimal" value="0.10"></label>
+        <label class="tr-f">Ghi chú<input id="ordNote" type="text" autocomplete="off" maxlength="20" placeholder="XIKE"></label>
+      </div>
+      <p class="note">Lệnh thị trường qua VPS trong Cài đặt. Bấm BUY/SELL một lần để xem lại, bấm lần nữa trong 6 giây mới gửi. Giá trên nút là giá đóng nến mới nhất của biểu đồ, giá khớp thật do MT5 quyết định.</p>
+    </details>
+  </div>
+  <div class="chart-actions" role="toolbar" aria-label="Công cụ biểu đồ">
+    <button type="button" id="actAI">🤖 AI</button>
+    <button type="button" id="actInd">📊 Chỉ báo</button>
+    <button type="button" id="actOrd">💰 Đặt lệnh</button>
+    <button type="button" id="actDraw">✏️ Ẩn vẽ</button>
+  </div>
+  <!-- Bảng tín hiệu XIKE -->
+  <div id="sigSheet" class="sig-sheet" hidden>
+    <div class="sig-head">
+      <b>Chỉ báo XIKE</b>
+      <span id="sigSrc" class="sig-src"></span>
+      <button type="button" id="sigClose" class="mini">✕</button>
+    </div>
+    <div id="sigTfs" class="sig-tfs"></div>
+    <div id="sigBody" class="sig-body"></div>
+  </div>
+</section>
+
 <!-- QUY TẮC -->
 <section id="view-rules" class="view">
   <div class="scroll">
@@ -135,6 +263,36 @@
       <h3 class="acct-sub">Lệnh đã đóng (7 ngày gần nhất)</h3>
       <p class="hint" id="acctHistSum"></p>
       <div class="acct-pos" id="acctHist"></div>
+    </div>
+
+    <div class="card" id="alertsCard">
+      <h2>🔔 Cảnh báo về điện thoại</h2>
+      <p class="hint">VPS tự theo dõi và gửi thông báo qua app <b>ntfy</b> (miễn phí trên CH Play), kể cả khi app XIKE đang tắt. Cài ntfy → bấm <b>+</b> → nhập đúng <b>tên kênh</b> dưới đây → Subscribe. Giữ kín tên kênh như mật khẩu.</p>
+      <div class="acct-br-row al-topic"><span>Tên kênh</span><b id="alTopic">Chưa kết nối VPS</b></div>
+      <div class="row">
+        <button type="button" id="alCopy" class="btn">📋 Chép tên kênh</button>
+        <button type="button" id="alTest" class="btn">Gửi thử</button>
+        <button type="button" id="alReload" class="btn">Làm mới</button>
+      </div>
+      <label class="vchk"><input type="checkbox" id="alPos"> Báo khi lệnh mở và khi đóng (chạm SL, chạm TP, đóng tay)</label>
+      <label class="vchk"><input type="checkbox" id="alSig"> Báo tín hiệu chỉ báo khi nến đóng</label>
+      <div class="al-sig">
+        <label>Khung nến<select id="alTf">
+          <option value="M1">M1</option><option value="M5">M5</option><option value="M15" selected>M15</option>
+          <option value="M30">M30</option><option value="H1">H1</option><option value="H4">H4</option>
+        </select></label>
+        <label class="vchk"><input type="checkbox" id="alEma"> EMA 34/80 (BUY/SELL, BUY P/SELL P)</label>
+        <label class="vchk"><input type="checkbox" id="alTrix"> TRIX 25/15</label>
+        <label class="vchk"><input type="checkbox" id="alStoch"> Stoch RSI PRO</label>
+      </div>
+      <h3 class="acct-sub">Giá chạm mức</h3>
+      <div class="row">
+        <input id="alLevel" type="text" inputmode="decimal" placeholder="Mức giá, vd 3680" class="al-in">
+        <input id="alNote" type="text" maxlength="60" placeholder="Ghi chú" class="al-in">
+        <button type="button" id="alAdd" class="btn gold">Thêm</button>
+      </div>
+      <div class="acct-pos" id="alList"></div>
+      <p class="note info" id="alMsg">Kết nối VPS ở thẻ trên để bật cảnh báo.</p>
     </div>
 
     <div class="card">
@@ -582,10 +740,16 @@ function openMt5() {
 }
 
 // 🤖 AI: phân tích bằng dữ liệu nến và chỉ báo XIKE (không cần ảnh)
-function runAI() {
+async function runAI() {
   if (chatBusy) { show("chat"); hint("AI đang trả lời câu trước, đợi xong rồi bấm lại."); return; }
   const w = fw();
   if (!w || typeof w.aiSnapshot !== "function") { show("chat"); hint("Biểu đồ XIKE chưa sẵn sàng, thử lại sau vài giây."); return; }
+  // Lấy lệnh đang mở mới nhất để AI nhận định cả lệnh (tối đa 4 giây)
+  if (typeof w.aiPosRefresh === "function") {
+    $("actAI").disabled = true;
+    try { await Promise.race([w.aiPosRefresh(), new Promise((r) => setTimeout(r, 4000))]); } catch (e) { /* bỏ qua */ }
+    $("actAI").disabled = false;
+  }
   const snap = w.aiSnapshot();
   if (snap.error) { show("settings"); showNote("setMsg", snap.error, "warn"); return; }
   $("actAI").disabled = true;

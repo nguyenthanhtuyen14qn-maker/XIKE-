@@ -1540,3 +1540,324 @@ function onTap(x, y) {
   schedule();
 }
 
+function bindPointer() {
+  const pts = new Map();
+  let drag = null, pinch = null;
+  const rel = e =&gt; {
+    const r = cv.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+
+  cv.addEventListener(&#x27;pointerdown&#x27;, e =&gt; {
+    e.preventDefault();
+    try { cv.setPointerCapture(e.pointerId); } catch (err) { /* không bắt được con trỏ */ }
+    const p = rel(e);
+    pts.set(e.pointerId, p);
+    if (pts.size === 1) {
+      drag = {
+        x0: p.x, y0: p.y, a0: S.anchor, moved: false,
+        // Kéo trong ô giá: dọc = dời thang giá; kéo trên cột giá bên phải = co giãn thang giá
+        inMain: p.y &lt; LAY.candleBottom + 6, onAxis: p.x &gt; LAY.plotW &amp;&amp; p.y &lt; LAY.candleBottom + 6,
+        vp0: { pMin: VP.pMin, pMax: VP.pMax }, vert: false
+      };
+      pinch = null;
+      S.cross = p;
+    } else {
+      // Hai ngón: không còn là một lần chạm. Co giãn ở chế độ vẽ chỉ bắt đầu khi hai ngón thật sự kéo đi.
+      drag = null;
+      if (pts.size === 2 &amp;&amp; hasData) {
+        const [p1, p2] = [...pts.values()];
+        pinch = {
+          d0: Math.hypot(p1.x - p2.x, p1.y - p2.y) || 1,
+          w0: S.barW,
+          iMid: idxAtX((p1.x + p2.x) / 2),
+          mx0: (p1.x + p2.x) / 2,
+          my0: (p1.y + p2.y) / 2,
+          armed: S.mode === &#x27;pan&#x27;
+        };
+      }
+    }
+    schedule();
+  });
+
+  cv.addEventListener(&#x27;pointermove&#x27;, e =&gt; {
+    const p = rel(e);
+    if (pts.has(e.pointerId)) pts.set(e.pointerId, p);
+    else if (e.pointerType !== &#x27;mouse&#x27;) return;
+    if (!hasData) return;
+    if (pinch &amp;&amp; pts.size &gt;= 2) {
+      const [p1, p2] = [...pts.values()];
+      const mx = (p1.x + p2.x) / 2, my = (p1.y + p2.y) / 2;
+      const d = Math.hypot(p1.x - p2.x, p1.y - p2.y) || 1;
+      if (!pinch.armed) {
+        // Chế độ vẽ: ngón thứ hai chạm nhẹ không được làm biểu đồ phóng to hay trôi đi
+        if (Math.abs(d - pinch.d0) &lt; 20 &amp;&amp; Math.hypot(mx - pinch.mx0, my - pinch.my0) &lt; 20) return;
+        pinch.armed = true;
+        pinch.d0 = d;
+        pinch.w0 = S.barW;
+        pinch.iMid = idxAtX(mx);
+      }
+      S.barW = clamp(pinch.w0 * d / pinch.d0, 1.5, 40);
+      S.anchor = pinch.iMid - 0.5 + (LAY.plotW - mx) / S.barW;
+      clampAnchor();
+      S.cross = null;
+    } else if (drag &amp;&amp; pts.size === 1) {
+      // Chế độ vẽ/Gann/đường ngang: một ngón chỉ để ngắm và đặt điểm, không kéo biểu đồ
+      const dx = p.x - drag.x0, dy = p.y - drag.y0;
+      if (!drag.moved &amp;&amp; Math.hypot(dx, dy) &gt; 6) drag.moved = true;
+      if (drag.moved &amp;&amp; S.mode === &#x27;pan&#x27;) {
+        const ppx = (drag.vp0.pMax - drag.vp0.pMin) / Math.max(1, LAY.candleBottom - LAY.candleTop);
+        if (drag.onAxis) {
+          // Cột giá: kéo lên = giãn nến (thu hẹp khoảng giá), kéo xuống = co lại
+          const k = Math.exp(dy * 0.006), mid = (drag.vp0.pMin + drag.vp0.pMax) / 2, half = (drag.vp0.pMax - drag.vp0.pMin) / 2 * k;
+          Y_LOCK = { pMin: mid - half, pMax: mid + half };
+        } else {
+          S.anchor = drag.a0 - dx / S.barW;
+          clampAnchor();
+          if (drag.inMain &amp;&amp; (drag.vert || Math.abs(dy) &gt; 6)) {
+            drag.vert = true;
+            Y_LOCK = { pMin: drag.vp0.pMin + dy * ppx, pMax: drag.vp0.pMax + dy * ppx };
+          }
+        }
+      }
+      S.cross = p;
+    } else if (e.pointerType === &#x27;mouse&#x27;) {
+      S.cross = p;
+    }
+    schedule();
+  });
+
+  const end = (e, cancelled) =&gt; {
+    pts.delete(e.pointerId);
+    if (drag &amp;&amp; pts.size === 0) {
+      // Chế độ vẽ: điểm đặt ở chỗ nhấc ngón; dấu thập đã theo ngón tay lúc đang giữ
+      if (!cancelled &amp;&amp; hasData &amp;&amp; (S.mode !== &#x27;pan&#x27; || !drag.moved)) {
+        const q = S.mode === &#x27;pan&#x27; ? { x: drag.x0, y: drag.y0 } : rel(e);
+        // Chạm vào cột giá khi đang chỉnh tay: trở lại tự co giãn
+        if (drag.onAxis &amp;&amp; Y_LOCK) yAuto();
+        else onTap(q.x, q.y);
+      }
+      drag = null;
+    }
+    if (pts.size &lt; 2) pinch = null;
+    if (pts.size === 0 &amp;&amp; e.pointerType !== &#x27;mouse&#x27;) S.cross = null;
+    schedule();
+  };
+  cv.addEventListener(&#x27;pointerup&#x27;, e =&gt; end(e, false));
+  cv.addEventListener(&#x27;pointercancel&#x27;, e =&gt; end(e, true));
+  cv.addEventListener(&#x27;pointerleave&#x27;, e =&gt; {
+    if (e.pointerType === &#x27;mouse&#x27; &amp;&amp; pts.size === 0) {
+      S.cross = null;
+      schedule();
+    }
+  });
+  cv.addEventListener(&#x27;wheel&#x27;, e =&gt; {
+    if (!hasData) return;
+    e.preventDefault();
+    const p = rel(e);
+    zoomAt(p.x, Math.exp(-e.deltaY * 0.0015));
+    S.cross = p;
+    schedule();
+  }, { passive: false });
+}
+
+function syncSettings() {
+  $(&#x27;iTz&#x27;).value = String(S.tz);
+  $(&#x27;vInds&#x27;).checked = VIEW.inds;
+  $(&#x27;vOhlc&#x27;).checked = VIEW.ohlc;
+  if ($(&#x27;bLegend&#x27;)) syncLegendBtn();
+}
+
+function applyTz() {
+  S.tz = clampInt($(&#x27;iTz&#x27;).value, -12, 14, 7);
+  syncSettings();
+  updateInfo();
+  legendKey = &#x27;&#x27;;
+  schedule();
+}
+
+function updateInfo() {
+  if (!hasData) {
+    $(&#x27;tfinfo&#x27;).textContent = &#x27;Chưa có dữ liệu&#x27;;
+    $(&#x27;info&#x27;).textContent = &#x27;Chưa có dữ liệu.&#x27;;
+    return;
+  }
+  const a = BASE[0], z = BASE[BASE.length - 1];
+  $(&#x27;tfinfo&#x27;).textContent = tfLabel(S.tf) + &#x27; · &#x27; + baseName;
+  $(&#x27;info&#x27;).textContent = baseName + &#x27;: &#x27; + BASE.length + &#x27; nến gốc &#x27; + Math.round(baseSec / 60) +
+    &#x27; phút, từ &#x27; + fmtTs(a.t, &#x27;full&#x27;) + &#x27; đến &#x27; + fmtTs(z.t, &#x27;full&#x27;) +
+    &#x27;. Đang hiển thị UTC&#x27; + (S.tz &gt;= 0 ? &#x27;+&#x27; : &#x27;&#x27;) + S.tz + &#x27;.&#x27;;
+}
+
+function updateTFButtons() {
+  for (const b of Array.from($(&#x27;tfs&#x27;).children)) {
+    const def = TFS.find(x =&gt; x.id === b.dataset.id);
+    b.disabled = !hasData || !def || def.sec &lt; baseSec;
+    b.classList.toggle(&#x27;on&#x27;, hasData &amp;&amp; b.dataset.id === S.tf);
+  }
+}
+
+function buildTFButtons() {
+  const box = $(&#x27;tfs&#x27;);
+  box.textContent = &#x27;&#x27;;
+  for (const tf of TFS) {
+    const b = document.createElement(&#x27;button&#x27;);
+    b.type = &#x27;button&#x27;;
+    b.textContent = tfLabel(tf.id);
+    b.dataset.id = tf.id;
+    b.addEventListener(&#x27;click&#x27;, () =&gt; {
+      if (!hasData || tf.sec &lt; baseSec) return;
+      S.tf = tf.id;
+      fitView();
+      updateTFButtons();
+      updateInfo();
+      legendKey = &#x27;&#x27;;
+      schedule();
+    });
+    box.appendChild(b);
+  }
+  updateTFButtons();
+}
+
+function setBase(bars, name) {
+  const step = bars.length ? baseStep(bars) : 60;
+  const ok = TFS.filter(t =&gt; t.sec &gt;= step);
+  if (!bars.length || !ok.length) {
+    say(&#x27;Không đọc được nến nào. File cần cột time (hoặc date và time), open, high, low, close.&#x27;);
+    return;
+  }
+  BASE = bars;
+  baseName = name;
+  baseSec = step;
+  cache = {};
+  dataGen += 1;
+  legendKey = &#x27;&#x27;;
+  hasData = true;
+  if (!ok.some(t =&gt; t.id === S.tf)) S.tf = (ok.find(t =&gt; t.id === &#x27;M15&#x27;) || ok[0]).id;
+  fitView();
+  updateTFButtons();
+  updateInfo();
+  say(&#x27;Đã nạp &#x27; + bars.length + &#x27; nến từ &#x27; + name + &#x27;, khung gốc &#x27; + Math.round(step / 60) + &#x27; phút.&#x27;);
+  xkSaveBars();
+  schedule();
+}
+
+function loadDemo() {
+  setBase(makeDemo(8000, 4000, 60, Math.floor(Date.now() / 60000) * 60), DEMO_LABEL);
+}
+
+function saveDrawings() {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(S.drawings)); } catch (err) { /* không có bộ nhớ trình duyệt */ }
+}
+
+function loadDrawings() {
+  try {
+    const v = JSON.parse(localStorage.getItem(LS_KEY) || &#x27;[]&#x27;);
+    if (Array.isArray(v)) S.drawings = v;
+  } catch (err) { /* bỏ qua dữ liệu hỏng */ }
+}
+
+function resize() {
+  if (!wrapEl || !cv) return;
+  const r = wrapEl.getBoundingClientRect();
+  view.w = Math.max(160, Math.floor(r.width));
+  view.h = Math.max(160, Math.floor(r.height));
+  cv.width = Math.floor(view.w * DPR);
+  cv.height = Math.floor(view.h * DPR);
+  cv.style.width = view.w + &#x27;px&#x27;;
+  cv.style.height = view.h + &#x27;px&#x27;;
+  LAY = layout();
+  if (hasData) clampAnchor();
+  legendKey = &#x27;&#x27;;
+  schedule();
+}
+
+/* ===== Gắn sự kiện và khởi động ===== */
+function bindUI() {
+  $(&#x27;bFile&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; $(&#x27;picker&#x27;).click());
+  $(&#x27;picker&#x27;).addEventListener(&#x27;change&#x27;, () =&gt; {
+    const f = $(&#x27;picker&#x27;).files &amp;&amp; $(&#x27;picker&#x27;).files[0];
+    if (!f) return;
+    const rd = new FileReader();
+    rd.onload = () =&gt; {
+      try { setBase(parseCSV(String(rd.result)), f.name); }
+      catch (err) { say(&#x27;Lỗi đọc file: &#x27; + err.message); }
+      $(&#x27;picker&#x27;).value = &#x27;&#x27;;
+    };
+    rd.onerror = () =&gt; say(&#x27;Không đọc được file này.&#x27;);
+    rd.readAsText(f);
+  });
+  $(&#x27;bDemo&#x27;).addEventListener(&#x27;click&#x27;, loadDemo);
+  $(&#x27;bType&#x27;).addEventListener(&#x27;click&#x27;, toggleCtype);
+  $(&#x27;bCur&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; setMode(&#x27;pan&#x27;));
+  $(&#x27;bSig&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; { closeSheet(); try { window.parent.toggleSignals(true); } catch (err) { /* bỏ qua */ } });
+  $(&#x27;bFull&#x27;).addEventListener(&#x27;click&#x27;, toggleFull);
+  $(&#x27;bFan&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; setMode(S.mode === &#x27;fan&#x27; ? &#x27;pan&#x27; : &#x27;fan&#x27;));
+  $(&#x27;bHl&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; setMode(S.mode === &#x27;hline&#x27; ? &#x27;pan&#x27; : &#x27;hline&#x27;));
+  $(&#x27;bDraw&#x27;).addEventListener(&#x27;click&#x27;, drawSheetOpen);
+  bindDraw();
+  $(&#x27;bClr&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; {
+    if (S.drawings.length) { lastDel = { items: S.drawings.map((d, idx) =&gt; ({ d, idx })) }; showUndo(&#x27;Đã xóa toàn bộ hình vẽ.&#x27;); }
+    selDraw = null;
+    S.drawings = [];
+    S.pendingFan = null;
+    S.pendingDraw = [];
+    saveDrawings();
+    say(&#x27;Đã xóa toàn bộ hình vẽ.&#x27;);
+    schedule();
+  });
+  $(&#x27;bBlock&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; {
+    S.showBlock = !S.showBlock;
+    setOn(&#x27;bBlock&#x27;, S.showBlock);
+    legendKey = &#x27;&#x27;;
+    schedule();
+  });
+  $(&#x27;bSet&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; {
+    const panel = $(&#x27;settings&#x27;);
+    panel.hidden = !panel.hidden;
+    setOn(&#x27;bSet&#x27;, !panel.hidden);
+    resize();
+    acctPanelChanged(acctWanted());
+    updateInfo();
+  });
+  $(&#x27;bOrd&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; {
+    const panel = $(&#x27;trade&#x27;);
+    panel.hidden = !panel.hidden;
+    setOn(&#x27;bOrd&#x27;, !panel.hidden);
+    resize();
+    ordPrices();
+    acctPanelChanged(acctWanted());
+    if (!panel.hidden &amp;&amp; !mtVps()) ordSay(&#x27;Chưa kết nối VPS: vào Cài đặt, nhập địa chỉ VPS, token và đăng nhập MT5.&#x27;, &#x27;err&#x27;);
+  });
+  $(&#x27;ordLotDn&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; ordStep(-1));
+  if ($(&#x27;ordKind&#x27;)) {
+    $(&#x27;ordKind&#x27;).addEventListener(&#x27;change&#x27;, ordKindChange);
+    $(&#x27;ordPx&#x27;).addEventListener(&#x27;input&#x27;, () =&gt; { if (ordArm) { ordDisarm(); ordSay(&#x27;Đã đổi giá đặt: bấm lại BUY hoặc SELL.&#x27;); } });
+    $(&#x27;ordCalc&#x27;).addEventListener(&#x27;click&#x27;, ordCalcLot);
+  }
+  alBind();
+  $(&#x27;ordLotUp&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; ordStep(1));
+  $(&#x27;iTz&#x27;).addEventListener(&#x27;change&#x27;, applyTz);
+  for (const [id, k] of [[&#x27;vInds&#x27;, &#x27;inds&#x27;], [&#x27;vOhlc&#x27;, &#x27;ohlc&#x27;]]) {
+    $(id).addEventListener(&#x27;change&#x27;, () =&gt; { VIEW[k] = $(id).checked; saveView(); syncLegendBtn(); legendKey = &#x27;&#x27;; schedule(); });
+  }
+  $(&#x27;bLegend&#x27;).addEventListener(&#x27;click&#x27;, toggleLegendInds);
+  $(&#x27;bAuto&#x27;).addEventListener(&#x27;click&#x27;, yAuto);
+  $(&#x27;acctSave&#x27;).addEventListener(&#x27;click&#x27;, acctSaveClick);
+  $(&#x27;acctRefresh&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; acctRefresh());
+  $(&#x27;fdProv&#x27;).addEventListener(&#x27;change&#x27;, fdProvChange);
+  $(&#x27;tdLoad&#x27;).addEventListener(&#x27;click&#x27;, tdLoadClick);
+  for (const id of [&#x27;tdKey&#x27;, &#x27;oaKey&#x27;]) $(id).addEventListener(&#x27;keydown&#x27;, e =&gt; { if (e.key === &#x27;Enter&#x27;) { e.preventDefault(); tdLoadClick(); } });
+  $(&#x27;tdStop&#x27;).addEventListener(&#x27;click&#x27;, tdStopClick);
+  $(&#x27;bAI&#x27;).addEventListener(&#x27;click&#x27;, aiClick);
+  $(&#x27;mtLoginBtn&#x27;).addEventListener(&#x27;click&#x27;, mtLoginClick);
+  $(&#x27;mtLogoutBtn&#x27;).addEventListener(&#x27;click&#x27;, mtLogoutClick);
+  $(&#x27;mtPass&#x27;).addEventListener(&#x27;keydown&#x27;, e =&gt; { if (e.key === &#x27;Enter&#x27;) mtLoginClick(); });
+  $(&#x27;ordEnable&#x27;).addEventListener(&#x27;change&#x27;, () =&gt; { ordSync(); if (acctLast.positions) acctRenderPos(acctLast.positions, (acctLast.account &amp;&amp; acctLast.account.currency) || &#x27;&#x27;); });
+  $(&#x27;ordBuy&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; ordClick(&#x27;BUY&#x27;));
+  $(&#x27;ordSell&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; ordClick(&#x27;SELL&#x27;));
+  for (const id of [&#x27;ordSym&#x27;, &#x27;ordVol&#x27;, &#x27;ordSl&#x27;, &#x27;ordTp&#x27;, &#x27;ordMax&#x27;, &#x27;ordNote&#x27;]) {
+    $(id).addEventListener(&#x27;input&#x27;, () =&gt; { if (ordArm) { ordDisarm(); ordSay(&#x27;Đã đổi số liệu: bấm lại BUY hoặc SELL.&#x27;); } });
+    $(id).addEventListener(&#x27;change&#x27;, ordStore);
+  }
+

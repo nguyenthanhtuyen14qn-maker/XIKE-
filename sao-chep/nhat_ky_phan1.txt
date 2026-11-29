@@ -592,6 +592,7 @@
     .bottom-btn { padding: 12px 14px; font-size: 13px; white-space: nowrap; }
   }
   .dialog-text { font-size: 13px; color: var(--text-main); line-height: 1.55; }
+  #askText { white-space: pre-line; max-height: 50vh; overflow-y: auto; }
   .chk-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700; color: var(--text-sub); margin-top: 12px; }
   .chk-row input { width: 18px; height: 18px; accent-color: #ffd700; }
   .viewer-scroll { width: 100%; max-width: 500px; max-height: 84vh; overflow: auto; display: flex; align-items: center; justify-content: center; }
@@ -710,6 +711,7 @@
     <div class="backup-row">
       <button class="mini-btn" id="btnBackup">💾 Sao lưu</button>
       <button class="mini-btn" id="btnRestore">📂 Khôi phục</button>
+      <button class="mini-btn" id="btnImportMt5">⬇️ Nhập lệnh từ MT5</button>
     </div>
     <div class="backup-note" id="backupNote">Sao lưu tạo một file .zip gồm kết quả và ảnh trong thư mục Download/AIXIKE. Cài lại app hoặc đổi máy thì bấm Khôi phục và chọn file đó.</div>
     <button class="btn-reset" id="resetBtn">🔄 Reset Lịch Sử Về Ban Đầu</button>
@@ -917,5 +919,74 @@
     var p = saveChain.then(function(){ return Store.save(text); });
     saveChain = p.catch(function(){});
     return p;
+  }
+
+  function saveQuiet(){
+    saveState().catch(function(e){ toast('Không lưu được: ' + e.message, 4000, true); });
+  }
+
+  function imgKey(t, idx){ return t + '_' + idx; }
+
+  function imageNames(){
+    return Object.keys(state.images).map(function(k){ return state.images[k]; })
+      .filter(function(v){ return v && v.indexOf('data:') !== 0; });
+  }
+
+  // ===== ĐỌC DỮ LIỆU ĐÃ LƯU =====
+  function posNum(v, d){ v = Number(v); return isFinite(v) && v > 0 ? v : d; }
+  function clampTier(v){ v = parseInt(v, 10); return v >= 1 && v <= TIER_COUNT ? v : 1; }
+  function clampDays(v, d){ v = parseInt(v, 10); return v >= 1 ? Math.min(MAX_DAYS, v) : d; }
+  function fit(list, n, clean){
+    var out = [];
+    for(var i=0; i<n; i++) out.push(clean(Array.isArray(list) ? list[i] : undefined));
+    return out;
+  }
+
+  function ensureTierIn(s, t){
+    if(!s.tierDays[t]){
+      s.tierDays[t] = new Array(s.daysPerTier).fill(0);
+      s.tierDayAmt[t] = new Array(s.daysPerTier).fill(0);
+      s.tierDayDate[t] = new Array(s.daysPerTier).fill(null);
+    }
+  }
+  function ensureTier(t){ ensureTierIn(state, t); }
+
+  // Bậc hiện tại = bậc đầu tiên chưa ghi đủ ngày (giống checkTierCompletion của bản gốc)
+  function highestTierOf(s){
+    var highest = 1;
+    for(var t = 1; t <= TIER_COUNT; t++){
+      ensureTierIn(s, t);
+      if(s.tierDays[t].every(function(v){ return v !== 0; }) && t < TIER_COUNT) highest = t + 1;
+      else break;
+    }
+    return highest;
+  }
+
+  function normalizeState(src){
+    if(src && src.cfg && Array.isArray(src.results)) return fromV4(src);
+    var s = defaultState();
+    if(!src || typeof src !== 'object') return s;
+    if(isISO(src.startDate)) s.startDate = src.startDate;
+    s.capital = posNum(src.capital, s.capital);
+    s.percent = posNum(src.percent, s.percent);
+    s.tpPrices = posNum(src.tpPrices, s.tpPrices);
+    s.daysPerTier = clampDays(src.daysPerTier, s.daysPerTier);
+    s.currentTier = clampTier(src.currentTier);
+    s.viewTier = clampTier(src.viewTier || s.currentTier);
+    var n = s.daysPerTier;
+    for(var t=1; t<=TIER_COUNT; t++){
+      var days = src.tierDays && src.tierDays[t];
+      if(!Array.isArray(days)) continue;
+      s.tierDays[t] = fit(days, n, function(v){ return v === 1 || v === -1 ? v : 0; });
+      s.tierDayAmt[t] = fit(src.tierDayAmt && src.tierDayAmt[t], n, function(v){ return typeof v === 'number' && isFinite(v) ? v : 0; });
+      s.tierDayDate[t] = fit(src.tierDayDate && src.tierDayDate[t], n, function(v){ return isISO(v) ? v : null; });
+    }
+    if(src.images && typeof src.images === 'object'){
+      Object.keys(src.images).forEach(function(k){
+        var v = src.images[k];
+        if(/^\d+_\d+$/.test(k) && typeof v === 'string' && v) s.images[k] = v;
+      });
+    }
+    return s;
   }
 

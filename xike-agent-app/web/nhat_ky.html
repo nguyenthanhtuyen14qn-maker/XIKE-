@@ -592,6 +592,7 @@
     .bottom-btn { padding: 12px 14px; font-size: 13px; white-space: nowrap; }
   }
   .dialog-text { font-size: 13px; color: var(--text-main); line-height: 1.55; }
+  #askText { white-space: pre-line; max-height: 50vh; overflow-y: auto; }
   .chk-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700; color: var(--text-sub); margin-top: 12px; }
   .chk-row input { width: 18px; height: 18px; accent-color: #ffd700; }
   .viewer-scroll { width: 100%; max-width: 500px; max-height: 84vh; overflow: auto; display: flex; align-items: center; justify-content: center; }
@@ -710,6 +711,7 @@
     <div class="backup-row">
       <button class="mini-btn" id="btnBackup">💾 Sao lưu</button>
       <button class="mini-btn" id="btnRestore">📂 Khôi phục</button>
+      <button class="mini-btn" id="btnImportMt5">⬇️ Nhập lệnh từ MT5</button>
     </div>
     <div class="backup-note" id="backupNote">Sao lưu tạo một file .zip gồm kết quả và ảnh trong thư mục Download/AIXIKE. Cài lại app hoặc đổi máy thì bấm Khôi phục và chọn file đó.</div>
     <button class="btn-reset" id="resetBtn">🔄 Reset Lịch Sử Về Ban Đầu</button>
@@ -1712,6 +1714,112 @@
   }
   $('btnBackup').onclick = doBackup;
   $('btnRestore').onclick = askRestore;
+  $('btnImportMt5').onclick = importMt5;
+
+  // ===== NHẬP LỆNH ĐÃ ĐÓNG TỪ MT5 (qua cầu nối VPS) =====
+  // Dùng chung địa chỉ VPS và token với tab AI Cloud (cùng bộ nhớ của app). Lãi/lỗ các lệnh được gộp theo ngày
+  // (giờ trên điện thoại), mỗi ngày ghi vào một ô ngày trống của bậc hiện tại. Ngày đã có trong nhật ký thì bỏ qua.
+  function vpsStored(){
+    try {
+      var v = JSON.parse(localStorage.getItem('xau-chart-acct-v1') || 'null') || {};
+      var u = String(v.url || '').trim().replace(/\/+$/, ''), tok = String(v.token || '');
+      return /^https:\/\/|^http:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(u) && tok ? { url: u, token: tok } : null;
+    } catch(e) { return null; }
+  }
+  function isoOfSec(sec){
+    var d = new Date(sec * 1000);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function usedDates(){
+    var used = {};
+    for(var t = 1; t <= TIER_COUNT; t++){
+      (state.tierDayDate[t] || []).forEach(function(d, i){ if(d && state.tierDays[t][i] !== 0) used[d] = true; });
+    }
+    return used;
+  }
+  async function importMt5(){
+    if(!ready || busy) return;
+    var c = vpsStored();
+    if(!c){ toast('Chưa kết nối VPS: vào tab 🧠 AI Cloud → ⚙️ Cài đặt → Tài khoản MT5 (qua VPS).', 4500, true); return; }
+    var btn = $('btnImportMt5');
+    btn.disabled = true;
+    btn.textContent = 'Đang đọc MT5…';
+    var data;
+    try {
+      var ctl = new AbortController(), timer = setTimeout(function(){ ctl.abort(); }, 15000);
+      var res = await fetch(c.url + '/history?days=30', { headers: { 'X-Token': c.token }, cache: 'no-store', signal: ctl.signal });
+      clearTimeout(timer);
+      data = await res.json().catch(function(){ return {}; });
+      if(res.status === 401) throw new Error('Sai token VPS.');
+      if(!res.ok || data.ok === false) throw new Error(data.error || ('VPS trả lỗi ' + res.status));
+    } catch(e) {
+      toast('Không đọc được lịch sử lệnh: ' + (e.name === 'AbortError' ? 'hết thời gian chờ VPS.' : e.message), 4500, true);
+      return;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '⬇️ Nhập lệnh từ MT5';
+    }
+    var trades = Array.isArray(data.trades) ? data.trades : [];
+    var byDay = {};
+    trades.forEach(function(tr){
+      var sec = Number(tr.time_out), net = Number(tr.net);
+      if(!(sec > 0) || !isFinite(net)) return;
+      var d = isoOfSec(sec);
+      if(!byDay[d]) byDay[d] = { net: 0, n: 0 };
+      byDay[d].net += net;
+      byDay[d].n += 1;
+    });
+    var used = usedDates();
+    var start = isISO(state.startDate) ? state.startDate : '';
+    var days = Object.keys(byDay).sort().filter(function(d){
+      return !used[d] && (!start || d >= start) && Math.abs(byDay[d].net) >= 0.005;
+    });
+    if(!days.length){
+      var early = Object.keys(byDay).filter(function(d){ return !used[d] && start && d < start; }).length;
+      toast(early ? 'Có ' + early + ' ngày có lệnh đóng nhưng trước ngày bắt đầu nhật ký (' + fmtFullDate(start) + '), nên không nhập.'
+        : 'Không có ngày mới để nhập: các ngày có lệnh đóng trong 30 ngày đã có trong nhật ký.', 4500);
+      return;
+    }
+    var lines = days.map(function(d){
+      var v = byDay[d];
+      return fmtFullDate(d) + ': ' + (v.net >= 0 ? 'Thắng +' : 'Thua ') + v.net.toFixed(2) + ' $ (' + v.n + ' lệnh)';
+    });
+    ask({
+      title: '⬇️ Nhập ' + days.length + ' ngày từ MT5',
+      text: lines.join('\n') + '\n\nMỗi ngày ghi vào ô ngày trống tiếp theo của bậc hiện tại (lãi/lỗ đã gồm swap, phí).',
+      ok: 'Nhập',
+      action: function(){ applyMt5Days(days, byDay); }
+    });
+  }
+  async function applyMt5Days(days, byDay){
+    var snapshot = JSON.stringify(state);
+    var done = 0, advanced = false;
+    for(var k = 0; k < days.length; k++){
+      var t = state.currentTier;
+      ensureTier(t);
+      var idx = state.tierDays[t].indexOf(0);
+      if(idx < 0) break;                         // đã ghi đủ mọi bậc
+      var v = byDay[days[k]];
+      state.tierDays[t][idx] = v.net >= 0 ? 1 : -1;
+      state.tierDayAmt[t][idx] = v.net;
+      state.tierDayDate[t][idx] = days[k];
+      done++;
+      if(checkTierCompletion()) advanced = true;
+    }
+    try {
+      await saveState();
+    } catch(e) {
+      state = JSON.parse(snapshot);
+      toast('Không lưu được: ' + e.message, 4000, true);
+      return;
+    }
+    renderAll();
+    toast('Đã nhập ' + done + ' ngày từ MT5' + (done < days.length ? ' (hết ô trống)' : '') + '.', 4000);
+    if(advanced){
+      launchConfetti();
+      toast('🎉 Lên Bậc ' + state.currentTier + ': vốn $' + fmtVND(vonTier(state.currentTier)) + ', lô ' + fmtLot(lotTier(state.currentTier)) + '.', 6000);
+    }
+  }
 
   // ===== CÀI ĐẶT, CHUYỂN BẬC, THANH DƯỚI =====
   ['inStartDate','inCapital','inPercent','inTpPrices'].forEach(function(id){

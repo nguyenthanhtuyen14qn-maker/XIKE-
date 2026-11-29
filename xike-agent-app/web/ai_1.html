@@ -226,6 +226,24 @@ body.chart-full .chart-actions { display: none; }
 .tr-more summary { font-size: 12.5px; color: var(--muted); padding: 2px 0; }
 .tr-more[open] summary { margin-bottom: 8px; }
 .trade .note { margin: 0; }
+.trade select { margin: 4px 0 0; padding: 9px 10px; font-size: 14px; }
+.tr-f[hidden], .note[hidden] { display: none !important; }
+.tr-calc { flex: 1 1 0; align-self: flex-end; min-height: 40px; border: 1px solid var(--line); border-radius: 10px; background: #000000; color: var(--gold); font-size: 13px; font-weight: 600; }
+/* Nút trên từng lệnh: sửa SL/TP, hoà vốn, đóng một nửa, đóng */
+.pos-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.pos-acts button { flex: 1 1 auto; min-height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: #000000; color: var(--text); font: 600 12px/1 system-ui, sans-serif; }
+.pos-acts button.danger { color: var(--sell); border-color: rgba(248, 113, 113, .5); }
+.pos-acts button.arm { background: var(--gold); color: var(--gold-ink); border-color: var(--gold); }
+.pos-edit { display: flex; gap: 6px; margin-top: 6px; align-items: center; }
+.pos-edit input { flex: 1 1 0; min-width: 0; margin: 0; padding: 8px; font-size: 13px; }
+.pos-edit button { flex: none; min-height: 34px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--gold); background: var(--gold); color: var(--gold-ink); font-weight: 700; }
+/* Cảnh báo */
+.al-topic b { user-select: all; -webkit-user-select: all; }
+#alertsCard .vchk { display: flex; align-items: center; gap: 10px; color: var(--text); font-size: 14px; }
+#alertsCard .vchk input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--gold); }
+.al-sig { padding-left: 26px; }
+.al-in { flex: 1 1 120px; min-width: 0; margin: 0; }
+.al-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 /* 📲 Mở app MetaTrader 5 để đặt lệnh tay */
 .tr-mt5 { width: 100%; min-height: 40px; border: 1px solid var(--line); border-radius: 10px; background: #000000; color: var(--text); font-size: 14px; font-weight: 600; }
 .mt5-help { padding: 10px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; line-height: 1.5; color: var(--muted); }
@@ -3219,6 +3237,12 @@ function bindUI() {
     if (!panel.hidden &amp;&amp; !mtVps()) ordSay(&#x27;Chưa kết nối VPS: vào Cài đặt, nhập địa chỉ VPS, token và đăng nhập MT5.&#x27;, &#x27;err&#x27;);
   });
   $(&#x27;ordLotDn&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; ordStep(-1));
+  if ($(&#x27;ordKind&#x27;)) {
+    $(&#x27;ordKind&#x27;).addEventListener(&#x27;change&#x27;, ordKindChange);
+    $(&#x27;ordPx&#x27;).addEventListener(&#x27;input&#x27;, () =&gt; { if (ordArm) { ordDisarm(); ordSay(&#x27;Đã đổi giá đặt: bấm lại BUY hoặc SELL.&#x27;); } });
+    $(&#x27;ordCalc&#x27;).addEventListener(&#x27;click&#x27;, ordCalcLot);
+  }
+  alBind();
   $(&#x27;ordLotUp&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; ordStep(1));
   $(&#x27;iTz&#x27;).addEventListener(&#x27;change&#x27;, applyTz);
   for (const [id, k] of [[&#x27;vInds&#x27;, &#x27;inds&#x27;], [&#x27;vOhlc&#x27;, &#x27;ohlc&#x27;]]) {
@@ -3381,14 +3405,7 @@ function acctRenderPosInto(box, list, c) {
     r.textContent = [o.symbol, o.type, Number(o.volume).toFixed(2) + &#x27; lot&#x27;, &#x27;vào &#x27; + o.price_open,
       &#x27;SL &#x27; + (Number(o.sl) ? o.sl : &#x27;—&#x27;), &#x27;TP &#x27; + (Number(o.tp) ? o.tp : &#x27;—&#x27;), &#x27;L/L &#x27; + acctNum(o.profit, c)].join(&#x27; · &#x27;);
     const tk = Number(o.ticket);
-    if ($(&#x27;ordEnable&#x27;).checked &amp;&amp; Number.isInteger(tk) &amp;&amp; tk &gt; 0) {
-      const bt = document.createElement(&#x27;button&#x27;);
-      bt.type = &#x27;button&#x27;;
-      bt.className = &#x27;ord-close danger&#x27;;
-      bt.textContent = &#x27;Đóng&#x27;;
-      bt.addEventListener(&#x27;click&#x27;, () =&gt; ordCloseClick(bt, tk));
-      r.prepend(bt);
-    }
+    if ($(&#x27;ordEnable&#x27;).checked &amp;&amp; Number.isInteger(tk) &amp;&amp; tk &gt; 0) posActions(r, o, tk);
     box.appendChild(r);
   }
 }
@@ -3442,6 +3459,12 @@ async function acctRefresh() {
   Object.assign(acctLast, { health: suc, account: acc, positions: list, history: hist, at: Date.now() });
   if (!hong.length) acctMsg(&#x27;Đã kết nối · cập nhật &#x27; + acctClock());
   else acctMsg(kq[hong[0]].msg + &#x27; (&#x27; + hong.length + &#x27; cầu nối lỗi)&#x27;);
+  if (suc) {
+    ordersRefresh();
+    alLoad(false);
+  } else if (await vpsAddrRecover()) {
+    acctRefresh();             // đã có địa chỉ mới: thử lại ngay
+  }
 }
 // Làm mới tài khoản khi Cài đặt hoặc khung Đặt lệnh đang mở
 function acctWanted() {
@@ -3716,6 +3739,7 @@ async function tickStart() {
     if (ctl.signal.aborted) return;
     tkFail += 1;
     tkNext = Date.now() + Math.min(15000, 1000 * 2 ** tkFail);
+    if (tkFail &gt;= 2 &amp;&amp; await vpsAddrRecover()) tkNext = 0;
   } finally {
     if (tkCtl === ctl) tkCtl = null;
   }
@@ -3780,6 +3804,7 @@ function aiSnapshot() {
     &#x27;Giá hiện tại (đóng nến cuối, nến cuối có thể chưa đóng): &#x27; + f(last.c, 2) + &#x27; lúc &#x27; + fmtTs(last.t, &#x27;dhm&#x27;),
     &#x27;Đỉnh/đáy 100 nến gần nhất: &#x27; + f(hi, 2) + &#x27; / &#x27; + f(lo, 2),
     &#x27;Tín hiệu trong 60 nến gần nhất: &#x27; + (marks.length ? marks.map(m =&gt; m.t + &#x27; lúc &#x27; + fmtTs(bars[m.i].t, &#x27;dhm&#x27;)).join(&#x27;; &#x27;) : &#x27;không có&#x27;),
+    aiPosText(),
     &#x27;40 nến gần nhất (cũ → mới):&#x27;,
     &#x27;Giờ | Mở | Cao | Thấp | Đóng | EMA34 | EMA80 | MACD | Signal | Hist | TRIX | TRIX signal | StochRSI K | StochRSI D&#x27;,
     rows.join(&#x27;\n&#x27;)
@@ -4044,15 +4069,30 @@ function ordRead(side) {
     if (side === &#x27;BUY&#x27; &amp;&amp; !(tp &gt; sl)) return { error: &#x27;Lệnh BUY: TP phải cao hơn SL.&#x27; };
     if (side === &#x27;SELL&#x27; &amp;&amp; !(tp &lt; sl)) return { error: &#x27;Lệnh SELL: TP phải thấp hơn SL.&#x27; };
   }
-  const px = ordChartPrice();
+  const kind = ordKind(), live = ordChartPrice();
+  let px = live, where = &#x27;giá hiện tại&#x27;;
+  if (kind !== &#x27;market&#x27;) {
+    const entry = ordNum(&#x27;ordPx&#x27;);
+    if (!(entry &gt; 0)) return { error: &#x27;Lệnh chờ cần Giá đặt.&#x27; };
+    if (live !== null) {
+      // Limit: mua dưới / bán trên giá hiện tại. Stop: mua trên / bán dưới giá hiện tại.
+      const below = (kind === &#x27;limit&#x27;) === (side === &#x27;BUY&#x27;);
+      if (below &amp;&amp; !(entry &lt; live)) return { error: kind.toUpperCase() + &#x27; &#x27; + side + &#x27;: Giá đặt phải thấp hơn giá hiện tại &#x27; + live + &#x27;.&#x27; };
+      if (!below &amp;&amp; !(entry &gt; live)) return { error: kind.toUpperCase() + &#x27; &#x27; + side + &#x27;: Giá đặt phải cao hơn giá hiện tại &#x27; + live + &#x27;.&#x27; };
+    }
+    px = entry;
+    where = &#x27;giá đặt&#x27;;
+  }
   if (px !== null) {
-    if (side === &#x27;BUY&#x27; &amp;&amp; !(sl &lt; px)) return { error: &#x27;Lệnh BUY: SL phải thấp hơn giá hiện tại &#x27; + px + &#x27;.&#x27; };
-    if (side === &#x27;SELL&#x27; &amp;&amp; !(sl &gt; px)) return { error: &#x27;Lệnh SELL: SL phải cao hơn giá hiện tại &#x27; + px + &#x27;.&#x27; };
-    if (tp !== null &amp;&amp; side === &#x27;BUY&#x27; &amp;&amp; !(tp &gt; px)) return { error: &#x27;Lệnh BUY: TP phải cao hơn giá hiện tại &#x27; + px + &#x27;.&#x27; };
-    if (tp !== null &amp;&amp; side === &#x27;SELL&#x27; &amp;&amp; !(tp &lt; px)) return { error: &#x27;Lệnh SELL: TP phải thấp hơn giá hiện tại &#x27; + px + &#x27;.&#x27; };
+    if (side === &#x27;BUY&#x27; &amp;&amp; !(sl &lt; px)) return { error: &#x27;Lệnh BUY: SL phải thấp hơn &#x27; + where + &#x27; &#x27; + px + &#x27;.&#x27; };
+    if (side === &#x27;SELL&#x27; &amp;&amp; !(sl &gt; px)) return { error: &#x27;Lệnh SELL: SL phải cao hơn &#x27; + where + &#x27; &#x27; + px + &#x27;.&#x27; };
+    if (tp !== null &amp;&amp; side === &#x27;BUY&#x27; &amp;&amp; !(tp &gt; px)) return { error: &#x27;Lệnh BUY: TP phải cao hơn &#x27; + where + &#x27; &#x27; + px + &#x27;.&#x27; };
+    if (tp !== null &amp;&amp; side === &#x27;SELL&#x27; &amp;&amp; !(tp &lt; px)) return { error: &#x27;Lệnh SELL: TP phải thấp hơn &#x27; + where + &#x27; &#x27; + px + &#x27;.&#x27; };
   }
   const note = $(&#x27;ordNote&#x27;).value.trim().replace(/[^\w .-]/g, &#x27;&#x27;).slice(0, 20);
-  return { base, token, px, order: { symbol, side, volume: Math.round(vol * 100) / 100, sl, tp: tp === null ? 0 : tp, comment: note || &#x27;XIKE&#x27; } };
+  const order = { symbol, side, volume: Math.round(vol * 100) / 100, sl, tp: tp === null ? 0 : tp, comment: note || &#x27;XIKE&#x27;, kind };
+  if (kind !== &#x27;market&#x27;) order.price = px;
+  return { base, token, px, order };
 }
 // Gửi POST tới VPS. Không tự thử lại: lỗi mạng có thể là lệnh đã khớp mà chưa kịp trả lời.
 async function ordPost(base, token, path, body) {
@@ -4097,7 +4137,8 @@ async function ordClick(side) {
     bt.classList.add(&#x27;arm&#x27;);
     bt.querySelector(&#x27;b&#x27;).textContent = &#x27;Xác nhận &#x27; + side;
     const dist = r.px !== null ? &#x27; · SL cách &#x27; + Math.round(Math.abs(r.px - o.sl) * 10) + &#x27; pip&#x27; : &#x27;&#x27;;
-    ordSay(&#x27;Bấm lần nữa để gửi: &#x27; + side + &#x27; &#x27; + o.volume.toFixed(2) + &#x27; lot &#x27; + o.symbol + &#x27; · SL &#x27; + o.sl + &#x27; · TP &#x27; + (o.tp || &#x27;—&#x27;) + dist, &#x27;&#x27;);
+    const kindTxt = o.kind === &#x27;market&#x27; ? &#x27;&#x27; : &#x27; &#x27; + o.kind.toUpperCase() + &#x27; @ &#x27; + o.price;
+    ordSay(&#x27;Bấm lần nữa để gửi: &#x27; + side + kindTxt + &#x27; &#x27; + o.volume.toFixed(2) + &#x27; lot &#x27; + o.symbol + &#x27; · SL &#x27; + o.sl + &#x27; · TP &#x27; + (o.tp || &#x27;—&#x27;) + dist, &#x27;&#x27;);
     ordArmTimer = setTimeout(() =&gt; { ordDisarm(); ordSay(&#x27;Đã huỷ xác nhận (quá 6 giây).&#x27;); }, ORD_ARM_MS);
     return;
   }
@@ -4109,7 +4150,8 @@ async function ordClick(side) {
   ordSay(&#x27;Đang gửi &#x27; + side + &#x27; &#x27; + o.volume.toFixed(2) + &#x27; lot...&#x27;);
   try {
     const d = await ordPost(r.base, r.token, &#x27;/order&#x27;, Object.assign({ client_id: id }, o));
-    ordSay(&#x27;Đã khớp &#x27; + side + &#x27; &#x27; + o.volume.toFixed(2) + &#x27; lot&#x27; + (d.price ? &#x27; giá &#x27; + d.price : &#x27;&#x27;) + (d.ticket ? &#x27; · ticket &#x27; + d.ticket : &#x27;&#x27;) + &#x27;.&#x27;, &#x27;ok&#x27;);
+    if (o.kind !== &#x27;market&#x27;) ordSay(&#x27;Đã đặt lệnh chờ &#x27; + side + &#x27; &#x27; + o.kind.toUpperCase() + &#x27; &#x27; + o.volume.toFixed(2) + &#x27; lot @ &#x27; + o.price + (d.ticket ? &#x27; · ticket &#x27; + d.ticket : &#x27;&#x27;) + &#x27;.&#x27;, &#x27;ok&#x27;);
+    else ordSay(&#x27;Đã khớp &#x27; + side + &#x27; &#x27; + o.volume.toFixed(2) + &#x27; lot&#x27; + (d.price ? &#x27; giá &#x27; + d.price : &#x27;&#x27;) + (d.ticket ? &#x27; · ticket &#x27; + d.ticket : &#x27;&#x27;) + &#x27;.&#x27;, &#x27;ok&#x27;);
     $(&#x27;ordSl&#x27;).value = &#x27;&#x27;;
     $(&#x27;ordTp&#x27;).value = &#x27;&#x27;;
     say(&#x27;Đã đặt lệnh &#x27; + side + (d.ticket ? &#x27; #&#x27; + d.ticket : &#x27;&#x27;));
@@ -4151,6 +4193,349 @@ async function ordCloseClick(bt, ticket) {
     $(&#x27;ordBuy&#x27;).disabled = $(&#x27;ordSell&#x27;).disabled = !$(&#x27;ordEnable&#x27;).checked;
     acctRefresh();
   }
+}
+
+/* ===== Loại lệnh (thị trường / Limit / Stop) và tính lot theo % rủi ro ===== */
+function ordKind() {
+  const el = $(&#x27;ordKind&#x27;);
+  const v = el ? el.value : &#x27;market&#x27;;
+  return v === &#x27;limit&#x27; || v === &#x27;stop&#x27; ? v : &#x27;market&#x27;;
+}
+function ordKindChange() {
+  $(&#x27;ordPxWrap&#x27;).hidden = ordKind() === &#x27;market&#x27;;
+  if (ordArm) { ordDisarm(); ordSay(&#x27;Đã đổi loại lệnh: bấm lại BUY hoặc SELL.&#x27;); }
+}
+function vpsConn() {
+  const cfg = acctStored();
+  const base = acctBase(cfg.url), token = String(cfg.token || &#x27;&#x27;);
+  return base &amp;&amp; token ? { base, token } : null;
+}
+let symSpec = null, symSpecAt = 0;
+async function ordCalcLot() {
+  const out = $(&#x27;ordCalcMsg&#x27;);
+  const show = (t, kind) =&gt; { out.hidden = false; out.textContent = t; out.className = &#x27;note&#x27; + (kind ? &#x27; &#x27; + kind : &#x27;&#x27;); };
+  const risk = ordNum(&#x27;ordRisk&#x27;), sl = ordNum(&#x27;ordSl&#x27;);
+  const entry = ordKind() === &#x27;market&#x27; ? ordChartPrice() : ordNum(&#x27;ordPx&#x27;);
+  if (!(risk &gt; 0 &amp;&amp; risk &lt;= 20)) { show(&#x27;Rủi ro % phải từ 0.1 đến 20.&#x27;, &#x27;err&#x27;); return; }
+  if (!(sl &gt; 0)) { show(&#x27;Nhập SL trước rồi bấm Tính lot.&#x27;, &#x27;err&#x27;); return; }
+  if (!(entry &gt; 0)) { show(ordKind() === &#x27;market&#x27; ? &#x27;Chưa có giá live: chọn nguồn Exness/MT5 qua VPS trong Cài đặt.&#x27; : &#x27;Nhập Giá đặt của lệnh chờ trước.&#x27;, &#x27;err&#x27;); return; }
+  const dist = Math.abs(entry - sl);
+  if (!(dist &gt; 0)) { show(&#x27;SL trùng giá vào lệnh.&#x27;, &#x27;err&#x27;); return; }
+  const c = vpsConn();
+  let spec = null, note = &#x27;&#x27;;
+  if (c) {
+    try {
+      if (!symSpec || Date.now() - symSpecAt &gt; 60000) {
+        symSpec = await acctGet(c.base, c.token, &#x27;/symbol?symbol=&#x27; + encodeURIComponent($(&#x27;ordSym&#x27;).value.trim()));
+        symSpecAt = Date.now();
+      }
+      spec = symSpec;
+    } catch (err) { spec = null; }
+  }
+  let balance = spec ? Number(spec.balance) : Number(acctLast.account &amp;&amp; acctLast.account.balance);
+  const ccy = (spec &amp;&amp; spec.currency) || (acctLast.account &amp;&amp; acctLast.account.currency) || &#x27;USD&#x27;;
+  let lossPerLot, step = 0.01, vmin = 0.01, vmax = Infinity;
+  if (spec &amp;&amp; spec.tick_size &gt; 0 &amp;&amp; spec.tick_value_loss &gt; 0) {
+    lossPerLot = dist / spec.tick_size * spec.tick_value_loss;
+    step = spec.volume_step || 0.01; vmin = spec.volume_min || 0.01; vmax = Math.min(spec.volume_max || Infinity, spec.max_lot || Infinity);
+  } else {
+    lossPerLot = dist * 100;            // vàng: 1 lot = 100 oz
+    note = &#x27; (ước tính theo vàng 100 oz/lot)&#x27;;
+  }
+  if (!(balance &gt; 0)) { show(&#x27;Chưa đọc được số dư tài khoản: kết nối VPS ở Cài đặt.&#x27;, &#x27;err&#x27;); return; }
+  const riskMoney = balance * risk / 100;
+  let lot = Math.floor(riskMoney / lossPerLot / step + 1e-9) * step;
+  const maxUser = ordNum(&#x27;ordMax&#x27;);
+  if (maxUser &gt; 0) vmax = Math.min(vmax, maxUser);
+  if (lot &lt; vmin) {
+    const r1 = vmin * lossPerLot;
+    show(&#x27;Rủi ro &#x27; + risk + &#x27;% = &#x27; + riskMoney.toFixed(2) + &#x27; &#x27; + ccy + &#x27; quá nhỏ cho SL cách &#x27; + dist.toFixed(2) + &#x27;. Lot nhỏ nhất &#x27; + vmin + &#x27; sẽ mất &#x27; + r1.toFixed(2) + &#x27; &#x27; + ccy + &#x27; (&#x27; + (r1 / balance * 100).toFixed(1) + &#x27;% số dư) nếu chạm SL.&#x27; + note, &#x27;err&#x27;);
+    return;
+  }
+  let capped = &#x27;&#x27;;
+  if (lot &gt; vmax) { lot = Math.floor(vmax / step + 1e-9) * step; capped = &#x27; · đã giới hạn ở lot tối đa &#x27; + vmax; }
+  lot = Math.round(lot * 100) / 100;
+  $(&#x27;ordVol&#x27;).value = lot.toFixed(2);
+  $(&#x27;ordVol&#x27;).dispatchEvent(new Event(&#x27;input&#x27;));
+  ordStore();
+  show(&#x27;Số dư &#x27; + balance.toFixed(2) + &#x27; &#x27; + ccy + &#x27; · rủi ro &#x27; + risk + &#x27;% = &#x27; + riskMoney.toFixed(2) + &#x27; &#x27; + ccy + &#x27; · SL cách &#x27; + dist.toFixed(2) +
+    &#x27; → &#x27; + lot.toFixed(2) + &#x27; lot (mất khoảng &#x27; + (lot * lossPerLot).toFixed(2) + &#x27; &#x27; + ccy + &#x27; nếu chạm SL)&#x27; + capped + note, &#x27;ok&#x27;);
+}
+
+/* ===== Quản lý lệnh đang mở: sửa SL/TP, hoà vốn, đóng một nửa, đóng; huỷ lệnh chờ ===== */
+let posArm = { key: &#x27;&#x27;, btn: null, label: &#x27;&#x27;, t: 0 };
+// Bấm lần đầu: nút chuyển sang &quot;Xác nhận&quot;; bấm lần hai trong 6 giây: trả true để thực hiện
+function armOnce(bt, key, label) {
+  if (posArm.key === key &amp;&amp; posArm.btn === bt) {
+    clearTimeout(posArm.t);
+    posArm = { key: &#x27;&#x27;, btn: null, label: &#x27;&#x27;, t: 0 };
+    return true;
+  }
+  if (posArm.btn) { posArm.btn.classList.remove(&#x27;arm&#x27;); posArm.btn.textContent = posArm.label; }
+  clearTimeout(posArm.t);
+  const old = bt.textContent;
+  posArm = { key, btn: bt, label: old, t: setTimeout(() =&gt; { bt.classList.remove(&#x27;arm&#x27;); bt.textContent = old; posArm = { key: &#x27;&#x27;, btn: null, label: &#x27;&#x27;, t: 0 }; }, ORD_ARM_MS) };
+  bt.classList.add(&#x27;arm&#x27;);
+  bt.textContent = label;
+  return false;
+}
+async function posPost(path, body, okText) {
+  const c = vpsConn();
+  if (!c) { ordSay(&#x27;Chưa kết nối VPS.&#x27;, &#x27;err&#x27;); return false; }
+  if (ordBusy) return false;
+  ordBusy = true;
+  ordSync();
+  try {
+    const d = await ordPost(c.base, c.token, path, Object.assign({ client_id: ordId() }, body));
+    ordSay(okText(d), &#x27;ok&#x27;);
+    return true;
+  } catch (err) {
+    ordSay(err.message || &#x27;Lỗi không rõ.&#x27;, &#x27;err&#x27;);
+    return false;
+  } finally {
+    ordBusy = false;
+    $(&#x27;ordBuy&#x27;).disabled = $(&#x27;ordSell&#x27;).disabled = !$(&#x27;ordEnable&#x27;).checked;
+    acctRefresh();
+  }
+}
+function posActions(row, o, tk) {
+  const acts = document.createElement(&#x27;div&#x27;);
+  acts.className = &#x27;pos-acts&#x27;;
+  const mk = (txt, cls, fn) =&gt; {
+    const b = document.createElement(&#x27;button&#x27;);
+    b.type = &#x27;button&#x27;;
+    b.textContent = txt;
+    if (cls) b.className = cls;
+    b.addEventListener(&#x27;click&#x27;, (e) =&gt; { e.stopPropagation(); fn(b); });
+    acts.appendChild(b);
+    return b;
+  };
+  mk(&#x27;✏️ SL/TP&#x27;, &#x27;&#x27;, () =&gt; {
+    const old = row.querySelector(&#x27;.pos-edit&#x27;);
+    if (old) { old.remove(); return; }
+    const ed = document.createElement(&#x27;div&#x27;);
+    ed.className = &#x27;pos-edit&#x27;;
+    ed.innerHTML = &#x27;&lt;input inputmode=&quot;decimal&quot; placeholder=&quot;SL&quot;&gt;&lt;input inputmode=&quot;decimal&quot; placeholder=&quot;TP (trống = bỏ)&quot;&gt;&lt;button type=&quot;button&quot;&gt;Lưu&lt;/button&gt;&#x27;;
+    const [iSl, iTp] = ed.querySelectorAll(&#x27;input&#x27;), save = ed.querySelector(&#x27;button&#x27;);
+    iSl.value = Number(o.sl) ? o.sl : &#x27;&#x27;;
+    iTp.value = Number(o.tp) ? o.tp : &#x27;&#x27;;
+    save.addEventListener(&#x27;click&#x27;, () =&gt; {
+      const sl = Number(String(iSl.value).replace(&#x27;,&#x27;, &#x27;.&#x27;)), tp = String(iTp.value).trim() ? Number(String(iTp.value).replace(&#x27;,&#x27;, &#x27;.&#x27;)) : 0;
+      if (!(sl &gt; 0)) { ordSay(&#x27;SL là bắt buộc.&#x27;, &#x27;err&#x27;); return; }
+      if (!Number.isFinite(tp) || tp &lt; 0) { ordSay(&#x27;TP không hợp lệ.&#x27;, &#x27;err&#x27;); return; }
+      if (!armOnce(save, &#x27;mod&#x27; + tk, &#x27;Xác nhận&#x27;)) { ordSay(&#x27;Bấm Xác nhận để đổi #&#x27; + tk + &#x27;: SL &#x27; + sl + &#x27; · TP &#x27; + (tp || &#x27;—&#x27;) + &#x27;.&#x27;); return; }
+      posPost(&#x27;/modify&#x27;, { ticket: tk, sl, tp }, () =&gt; &#x27;Đã đổi #&#x27; + tk + &#x27;: SL &#x27; + sl + &#x27; · TP &#x27; + (tp || &#x27;—&#x27;) + &#x27;.&#x27;);
+    });
+    row.appendChild(ed);
+    iSl.focus();
+  });
+  mk(&#x27;⚖️ Hoà vốn&#x27;, &#x27;&#x27;, (b) =&gt; {
+    const sl = Number(o.price_open);
+    if (!armOnce(b, &#x27;be&#x27; + tk, &#x27;Xác nhận&#x27;)) { ordSay(&#x27;Bấm Xác nhận để dời SL #&#x27; + tk + &#x27; về giá vào &#x27; + sl + &#x27; (giá phải đang có lãi).&#x27;); return; }
+    posPost(&#x27;/modify&#x27;, { ticket: tk, sl, tp: Number(o.tp) || 0 }, () =&gt; &#x27;Đã dời SL #&#x27; + tk + &#x27; về hoà vốn &#x27; + sl + &#x27;.&#x27;);
+  });
+  const half = Math.floor(Number(o.volume) / 2 * 100 + 1e-9) / 100;
+  if (half &gt;= 0.01) {
+    mk(&#x27;✂️ Đóng ½&#x27;, &#x27;&#x27;, (b) =&gt; {
+      if (!armOnce(b, &#x27;half&#x27; + tk, &#x27;Xác nhận&#x27;)) { ordSay(&#x27;Bấm Xác nhận để đóng &#x27; + half.toFixed(2) + &#x27; lot của #&#x27; + tk + &#x27;.&#x27;); return; }
+      posPost(&#x27;/close&#x27;, { ticket: tk, volume: half }, (d) =&gt; &#x27;Đã đóng &#x27; + half.toFixed(2) + &#x27; lot #&#x27; + tk + (d.price ? &#x27; giá &#x27; + d.price : &#x27;&#x27;) + &#x27;.&#x27;);
+    });
+  }
+  mk(&#x27;Đóng&#x27;, &#x27;danger&#x27;, (b) =&gt; {
+    if (!armOnce(b, &#x27;cl&#x27; + tk, &#x27;Xác nhận đóng&#x27;)) { ordSay(&#x27;Bấm Xác nhận đóng để đóng hết #&#x27; + tk + &#x27;.&#x27;); return; }
+    posPost(&#x27;/close&#x27;, { ticket: tk }, (d) =&gt; &#x27;Đã đóng lệnh #&#x27; + tk + (d.price ? &#x27; giá &#x27; + d.price : &#x27;&#x27;) + &#x27;.&#x27;);
+  });
+  row.appendChild(acts);
+}
+function ordersRender(list) {
+  const box = $(&#x27;tradeOrders&#x27;);
+  if (!box) return;
+  box.textContent = &#x27;&#x27;;
+  if (!list || !list.length) return;
+  const h = document.createElement(&#x27;p&#x27;);
+  h.className = &#x27;note&#x27;;
+  h.textContent = &#x27;Lệnh chờ (&#x27; + list.length + &#x27;)&#x27;;
+  box.appendChild(h);
+  for (const o of list) {
+    const r = document.createElement(&#x27;div&#x27;);
+    r.className = &#x27;acct-pos-row&#x27;;
+    r.style.color = &#x27;var(--gold)&#x27;;
+    r.textContent = [o.symbol, o.type + &#x27; &#x27; + o.kind, Number(o.volume).toFixed(2) + &#x27; lot&#x27;, &#x27;@ &#x27; + o.price,
+      &#x27;SL &#x27; + (Number(o.sl) ? o.sl : &#x27;—&#x27;), &#x27;TP &#x27; + (Number(o.tp) ? o.tp : &#x27;—&#x27;), &#x27;#&#x27; + o.ticket].join(&#x27; · &#x27;);
+    const tk = Number(o.ticket);
+    if ($(&#x27;ordEnable&#x27;).checked &amp;&amp; tk &gt; 0) {
+      const acts = document.createElement(&#x27;div&#x27;);
+      acts.className = &#x27;pos-acts&#x27;;
+      const b = document.createElement(&#x27;button&#x27;);
+      b.type = &#x27;button&#x27;;
+      b.className = &#x27;danger&#x27;;
+      b.textContent = &#x27;Huỷ lệnh chờ&#x27;;
+      b.addEventListener(&#x27;click&#x27;, () =&gt; {
+        if (!armOnce(b, &#x27;cx&#x27; + tk, &#x27;Xác nhận huỷ&#x27;)) { ordSay(&#x27;Bấm Xác nhận huỷ để huỷ lệnh chờ #&#x27; + tk + &#x27;.&#x27;); return; }
+        posPost(&#x27;/cancel&#x27;, { ticket: tk }, () =&gt; &#x27;Đã huỷ lệnh chờ #&#x27; + tk + &#x27;.&#x27;);
+      });
+      acts.appendChild(b);
+      r.appendChild(acts);
+    }
+    box.appendChild(r);
+  }
+}
+async function ordersRefresh() {
+  const c = vpsConn();
+  if (!c) { ordersRender(null); return; }
+  try { ordersRender(await acctGet(c.base, c.token, &#x27;/orders&#x27;)); }
+  catch (err) { ordersRender(null); }       // VPS bản cũ chưa có /orders: bỏ qua
+}
+
+/* ===== Cảnh báo về điện thoại (ntfy), cài đặt trong thẻ Cảnh báo ===== */
+const AL_KEY = &#x27;xike-ntfy-v1&#x27;;   // tên kênh và máy chủ ntfy, dùng để tự nhận địa chỉ VPS mới
+let alCfg = null, alAt = 0, alBusy = false;
+function alSay(t, kind) {
+  const el = $(&#x27;alMsg&#x27;);
+  if (!el) return;
+  el.textContent = t;
+  el.className = &#x27;note &#x27; + (kind || &#x27;info&#x27;);
+}
+function alRender() {
+  if (!alCfg || !$(&#x27;alTopic&#x27;)) return;
+  $(&#x27;alTopic&#x27;).textContent = alCfg.topic || &#x27;—&#x27;;
+  $(&#x27;alPos&#x27;).checked = !!alCfg.positions;
+  const s = alCfg.signals || {};
+  $(&#x27;alSig&#x27;).checked = !!s.on;
+  $(&#x27;alTf&#x27;).value = s.tf || &#x27;M15&#x27;;
+  $(&#x27;alEma&#x27;).checked = !!s.ema;
+  $(&#x27;alTrix&#x27;).checked = !!s.trix;
+  $(&#x27;alStoch&#x27;).checked = !!s.stoch;
+  const box = $(&#x27;alList&#x27;);
+  box.textContent = &#x27;&#x27;;
+  for (const p of alCfg.price || []) {
+    const r = document.createElement(&#x27;div&#x27;);
+    r.className = &#x27;acct-pos-row al-row&#x27;;
+    const t = document.createElement(&#x27;span&#x27;);
+    t.textContent = p.symbol + &#x27; &#x27; + (p.dir === &#x27;up&#x27; ? &#x27;▲ lên tới &#x27; : &#x27;▼ xuống tới &#x27;) + p.level + (p.note ? &#x27; · &#x27; + p.note : &#x27;&#x27;);
+    const b = document.createElement(&#x27;button&#x27;);
+    b.type = &#x27;button&#x27;;
+    b.className = &#x27;ord-close danger&#x27;;
+    b.textContent = &#x27;Xoá&#x27;;
+    b.addEventListener(&#x27;click&#x27;, () =&gt; alPost({ del_price: p.id }, &#x27;Đã xoá cảnh báo &#x27; + p.level + &#x27;.&#x27;));
+    r.append(t, b);
+    box.appendChild(r);
+  }
+  if (!(alCfg.price || []).length) { const e = document.createElement(&#x27;p&#x27;); e.className = &#x27;note&#x27;; e.textContent = &#x27;Chưa có mức giá nào.&#x27;; box.appendChild(e); }
+  const err = alCfg.last_error ? &#x27; · lỗi gửi gần nhất: &#x27; + alCfg.last_error : &#x27;&#x27;;
+  alSay(&#x27;Đã gửi &#x27; + (alCfg.sent || 0) + &#x27; thông báo từ lúc cầu nối chạy&#x27; + err + &#x27;.&#x27;, alCfg.last_error ? &#x27;warn&#x27; : &#x27;ok&#x27;);
+}
+function alRemember() {
+  if (!alCfg || !alCfg.topic) return;
+  try { localStorage.setItem(AL_KEY, JSON.stringify({ topic: alCfg.topic, server: alCfg.server || &#x27;https://ntfy.sh&#x27; })); } catch (err) { /* bỏ qua */ }
+}
+async function alLoad(force) {
+  const c = vpsConn();
+  if (!c || !$(&#x27;alTopic&#x27;)) return;
+  if (!force &amp;&amp; Date.now() - alAt &lt; 30000) return;
+  alAt = Date.now();
+  try {
+    alCfg = await acctGet(c.base, c.token, &#x27;/alerts&#x27;);
+    alRemember();
+    alRender();
+  } catch (err) {
+    alSay(/50[01]|404/.test(err.message) ? &#x27;Cảnh báo cần cầu nối VPS bản mới ở chế độ MT5: chạy lại cai_dat.ps1 trên VPS rồi mở lại XIKE Bridge.&#x27; : err.message, &#x27;warn&#x27;);
+  }
+}
+async function alPost(body, okText) {
+  const c = vpsConn();
+  if (!c) { alSay(&#x27;Chưa kết nối VPS.&#x27;, &#x27;err&#x27;); return; }
+  if (alBusy) return;
+  alBusy = true;
+  try {
+    alCfg = await ordPost(c.base, c.token, &#x27;/alerts&#x27;, body);
+    alRemember();
+    alRender();
+    if (okText) alSay(okText, &#x27;ok&#x27;);
+  } catch (err) {
+    alSay(err.message || &#x27;Lỗi không rõ.&#x27;, &#x27;err&#x27;);
+  } finally { alBusy = false; }
+}
+function alSignals() {
+  return { signals: { on: $(&#x27;alSig&#x27;).checked, tf: $(&#x27;alTf&#x27;).value, ema: $(&#x27;alEma&#x27;).checked, trix: $(&#x27;alTrix&#x27;).checked, stoch: $(&#x27;alStoch&#x27;).checked } };
+}
+function alBind() {
+  if (!$(&#x27;alTopic&#x27;)) return;
+  $(&#x27;alReload&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; alLoad(true));
+  $(&#x27;alTest&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; alPost({ test: true }, &#x27;Đã gửi thông báo thử. Không thấy trên điện thoại: kiểm tra đã đăng ký đúng tên kênh trong app ntfy.&#x27;));
+  $(&#x27;alCopy&#x27;).addEventListener(&#x27;click&#x27;, async () =&gt; {
+    const t = alCfg &amp;&amp; alCfg.topic;
+    if (!t) return;
+    try { await navigator.clipboard.writeText(t); alSay(&#x27;Đã chép tên kênh. Dán vào app ntfy (nút +).&#x27;, &#x27;ok&#x27;); }
+    catch (err) { alSay(&#x27;Chạm giữ tên kênh để chép.&#x27;, &#x27;warn&#x27;); }
+  });
+  $(&#x27;alPos&#x27;).addEventListener(&#x27;change&#x27;, () =&gt; alPost({ positions: $(&#x27;alPos&#x27;).checked }, $(&#x27;alPos&#x27;).checked ? &#x27;Sẽ báo khi lệnh mở và đóng.&#x27; : &#x27;Đã tắt báo lệnh.&#x27;));
+  for (const id of [&#x27;alSig&#x27;, &#x27;alTf&#x27;, &#x27;alEma&#x27;, &#x27;alTrix&#x27;, &#x27;alStoch&#x27;]) {
+    $(id).addEventListener(&#x27;change&#x27;, () =&gt; alPost(alSignals(), $(&#x27;alSig&#x27;).checked ? &#x27;Đã lưu: báo tín hiệu khung &#x27; + $(&#x27;alTf&#x27;).value + &#x27;.&#x27; : &#x27;Đã tắt báo tín hiệu.&#x27;));
+  }
+  $(&#x27;alAdd&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; {
+    const lv = Number(String($(&#x27;alLevel&#x27;).value).replace(&#x27;,&#x27;, &#x27;.&#x27;));
+    if (!(lv &gt; 0)) { alSay(&#x27;Nhập mức giá.&#x27;, &#x27;err&#x27;); return; }
+    const sym = ($(&#x27;ordSym&#x27;) &amp;&amp; $(&#x27;ordSym&#x27;).value.trim()) || &#x27;&#x27;;
+    alPost({ add_price: { symbol: sym, level: lv, note: $(&#x27;alNote&#x27;).value.trim() } }, &#x27;Đã thêm cảnh báo giá &#x27; + lv + &#x27;.&#x27;);
+    $(&#x27;alLevel&#x27;).value = &#x27;&#x27;;
+    $(&#x27;alNote&#x27;).value = &#x27;&#x27;;
+  });
+}
+
+/* ===== Tự nhận địa chỉ VPS mới (khi VPS khởi động lại, địa chỉ trycloudflare đổi) =====
+   khoi_dong.ps1 trên VPS gửi địa chỉ mới vào kênh ntfy, kèm chữ ký HMAC-SHA256 bằng token.
+   App chỉ nhận địa chỉ có chữ ký đúng với token của mình. */
+let addrAt = 0;
+async function vpsAddrRecover() {
+  if (Date.now() - addrAt &lt; 60000) return false;
+  addrAt = Date.now();
+  let n = {};
+  try { n = JSON.parse(localStorage.getItem(AL_KEY) || &#x27;{}&#x27;) || {}; } catch (err) { n = {}; }
+  const acc = acctStored(), token = String(acc.token || &#x27;&#x27;);
+  if (!n.topic || !token || !(window.crypto &amp;&amp; crypto.subtle)) return false;
+  try {
+    const srv = String(n.server || &#x27;https://ntfy.sh&#x27;).replace(/\/+$/, &#x27;&#x27;);
+    const res = await fetch(srv + &#x27;/&#x27; + encodeURIComponent(n.topic) + &#x27;/json?poll=1&amp;since=72h&#x27;, { cache: &#x27;no-store&#x27; });
+    if (!res.ok) return false;
+    let found = null;
+    for (const ln of (await res.text()).split(&#x27;\n&#x27;)) {
+      try { const m = JSON.parse(ln); if (m.event === &#x27;message&#x27; &amp;&amp; /dia chi VPS moi/.test(m.title || &#x27;&#x27;)) found = m; } catch (err) { /* dòng khác */ }
+    }
+    if (!found) return false;
+    const parts = String(found.message || &#x27;&#x27;).split(&#x27;\n&#x27;).map(x =&gt; x.trim());
+    const url = parts[0], sig = (parts.find(x =&gt; x.startsWith(&#x27;xike-sig:&#x27;)) || &#x27;&#x27;).slice(9);
+    if (!acctBase(url) || !sig) return false;
+    const enc = new TextEncoder();
+    const key = await crypto.subtle.importKey(&#x27;raw&#x27;, enc.encode(token), { name: &#x27;HMAC&#x27;, hash: &#x27;SHA-256&#x27; }, false, [&#x27;sign&#x27;]);
+    const mac = new Uint8Array(await crypto.subtle.sign(&#x27;HMAC&#x27;, key, enc.encode(url)));
+    const hex = Array.from(mac, b =&gt; b.toString(16).padStart(2, &#x27;0&#x27;)).join(&#x27;&#x27;);
+    if (hex !== sig.toLowerCase()) return false;          // chữ ký sai: không phải VPS của mình
+    if (acctBase(url) === acctBase(acc.url)) return false;
+    acctPutStored(acctBase(url), token);
+    acctFill();
+    acctMsg(&#x27;Đã tự cập nhật địa chỉ VPS mới: &#x27; + acctBase(url));
+    say(&#x27;Đã tự cập nhật địa chỉ VPS mới&#x27;);
+    return true;
+  } catch (err) { return false; }
+}
+
+/* ===== AI: lấy lệnh đang mở mới nhất trước khi phân tích ===== */
+async function aiPosRefresh() {
+  const c = vpsConn();
+  if (!c) return;
+  try {
+    const list = await acctGet(c.base, c.token, &#x27;/positions&#x27;);
+    if (Array.isArray(list)) Object.assign(acctLast, { positions: list, at: Date.now() });
+  } catch (err) { /* không lấy được: AI phân tích không có lệnh */ }
+}
+function aiPosText() {
+  const pos = acctLast.positions &amp;&amp; Date.now() - (acctLast.at || 0) &lt; 300000 ? acctLast.positions : null;
+  if (pos === null) return &#x27;Lệnh đang mở trên tài khoản: không rõ (chưa kết nối VPS).&#x27;;
+  if (!pos.length) return &#x27;Lệnh đang mở trên tài khoản: không có.&#x27;;
+  return &#x27;Lệnh đang mở trên tài khoản (hãy nhận định riêng từng lệnh: nên giữ, dời SL về hoà vốn, chốt một phần hay đóng, và vì sao): &#x27; +
+    pos.map(p =&gt; p.type + &#x27; &#x27; + Number(p.volume).toFixed(2) + &#x27; lot &#x27; + p.symbol + &#x27; vào &#x27; + p.price_open + &#x27; · SL &#x27; + (Number(p.sl) || &#x27;không có&#x27;) +
+      &#x27; · TP &#x27; + (Number(p.tp) || &#x27;không có&#x27;) + &#x27; · lãi/lỗ hiện tại &#x27; + p.profit + &#x27; · #&#x27; + p.ticket).join(&#x27;; &#x27;);
 }
 
 function start(st) {
@@ -4300,6 +4685,19 @@ else xkBoot();
       <label class="tr-f">SL<input id="ordSl" type="text" inputmode="decimal" placeholder="bắt buộc"></label>
       <label class="tr-f">TP<input id="ordTp" type="text" inputmode="decimal" placeholder="có thể trống"></label>
     </div>
+    <div class="tr-row">
+      <label class="tr-f">Loại lệnh<select id="ordKind">
+        <option value="market">Thị trường</option>
+        <option value="limit">Limit (chờ giá tốt hơn)</option>
+        <option value="stop">Stop (chờ phá vỡ)</option>
+      </select></label>
+      <label class="tr-f" id="ordPxWrap" hidden>Giá đặt<input id="ordPx" type="text" inputmode="decimal" placeholder="giá chờ"></label>
+    </div>
+    <div class="tr-row">
+      <label class="tr-f">Rủi ro % số dư<input id="ordRisk" type="text" inputmode="decimal" value="1"></label>
+      <button type="button" id="ordCalc" class="tr-calc">🧮 Tính lot theo SL</button>
+    </div>
+    <p class="note" id="ordCalcMsg" hidden></p>
     <div class="tr-side">
       <button type="button" id="ordSell" disabled><b>SELL</b><small id="ordSellPx">—</small></button>
       <button type="button" id="ordBuy" disabled><b>BUY</b><small id="ordBuyPx">—</small></button>
@@ -4308,6 +4706,7 @@ else xkBoot();
     <button type="button" id="ordMt5" class="tr-mt5">📲 Mở MT5 đặt lệnh tay</button>
     <div id="mt5Help" class="mt5-help" hidden></div>
     <div class="acct-pos" id="tradePos"></div>
+    <div class="acct-pos" id="tradeOrders"></div>
     <details class="tr-more">
       <summary>Tuỳ chọn</summary>
       <div class="tr-row">
@@ -4472,6 +4871,36 @@ else xkBoot();
       <h3 class="acct-sub">Lệnh đã đóng (7 ngày gần nhất)</h3>
       <p class="hint" id="acctHistSum"></p>
       <div class="acct-pos" id="acctHist"></div>
+    </div>
+
+    <div class="card" id="alertsCard">
+      <h2>🔔 Cảnh báo về điện thoại</h2>
+      <p class="hint">VPS tự theo dõi và gửi thông báo qua app <b>ntfy</b> (miễn phí trên CH Play), kể cả khi app XIKE đang tắt. Cài ntfy → bấm <b>+</b> → nhập đúng <b>tên kênh</b> dưới đây → Subscribe. Giữ kín tên kênh như mật khẩu.</p>
+      <div class="acct-br-row al-topic"><span>Tên kênh</span><b id="alTopic">Chưa kết nối VPS</b></div>
+      <div class="row">
+        <button type="button" id="alCopy" class="btn">📋 Chép tên kênh</button>
+        <button type="button" id="alTest" class="btn">Gửi thử</button>
+        <button type="button" id="alReload" class="btn">Làm mới</button>
+      </div>
+      <label class="vchk"><input type="checkbox" id="alPos"> Báo khi lệnh mở và khi đóng (chạm SL, chạm TP, đóng tay)</label>
+      <label class="vchk"><input type="checkbox" id="alSig"> Báo tín hiệu chỉ báo khi nến đóng</label>
+      <div class="al-sig">
+        <label>Khung nến<select id="alTf">
+          <option value="M1">M1</option><option value="M5">M5</option><option value="M15" selected>M15</option>
+          <option value="M30">M30</option><option value="H1">H1</option><option value="H4">H4</option>
+        </select></label>
+        <label class="vchk"><input type="checkbox" id="alEma"> EMA 34/80 (BUY/SELL, BUY P/SELL P)</label>
+        <label class="vchk"><input type="checkbox" id="alTrix"> TRIX 25/15</label>
+        <label class="vchk"><input type="checkbox" id="alStoch"> Stoch RSI PRO</label>
+      </div>
+      <h3 class="acct-sub">Giá chạm mức</h3>
+      <div class="row">
+        <input id="alLevel" type="text" inputmode="decimal" placeholder="Mức giá, vd 3680" class="al-in">
+        <input id="alNote" type="text" maxlength="60" placeholder="Ghi chú" class="al-in">
+        <button type="button" id="alAdd" class="btn gold">Thêm</button>
+      </div>
+      <div class="acct-pos" id="alList"></div>
+      <p class="note info" id="alMsg">Kết nối VPS ở thẻ trên để bật cảnh báo.</p>
     </div>
 
     <div class="card">
@@ -4919,10 +5348,16 @@ function openMt5() {
 }
 
 // 🤖 AI: phân tích bằng dữ liệu nến và chỉ báo XIKE (không cần ảnh)
-function runAI() {
+async function runAI() {
   if (chatBusy) { show("chat"); hint("AI đang trả lời câu trước, đợi xong rồi bấm lại."); return; }
   const w = fw();
   if (!w || typeof w.aiSnapshot !== "function") { show("chat"); hint("Biểu đồ XIKE chưa sẵn sàng, thử lại sau vài giây."); return; }
+  // Lấy lệnh đang mở mới nhất để AI nhận định cả lệnh (tối đa 4 giây)
+  if (typeof w.aiPosRefresh === "function") {
+    $("actAI").disabled = true;
+    try { await Promise.race([w.aiPosRefresh(), new Promise((r) => setTimeout(r, 4000))]); } catch (e) { /* bỏ qua */ }
+    $("actAI").disabled = false;
+  }
   const snap = w.aiSnapshot();
   if (snap.error) { show("settings"); showNote("setMsg", snap.error, "warn"); return; }
   $("actAI").disabled = true;

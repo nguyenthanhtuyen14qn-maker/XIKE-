@@ -78,6 +78,25 @@ Cầu nối gọi thẳng API của Exness, VPS Linux hay Windows đều chạy 
 | Khoá chỉ đọc | Tạo khoá quyền Trading – Full để đặt lệnh |
 | Mã ... không được phép | Thêm mã vào `XIKE_SYMBOLS` |
 
+## Tự chạy lại khi VPS khởi động lại
+Chạy một lần trong PowerShell (Admin) trên VPS:
+```
+iwr -useb https://raw.githubusercontent.com/nguyenthanhtuyen14qn-maker/XIKE-/claude/new-session-seevus/xike-agent-app/vps/tu_khoi_dong.ps1 | iex
+```
+- Hỏi **mật khẩu Windows** (mật khẩu Remote Desktop) để bật tự đăng nhập. Mật khẩu được Sysinternals Autologon lưu mã hoá, không để chữ rõ.
+- Tạo lối tắt trong Startup: mỗi lần Windows đăng nhập sẽ chạy `khoi_dong.ps1`. Script này mở MT5, chạy XIKE Bridge, mở đường hầm Cloudflare, rồi **gửi địa chỉ https mới về app qua kênh cảnh báo ntfy**.
+- Địa chỉ gửi đi có chữ ký HMAC bằng token. App tự kiểm tra chữ ký và tự đổi sang địa chỉ mới, không phải dán lại bằng tay. App phải mở thẻ **Cảnh báo** ít nhất một lần để biết tên kênh.
+- Nhật ký khởi động: `C:\xike\khoi_dong.log`. Địa chỉ hiện tại: `C:\xike\DIA_CHI_VPS.txt`.
+
+## Cảnh báo về điện thoại (ntfy)
+Cầu nối (chế độ MT5) tự theo dõi trên VPS, kể cả khi app XIKE đang tắt:
+- giá chạm mức đã đặt;
+- tín hiệu EMA 34/80, TRIX 25/15, Stoch RSI PRO khi nến đóng (chọn khung trong app);
+- lệnh mở, lệnh đóng (chạm SL, chạm TP, đóng tay) kèm lãi/lỗ.
+
+Cài app **ntfy** (CH Play), bấm **+**, nhập đúng **tên kênh** hiện trong app XIKE → ⚙️ Cài đặt → 🔔 Cảnh báo, rồi bấm **Gửi thử**.
+Tên kênh lưu trong `C:\xike\vps\canh_bao.json`. Ai biết tên kênh thì đọc được thông báo, nên giữ kín như mật khẩu.
+
 ## Lỗi thường gặp
 | App báo | Cách sửa |
 |---|---|
