@@ -244,6 +244,15 @@ body.chart-full .chart-actions { display: none; }
 #alertsCard .vchk input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--gold); }
 .al-sig { padding-left: 26px; }
 .al-in { flex: 1 1 120px; min-width: 0; margin: 0; }
+.al-news-opt { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 6px; }
+.al-news-opt label { margin: 0; font-size: 12px; }
+.al-news-opt select { padding: 8px 6px; font-size: 13px; }
+.news-row { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; line-height: 1.45; }
+.news-row b { color: var(--text); }
+.news-row.high { border-left: 4px solid #ef4444; }
+.news-row.medium { border-left: 4px solid #f59e0b; }
+.news-row.past { opacity: .5; }
+#ordNews { font-weight: 600; }
 .al-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 /* 📲 Mở app MetaTrader 5 để đặt lệnh tay */
 .tr-mt5 { width: 100%; min-height: 40px; border: 1px solid var(--line); border-radius: 10px; background: #000000; color: var(--text); font-size: 14px; font-weight: 600; }
@@ -1421,5 +1430,32 @@ function cleanParam(f, v) {
   const x = blank ? NaN : Number(v);
   const val = clamp(Number.isFinite(x) ? x : f.def, f.min, f.max);
   return f.float ? r2(val) : Math.round(val);
+}
+
+// Đọc danh sách chỉ báo đã lưu: bỏ id lạ, chuẩn hóa tham số, cấp uid mới.
+function sanitizeInds(arr) {
+  const out = [];
+  for (const it of arr) {
+    if (out.length &gt;= MAX_INDS) break;
+    if (!it || typeof it !== &#x27;object&#x27; || !IND_ENABLED[it.id]) continue;
+    const def = IND_BY_ID[it.id];
+    const src = it.p &amp;&amp; typeof it.p === &#x27;object&#x27; ? it.p : {};
+    const p = {};
+    for (const f of def.params) p[f.k] = cleanParam(f, src[f.k]);
+    out.push({ uid: newUid(), id: def.id, p, on: it.on !== false });
+  }
+  return out;
+}
+
+function defaultInds() {
+  return sanitizeInds(IND_ON.map(id =&gt; ({ id })));
+}
+
+/* ----- Kết quả chỉ báo theo khung hiện tại, bố cục và khung nhìn ----- */
+function instResult(inst) {
+  const ser = series(S.tf);
+  const key = inst.id + &#x27;|&#x27; + JSON.stringify(inst.p);
+  if (!ser.ind[key]) ser.ind[key] = IND_BY_ID[inst.id].calc(ser.bars, inst.p);
+  return ser.ind[key];
 }
 

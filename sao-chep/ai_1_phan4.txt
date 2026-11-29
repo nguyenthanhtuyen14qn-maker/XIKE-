@@ -1,3 +1,12 @@
+let XK_SAVE_LAZY = false, xkSavedAt = 0;
+function xkSaveBars() {
+  if (!XK_APP) return;
+  if (XK_SAVE_LAZY &amp;&amp; Date.now() - xkSavedAt &lt; 30000) return;
+  xkSavedAt = Date.now();
+  try { localStorage.setItem(XK_STORE, JSON.stringify({ sec: baseSec, name: baseName, bars: BASE.slice(-XK_KEEP) })); }
+  catch (err) { /* hết bộ nhớ: biểu đồ vẫn chạy, chỉ không lưu được */ }
+}
+
 function xkLoadBars() {
   try {
     const v = JSON.parse(localStorage.getItem(XK_STORE) || &#x27;null&#x27;);
@@ -72,6 +81,7 @@ else xkBoot();
       <button type="button" id="ordCalc" class="tr-calc">🧮 Tính lot theo SL</button>
     </div>
     <p class="note" id="ordCalcMsg" hidden></p>
+    <p class="note warn" id="ordNews" hidden></p>
     <div class="tr-side">
       <button type="button" id="ordSell" disabled><b>SELL</b><small id="ordSellPx">—</small></button>
       <button type="button" id="ordBuy" disabled><b>BUY</b><small id="ordBuyPx">—</small></button>
@@ -270,6 +280,15 @@ else xkBoot();
         <label class="vchk"><input type="checkbox" id="alTrix"> TRIX 25/15</label>
         <label class="vchk"><input type="checkbox" id="alStoch"> Stoch RSI PRO</label>
       </div>
+      <h3 class="acct-sub">📰 Tin kinh tế mạnh</h3>
+      <label class="vchk"><input type="checkbox" id="alNews"> Báo trước khi tin mạnh ra (và nhắc lại trước 5 phút)</label>
+      <div class="al-news-opt">
+        <label>Báo trước<select id="alNewsBefore"><option value="15">15 phút</option><option value="30" selected>30 phút</option><option value="60">60 phút</option></select></label>
+        <label>Mức tin<select id="alNewsImpact"><option value="High">Chỉ tin mạnh (đỏ)</option><option value="Medium">Mạnh + vừa (cam)</option></select></label>
+        <label>Đồng tiền<select id="alNewsCur"><option value="USD">Chỉ USD (hợp với vàng)</option><option value="ALL">Mọi đồng tiền</option></select></label>
+      </div>
+      <p class="hint" id="alNewsStat">Lịch tin: chưa tải.</p>
+      <div class="acct-pos" id="alNewsList"></div>
       <h3 class="acct-sub">Giá chạm mức</h3>
       <div class="row">
         <input id="alLevel" type="text" inputmode="decimal" placeholder="Mức giá, vd 3680" class="al-in">

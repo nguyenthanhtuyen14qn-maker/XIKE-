@@ -115,6 +115,8 @@ Cầu nối (chế độ MT5) tự theo dõi trên VPS, kể cả khi app XIKE �
 - giá chạm mức đã đặt;
 - tín hiệu EMA 34/80, TRIX 25/15, Stoch RSI PRO khi nến đóng (chọn khung trong app);
 - lệnh mở, lệnh đóng (chạm SL, chạm TP, đóng tay) kèm lãi/lỗ.
+- tin kinh tế mạnh sắp ra (Non-Farm, CPI, FOMC...): báo trước 15/30/60 phút và nhắc lại trước 5 phút.
+  Lịch lấy từ ForexFactory (`https://nfs.faireconomy.media/ff_calendar_thisweek.json`), tải lại mỗi giờ, lưu ở `canh_bao_tin.json`.
 
 Cài app **ntfy** (CH Play), bấm **+**, nhập đúng **tên kênh** hiện trong app XIKE → ⚙️ Cài đặt → 🔔 Cảnh báo, rồi bấm **Gửi thử**.
 Tên kênh lưu trong `C:\xike\vps\canh_bao.json`. Ai biết tên kênh thì đọc được thông báo, nên giữ kín như mật khẩu.

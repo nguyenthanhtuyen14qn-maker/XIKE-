@@ -4,6 +4,8 @@ Chạy một luồng nền trên VPS, kể cả khi app trên điện thoại đ
   - giá chạm mức đã đặt
   - tín hiệu chỉ báo trên nến vừa đóng: EMA 34/80 (BUY/SELL, BUY P/SELL P), TRIX 25/15, Stoch RSI PRO
   - lệnh mới mở, lệnh đóng (chạm SL, chạm TP, đóng tay)
+  - tin kinh tế mạnh sắp ra (Non-Farm, CPI, FOMC...): báo trước N phút và trước 5 phút
+    (lịch ForexFactory: https://nfs.faireconomy.media/ff_calendar_thisweek.json, tải lại mỗi giờ)
 
 Thông báo gửi qua ntfy (https://ntfy.sh): cài app "ntfy" trên điện thoại, đăng ký đúng tên kênh (topic)
 mà app XIKE hiện trong Cài đặt → Cảnh báo. Tên kênh dài, ngẫu nhiên, lưu trong canh_bao.json.
@@ -17,6 +19,7 @@ import secrets
 import threading
 import time
 import urllib.request
+from datetime import datetime, timedelta, timezone
 
 NAN = float("nan")
 
@@ -199,7 +202,45 @@ def default_config():
         "price": [],                                     # [{id, symbol, level, dir, note}]
         "signals": {"on": False, "tf": "M15", "ema": True, "trix": True, "stoch": True},
         "positions": True,                               # báo lệnh mở / đóng (SL, TP, tay)
+        "news": {"on": True, "before": 30, "impact": "High", "currency": "USD"},   # tin kinh tế mạnh
     }
+
+
+# ===== Lịch tin kinh tế (ForexFactory) =====
+NEWS_URL = os.environ.get("XIKE_NEWS_URL", "https://nfs.faireconomy.media/ff_calendar_thisweek.json")
+VN = timezone(timedelta(hours=7))
+NEWS_VI = [                                   # tên tiếng Việt cho các tin hay làm vàng nhảy mạnh
+    ("Non-Farm", "Bảng lương phi nông nghiệp (NFP)"), ("Unemployment Rate", "Tỷ lệ thất nghiệp"),
+    ("Unemployment Claims", "Đơn trợ cấp thất nghiệp"), ("Average Hourly Earnings", "Thu nhập theo giờ"),
+    ("Core CPI", "Lạm phát CPI lõi"), ("CPI", "Lạm phát CPI"), ("Core PCE", "Lạm phát PCE lõi"),
+    ("PPI", "Giá sản xuất PPI"), ("Federal Funds Rate", "Lãi suất Fed"), ("FOMC", "Fed (FOMC)"),
+    ("Fed Chair", "Chủ tịch Fed phát biểu"), ("Powell", "Chủ tịch Fed Powell phát biểu"),
+    ("GDP", "Tăng trưởng GDP"), ("Retail Sales", "Doanh số bán lẻ"), ("ISM", "PMI ISM"),
+    ("JOLTS", "Việc làm trống JOLTS"), ("ADP", "Việc làm ADP"), ("Consumer Confidence", "Niềm tin tiêu dùng"),
+]
+
+
+def news_vi(title):
+    for key, vi in NEWS_VI:
+        if key.lower() in title.lower():
+            return vi
+    return ""
+
+
+def parse_news(raw):
+    """JSON lịch ForexFactory -> [{t, title, vi, country, impact, forecast, previous}], t là giây UTC."""
+    out = []
+    for e in raw if isinstance(raw, list) else []:
+        try:
+            t = int(datetime.fromisoformat(str(e["date"])).timestamp())
+        except (KeyError, ValueError, TypeError):
+            continue
+        title = str(e.get("title", "")).strip()
+        out.append({"t": t, "title": title, "vi": news_vi(title), "country": str(e.get("country", "")),
+                    "impact": str(e.get("impact", "")), "forecast": str(e.get("forecast", "") or ""),
+                    "previous": str(e.get("previous", "") or "")})
+    out.sort(key=lambda x: x["t"])
+    return out
 
 
 class Alerts:
@@ -212,6 +253,19 @@ class Alerts:
         self._pos = None          # ticket -> dict, None = chưa đọc lần đầu
         self._sig_bar = {}        # (symbol, tf) -> thời điểm nến đã xét
         self._sig_at = 0.0
+        self.news_path = os.path.join(os.path.dirname(path), "canh_bao_tin.json")
+        self.news = []            # lịch tin đã tải
+        self.news_at = 0.0        # lần tải lịch gần nhất (thành công)
+        self.news_try = 0.0       # lần thử tải gần nhất
+        self.news_err = ""
+        self._news_sent = set()   # (thời điểm, giai đoạn) đã báo
+        self._news_chk = 0.0
+        try:
+            with open(self.news_path, encoding="utf-8") as f:
+                c = json.load(f)
+            self.news, self.news_at = c.get("events", []), float(c.get("at", 0))
+        except (OSError, ValueError):
+            pass
 
     # ----- cấu hình -----
     def _load(self):
@@ -244,7 +298,17 @@ class Alerts:
         out["ok"] = True
         out["sent"] = self.sent
         out["last_error"] = self.last_error
+        now = time.time()
+        out["news_list"] = [e for e in self._news_wanted(out.get("news") or {}) if now - 3600 <= e["t"] <= now + 7 * 86400][:40]
+        out["news_at"] = int(self.news_at)
+        out["news_err"] = self.news_err
         return out
+
+    def _news_wanted(self, n):
+        """Tin cần theo dõi theo cấu hình: mức ảnh hưởng (High / High+Medium) và đồng tiền (USD / ALL)."""
+        levels = {"High"} if n.get("impact", "High") == "High" else {"High", "Medium"}
+        cur = n.get("currency", "USD")
+        return [e for e in self.news if e.get("impact") in levels and (cur == "ALL" or e.get("country") == cur)]
 
     def update(self, body, bid_of):
         """Sửa cấu hình theo yêu cầu của app. bid_of(symbol) -> giá bid hiện tại hoặc None."""
@@ -278,6 +342,17 @@ class Alerts:
                         s[k] = bool(sig[k])
             if "positions" in body:
                 c["positions"] = bool(body["positions"])
+            nw = body.get("news")
+            if isinstance(nw, dict):
+                n = c.setdefault("news", default_config()["news"])
+                if "on" in nw:
+                    n["on"] = bool(nw["on"])
+                if "before" in nw:
+                    n["before"] = max(5, min(240, int(nw["before"])))
+                if nw.get("impact") in ("High", "Medium"):
+                    n["impact"] = nw["impact"]
+                if nw.get("currency") in ("USD", "ALL"):
+                    n["currency"] = nw["currency"]
             if body.get("new_topic"):
                 c["topic"] = default_config()["topic"]
             self._save()
@@ -313,6 +388,56 @@ class Alerts:
     def start(self):
         threading.Thread(target=self._loop, name="xike-alerts", daemon=True).start()
 
+    def _fetch_news(self):
+        """Tải lịch tin mỗi giờ; lỗi thì thử lại sau 15 phút, vẫn dùng lịch cũ đã lưu."""
+        now = time.time()
+        if now - self.news_at < 3600 or now - self.news_try < 900:
+            return
+        self.news_try = now
+        try:
+            req = urllib.request.Request(NEWS_URL, headers={"User-Agent": "Mozilla/5.0 (XIKE Bridge)"})
+            with urllib.request.urlopen(req, timeout=20) as r:
+                events = parse_news(json.loads(r.read().decode("utf-8")))
+            if not events:
+                raise ValueError("lịch tin rỗng")
+            self.news, self.news_at, self.news_err = events, now, ""
+            tmp = self.news_path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump({"at": now, "events": events}, f, ensure_ascii=False)
+            os.replace(tmp, self.news_path)
+        except Exception as e:
+            self.news_err = "Không tải được lịch tin: " + str(e)[:150]
+
+    def _check_news(self):
+        with self.cfg_lock:
+            n = dict(self.cfg.get("news") or {})
+        self._fetch_news()
+        if not n.get("on"):
+            return
+        before = int(n.get("before", 30))
+        now = time.time()
+        groups = {}
+        for e in self._news_wanted(n):
+            if 0 < e["t"] - now <= before * 60 + 30:
+                groups.setdefault(e["t"], []).append(e)
+        for t, evs in sorted(groups.items()):
+            left = t - now
+            stage = "soon" if left <= 5 * 60 + 30 and before > 5 else "before"
+            if (t, stage) in self._news_sent or (stage == "soon" and (t, "soon") in self._news_sent):
+                continue
+            if stage == "before" and (t, "soon") in self._news_sent:
+                continue
+            self._news_sent.add((t, stage))
+            if stage == "soon":
+                self._news_sent.add((t, "before"))
+            mins = max(1, int(round(left / 60)))
+            hhmm = datetime.fromtimestamp(t, VN).strftime("%H:%M")
+            names = "; ".join((e["vi"] + " (" + e["title"] + ")" if e["vi"] else e["title"]) + " · " + e["country"] for e in evs)
+            detail = "; ".join(e["title"] + ": dự báo " + (e["forecast"] or "—") + ", kỳ trước " + (e["previous"] or "—") for e in evs)
+            self.push("XIKE: tin mạnh sau " + str(mins) + " phút (" + hhmm + " VN)",
+                      names + ". " + detail + ". Giá vàng có thể nhảy mạnh: cân nhắc không vào lệnh mới, kiểm tra SL lệnh đang mở.",
+                      5 if stage == "soon" else 4, "warning,newspaper")
+
     def _loop(self):
         while True:
             try:
@@ -328,6 +453,9 @@ class Alerts:
         return bool(a and a.login and t and t.connected)
 
     def tick(self):
+        if time.time() - self._news_chk > 20:      # lịch tin không cần MT5
+            self._news_chk = time.time()
+            self._check_news()
         with self.lock:
             if not self._ready():
                 return

@@ -244,6 +244,15 @@ body.chart-full .chart-actions { display: none; }
 #alertsCard .vchk input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--gold); }
 .al-sig { padding-left: 26px; }
 .al-in { flex: 1 1 120px; min-width: 0; margin: 0; }
+.al-news-opt { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 6px; }
+.al-news-opt label { margin: 0; font-size: 12px; }
+.al-news-opt select { padding: 8px 6px; font-size: 13px; }
+.news-row { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; line-height: 1.45; }
+.news-row b { color: var(--text); }
+.news-row.high { border-left: 4px solid #ef4444; }
+.news-row.medium { border-left: 4px solid #f59e0b; }
+.news-row.past { opacity: .5; }
+#ordNews { font-weight: 600; }
 .al-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 /* 📲 Mở app MetaTrader 5 để đặt lệnh tay */
 .tr-mt5 { width: 100%; min-height: 40px; border: 1px solid var(--line); border-radius: 10px; background: #000000; color: var(--text); font-size: 14px; font-weight: 600; }
@@ -4140,7 +4149,8 @@ async function ordClick(side) {
     bt.querySelector(&#x27;b&#x27;).textContent = &#x27;Xác nhận &#x27; + side;
     const dist = r.px !== null ? &#x27; · SL cách &#x27; + Math.round(Math.abs(r.px - o.sl) * 10) + &#x27; pip&#x27; : &#x27;&#x27;;
     const kindTxt = o.kind === &#x27;market&#x27; ? &#x27;&#x27; : &#x27; &#x27; + o.kind.toUpperCase() + &#x27; @ &#x27; + o.price;
-    ordSay(&#x27;Bấm lần nữa để gửi: &#x27; + side + kindTxt + &#x27; &#x27; + o.volume.toFixed(2) + &#x27; lot &#x27; + o.symbol + &#x27; · SL &#x27; + o.sl + &#x27; · TP &#x27; + (o.tp || &#x27;—&#x27;) + dist, &#x27;&#x27;);
+    const nw = newsWarn();
+    ordSay((nw ? nw + &#x27; &#x27; : &#x27;&#x27;) + &#x27;Bấm lần nữa để gửi: &#x27; + side + kindTxt + &#x27; &#x27; + o.volume.toFixed(2) + &#x27; lot &#x27; + o.symbol + &#x27; · SL &#x27; + o.sl + &#x27; · TP &#x27; + (o.tp || &#x27;—&#x27;) + dist, nw ? &#x27;err&#x27; : &#x27;&#x27;);
     ordArmTimer = setTimeout(() =&gt; { ordDisarm(); ordSay(&#x27;Đã huỷ xác nhận (quá 6 giây).&#x27;); }, ORD_ARM_MS);
     return;
   }
@@ -4470,6 +4480,7 @@ function alRender() {
     box.appendChild(r);
   }
   if (!(alCfg.price || []).length) { const e = document.createElement(&#x27;p&#x27;); e.className = &#x27;note&#x27;; e.textContent = &#x27;Chưa có mức giá nào.&#x27;; box.appendChild(e); }
+  newsRender();
   const err = alCfg.last_error ? &#x27; · lỗi gửi gần nhất: &#x27; + alCfg.last_error : &#x27;&#x27;;
   alSay(&#x27;Đã gửi &#x27; + (alCfg.sent || 0) + &#x27; thông báo từ lúc cầu nối chạy&#x27; + err + &#x27;.&#x27;, alCfg.last_error ? &#x27;warn&#x27; : &#x27;ok&#x27;);
 }
@@ -4478,6 +4489,47 @@ function alRemember() {
   try { localStorage.setItem(AL_KEY, JSON.stringify({ topic: alCfg.topic, server: alCfg.server || &#x27;https://ntfy.sh&#x27; })); } catch (err) { /* bỏ qua */ }
   alAppSync(false);
 }
+/* ===== 📰 Tin kinh tế mạnh: danh sách trong thẻ Cảnh báo và dòng cảnh báo ở khung Đặt lệnh ===== */
+function newsName(e) { return (e.vi ? e.vi + &#x27; (&#x27; + e.title + &#x27;)&#x27; : e.title); }
+function newsRender() {
+  if (!alCfg || !$(&#x27;alNews&#x27;)) return;
+  const n = alCfg.news || {};
+  $(&#x27;alNews&#x27;).checked = !!n.on;
+  $(&#x27;alNewsBefore&#x27;).value = String(n.before || 30);
+  $(&#x27;alNewsImpact&#x27;).value = n.impact === &#x27;Medium&#x27; ? &#x27;Medium&#x27; : &#x27;High&#x27;;
+  $(&#x27;alNewsCur&#x27;).value = n.currency === &#x27;ALL&#x27; ? &#x27;ALL&#x27; : &#x27;USD&#x27;;
+  const list = alCfg.news_list || [], box = $(&#x27;alNewsList&#x27;), now = Date.now() / 1000;
+  box.textContent = &#x27;&#x27;;
+  for (const e of list.slice(0, 15)) {
+    const r = document.createElement(&#x27;div&#x27;);
+    r.className = &#x27;news-row &#x27; + (e.impact === &#x27;High&#x27; ? &#x27;high&#x27; : &#x27;medium&#x27;) + (e.t &lt; now ? &#x27; past&#x27; : &#x27;&#x27;);
+    const b = document.createElement(&#x27;b&#x27;);
+    b.textContent = fmtTs(e.t, &#x27;dhm&#x27;) + &#x27; · &#x27; + newsName(e);
+    r.append(b, document.createTextNode(&#x27; · &#x27; + e.country + (e.forecast ? &#x27; · dự báo &#x27; + e.forecast : &#x27;&#x27;) + (e.previous ? &#x27; · trước &#x27; + e.previous : &#x27;&#x27;) + (e.t &lt; now ? &#x27; · đã ra&#x27; : &#x27;&#x27;)));
+    box.appendChild(r);
+  }
+  if (!list.length) { const p = document.createElement(&#x27;p&#x27;); p.className = &#x27;note&#x27;; p.textContent = alCfg.news_err ? &#x27;&#x27; : &#x27;Không có tin nào khớp trong 7 ngày tới.&#x27;; if (p.textContent) box.appendChild(p); }
+  $(&#x27;alNewsStat&#x27;).textContent = alCfg.news_err ? alCfg.news_err + &#x27; (VPS sẽ tự thử lại sau 15 phút)&#x27;
+    : alCfg.news_at ? &#x27;Lịch tin ForexFactory, cập nhật lúc &#x27; + fmtTs(alCfg.news_at, &#x27;dhm&#x27;) + &#x27; (giờ trên biểu đồ).&#x27; : &#x27;Lịch tin: VPS đang tải...&#x27;;
+  newsBanner();
+}
+// Dòng cảnh báo trong khung Đặt lệnh: có tin mạnh trong 60 phút tới, hoặc vừa ra trong 15 phút
+function newsWarn() {
+  const list = (alCfg &amp;&amp; alCfg.news_list) || [], now = Date.now() / 1000;
+  const e = list.filter(x =&gt; x.impact === &#x27;High&#x27; &amp;&amp; x.t &gt;= now - 900 &amp;&amp; x.t &lt;= now + 3600).sort((a, b) =&gt; Math.abs(a.t - now) - Math.abs(b.t - now))[0];
+  if (!e) return &#x27;&#x27;;
+  const m = Math.round(Math.abs(e.t - now) / 60);
+  return e.t &gt; now ? &#x27;⚠️ Tin mạnh sau &#x27; + m + &#x27; phút (&#x27; + fmtTs(e.t, &#x27;hm&#x27;) + &#x27;): &#x27; + newsName(e) + &#x27; · &#x27; + e.country + &#x27;. Giá có thể nhảy mạnh.&#x27;
+    : &#x27;⚠️ Tin mạnh vừa ra &#x27; + m + &#x27; phút trước: &#x27; + newsName(e) + &#x27; · &#x27; + e.country + &#x27;. Giá đang biến động mạnh.&#x27;;
+}
+function newsBanner() {
+  const el = $(&#x27;ordNews&#x27;);
+  if (!el) return;
+  const t = newsWarn();
+  el.hidden = !t;
+  el.textContent = t;
+}
+
 // Thông báo hệ thống của app: gửi cấu hình cho app Android khi bật/tắt hoặc khi đổi kênh
 const AL_APP_KEY = &#x27;xike-app-notify-v1&#x27;;
 function alAppState() {
@@ -4535,6 +4587,12 @@ function alBind() {
     try { await navigator.clipboard.writeText(t); alSay(&#x27;Đã chép tên kênh. Dán vào app ntfy (nút +).&#x27;, &#x27;ok&#x27;); }
     catch (err) { alSay(&#x27;Chạm giữ tên kênh để chép.&#x27;, &#x27;warn&#x27;); }
   });
+  for (const id of [&#x27;alNews&#x27;, &#x27;alNewsBefore&#x27;, &#x27;alNewsImpact&#x27;, &#x27;alNewsCur&#x27;]) {
+    if (!$(id)) continue;
+    $(id).addEventListener(&#x27;change&#x27;, () =&gt; alPost({ news: { on: $(&#x27;alNews&#x27;).checked, before: Number($(&#x27;alNewsBefore&#x27;).value), impact: $(&#x27;alNewsImpact&#x27;).value, currency: $(&#x27;alNewsCur&#x27;).value } },
+      $(&#x27;alNews&#x27;).checked ? &#x27;Sẽ báo trước &#x27; + $(&#x27;alNewsBefore&#x27;).value + &#x27; phút khi có tin mạnh.&#x27; : &#x27;Đã tắt báo tin kinh tế.&#x27;));
+  }
+  setInterval(newsBanner, 30000);
   if ($(&#x27;alApp&#x27;)) {
     alAppSync(false);
     $(&#x27;alApp&#x27;).addEventListener(&#x27;change&#x27;, () =&gt; {
@@ -4775,6 +4833,7 @@ else xkBoot();
       <button type="button" id="ordCalc" class="tr-calc">🧮 Tính lot theo SL</button>
     </div>
     <p class="note" id="ordCalcMsg" hidden></p>
+    <p class="note warn" id="ordNews" hidden></p>
     <div class="tr-side">
       <button type="button" id="ordSell" disabled><b>SELL</b><small id="ordSellPx">—</small></button>
       <button type="button" id="ordBuy" disabled><b>BUY</b><small id="ordBuyPx">—</small></button>
@@ -4973,6 +5032,15 @@ else xkBoot();
         <label class="vchk"><input type="checkbox" id="alTrix"> TRIX 25/15</label>
         <label class="vchk"><input type="checkbox" id="alStoch"> Stoch RSI PRO</label>
       </div>
+      <h3 class="acct-sub">📰 Tin kinh tế mạnh</h3>
+      <label class="vchk"><input type="checkbox" id="alNews"> Báo trước khi tin mạnh ra (và nhắc lại trước 5 phút)</label>
+      <div class="al-news-opt">
+        <label>Báo trước<select id="alNewsBefore"><option value="15">15 phút</option><option value="30" selected>30 phút</option><option value="60">60 phút</option></select></label>
+        <label>Mức tin<select id="alNewsImpact"><option value="High">Chỉ tin mạnh (đỏ)</option><option value="Medium">Mạnh + vừa (cam)</option></select></label>
+        <label>Đồng tiền<select id="alNewsCur"><option value="USD">Chỉ USD (hợp với vàng)</option><option value="ALL">Mọi đồng tiền</option></select></label>
+      </div>
+      <p class="hint" id="alNewsStat">Lịch tin: chưa tải.</p>
+      <div class="acct-pos" id="alNewsList"></div>
       <h3 class="acct-sub">Giá chạm mức</h3>
       <div class="row">
         <input id="alLevel" type="text" inputmode="decimal" placeholder="Mức giá, vd 3680" class="al-in">
