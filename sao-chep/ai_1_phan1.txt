@@ -246,6 +246,7 @@ body.chart-full .chart-actions { display: none; }
 .al-in { flex: 1 1 120px; min-width: 0; margin: 0; }
 /* Cài đặt: 4 mục, chỉ hiện mục đang chọn */
 .set-pane[hidden] { display: none !important; }
+.chart-actions.set-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .al-news-opt { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 6px; }
 .al-news-opt label { margin: 0; font-size: 12px; }
 .al-news-opt select { padding: 8px 6px; font-size: 13px; }
@@ -1460,4 +1461,8 @@ function instResult(inst) {
   if (!ser.ind[key]) ser.ind[key] = IND_BY_ID[inst.id].calc(ser.bars, inst.p);
   return ser.ind[key];
 }
+
+function paneInsts() { return S.inds.filter(x =&gt; x.on &amp;&amp; IND_BY_ID[x.id].pane); }
+function overlayInsts() { return S.inds.filter(x =&gt; x.on &amp;&amp; !IND_BY_ID[x.id].pane &amp;&amp; !IND_BY_ID[x.id].volume); }
+function volumeOn() { return hasData &amp;&amp; S.inds.some(x =&gt; x.on &amp;&amp; IND_BY_ID[x.id].volume) &amp;&amp; series(S.tf).hasVol; }
 

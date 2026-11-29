@@ -334,13 +334,23 @@ else xkBoot();
       </div>
       <p id="setMsg" class="note" hidden></p>
     </div>
-    <div id="diagCard" class="card" hidden>
-      <h2>Kết quả kiểm tra</h2>
+    </div>
+
+    <div class="set-pane" data-pane="check" hidden>
+    <div id="diagCard" class="card">
+      <h2>Kiểm tra kết nối</h2>
+      <p class="hint">Kiểm tra khoá Gemini/Claude, Supabase và các bảng dữ liệu của app. Lưu khoá ở mục 🔑 Khoá AI trước.</p>
+      <button id="setTest2" class="btn gold block">🔍 Kiểm tra ngay</button>
+      <p id="chkMsg" class="note" hidden></p>
       <ul id="diagList" class="diag"></ul>
     </div>
+    </div>
+
+    <div class="set-pane" data-pane="sql" hidden>
     <div id="sqlCard" class="card">
       <h2>SQL tạo bảng Supabase</h2>
       <p class="hint">Chạy trong SQL Editor của Supabase khi kiểm tra báo thiếu bảng, thiếu cột hoặc thiếu quyền. Chạy lại nhiều lần cũng không mất dữ liệu.</p>
+      <p id="sqlMsg" class="note" hidden></p>
       <pre id="sqlBox" class="sql"></pre>
       <button id="sqlCopy" class="btn block">Sao chép SQL</button>
     </div>
@@ -351,6 +361,8 @@ else xkBoot();
     <button type="button" data-set="acct">🏦 Tài khoản</button>
     <button type="button" data-set="alert">🔔 Cảnh báo</button>
     <button type="button" data-set="keys">🔑 Khoá AI</button>
+    <button type="button" data-set="check">🔍 Kiểm tra</button>
+    <button type="button" data-set="sql">🗄️ SQL</button>
   </div>
 </section>
 
@@ -639,7 +651,7 @@ const VIEWS = ["chart", "chat", "rules", "settings"];
 let current = "chat";
 
 // Tab Cài đặt chia 4 mục: Dữ liệu, Tài khoản, Cảnh báo, Khoá AI. Nhớ mục đang mở.
-const SET_TABS = ["data", "acct", "alert", "keys"], SET_KEY = "xike-set-tab";
+const SET_TABS = ["data", "acct", "alert", "keys", "check", "sql"], SET_KEY = "xike-set-tab";
 function setTab(name) {
   if (!SET_TABS.includes(name)) name = "data";
   for (const p of document.querySelectorAll("#view-settings .set-pane")) p.hidden = p.dataset.pane !== name;
@@ -1886,12 +1898,13 @@ async function saveSettings() {
 }
 
 async function runDiagnose() {
-  const btn = $("setTest");
+  const btn = $("setTest"), btn2 = $("setTest2");
+  setTab("check");                       // kết quả hiện ở mục 🔍 Kiểm tra
   setBusy(btn, true, "Đang kiểm tra…");
-  showNote("setMsg", "");
+  setBusy(btn2, true, "Đang kiểm tra…");
+  showNote("chkMsg", "");
   const list = $("diagList");
   list.innerHTML = "";
-  $("diagCard").hidden = false;
   try {
     const r = await api("diagnose");
     for (const item of r.items) {
@@ -1911,15 +1924,18 @@ async function runDiagnose() {
     const allOk = r.items.every((i) => i.ok);
     $("sqlCard").classList.toggle("attn", !!r.needSql);
     if (r.needSql) {
-      showNote("setMsg", "Supabase cần tạo bảng hoặc cấp quyền. Sao chép SQL bên dưới, dán vào SQL Editor của Supabase, bấm Run, rồi kiểm tra lại.", "warn");
-      $("sqlCard").scrollIntoView({ behavior: "smooth", block: "start" });
+      showNote("chkMsg", "Supabase cần tạo bảng hoặc cấp quyền: xem mục 🗄️ SQL.", "warn");
+      showNote("sqlMsg", "Supabase cần tạo bảng hoặc cấp quyền. Bấm Sao chép SQL, dán vào SQL Editor của Supabase, bấm Run, rồi quay lại mục 🔍 Kiểm tra bấm Kiểm tra ngay.", "warn");
+      setTab("sql");
     } else if (allOk) {
-      showNote("setMsg", "Mọi thứ đã sẵn sàng.", "ok");
+      showNote("chkMsg", "Mọi thứ đã sẵn sàng.", "ok");
+      showNote("sqlMsg", "");
     }
   } catch (e) {
-    showNote("setMsg", e.message, "err");
+    showNote("chkMsg", e.message, "err");
   } finally {
     setBusy(btn, false);
+    setBusy(btn2, false);
   }
 }
 
@@ -1979,6 +1995,7 @@ function bind() {
 
   $("setSave").addEventListener("click", saveSettings);
   $("setTest").addEventListener("click", runDiagnose);
+  $("setTest2").addEventListener("click", runDiagnose);
   $("sqlBox").textContent = SQL;
   $("sqlCopy").addEventListener("click", () => {
     api("copy", { text: SQL })
