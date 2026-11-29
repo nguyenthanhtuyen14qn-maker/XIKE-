@@ -1,12 +1,3 @@
-let XK_SAVE_LAZY = false, xkSavedAt = 0;
-function xkSaveBars() {
-  if (!XK_APP) return;
-  if (XK_SAVE_LAZY &amp;&amp; Date.now() - xkSavedAt &lt; 30000) return;
-  xkSavedAt = Date.now();
-  try { localStorage.setItem(XK_STORE, JSON.stringify({ sec: baseSec, name: baseName, bars: BASE.slice(-XK_KEEP) })); }
-  catch (err) { /* hết bộ nhớ: biểu đồ vẫn chạy, chỉ không lưu được */ }
-}
-
 function xkLoadBars() {
   try {
     const v = JSON.parse(localStorage.getItem(XK_STORE) || &#x27;null&#x27;);
@@ -96,6 +87,7 @@ else xkBoot();
         <label class="tr-f">Lot tối đa<input id="ordMax" type="text" inputmode="decimal" value="0.10"></label>
         <label class="tr-f">Ghi chú<input id="ordNote" type="text" autocomplete="off" maxlength="20" placeholder="XIKE"></label>
       </div>
+      <label class="tr-on tr-lock"><input type="checkbox" id="ordLock" checked> 🔒 Quét vân tay trước khi gửi lệnh (muốn tắt cũng phải quét)</label>
       <p class="note">Lệnh thị trường qua VPS trong Cài đặt. Bấm BUY/SELL một lần để xem lại, bấm lần nữa trong 6 giây mới gửi. Giá trên nút là giá đóng nến mới nhất của biểu đồ, giá khớp thật do MT5 quyết định.</p>
     </details>
   </div>
@@ -730,6 +722,33 @@ function openMt5() {
         "<span class=\"mt5-order\" id=\"mt5Order\"></span>Lệnh tay trong MT5 không bị chặn như lệnh tự động." + tail, order);
     }
   }, 1500);
+}
+
+// 🔒 Quét vân tay / mã khoá màn hình trước khi gửi lệnh (MainActivity.kt bắt link aixike://auth).
+// App báo lại qua window.__xkAuth(id, trạng thái): shown (đã hiện bảng), ok, fail, none (máy chưa cài khoá).
+const xkAuthWait = {};
+window.__xkAuth = function (id, state) {
+  const w = xkAuthWait[id];
+  if (w) w(state);
+};
+function xkAuth(reason) {
+  return new Promise((resolve) => {
+    const id = "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    let shown = false, done = false, t1 = 0, t2 = 0;
+    const finish = (r) => {
+      if (done) return;
+      done = true;
+      delete xkAuthWait[id];
+      clearTimeout(t1);
+      clearTimeout(t2);
+      resolve(r);
+    };
+    xkAuthWait[id] = (state) => { if (state === "shown") shown = true; else finish(state); };
+    t1 = setTimeout(() => { if (!shown) finish("nosupport"); }, 2500);   // app bản cũ: không ai trả lời
+    t2 = setTimeout(() => finish("timeout"), 120000);
+    try { location.href = "aixike://auth?id=" + id + "&reason=" + encodeURIComponent(String(reason || "").slice(0, 80)); }
+    catch (e) { finish("nosupport"); }
+  });
 }
 
 // 📲 Bật/tắt thông báo hệ thống của app (AlertService.kt trong app Android).

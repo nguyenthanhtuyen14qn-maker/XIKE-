@@ -1,20 +1,3 @@
-// Thư viện chỉ hiện các chỉ báo trong IND_ON, theo đúng thứ tự này. Mã của mọi chỉ báo vẫn nằm trong IND_ALL.
-// Muốn hiện lại một chỉ báo, thêm id của nó vào IND_ON.
-const IND_ON = [&#x27;ema_zone&#x27;, &#x27;trix&#x27;, &#x27;macd&#x27;, &#x27;stoch_rsi&#x27;, &#x27;gann_fan&#x27;];
-const IND_BY_ID = {};
-for (const d of IND_ALL) IND_BY_ID[d.id] = d;
-const IND_LIST = IND_ON.map(id =&gt; IND_BY_ID[id]).filter(Boolean);
-const IND_ENABLED = {};
-for (const d of IND_LIST) IND_ENABLED[d.id] = true;
-
-// Chuẩn hóa một tham số: trống hoặc sai thì lấy mặc định, ngoài khoảng thì kẹp lại.
-function cleanParam(f, v) {
-  const blank = v === null || v === undefined || (typeof v === &#x27;string&#x27; &amp;&amp; v.trim() === &#x27;&#x27;);
-  const x = blank ? NaN : Number(v);
-  const val = clamp(Number.isFinite(x) ? x : f.def, f.min, f.max);
-  return f.float ? r2(val) : Math.round(val);
-}
-
 // Đọc danh sách chỉ báo đã lưu: bỏ id lạ, chuẩn hóa tham số, cấp uid mới.
 function sanitizeInds(arr) {
   const out = [];
@@ -1836,6 +1819,7 @@ function bindUI() {
     $(&#x27;ordCalc&#x27;).addEventListener(&#x27;click&#x27;, ordCalcLot);
   }
   alBind();
+  lockBind();
   $(&#x27;ordLotUp&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; ordStep(1));
   $(&#x27;iTz&#x27;).addEventListener(&#x27;change&#x27;, applyTz);
   for (const [id, k] of [[&#x27;vInds&#x27;, &#x27;inds&#x27;], [&#x27;vOhlc&#x27;, &#x27;ohlc&#x27;]]) {

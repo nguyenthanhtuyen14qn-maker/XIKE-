@@ -228,6 +228,7 @@ body.chart-full .chart-actions { display: none; }
 .trade .note { margin: 0; }
 .trade select { margin: 4px 0 0; padding: 9px 10px; font-size: 14px; }
 .tr-f[hidden], .note[hidden] { display: none !important; }
+.tr-lock { margin-top: 10px; align-items: flex-start; line-height: 1.4; }
 .tr-calc { flex: 1 1 0; align-self: flex-end; min-height: 40px; border: 1px solid var(--line); border-radius: 10px; background: #000000; color: var(--gold); font-size: 13px; font-weight: 600; }
 /* Nút trên từng lệnh: sửa SL/TP, hoà vốn, đóng một nửa, đóng */
 .pos-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
@@ -1404,4 +1405,21 @@ const IND_ALL = [
     }
   }
 ];
+
+// Thư viện chỉ hiện các chỉ báo trong IND_ON, theo đúng thứ tự này. Mã của mọi chỉ báo vẫn nằm trong IND_ALL.
+// Muốn hiện lại một chỉ báo, thêm id của nó vào IND_ON.
+const IND_ON = [&#x27;ema_zone&#x27;, &#x27;trix&#x27;, &#x27;macd&#x27;, &#x27;stoch_rsi&#x27;, &#x27;gann_fan&#x27;];
+const IND_BY_ID = {};
+for (const d of IND_ALL) IND_BY_ID[d.id] = d;
+const IND_LIST = IND_ON.map(id =&gt; IND_BY_ID[id]).filter(Boolean);
+const IND_ENABLED = {};
+for (const d of IND_LIST) IND_ENABLED[d.id] = true;
+
+// Chuẩn hóa một tham số: trống hoặc sai thì lấy mặc định, ngoài khoảng thì kẹp lại.
+function cleanParam(f, v) {
+  const blank = v === null || v === undefined || (typeof v === &#x27;string&#x27; &amp;&amp; v.trim() === &#x27;&#x27;);
+  const x = blank ? NaN : Number(v);
+  const val = clamp(Number.isFinite(x) ? x : f.def, f.min, f.max);
+  return f.float ? r2(val) : Math.round(val);
+}
 

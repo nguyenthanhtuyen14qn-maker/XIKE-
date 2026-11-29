@@ -7,9 +7,12 @@ import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.LayerDrawable
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.CancellationSignal
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -169,6 +172,11 @@ class MainActivity : Activity() {
                     openOtherApp(url.getQueryParameter("package") ?: "", url.getQueryParameter("fallback") ?: "")
                     return true
                 }
+                // Khoá vân tay trước khi gửi lệnh: aixike://auth?id=...&reason=...
+                if (url.scheme == "aixike" && url.host == "auth") {
+                    askBiometric(view, url.getQueryParameter("id") ?: "", url.getQueryParameter("reason") ?: "")
+                    return true
+                }
                 // Ô "Hiện thông báo ngay trong app XIKE": aixike://alerts?on=1&topic=...&server=...
                 if (url.scheme == "aixike" && url.host == "alerts") {
                     AlertService.configure(
@@ -229,6 +237,43 @@ class MainActivity : Activity() {
             }
         }
         return web
+    }
+
+    // Báo kết quả xác thực về trang: "shown" (đã hiện bảng), "ok", "fail" (huỷ/sai), "none" (máy chưa cài khoá)
+    private fun authReply(view: WebView?, id: String, state: String) {
+        val safeId = id.replace(Regex("[^A-Za-z0-9_-]"), "").take(40)
+        runOnUiThread {
+            (view ?: aiView).evaluateJavascript("window.__xkAuth && window.__xkAuth('$safeId','$state')", null)
+        }
+    }
+
+    // Hiện bảng quét vân tay (hoặc mã khoá màn hình) của Android trước khi gửi lệnh
+    private fun askBiometric(view: WebView?, id: String, reason: String) {
+        val allowed = BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        val bm = getSystemService(BiometricManager::class.java)
+        if (bm == null || bm.canAuthenticate(allowed) != BiometricManager.BIOMETRIC_SUCCESS) {
+            authReply(view, id, "none")
+            return
+        }
+        authReply(view, id, "shown")
+        try {
+            val prompt = BiometricPrompt.Builder(this)
+                .setTitle("XIKE: xác nhận lệnh")
+                .setSubtitle(reason.ifEmpty { "Gửi lệnh tới MT5" }.take(80))
+                .setAllowedAuthenticators(allowed)
+                .build()
+            prompt.authenticate(CancellationSignal(), mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
+                    authReply(view, id, "ok")
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
+                    authReply(view, id, "fail")
+                }
+            })
+        } catch (e: Exception) {
+            authReply(view, id, "fail")
+        }
     }
 
     // Mở app khác (chỉ các app trong OPENABLE_APPS, vd MetaTrader 5). Chưa cài thì mở trang cài trên CH Play.

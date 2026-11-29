@@ -228,6 +228,7 @@ body.chart-full .chart-actions { display: none; }
 .trade .note { margin: 0; }
 .trade select { margin: 4px 0 0; padding: 9px 10px; font-size: 14px; }
 .tr-f[hidden], .note[hidden] { display: none !important; }
+.tr-lock { margin-top: 10px; align-items: flex-start; line-height: 1.4; }
 .tr-calc { flex: 1 1 0; align-self: flex-end; min-height: 40px; border: 1px solid var(--line); border-radius: 10px; background: #000000; color: var(--gold); font-size: 13px; font-weight: 600; }
 /* Nút trên từng lệnh: sửa SL/TP, hoà vốn, đóng một nửa, đóng */
 .pos-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
@@ -3243,6 +3244,7 @@ function bindUI() {
     $(&#x27;ordCalc&#x27;).addEventListener(&#x27;click&#x27;, ordCalcLot);
   }
   alBind();
+  lockBind();
   $(&#x27;ordLotUp&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; ordStep(1));
   $(&#x27;iTz&#x27;).addEventListener(&#x27;change&#x27;, applyTz);
   for (const [id, k] of [[&#x27;vInds&#x27;, &#x27;inds&#x27;], [&#x27;vOhlc&#x27;, &#x27;ohlc&#x27;]]) {
@@ -4142,9 +4144,11 @@ async function ordClick(side) {
     ordArmTimer = setTimeout(() =&gt; { ordDisarm(); ordSay(&#x27;Đã huỷ xác nhận (quá 6 giây).&#x27;); }, ORD_ARM_MS);
     return;
   }
-  // Bấm lần hai: gửi đúng một lần
+  // Bấm lần hai: quét vân tay rồi gửi đúng một lần
   const id = ordArm.id;
   ordDisarm();
+  const kindTxt2 = o.kind === &#x27;market&#x27; ? &#x27;&#x27; : &#x27; &#x27; + o.kind.toUpperCase() + &#x27; @ &#x27; + o.price;
+  if ((await lockCheck(side + kindTxt2 + &#x27; &#x27; + o.volume.toFixed(2) + &#x27; lot &#x27; + o.symbol + &#x27; · SL &#x27; + o.sl)) !== true) return;
   ordBusy = true;
   ordSync();
   ordSay(&#x27;Đang gửi &#x27; + side + &#x27; &#x27; + o.volume.toFixed(2) + &#x27; lot...&#x27;);
@@ -4279,10 +4283,54 @@ function armOnce(bt, key, label) {
   bt.textContent = label;
   return false;
 }
+/* ===== 🔒 Khoá vân tay trước khi gửi lệnh ===== */
+const LOCK_KEY = &#x27;xike-lock-v1&#x27;;
+let lockOkUntil = 0;              // vừa quét xong: 30 giây sau không hỏi lại (thao tác nhiều lệnh liền nhau)
+function lockOn() {
+  try { return localStorage.getItem(LOCK_KEY) !== &#x27;0&#x27;; } catch (err) { return true; }
+}
+const LOCK_MSG = {
+  fail: &#x27;Chưa quét vân tay: lệnh không được gửi.&#x27;,
+  timeout: &#x27;Hết thời gian quét vân tay: lệnh không được gửi.&#x27;,
+  none: &#x27;Điện thoại chưa cài vân tay hoặc mã khoá màn hình, nên không khoá được. Cài trong Cài đặt điện thoại → Bảo mật, hoặc tắt ô 🔒 trong mục Tuỳ chọn.&#x27;,
+  nosupport: &#x27;App chưa có khoá vân tay (cần MainActivity.kt bản mới và build lại APK). Tạm thời tắt ô 🔒 trong mục Tuỳ chọn để đặt lệnh.&#x27;
+};
+// true = được phép gửi. force = bỏ qua 30 giây miễn hỏi.
+async function lockCheck(reason, force) {
+  if (!lockOn()) return true;
+  if (!force &amp;&amp; Date.now() &lt; lockOkUntil) return true;
+  let r = &#x27;nosupport&#x27;;
+  try { r = await window.parent.xkAuth(reason); } catch (err) { r = &#x27;nosupport&#x27;; }
+  if (r === &#x27;ok&#x27;) { lockOkUntil = Date.now() + 30000; return true; }
+  ordSay(LOCK_MSG[r] || LOCK_MSG.fail, &#x27;err&#x27;);
+  return r;
+}
+function lockBind() {
+  const el = $(&#x27;ordLock&#x27;);
+  if (!el) return;
+  el.checked = lockOn();
+  el.addEventListener(&#x27;change&#x27;, async () =&gt; {
+    if (el.checked) {
+      try { localStorage.setItem(LOCK_KEY, &#x27;1&#x27;); } catch (err) { /* bỏ qua */ }
+      ordSay(&#x27;Đã bật khoá: mỗi lần gửi lệnh phải quét vân tay.&#x27;, &#x27;ok&#x27;);
+      return;
+    }
+    // Tắt khoá cũng phải quét vân tay (trừ khi máy/app không hỗ trợ khoá thì không có gì để bảo vệ)
+    el.checked = true;
+    const r = await lockCheck(&#x27;Tắt khoá vân tay khi đặt lệnh&#x27;, true);
+    if (r === true || r === &#x27;nosupport&#x27; || r === &#x27;none&#x27;) {
+      try { localStorage.setItem(LOCK_KEY, &#x27;0&#x27;); } catch (err) { /* bỏ qua */ }
+      el.checked = false;
+      ordSay(&#x27;Đã tắt khoá vân tay khi gửi lệnh.&#x27;, &#x27;ok&#x27;);
+    }
+  });
+}
 async function posPost(path, body, okText) {
   const c = vpsConn();
   if (!c) { ordSay(&#x27;Chưa kết nối VPS.&#x27;, &#x27;err&#x27;); return false; }
   if (ordBusy) return false;
+  const what = { &#x27;/close&#x27;: &#x27;Đóng lệnh&#x27;, &#x27;/modify&#x27;: &#x27;Sửa SL/TP&#x27;, &#x27;/cancel&#x27;: &#x27;Huỷ lệnh chờ&#x27; }[path] || &#x27;Gửi lệnh&#x27;;
+  if ((await lockCheck(what + (body.ticket ? &#x27; #&#x27; + body.ticket : &#x27;&#x27;))) !== true) return false;
   ordBusy = true;
   ordSync();
   try {
@@ -4742,6 +4790,7 @@ else xkBoot();
         <label class="tr-f">Lot tối đa<input id="ordMax" type="text" inputmode="decimal" value="0.10"></label>
         <label class="tr-f">Ghi chú<input id="ordNote" type="text" autocomplete="off" maxlength="20" placeholder="XIKE"></label>
       </div>
+      <label class="tr-on tr-lock"><input type="checkbox" id="ordLock" checked> 🔒 Quét vân tay trước khi gửi lệnh (muốn tắt cũng phải quét)</label>
       <p class="note">Lệnh thị trường qua VPS trong Cài đặt. Bấm BUY/SELL một lần để xem lại, bấm lần nữa trong 6 giây mới gửi. Giá trên nút là giá đóng nến mới nhất của biểu đồ, giá khớp thật do MT5 quyết định.</p>
     </details>
   </div>
@@ -5376,6 +5425,33 @@ function openMt5() {
         "<span class=\"mt5-order\" id=\"mt5Order\"></span>Lệnh tay trong MT5 không bị chặn như lệnh tự động." + tail, order);
     }
   }, 1500);
+}
+
+// 🔒 Quét vân tay / mã khoá màn hình trước khi gửi lệnh (MainActivity.kt bắt link aixike://auth).
+// App báo lại qua window.__xkAuth(id, trạng thái): shown (đã hiện bảng), ok, fail, none (máy chưa cài khoá).
+const xkAuthWait = {};
+window.__xkAuth = function (id, state) {
+  const w = xkAuthWait[id];
+  if (w) w(state);
+};
+function xkAuth(reason) {
+  return new Promise((resolve) => {
+    const id = "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    let shown = false, done = false, t1 = 0, t2 = 0;
+    const finish = (r) => {
+      if (done) return;
+      done = true;
+      delete xkAuthWait[id];
+      clearTimeout(t1);
+      clearTimeout(t2);
+      resolve(r);
+    };
+    xkAuthWait[id] = (state) => { if (state === "shown") shown = true; else finish(state); };
+    t1 = setTimeout(() => { if (!shown) finish("nosupport"); }, 2500);   // app bản cũ: không ai trả lời
+    t2 = setTimeout(() => finish("timeout"), 120000);
+    try { location.href = "aixike://auth?id=" + id + "&reason=" + encodeURIComponent(String(reason || "").slice(0, 80)); }
+    catch (e) { finish("nosupport"); }
+  });
 }
 
 // 📲 Bật/tắt thông báo hệ thống của app (AlertService.kt trong app Android).
