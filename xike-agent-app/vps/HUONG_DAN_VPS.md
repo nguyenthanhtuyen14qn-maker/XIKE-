@@ -78,6 +78,18 @@ Cầu nối gọi thẳng API của Exness, VPS Linux hay Windows đều chạy 
 | Khoá chỉ đọc | Tạo khoá quyền Trading – Full để đặt lệnh |
 | Mã ... không được phép | Thêm mã vào `XIKE_SYMBOLS` |
 
+## Địa chỉ cố định (không cần thẻ quốc tế)
+1. Mua tên miền ở nhà cung cấp Việt Nam (Mắt Bão, PA Việt Nam, iNET, Tenten...), trả bằng chuyển khoản hoặc ví điện tử.
+2. Tạo tài khoản dash.cloudflare.com (miễn phí) → **Add a domain** → gõ tên miền → gói **Free**.
+   Cloudflare đưa 2 nameserver: vào trang quản lý tên miền ở nơi mua, thay nameserver bằng 2 cái đó. Chờ tới khi Cloudflare báo **Active**.
+3. Trên VPS (PowerShell Admin):
+```
+iwr -useb https://raw.githubusercontent.com/nguyenthanhtuyen14qn-maker/XIKE-/claude/new-session-seevus/xike-agent-app/vps/tunnel_co_dinh.ps1 | iex
+```
+   Nhập tên miền. Trình duyệt trên VPS mở trang Cloudflare: đăng nhập, bấm vào tên miền, bấm **Authorize**.
+   Script tạo đường hầm `xike`, trỏ `mt5.<tên-miền>` vào cầu nối, cài cloudflared thành dịch vụ Windows (tự chạy khi VPS bật).
+4. Trong app nhập `https://mt5.<tên-miền>` một lần.
+
 ## Tự chạy lại khi VPS khởi động lại
 Chạy một lần trong PowerShell (Admin) trên VPS:
 ```
