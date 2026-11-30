@@ -1,0 +1,380 @@
+"""AI XIKE chạy trên VPS: tự phân tích khi giá chạm EMA 34/80 hoặc có tín hiệu, báo về điện thoại.
+
+Mỗi khi một nến của khung đã chọn (mặc định M15) đóng, VPS xét:
+  - giá vừa chạm EMA 34 hoặc EMA 80 (nến trước chưa chạm)
+  - tín hiệu chỉ báo trên nến đó: EMA 34/80 (BUY/SELL, BUY P/SELL P), TRIX, Stoch RSI
+Có điểm cần xét thì chụp biểu đồ XIKE (chup_bieu_do.py), gửi ảnh + số liệu + quy tắc của bạn cho Gemini,
+lưu kết quả (ai_phan_tich.json, ảnh trong thư mục ai_anh) và báo qua kênh ntfy. App XIKE lấy kết quả qua
+GET /ai/feed và /ai/img/<id>, hiện trong tab Phân tích để bạn chốt lệnh.
+
+Khoá Gemini lưu riêng trong ai_khoa.json trên VPS, không bao giờ trả về app.
+"""
+import base64
+import json
+import os
+import re
+import secrets
+import threading
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime
+
+import canh_bao as cb
+
+GEMINI_BASE = os.environ.get("XIKE_GEMINI_BASE", "https://generativelanguage.googleapis.com")
+KEEP_ITEMS = 60                      # giữ 60 lần phân tích gần nhất (cả ảnh)
+RULES_MAX_CHARS = 24000
+
+# Giống LIVE_PROMPT trong app (ai_1.html) để kết quả cùng dạng, app vẽ được entry/SL/TP lên ảnh
+LIVE_PROMPT = "\n".join([
+    "Phân tích XAUUSD từ ảnh biểu đồ và dữ liệu nến, chỉ báo dưới đây (số đã tính sẵn từ giá thật), theo đúng các quy tắc tôi đã dạy. Trả lời theo thứ tự:",
+    "1. Khung thời gian và giá hiện tại.",
+    "2. Xu hướng: EMA 34/80, MACD, TRIX, Stoch RSI (ghi giá trị trong dữ liệu; Stoch RSI trên 80 là quá mua, dưới 20 là quá bán).",
+    "3. Tín hiệu theo quy tắc: đã có hay chưa, thuộc quy tắc nào, còn thiếu điều kiện gì.",
+    "4. Kế hoạch: BUY, SELL hoặc ĐỨNG NGOÀI. Nếu vào lệnh thì ghi vùng entry, SL, TP1, TP2, TP3, mỗi mức ghi khoảng cách bằng giá và pip (10 giá = 100 pip).",
+    "5. Điều kiện huỷ kế hoạch.",
+    "Viết ngắn gọn, khoảng 250 chữ. Chỉ dùng số trong dữ liệu, không đoán.",
+    "",
+    "6. Cuối câu trả lời, thêm khối số liệu để app vẽ lên biểu đồ: dòng <<<VE, một JSON hợp lệ, rồi dòng VE>>>. Không giải thích khối này. Mẫu:",
+    "<<<VE",
+    '{"bias":"SELL","now":3624.63,"resistance":[3695.19],"support":[3600,3500],"entry":3655,"sl":3700,"tp":[3600,3550,3500],"note":"Giảm mạnh dưới dải EMA"}',
+    "VE>>>",
+    "bias: BUY, SELL hoặc SIDEWAY. resistance, support: tối đa 2 mức chính mỗi loại, lấy từ đỉnh/đáy hoặc EMA trong dữ liệu. entry, sl để null và tp để [] nếu ĐỨNG NGOÀI.",
+])
+
+
+def default_config():
+    return {
+        "on": False,                 # bật trong app: Cài đặt → Cảnh báo → AI trên VPS
+        "tf": "M15",
+        "touch34": True, "touch80": True, "signals": True,
+        "gap_min": 30,               # chạm EMA: cách lần phân tích trước ít nhất 30 phút
+        "day_max": 20,               # tối đa 20 lần phân tích mỗi ngày (giờ VN)
+        "model": "gemini-3.8-flash", "fallback": "gemini-3.6-flash",
+    }
+
+
+def touches(bars, idx):
+    """Lý do phân tích trên nến idx (đã đóng): giá vừa chạm EMA 34 / EMA 80. bars: (t, o, h, l, c)."""
+    c = [b[4] for b in bars]
+    e34, e80 = cb.ema(c, 34), cb.ema(c, 80)
+    out = []
+    for name, e in (("EMA 34", e34), ("EMA 80", e80)):
+        a, p = e[idx], e[idx - 1]
+        if not (cb._fin(a) and cb._fin(p)):
+            continue
+        now = bars[idx][3] <= a <= bars[idx][2]
+        before = bars[idx - 1][3] <= p <= bars[idx - 1][2]
+        if now and not before:
+            side = "đóng trên" if bars[idx][4] >= a else "đóng dưới"
+            out.append((name, f"Giá chạm {name} ({a:.2f}), nến {side} EMA"))
+    return out
+
+
+def extract_draw(text):
+    """Tách khối <<<VE {...} VE>>> như app. Trả (chữ còn lại, dict hoặc None)."""
+    m = re.search(r"<<<\s*VE\s*([\s\S]*?)\s*VE\s*>>>", text or "")
+    if not m:
+        return (text or "").strip(), None
+    clean = re.sub(r"\n{3,}", "\n\n", (text[:m.start()] + text[m.end():])).strip()
+    raw = m.group(1)
+    a, b = raw.find("{"), raw.rfind("}")
+    try:
+        return clean, json.loads(raw[a:b + 1]) if 0 <= a < b else None
+    except ValueError:
+        return clean, None
+
+
+def plan_text(d):
+    """Tóm tắt kế hoạch một dòng cho thông báo."""
+    if not isinstance(d, dict):
+        return "Xem phân tích trong app"
+    bias = str(d.get("bias", "")).upper()
+    if not d.get("entry") or bias not in ("BUY", "SELL"):
+        return "ĐỨNG NGOÀI" + (" · " + str(d["note"]) if d.get("note") else "")
+    tp = [cb._fmt(x) for x in (d.get("tp") or []) if x][:3]
+    return (bias + " · entry " + cb._fmt(d.get("entry")) + " · SL " + (cb._fmt(d.get("sl")) or "—")
+            + (" · TP " + "/".join(tp) if tp else "") + (" · " + str(d["note"]) if d.get("note") else ""))
+
+
+class VpsAI:
+    def __init__(self, mt5, lock, symbols, folder, alerts):
+        self.mt5, self.lock, self.symbols, self.alerts = mt5, lock, list(symbols), alerts
+        self.cfg_path = os.path.join(folder, "ai_vps.json")
+        self.key_path = os.path.join(folder, "ai_khoa.json")
+        self.feed_path = os.path.join(folder, "ai_phan_tich.json")
+        self.img_dir = os.path.join(folder, "ai_anh")
+        self.cfg_lock = threading.Lock()
+        self.cfg, self.rules, self.rules_at = default_config(), [], 0
+        self.key = ""
+        self.items = []
+        self.busy = ""                # đang làm gì (hiện trong app)
+        self.last_error = ""
+        self._err_sent = {}           # lỗi -> lần báo gần nhất (không báo lặp)
+        self._bar = {}                # (mã, khung) -> nến đã xét
+        self._manual = None
+        self._load()
+
+    # ----- lưu trữ -----
+    def _read(self, path, default):
+        try:
+            with open(path, encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return default
+
+    def _write(self, path, data):
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        os.replace(tmp, path)
+
+    def _load(self):
+        saved = self._read(self.cfg_path, {})
+        for k in self.cfg:
+            if k in saved.get("cfg", {}):
+                self.cfg[k] = saved["cfg"][k]
+        self.rules, self.rules_at = saved.get("rules", []), saved.get("rules_at", 0)
+        self.key = str(self._read(self.key_path, {}).get("gemini", ""))
+        self.items = self._read(self.feed_path, [])
+
+    def _save_cfg(self):
+        self._write(self.cfg_path, {"cfg": self.cfg, "rules": self.rules, "rules_at": self.rules_at})
+
+    # ----- app đọc / sửa -----
+    def today_count(self):
+        day = datetime.now(cb.VN).date()
+        return sum(1 for it in self.items if not it.get("error") and datetime.fromtimestamp(it["t"], cb.VN).date() == day)
+
+    def public(self):
+        with self.cfg_lock:
+            out = {"ok": True, "cfg": dict(self.cfg)}
+        out.update({
+            "has_key": bool(self.key), "key_tail": self.key[-4:] if len(self.key) > 8 else "",
+            "rules_count": len(self.rules), "rules_at": self.rules_at,
+            "busy": self.busy, "last_error": self.last_error, "today": self.today_count(),
+            "last": self.items[-1]["t"] if self.items else 0,
+        })
+        return out
+
+    def update(self, body):
+        with self.cfg_lock:
+            c = self.cfg
+            for k in ("on", "touch34", "touch80", "signals"):
+                if k in body:
+                    c[k] = bool(body[k])
+            if body.get("tf") in cb.TF_SEC and body["tf"] != "D1":
+                c["tf"] = body["tf"]
+            if "gap_min" in body:
+                c["gap_min"] = max(0, min(240, int(body["gap_min"])))
+            if "day_max" in body:
+                c["day_max"] = max(1, min(100, int(body["day_max"])))
+            for k in ("model", "fallback"):
+                if k in body:
+                    v = str(body[k]).strip()
+                    if v and not re.fullmatch(r"[A-Za-z0-9._-]{3,64}", v):
+                        raise ValueError("Tên model không hợp lệ")
+                    c[k] = v or c[k]
+            if isinstance(body.get("rules"), list):
+                rules = []
+                for r in body["rules"][:200]:
+                    if isinstance(r, dict) and str(r.get("text", "")).strip():
+                        rules.append({"title": str(r.get("title", ""))[:120], "text": str(r["text"])[:6000]})
+                self.rules, self.rules_at = rules, int(time.time())
+            self._save_cfg()
+        if "key" in body:
+            k = str(body["key"]).strip()
+            if k and not re.fullmatch(r"[A-Za-z0-9_-]{20,200}", k):
+                raise ValueError("Khoá Gemini không đúng dạng (thường bắt đầu bằng AIza...)")
+            self.key = k
+            self._write(self.key_path, {"gemini": k})
+        if body.get("run"):
+            if not self.key:
+                raise ValueError("Chưa có khoá Gemini trên VPS")
+            self._manual = "Bạn bấm Phân tích ngay"
+        return self.public()
+
+    def feed(self, after=""):
+        out = [dict((k, v) for k, v in it.items() if k != "prompt") for it in self.items if it["id"] > after]
+        return {"ok": True, "items": out[-20:]}
+
+    def image_path(self, item_id):
+        if not re.fullmatch(r"[0-9]{10}-[0-9a-f]{8}", item_id or ""):
+            return None
+        p = os.path.join(self.img_dir, item_id + ".jpg")
+        return p if os.path.exists(p) else None
+
+    # ----- luồng nền -----
+    def start(self):
+        threading.Thread(target=self._loop, name="xike-ai", daemon=True).start()
+
+    def _loop(self):
+        while True:
+            try:
+                self._tick()
+            except Exception as e:      # không để luồng chết
+                self.last_error = "lỗi luồng AI: " + str(e)[:200]
+                self.busy = ""
+            time.sleep(5)
+
+    def _ready(self):
+        m = self.mt5
+        with self.lock:
+            a, t = m.account_info(), m.terminal_info()
+        return bool(a and a.login and t and t.connected)
+
+    def _rates(self, sym, tf, n):
+        m = self.mt5
+        with self.lock:
+            m.symbol_select(sym, True)
+            rates = m.copy_rates_from_pos(sym, getattr(m, "TIMEFRAME_" + tf), 0, n)
+        if rates is None:
+            return []
+        return [(int(r["time"]), float(r["open"]), float(r["high"]), float(r["low"]), float(r["close"]), float(r["tick_volume"]))
+                for r in rates]
+
+    def _tick(self):
+        with self.cfg_lock:
+            c = dict(self.cfg)
+        manual, self._manual = self._manual, None
+        if not (c["on"] or manual) or not self.symbols:
+            return
+        if not self._ready():
+            if manual:
+                self.last_error = "MT5 trên VPS chưa đăng nhập hoặc mất kết nối broker"
+            return
+        sym, tf = self.symbols[0], c["tf"]
+        bars = self._rates(sym, tf, 1000)
+        if len(bars) < 200:
+            return
+        idx = len(bars) - 2                              # nến vừa đóng (nến cuối đang chạy)
+        if manual:
+            self._run(sym, tf, bars, [manual], manual=True)
+            return
+        key = (sym, tf)
+        first = key not in self._bar
+        if self._bar.get(key) == bars[idx][0]:
+            return
+        self._bar[key] = bars[idx][0]
+        if first:                                        # vừa chạy: không phân tích nến cũ
+            return
+        reasons, strong = [], False
+        for name, txt in touches(bars, idx):
+            if (name == "EMA 34" and c["touch34"]) or (name == "EMA 80" and c["touch80"]):
+                reasons.append(txt)
+        if c["signals"]:
+            sig = cb.signals_at([b[:5] for b in bars], idx, {"ema", "trix", "stoch"})
+            if sig:
+                reasons += ["Tín hiệu " + s for s in sig]
+                strong = True
+        if not reasons:
+            return
+        if self.today_count() >= c["day_max"]:
+            self._error_once("Đã đủ " + str(c["day_max"]) + " lần phân tích hôm nay (giới hạn trong app)")
+            return
+        last = next((it["t"] for it in reversed(self.items) if not it.get("error") and not it.get("manual")), 0)
+        gap = (5 if strong else c["gap_min"]) * 60       # tín hiệu: chỉ cần cách 5 phút
+        if time.time() - last < gap:
+            return
+        self._run(sym, tf, bars, reasons)
+
+    # ----- một lần phân tích -----
+    def _run(self, sym, tf, bars, reasons, manual=False):
+        import chup_bieu_do
+        if not self.key:
+            self._error_once("Chưa có khoá Gemini trên VPS: nhập trong app, Cài đặt → Cảnh báo → AI trên VPS")
+            return
+        item_id = f"{int(time.time()):010d}-{secrets.token_hex(4)}"
+        self.busy = "Đang chụp biểu đồ " + tf
+        try:
+            m = self.mt5
+            with self.lock:
+                ps = m.positions_get() or ()
+            pos = [{"ticket": p.ticket, "symbol": p.symbol, "type": "BUY" if p.type == m.POSITION_TYPE_BUY else "SELL",
+                    "volume": p.volume, "price_open": p.price_open, "sl": p.sl, "tp": p.tp, "profit": p.profit} for p in ps]
+            snap = chup_bieu_do.snapshot([{"t": b[0], "o": b[1], "h": b[2], "l": b[3], "c": b[4], "v": b[5]} for b in bars],
+                                         tf, sym, pos)
+            prompt = self._prompt(reasons, snap["text"])
+            self.busy = "AI đang phân tích " + tf
+            img_b64 = snap["image"].split(",", 1)[1]
+            text, model = self._gemini(prompt, img_b64)
+        except Exception as e:
+            self.busy = ""
+            self._error_once("Không phân tích được: " + str(e)[:300])
+            return
+        self.busy = ""
+        self.last_error = ""
+        os.makedirs(self.img_dir, exist_ok=True)
+        with open(os.path.join(self.img_dir, item_id + ".jpg"), "wb") as f:
+            f.write(base64.b64decode(img_b64))
+        clean, draw = extract_draw(text)
+        item = {"id": item_id, "t": int(time.time()), "symbol": sym, "tf": tf, "reasons": reasons, "manual": manual,
+                "text": clean, "draw": draw, "model": model, "now": snap.get("now"),
+                "axis": snap.get("axis"), "last_x": snap.get("last_x"), "pane": snap.get("pane")}
+        self.items.append(item)
+        for old in self.items[:-KEEP_ITEMS]:
+            try:
+                os.remove(os.path.join(self.img_dir, old["id"] + ".jpg"))
+            except OSError:
+                pass
+        self.items = self.items[-KEEP_ITEMS:]
+        self._write(self.feed_path, self.items)
+        bias = str((draw or {}).get("bias", "")).upper()
+        icon = "🟢" if bias == "BUY" and (draw or {}).get("entry") else "🔴" if bias == "SELL" and (draw or {}).get("entry") else "⚪"
+        if self.alerts:
+            self.alerts.push("XIKE 🤖 AI " + tf + ": " + plan_text(draw).split(" · ")[0] + " · " + reasons[0][:60],
+                             icon + " " + plan_text(draw) + "\nVì: " + "; ".join(reasons) + "\nMở app → Phân tích để xem ảnh và chốt.",
+                             4 if icon != "⚪" else 3, "robot")
+
+    def _prompt(self, reasons, data):
+        rules = ""
+        for r in self.rules:
+            block = r["text"].strip().replace("\n", " / ")      # dòng đầu của quy tắc là tên quy tắc
+            if len(rules) + len(block) > RULES_MAX_CHARS:
+                break
+            rules += "- " + block + "\n"
+        return (LIVE_PROMPT
+                + "\n\nVPS TỰ PHÂN TÍCH VÌ: " + "; ".join(reasons)
+                + ". Đánh giá riêng điểm này: có vào lệnh theo quy tắc không; nếu đang có lệnh mở thì nên giữ, dời SL hay đóng."
+                + ("\n\nQUY TẮC CỦA TÔI:\n" + rules if rules else "")
+                + "\n\nDỮ LIỆU:\n" + data)
+
+    def _gemini(self, prompt, img_b64):
+        with self.cfg_lock:
+            models = [self.cfg["model"]] + ([self.cfg["fallback"]] if self.cfg.get("fallback") else [])
+        body = json.dumps({
+            "contents": [{"role": "user", "parts": [{"text": prompt}, {"inlineData": {"mimeType": "image/jpeg", "data": img_b64}}]}],
+            "generationConfig": {"temperature": 0.3},
+        }).encode("utf-8")
+        last = ""
+        for model in models:
+            req = urllib.request.Request(GEMINI_BASE.rstrip("/") + "/v1beta/models/" + model + ":generateContent", data=body,
+                                         headers={"Content-Type": "application/json", "x-goog-api-key": self.key}, method="POST")
+            try:
+                with urllib.request.urlopen(req, timeout=120) as r:
+                    data = json.loads(r.read().decode("utf-8"))
+            except urllib.error.HTTPError as e:
+                detail = e.read().decode("utf-8", "replace")[:300]
+                if e.code in (400, 401, 403) and ("API key" in detail or "API_KEY" in detail or e.code != 400):
+                    raise RuntimeError("Gemini từ chối khoá (HTTP " + str(e.code) + "): kiểm tra khoá trong app")
+                last = "Gemini " + model + " lỗi HTTP " + str(e.code) + ": " + detail
+                continue                                  # hết lượt / quá tải / model sai: thử model dự phòng
+            except Exception as e:
+                last = "Không gọi được Gemini: " + str(e)[:200]
+                continue
+            parts = ((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
+            text = "".join(p.get("text", "") for p in parts).strip()
+            if text:
+                return text, model
+            last = "Gemini " + model + " không trả lời (" + str((data.get("candidates") or [{}])[0].get("finishReason", "")) + ")"
+        raise RuntimeError(last or "Gemini không trả lời")
+
+    def _error_once(self, msg):
+        self.last_error = msg
+        now = time.time()
+        if now - self._err_sent.get(msg, 0) < 3600:      # cùng một lỗi: báo tối đa 1 lần mỗi giờ
+            return
+        self._err_sent[msg] = now
+        if self.alerts:
+            self.alerts.push("XIKE 🤖 AI trên VPS chưa chạy được", msg, 3, "warning")

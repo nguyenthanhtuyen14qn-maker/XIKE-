@@ -137,6 +137,30 @@ VPS theo dõi mọi lệnh đang mở (kể cả lệnh đặt tay trên MT5), c
 
   Các mức % chỉnh được. SL chỉ được dời về phía an toàn, không bao giờ nới ra xa. SL ban đầu của từng lệnh lưu ở `tu_doi_sl.json`, nên VPS khởi động lại cũng không dời nhầm. MT5 từ chối (thị trường đóng, tắt Algo Trading) thì app báo một lần và VPS tự thử lại sau mỗi 30 giây.
 
+## 🤖 AI trên VPS: tự chụp biểu đồ và phân tích, báo về điện thoại
+VPS tự làm, kể cả khi tắt app. Mỗi khi một nến của khung đã chọn (mặc định M15) đóng mà:
+- giá **vừa chạm EMA 34** hoặc **EMA 80** (nến trước chưa chạm), hoặc
+- có **tín hiệu** EMA 34/80 (BUY/SELL, BUY P/SELL P), TRIX, Stoch RSI,
+
+thì VPS làm các bước sau:
+1. Mở trang biểu đồ XIKE bằng Chrome chạy ngầm (`xike_chart.html`), chụp ảnh và lấy số liệu chỉ báo, lệnh đang mở.
+2. Gửi cho Gemini cùng **quy tắc của bạn** (tab 📚 Quy tắc, bấm "📤 Gửi quy tắc" để đưa lên VPS).
+3. Báo về điện thoại qua kênh cảnh báo: hướng BUY/SELL/ĐỨNG NGOÀI, entry, SL, TP và lý do.
+4. Lưu kết quả. Mở app, kết quả hiện trong tab 💬 **Phân tích**, ảnh đã vẽ entry/SL/TP. Bấm **📋 Điền vào Đặt lệnh** để điền sẵn hướng, giá, SL, TP; bạn kiểm tra lot rồi bấm BUY/SELL hai lần để chốt.
+
+Cài đặt trong app: ⚙️ Cài đặt → 🔔 Cảnh báo → **🤖 AI trên VPS**:
+- dán khoá Gemini (lấy ở aistudio.google.com → Get API key), chọn khung và điểm kích hoạt, bấm **Lưu**;
+- bấm **▶️ Phân tích ngay** để thử.
+
+Giới hạn để đỡ tốn lượt gọi AI:
+- hai lần chạm EMA cách nhau ít nhất 30 phút;
+- có tín hiệu thì chỉ cần cách 5 phút;
+- tối đa 20 lần mỗi ngày (chỉnh được).
+
+Khoá Gemini lưu trong `C:\xike\vps\ai_khoa.json`, không bao giờ gửi ngược về app. Kết quả và ảnh nằm trong `ai_phan_tich.json` và thư mục `ai_anh` (giữ 60 lần gần nhất).
+
+Chrome trên VPS dùng để chụp biểu đồ. VPS chưa có Chrome thì `cai_dat.ps1` tự tải Chromium (khoảng 150 MB).
+
 ## Lỗi thường gặp
 | App báo | Cách sửa |
 |---|---|

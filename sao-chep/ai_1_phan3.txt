@@ -1,11 +1,3 @@
-/* ===== Nguồn dữ liệu Twelve Data: tải nến XAU/USD thật, tự cập nhật ===== */
-const TD_KEY = &#x27;xau-chart-twelvedata-v1&#x27;;   // khoá API (chỉ đọc giá), mã, khung gốc, chu kỳ cập nhật
-const TD_IV = { M1: &#x27;1min&#x27;, M5: &#x27;5min&#x27;, M15: &#x27;15min&#x27;, M30: &#x27;30min&#x27;, H1: &#x27;1h&#x27;, H4: &#x27;4h&#x27;, D1: &#x27;1day&#x27; };
-const OA_HOST = { practice: &#x27;https://api-fxpractice.oanda.com&#x27;, live: &#x27;https://api-fxtrade.oanda.com&#x27; };
-const FD_NAME = { twelve: &#x27;Twelve Data&#x27;, oanda: &#x27;OANDA&#x27;, vps: &#x27;Exness/MT5 qua VPS&#x27; };
-const FD_SYM = { twelve: &#x27;XAU/USD&#x27;, oanda: &#x27;XAU_USD&#x27;, vps: &#x27;&#x27; };   // VPS: để trống = mã đầu tiên trong XIKE_SYMBOLS
-let tdTimer = 0, tdBusy = false, tdClosedSaid = false;
-
 function tdStored() {
   try { const v = JSON.parse(localStorage.getItem(TD_KEY) || &#x27;null&#x27;); return v &amp;&amp; typeof v === &#x27;object&#x27; ? v : {}; }
   catch (err) { return {}; }
@@ -1339,6 +1331,138 @@ async function watchPoll() {
   } catch (err) { /* mất mạng: lần sau thử lại */ } finally { watchBusy = false; }
 }
 
+/* ===== 🤖 AI trên VPS: cài đặt (thẻ Cảnh báo), lấy kết quả về tab Phân tích, điền lệnh theo AI ===== */
+const AI_FEED_KEY = &#x27;xike-ai-feed-v1&#x27;;      // id kết quả mới nhất đã đưa vào tab Phân tích
+const AI_FEED_EVERY = 60000;
+let aiCfg = null, aiBusy = false, aiFeedBusy = false, aiFeedFirst = true;
+function aiSay(t, kind) {
+  const el = $(&#x27;aiStat&#x27;);
+  if (!el) return;
+  el.textContent = t;
+  el.className = &#x27;note&#x27; + (kind ? &#x27; &#x27; + kind : &#x27;&#x27;);
+}
+function aiRender() {
+  if (!aiCfg || !$(&#x27;aiOn&#x27;)) return;
+  const c = aiCfg.cfg || {};
+  $(&#x27;aiOn&#x27;).checked = !!c.on;
+  $(&#x27;ai34&#x27;).checked = c.touch34 !== false;
+  $(&#x27;ai80&#x27;).checked = c.touch80 !== false;
+  $(&#x27;aiSig&#x27;).checked = c.signals !== false;
+  $(&#x27;aiTf&#x27;).value = c.tf || &#x27;M15&#x27;;
+  $(&#x27;aiGap&#x27;).value = String(c.gap_min || 30);
+  $(&#x27;aiDay&#x27;).value = String(c.day_max || 20);
+  if (document.activeElement !== $(&#x27;aiModel&#x27;)) $(&#x27;aiModel&#x27;).value = c.model || &#x27;&#x27;;
+  if (document.activeElement !== $(&#x27;aiFallback&#x27;)) $(&#x27;aiFallback&#x27;).value = c.fallback || &#x27;&#x27;;
+  $(&#x27;aiKey&#x27;).placeholder = aiCfg.has_key ? &#x27;Khoá trên VPS: đã có (…&#x27; + (aiCfg.key_tail || &#x27;&#x27;) + &#x27;). Dán khoá mới để thay&#x27; : &#x27;Chưa có khoá: dán khoá Gemini (AIza...)&#x27;;
+  const last = aiCfg.last ? &#x27; · lần cuối &#x27; + fmtTs(aiCfg.last, &#x27;dhm&#x27;) : &#x27;&#x27;;
+  const st = (c.on ? &#x27;Đang bật&#x27; : &#x27;Đang tắt&#x27;) + &#x27; · hôm nay &#x27; + (aiCfg.today || 0) + &#x27;/&#x27; + (c.day_max || 20) + &#x27; lần&#x27; + last +
+    &#x27; · &#x27; + (aiCfg.rules_count ? aiCfg.rules_count + &#x27; quy tắc trên VPS&#x27; : &#x27;chưa gửi quy tắc&#x27;) + (aiCfg.busy ? &#x27; · &#x27; + aiCfg.busy + &#x27;...&#x27; : &#x27;&#x27;);
+  aiSay(aiCfg.last_error ? st + &#x27; · ⚠️ &#x27; + aiCfg.last_error : st, aiCfg.last_error ? &#x27;warn&#x27; : (c.on &amp;&amp; aiCfg.has_key ? &#x27;ok&#x27; : &#x27;&#x27;));
+}
+async function aiLoad() {
+  const c = vpsConn();
+  if (!c || !$(&#x27;aiOn&#x27;)) return;
+  try { aiCfg = await acctGet(c.base, c.token, &#x27;/ai&#x27;); aiRender(); }
+  catch (err) { aiSay(/50[01]|404/.test(err.message || &#x27;&#x27;) ? &#x27;Cần cầu nối VPS bản mới: chạy lại cai_dat.ps1 trên VPS rồi mở lại XIKE Bridge.&#x27; : (err.message || &#x27;Lỗi không rõ.&#x27;), &#x27;warn&#x27;); }
+}
+async function aiPost(body, okText) {
+  const c = vpsConn();
+  if (!c) { aiSay(&#x27;Chưa kết nối VPS.&#x27;, &#x27;err&#x27;); return false; }
+  if (aiBusy) return false;
+  aiBusy = true;
+  try {
+    aiCfg = await ordPost(c.base, c.token, &#x27;/ai&#x27;, body);
+    aiRender();
+    if (okText) aiSay(okText, &#x27;ok&#x27;);
+    return true;
+  } catch (err) {
+    aiSay(/50[01]|404/.test(err.message || &#x27;&#x27;) ? &#x27;Cần cầu nối VPS bản mới: chạy lại cai_dat.ps1 trên VPS rồi mở lại XIKE Bridge.&#x27; : (err.message || &#x27;Lỗi không rõ.&#x27;), &#x27;err&#x27;);
+    return false;
+  } finally { aiBusy = false; }
+}
+// Quy tắc đã dạy AI trong app (tab 📚 Quy tắc) gửi lên VPS để AI trên VPS phân tích theo cùng quy tắc
+async function aiSendRules(quiet) {
+  let r;
+  try { r = await window.parent.api(&#x27;listRules&#x27;); } catch (err) { if (!quiet) aiSay(&#x27;Không đọc được quy tắc trong app: &#x27; + (err.message || &#x27;&#x27;), &#x27;err&#x27;); return false; }
+  const rules = (r &amp;&amp; Array.isArray(r.rules) ? r.rules : []).map(x =&gt; ({ title: String(x.title || &#x27;&#x27;), text: String(x.text || &#x27;&#x27;) })).filter(x =&gt; x.text.trim());
+  if (!rules.length) { if (!quiet) aiSay(&#x27;Chưa có quy tắc nào trong tab 📚 Quy tắc.&#x27;, &#x27;warn&#x27;); return false; }
+  return aiPost({ rules }, quiet ? &#x27;&#x27; : &#x27;Đã gửi &#x27; + rules.length + &#x27; quy tắc lên VPS.&#x27;);
+}
+async function aiSave() {
+  const body = {
+    on: $(&#x27;aiOn&#x27;).checked, touch34: $(&#x27;ai34&#x27;).checked, touch80: $(&#x27;ai80&#x27;).checked, signals: $(&#x27;aiSig&#x27;).checked,
+    tf: $(&#x27;aiTf&#x27;).value, gap_min: Number($(&#x27;aiGap&#x27;).value), day_max: Number($(&#x27;aiDay&#x27;).value),
+    model: $(&#x27;aiModel&#x27;).value.trim(), fallback: $(&#x27;aiFallback&#x27;).value.trim()
+  };
+  const key = $(&#x27;aiKey&#x27;).value.trim();
+  if (key) body.key = key;
+  if (body.on &amp;&amp; !key &amp;&amp; !(aiCfg &amp;&amp; aiCfg.has_key)) { aiSay(&#x27;Dán khoá Gemini trước khi bật (lấy ở aistudio.google.com, mục Get API key).&#x27;, &#x27;err&#x27;); return; }
+  if (!(await aiPost(body, &#x27;&#x27;))) return;
+  $(&#x27;aiKey&#x27;).value = &#x27;&#x27;;
+  if (body.on &amp;&amp; aiCfg &amp;&amp; !aiCfg.rules_count) await aiSendRules(true);
+  aiSay(body.on ? &#x27;Đã bật: VPS tự phân tích khung &#x27; + body.tf + &#x27; khi &#x27; + [body.touch34 ? &#x27;chạm EMA 34&#x27; : &#x27;&#x27;, body.touch80 ? &#x27;chạm EMA 80&#x27; : &#x27;&#x27;, body.signals ? &#x27;có tín hiệu&#x27; : &#x27;&#x27;].filter(Boolean).join(&#x27;, &#x27;) +
+    &#x27;. Kết quả hiện ở tab 💬 Phân tích và báo về điện thoại.&#x27; : &#x27;Đã tắt AI trên VPS.&#x27;, &#x27;ok&#x27;);
+}
+function aiBind() {
+  if (!$(&#x27;aiOn&#x27;)) return;
+  $(&#x27;aiSave&#x27;).addEventListener(&#x27;click&#x27;, aiSave);
+  $(&#x27;aiRules&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; aiSendRules(false));
+  $(&#x27;aiRun&#x27;).addEventListener(&#x27;click&#x27;, async () =&gt; {
+    if (await aiPost({ run: true }, &#x27;VPS đang chụp biểu đồ và hỏi AI (khoảng 20–40 giây). Kết quả hiện ở tab 💬 Phân tích.&#x27;)) {
+      for (const ms of [20000, 40000, 70000]) setTimeout(() =&gt; { aiFeedPoll(false); aiLoad(); }, ms);
+    }
+  });
+  setInterval(() =&gt; aiFeedPoll(false), AI_FEED_EVERY);
+  setTimeout(() =&gt; aiFeedPoll(true), 4000);
+}
+// Lấy kết quả mới từ VPS (kèm ảnh), đưa vào tab Phân tích. Lần đầu sau khi mở app: kết quả mới (dưới 15 phút) thì mở luôn tab Phân tích.
+async function aiFeedPoll(startup) {
+  const c = vpsConn();
+  if (!c || aiFeedBusy || document.hidden) return;
+  aiFeedBusy = true;
+  try {
+    let after = &#x27;&#x27;;
+    try { after = localStorage.getItem(AI_FEED_KEY) || &#x27;&#x27;; } catch (err) { after = &#x27;&#x27;; }
+    const d = await acctGet(c.base, c.token, &#x27;/ai/feed&#x27; + (after ? &#x27;?after=&#x27; + encodeURIComponent(after) : &#x27;&#x27;));
+    let items = d &amp;&amp; Array.isArray(d.items) ? d.items : [];
+    if (!items.length) return;
+    // Lần đầu dùng: chỉ lấy kết quả mới nhất nếu chưa quá 3 giờ, không đổ cả lịch sử vào tab Phân tích
+    if (!after) items = items.slice(-1).filter(x =&gt; Date.now() / 1000 - x.t &lt; 3 * 3600);
+    for (const it of items) {
+      try {
+        const res = await fetch(c.base + &#x27;/ai/img/&#x27; + encodeURIComponent(it.id), { headers: { &#x27;X-Token&#x27;: c.token }, cache: &#x27;no-store&#x27; });
+        if (res.ok) {
+          const blob = await res.blob();
+          it.image = await new Promise((ok, bad) =&gt; { const fr = new FileReader(); fr.onload = () =&gt; ok(fr.result); fr.onerror = bad; fr.readAsDataURL(blob); });
+        }
+      } catch (err) { /* không tải được ảnh: vẫn hiện chữ */ }
+    }
+    const newest = d.items[d.items.length - 1].id;
+    const fresh = items.some(x =&gt; Date.now() / 1000 - x.t &lt; 900);
+    const r = await window.parent.vpsAiAdd(items, (startup || aiFeedFirst) &amp;&amp; fresh);
+    if (r === -1) return;                            // tab Phân tích chưa sẵn sàng: lần sau
+    aiFeedFirst = false;
+    try { localStorage.setItem(AI_FEED_KEY, newest); } catch (err) { /* bỏ qua */ }
+  } catch (err) { /* mất mạng hoặc VPS bản cũ: lần sau thử lại */ } finally { aiFeedBusy = false; }
+}
+// 📋 Điền kế hoạch AI vào khung Đặt lệnh: hướng, loại lệnh (thị trường / chờ), giá, SL, TP1
+function ordFillFromAI(plan, now) {
+  const side = String(plan.bias || &#x27;&#x27;).toUpperCase(), entry = Number(plan.entry), sl = Number(plan.sl);
+  const tp = (Array.isArray(plan.tp) ? plan.tp : [plan.tp]).map(Number).find(x =&gt; x &gt; 0) || 0;
+  const px = ordChartPrice() || Number(now) || entry;
+  let kind = &#x27;market&#x27;;
+  if (Math.abs(entry - px) &gt; 1) kind = (side === &#x27;BUY&#x27;) === (entry &lt; px) ? &#x27;limit&#x27; : &#x27;stop&#x27;;   // cách giá hiện tại hơn 1 giá (10 pip): lệnh chờ
+  $(&#x27;ordKind&#x27;).value = kind;
+  $(&#x27;ordKind&#x27;).dispatchEvent(new Event(&#x27;change&#x27;));
+  if (kind !== &#x27;market&#x27;) $(&#x27;ordPx&#x27;).value = String(entry);
+  $(&#x27;ordSl&#x27;).value = String(sl);
+  $(&#x27;ordTp&#x27;).value = tp ? String(tp) : &#x27;&#x27;;
+  for (const id of [&#x27;ordSl&#x27;, &#x27;ordTp&#x27;, &#x27;ordPx&#x27;]) $(id).dispatchEvent(new Event(&#x27;input&#x27;));
+  ordSay(&#x27;Đã điền theo AI: &#x27; + side + (kind === &#x27;market&#x27; ? &#x27; thị trường&#x27; : &#x27; &#x27; + kind.toUpperCase() + &#x27; &#x27; + entry) + &#x27; · SL &#x27; + sl + &#x27; · TP &#x27; + (tp || &#x27;—&#x27;) +
+    &#x27;. Kiểm tra lot (🧮 Tính lot theo SL), rồi bấm &#x27; + side + &#x27; hai lần để gửi.&#x27;, &#x27;ok&#x27;);
+  try { $(side === &#x27;BUY&#x27; ? &#x27;ordBuy&#x27; : &#x27;ordSell&#x27;).scrollIntoView({ block: &#x27;nearest&#x27; }); } catch (err) { /* bỏ qua */ }
+}
+
 /* ===== 🛡️ Tự dời SL (VPS làm, cả khi tắt app): chỉnh trong khung Đặt lệnh ===== */
 let trDirty = false, trBusy = false;
 function trSay(t, kind) {
@@ -1468,5 +1592,58 @@ function start(st) {
   if (!XK_APP) loadDemo();                       // bản artifact: dữ liệu mô phỏng
   else if (!xkLoadBars()) { updateInfo(); say(&#x27;Chưa có nến. Bấm Nạp file để nạp CSV, hoặc Demo.&#x27;); }
   tdAutoStart();                                  // đã có khoá Twelve Data: tự tải nến thật
+}
+
+/* ===== Phóng to: khung biểu đồ lấp kín màn hình (chỉ trong app). Trang app ẩn thanh chọn, nút nằm ở góc phải thanh trên. ===== */
+let XK_FULL = false;
+function setFullBtn() {
+  const bt = $(&#x27;bFull&#x27;);
+  if (!bt) return;
+  setIcon(bt, XK_FULL ? &#x27;shrink&#x27; : &#x27;expand&#x27;);
+  const label = XK_FULL ? &#x27;Thu nhỏ biểu đồ&#x27; : &#x27;Phóng to biểu đồ&#x27;;
+  bt.title = label;
+  bt.setAttribute(&#x27;aria-label&#x27;, label);
+}
+function toggleFull() {
+  if (!XK_APP || window.parent === window) return;
+  window.parent.postMessage({ type: &#x27;xk-full&#x27;, on: !XK_FULL }, &#x27;*&#x27;);
+}
+window.addEventListener(&#x27;message&#x27;, e =&gt; {
+  if (e.source !== window.parent || !e.data || e.data.type !== &#x27;xk-full&#x27;) return;
+  XK_FULL = !!e.data.on;
+  setFullBtn();
+});
+
+/* ===== Cầu nối live: app Android nạp nến qua WebView (XauChartActivity.kt) ===== */
+const XK_APP = !!window.XiKeLive;                 // true khi trang chạy trong app; bản artifact thì false
+const XK_STORE = &#x27;xau-chart-bars-v1&#x27;;             // nến đã nhận, lưu trong máy để mở app vẫn có biểu đồ
+const XK_KEEP = 6000;                             // số nến tối đa giữ lại
+
+function xkBarFrom(o) {
+  if (!o || typeof o !== &#x27;object&#x27;) return null;
+  const b = { t: Math.floor(Number(o.t)), o: Number(o.o), h: Number(o.h), l: Number(o.l), c: Number(o.c), v: Number(o.v) || 0 };
+  if (![b.t, b.o, b.h, b.l, b.c].every(Number.isFinite)) return null;
+  b.h = Math.max(b.h, b.o, b.c);
+  b.l = Math.min(b.l, b.o, b.c);
+  return b;
+}
+
+let XK_SAVE_LAZY = false, xkSavedAt = 0;
+function xkSaveBars() {
+  if (!XK_APP) return;
+  if (XK_SAVE_LAZY &amp;&amp; Date.now() - xkSavedAt &lt; 30000) return;
+  xkSavedAt = Date.now();
+  try { localStorage.setItem(XK_STORE, JSON.stringify({ sec: baseSec, name: baseName, bars: BASE.slice(-XK_KEEP) })); }
+  catch (err) { /* hết bộ nhớ: biểu đồ vẫn chạy, chỉ không lưu được */ }
+}
+
+function xkLoadBars() {
+  try {
+    const v = JSON.parse(localStorage.getItem(XK_STORE) || &#x27;null&#x27;);
+    const bars = v &amp;&amp; Array.isArray(v.bars) ? v.bars.map(xkBarFrom).filter(Boolean) : [];
+    if (!bars.length) return false;
+    setBase(bars, v.name || &#x27;Live XAUUSD&#x27;);
+    return hasData;
+  } catch (err) { return false; }
 }
 

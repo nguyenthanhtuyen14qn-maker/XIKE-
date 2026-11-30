@@ -34,7 +34,7 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
-from flask import Flask, Response, jsonify, request
+from flask import Flask, Response, jsonify, request, send_file
 
 MODE = os.environ.get("XIKE_MODE", "mt5").strip().lower()
 if MODE == "exness":
@@ -675,8 +675,42 @@ def alerts():
         return err(str(e) or "Dữ liệu cảnh báo không hợp lệ")
 
 
+AI = None                        # ai_vps.VpsAI: AI tự phân tích trên VPS (chế độ MT5)
+
+
+@app.route("/ai", methods=["GET", "POST"])
+def ai_cfg():
+    """Cấu hình và trạng thái AI trên VPS. POST: on, tf, touch34, touch80, signals, gap_min, day_max,
+    model, fallback, key (khoá Gemini, chỉ ghi), rules ([{title, text}] từ app), run (phân tích ngay)."""
+    if AI is None:
+        return err("AI trên VPS chỉ có ở chế độ MT5", 501)
+    if request.method == "GET":
+        return ok(AI.public())
+    try:
+        return ok(AI.update(body()))
+    except (TypeError, ValueError) as e:
+        return err(str(e) or "Dữ liệu không hợp lệ")
+
+
+@app.get("/ai/feed")
+def ai_feed():
+    if AI is None:
+        return err("AI trên VPS chỉ có ở chế độ MT5", 501)
+    return ok(AI.feed(str(request.args.get("after", ""))[:40]))
+
+
+@app.get("/ai/img/<item_id>")
+def ai_img(item_id):
+    if AI is None:
+        return err("AI trên VPS chỉ có ở chế độ MT5", 501)
+    path = AI.image_path(item_id)
+    if not path:
+        return err("Không có ảnh này", 404)
+    return send_file(path, mimetype="image/jpeg")
+
+
 def main():
-    global EXN, ALERTS
+    global EXN, ALERTS, AI
     if len(TOKEN) < 24:
         raise SystemExit("Đặt biến XIKE_TOKEN dài ít nhất 24 ký tự trước khi chạy.")
     if MODE == "exness":
@@ -695,6 +729,10 @@ def main():
         ALERTS = canh_bao.Alerts(mt5, LOCK, sorted(ALLOWED), os.path.join(os.path.dirname(os.path.abspath(__file__)), "canh_bao.json"))
         ALERTS.start()
         print("Cảnh báo ntfy: kênh", ALERTS.cfg["topic"])
+        import ai_vps
+        AI = ai_vps.VpsAI(mt5, LOCK, sorted(ALLOWED), os.path.dirname(os.path.abspath(__file__)), ALERTS)
+        AI.start()
+        print("AI trên VPS:", "đang bật" if AI.cfg["on"] else "đang tắt (bật trong app)", "· khoá Gemini:", "có" if AI.key else "chưa có")
     print(f"XIKE Bridge ({MODE}) chạy ở http://{HOST}:{PORT}  (mã cho phép: {', '.join(sorted(ALLOWED))}, lot tối đa {MAX_LOT})")
     from waitress import serve
     serve(app, host=HOST, port=PORT, threads=8, send_bytes=1)

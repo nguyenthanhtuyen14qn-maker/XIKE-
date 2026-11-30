@@ -29,10 +29,18 @@ Write-Host '[2/4] Dang tai cau noi XIKE...' -ForegroundColor Cyan
 Invoke-WebRequest $zip -OutFile "$dir\xike.zip" -UseBasicParsing
 Expand-Archive "$dir\xike.zip" $dir -Force
 Copy-Item "$dir\XIKE--claude-new-session-seevus\xike-agent-app\vps\*" $vps -Recurse -Force
+# Trang bieu do XIKE cho AI tren VPS (Chrome chay ngam mo trang nay de chup bieu do)
+Copy-Item "$dir\XIKE--claude-new-session-seevus\xike-agent-app\web\ai_1.html" "$vps\xike_chart.html" -Force
 
 Write-Host '[3/4] Dang cai thu vien Python...' -ForegroundColor Cyan
 & $py -m pip install -q --disable-pip-version-check -r "$vps\requirements.txt"
 if ($LASTEXITCODE -ne 0) { throw 'pip install loi. Chup man hinh gui lai.' }
+# AI tren VPS chup bieu do bang Chrome chay ngam: co Chrome thi dung luon, chua co thi tai Chromium (~150 MB)
+$chrome = @('C:\Program Files\Google\Chrome\Application\chrome.exe', 'C:\Program Files (x86)\Google\Chrome\Application\chrome.exe') | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $chrome) {
+  Write-Host '      Chua co Chrome: dang tai Chromium cho AI tren VPS...' -ForegroundColor Cyan
+  & $py -m playwright install chromium
+}
 
 $tok = if ($oldTok) { $oldTok } else { (& $py -c "import secrets; print(secrets.token_urlsafe(32))").Trim() }
 $sym = Read-Host ("Ten ma vang trong MT5 (Enter = " + $(if ($oldSym) { $oldSym } else { 'XAUUSDm' }) + ")")
