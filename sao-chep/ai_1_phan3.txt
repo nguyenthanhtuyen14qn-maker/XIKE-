@@ -1,3 +1,11 @@
+/* ===== Nguồn dữ liệu Twelve Data: tải nến XAU/USD thật, tự cập nhật ===== */
+const TD_KEY = &#x27;xau-chart-twelvedata-v1&#x27;;   // khoá API (chỉ đọc giá), mã, khung gốc, chu kỳ cập nhật
+const TD_IV = { M1: &#x27;1min&#x27;, M5: &#x27;5min&#x27;, M15: &#x27;15min&#x27;, M30: &#x27;30min&#x27;, H1: &#x27;1h&#x27;, H4: &#x27;4h&#x27;, D1: &#x27;1day&#x27; };
+const OA_HOST = { practice: &#x27;https://api-fxpractice.oanda.com&#x27;, live: &#x27;https://api-fxtrade.oanda.com&#x27; };
+const FD_NAME = { twelve: &#x27;Twelve Data&#x27;, oanda: &#x27;OANDA&#x27;, vps: &#x27;Exness/MT5 qua VPS&#x27; };
+const FD_SYM = { twelve: &#x27;XAU/USD&#x27;, oanda: &#x27;XAU_USD&#x27;, vps: &#x27;&#x27; };   // VPS: để trống = mã đầu tiên trong XIKE_SYMBOLS
+let tdTimer = 0, tdBusy = false, tdClosedSaid = false;
+
 function tdStored() {
   try { const v = JSON.parse(localStorage.getItem(TD_KEY) || &#x27;null&#x27;); return v &amp;&amp; typeof v === &#x27;object&#x27; ? v : {}; }
   catch (err) { return {}; }
@@ -1058,7 +1066,12 @@ async function ordersRefresh() {
 /* ===== Cảnh báo về điện thoại (ntfy), cài đặt trong thẻ Cảnh báo ===== */
 const AL_KEY = &#x27;xike-ntfy-v1&#x27;;   // tên kênh và máy chủ ntfy, dùng để tự nhận địa chỉ VPS mới
 let alCfg = null, alAt = 0, alBusy = false;
+function newsViewOn() {
+  try { return !!(XK_HOST &amp;&amp; XK_HOST.getElementById(&#x27;view-news&#x27;).classList.contains(&#x27;on&#x27;)); } catch (err) { return false; }
+}
 function alSay(t, kind) {
+  const nm = $(&#x27;newsMsg&#x27;);
+  if (nm &amp;&amp; newsViewOn()) { nm.hidden = !t; nm.textContent = t; nm.className = &#x27;note &#x27; + (kind || &#x27;info&#x27;); }
   const el = $(&#x27;alMsg&#x27;);
   if (!el) return;
   el.textContent = t;
@@ -1120,12 +1133,45 @@ function newsRender() {
   $(&#x27;alNewsCur&#x27;).value = n.currency === &#x27;ALL&#x27; ? &#x27;ALL&#x27; : &#x27;USD&#x27;;
   const list = alCfg.news_list || [], box = $(&#x27;alNewsList&#x27;), now = Date.now() / 1000;
   box.textContent = &#x27;&#x27;;
-  for (const e of list.slice(0, 15)) {
+  const left = (t) =&gt; {
+    const m = Math.round((t - now) / 60);
+    if (m &lt;= 0) return m &gt; -30 ? &#x27;vừa ra &#x27; + Math.max(1, -m) + &#x27; phút trước&#x27; : &#x27;đã ra&#x27;;
+    if (m &lt; 60) return &#x27;còn &#x27; + m + &#x27; phút&#x27;;
+    const h = Math.floor(m / 60), r = m % 60;
+    return &#x27;còn &#x27; + (h &gt;= 24 ? Math.floor(h / 24) + &#x27; ngày &#x27; + (h % 24) + &#x27; giờ&#x27; : h + &#x27; giờ&#x27; + (r ? &#x27; &#x27; + r + &#x27; phút&#x27; : &#x27;&#x27;));
+  };
+  // Tin mạnh sắp ra gần nhất: ô đếm ngược ở trên cùng
+  const nx = list.find(e =&gt; e.impact === &#x27;High&#x27; &amp;&amp; e.t &gt; now - 300);
+  const nn = $(&#x27;newsNext&#x27;);
+  if (nn) {
+    nn.hidden = !nx;
+    nn.textContent = &#x27;&#x27;;
+    if (nx) {
+      const mk = (cls, t) =&gt; { const d = document.createElement(&#x27;div&#x27;); d.className = cls; d.textContent = t; nn.appendChild(d); };
+      mk(&#x27;nn-in&#x27;, &#x27;Tin mạnh tiếp theo · &#x27; + fmtTs(nx.t, &#x27;dhm&#x27;) + &#x27; · &#x27; + nx.country);
+      mk(&#x27;nn-count&#x27;, left(nx.t));
+      mk(&#x27;nn-name&#x27;, newsName(nx));
+      mk(&#x27;nn-sub&#x27;, (nx.forecast ? &#x27;Dự báo &#x27; + nx.forecast : &#x27;Chưa có dự báo&#x27;) + (nx.previous ? &#x27; · kỳ trước &#x27; + nx.previous : &#x27;&#x27;) + &#x27;. Giá vàng có thể nhảy mạnh: cân nhắc không vào lệnh mới quanh giờ này.&#x27;);
+    }
+  }
+  let day = &#x27;&#x27;;
+  for (const e of list.slice(0, 30)) {
+    const d = fmtTs(e.t, &#x27;dm&#x27;);
+    if (d !== day) {
+      day = d;
+      const h = document.createElement(&#x27;div&#x27;);
+      h.className = &#x27;news-day&#x27;;
+      const dt = new Date((e.t + S.tz * 3600) * 1000), wd = [&#x27;Chủ nhật&#x27;, &#x27;Thứ Hai&#x27;, &#x27;Thứ Ba&#x27;, &#x27;Thứ Tư&#x27;, &#x27;Thứ Năm&#x27;, &#x27;Thứ Sáu&#x27;, &#x27;Thứ Bảy&#x27;][dt.getUTCDay()];
+      h.textContent = wd + &#x27;, &#x27; + d;
+      box.appendChild(h);
+    }
     const r = document.createElement(&#x27;div&#x27;);
-    r.className = &#x27;news-row &#x27; + (e.impact === &#x27;High&#x27; ? &#x27;high&#x27; : &#x27;medium&#x27;) + (e.t &lt; now ? &#x27; past&#x27; : &#x27;&#x27;);
-    const b = document.createElement(&#x27;b&#x27;);
-    b.textContent = fmtTs(e.t, &#x27;dhm&#x27;) + &#x27; · &#x27; + newsName(e);
-    r.append(b, document.createTextNode(&#x27; · &#x27; + e.country + (e.forecast ? &#x27; · dự báo &#x27; + e.forecast : &#x27;&#x27;) + (e.previous ? &#x27; · trước &#x27; + e.previous : &#x27;&#x27;) + (e.t &lt; now ? &#x27; · đã ra&#x27; : &#x27;&#x27;)));
+    r.className = &#x27;news-item &#x27; + (e.impact === &#x27;High&#x27; ? &#x27;high&#x27; : &#x27;medium&#x27;) + (e.t &lt; now - 1800 ? &#x27; past&#x27; : &#x27;&#x27;);
+    r.innerHTML = &#x27;&lt;div&gt;&lt;div class=&quot;ni-time&quot;&gt;&lt;/div&gt;&lt;span class=&quot;ni-dot&quot;&gt;&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;div class=&quot;ni-name&quot;&gt;&lt;/div&gt;&lt;div class=&quot;ni-sub&quot;&gt;&lt;/div&gt;&lt;div class=&quot;ni-when&quot;&gt;&lt;/div&gt;&lt;/div&gt;&#x27;;
+    r.querySelector(&#x27;.ni-time&#x27;).textContent = fmtTs(e.t, &#x27;hm&#x27;);
+    r.querySelector(&#x27;.ni-name&#x27;).textContent = newsName(e);
+    r.querySelector(&#x27;.ni-sub&#x27;).textContent = e.country + (e.impact === &#x27;High&#x27; ? &#x27; · tin mạnh&#x27; : &#x27; · tin vừa&#x27;) + (e.forecast ? &#x27; · dự báo &#x27; + e.forecast : &#x27;&#x27;) + (e.previous ? &#x27; · kỳ trước &#x27; + e.previous : &#x27;&#x27;);
+    r.querySelector(&#x27;.ni-when&#x27;).textContent = left(e.t);
     box.appendChild(r);
   }
   if (!list.length) { const p = document.createElement(&#x27;p&#x27;); p.className = &#x27;note&#x27;; p.textContent = alCfg.news_err ? &#x27;&#x27; : &#x27;Không có tin nào khớp trong 7 ngày tới.&#x27;; if (p.textContent) box.appendChild(p); }
@@ -1213,6 +1259,7 @@ function alBind() {
       $(&#x27;alNews&#x27;).checked ? &#x27;Sẽ báo trước &#x27; + $(&#x27;alNewsBefore&#x27;).value + &#x27; phút khi có tin mạnh.&#x27; : &#x27;Đã tắt báo tin kinh tế.&#x27;));
   }
   setInterval(newsBanner, 30000);
+  setInterval(() =&gt; { if (newsViewOn() &amp;&amp; !document.hidden) { alLoad(false); if (alCfg) newsRender(); } }, 30000);
   if ($(&#x27;alApp&#x27;)) {
     alAppSync(false);
     $(&#x27;alApp&#x27;).addEventListener(&#x27;change&#x27;, () =&gt; {
@@ -1619,49 +1666,5 @@ function trBind() {
   $(&#x27;trSave&#x27;).addEventListener(&#x27;click&#x27;, trSave);
   $(&#x27;trBox&#x27;).addEventListener(&#x27;toggle&#x27;, () =&gt; { if ($(&#x27;trBox&#x27;).open) { trPreview(); alLoad(true); } });
   trPreview();
-}
-
-function start(st) {
-  cv = $(&#x27;cv&#x27;);
-  cx = cv.getContext(&#x27;2d&#x27;);
-  wrapEl = $(&#x27;plot&#x27;);
-  statusEl = $(&#x27;status&#x27;);
-  DPR = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
-  readTokens();
-  try { xkColorMode(localStorage.getItem(&#x27;xike-color-v1&#x27;) === &#x27;red-up&#x27; ? &#x27;red-up&#x27; : &#x27;green-up&#x27;); } catch (err) { xkColorMode(&#x27;green-up&#x27;); }
-  blockPat = makeHatch();
-  applyState(st || {});
-  loadView();
-  if (!st || !Array.isArray(st.drawings)) loadDrawings();
-  if (!st || !Array.isArray(st.inds)) loadInds();
-  setIcon($(&#x27;sheetBack&#x27;), &#x27;back&#x27;);
-  setIcon($(&#x27;sheetClose&#x27;), &#x27;close&#x27;);
-  setIcon($(&#x27;bCur&#x27;), &#x27;cursor&#x27;); setIcon($(&#x27;bDraw&#x27;), &#x27;trend&#x27;); setIcon($(&#x27;bHl&#x27;), &#x27;hline&#x27;); setIcon($(&#x27;bFan&#x27;), &#x27;fan&#x27;); setIcon($(&#x27;bClr&#x27;), &#x27;trash&#x27;);
-  syncTypeBtn();
-  if (XK_HOST) { $(&#x27;bAI&#x27;).hidden = true; $(&#x27;bOrd&#x27;).hidden = true; $(&#x27;bSig&#x27;).hidden = false; }   // trong app: AI, Đặt lệnh nằm ở thanh dưới biểu đồ
-  try { document.body.classList.toggle(&#x27;nodtb&#x27;, localStorage.getItem(DTB_KEY) === &#x27;1&#x27;); } catch (err) { /* bỏ qua */ }
-  buildChips();
-  buildTFButtons();
-  setOn(&#x27;bBlock&#x27;, S.showBlock);
-  syncSettings();
-  acctFill();
-  mtFill();
-  tdFill();
-  ordLoad();
-  updateIndBadge();
-  setMode(&#x27;pan&#x27;);
-  bindUI();
-  bindPointer();
-  resize();
-  if (typeof ResizeObserver !== &#x27;undefined&#x27;) new ResizeObserver(() =&gt; resize()).observe(wrapEl);
-  window.addEventListener(&#x27;resize&#x27;, resize);
-  if (XK_APP) { $(&#x27;bFull&#x27;).hidden = false; setFullBtn(); }
-  if (document.fonts &amp;&amp; document.fonts.ready) document.fonts.ready.then(schedule);
-  setInterval(() =&gt; { if (hasData &amp;&amp; /^Live/.test(baseName) &amp;&amp; !document.hidden) schedule(); }, 1000);   // đồng hồ đếm ngược nến
-  setInterval(tickWatch, 1000);                                                                       // tick trực tiếp từ VPS
-  document.addEventListener(&#x27;visibilitychange&#x27;, tickWatch);
-  if (!XK_APP) loadDemo();                       // bản artifact: dữ liệu mô phỏng
-  else if (!xkLoadBars()) { updateInfo(); say(&#x27;Chưa có nến. Bấm Nạp file để nạp CSV, hoặc Demo.&#x27;); }
-  tdAutoStart();                                  // đã có khoá Twelve Data: tự tải nến thật
 }
 

@@ -1,3 +1,47 @@
+function start(st) {
+  cv = $(&#x27;cv&#x27;);
+  cx = cv.getContext(&#x27;2d&#x27;);
+  wrapEl = $(&#x27;plot&#x27;);
+  statusEl = $(&#x27;status&#x27;);
+  DPR = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+  readTokens();
+  try { xkColorMode(localStorage.getItem(&#x27;xike-color-v1&#x27;) === &#x27;red-up&#x27; ? &#x27;red-up&#x27; : &#x27;green-up&#x27;); } catch (err) { xkColorMode(&#x27;green-up&#x27;); }
+  blockPat = makeHatch();
+  applyState(st || {});
+  loadView();
+  if (!st || !Array.isArray(st.drawings)) loadDrawings();
+  if (!st || !Array.isArray(st.inds)) loadInds();
+  setIcon($(&#x27;sheetBack&#x27;), &#x27;back&#x27;);
+  setIcon($(&#x27;sheetClose&#x27;), &#x27;close&#x27;);
+  setIcon($(&#x27;bCur&#x27;), &#x27;cursor&#x27;); setIcon($(&#x27;bDraw&#x27;), &#x27;trend&#x27;); setIcon($(&#x27;bHl&#x27;), &#x27;hline&#x27;); setIcon($(&#x27;bFan&#x27;), &#x27;fan&#x27;); setIcon($(&#x27;bClr&#x27;), &#x27;trash&#x27;);
+  syncTypeBtn();
+  if (XK_HOST) { $(&#x27;bAI&#x27;).hidden = true; $(&#x27;bOrd&#x27;).hidden = true; $(&#x27;bSig&#x27;).hidden = false; }   // trong app: AI, Đặt lệnh nằm ở thanh dưới biểu đồ
+  try { document.body.classList.toggle(&#x27;nodtb&#x27;, localStorage.getItem(DTB_KEY) === &#x27;1&#x27;); } catch (err) { /* bỏ qua */ }
+  buildChips();
+  buildTFButtons();
+  setOn(&#x27;bBlock&#x27;, S.showBlock);
+  syncSettings();
+  acctFill();
+  mtFill();
+  tdFill();
+  ordLoad();
+  updateIndBadge();
+  setMode(&#x27;pan&#x27;);
+  bindUI();
+  bindPointer();
+  resize();
+  if (typeof ResizeObserver !== &#x27;undefined&#x27;) new ResizeObserver(() =&gt; resize()).observe(wrapEl);
+  window.addEventListener(&#x27;resize&#x27;, resize);
+  if (XK_APP) { $(&#x27;bFull&#x27;).hidden = false; setFullBtn(); }
+  if (document.fonts &amp;&amp; document.fonts.ready) document.fonts.ready.then(schedule);
+  setInterval(() =&gt; { if (hasData &amp;&amp; /^Live/.test(baseName) &amp;&amp; !document.hidden) schedule(); }, 1000);   // đồng hồ đếm ngược nến
+  setInterval(tickWatch, 1000);                                                                       // tick trực tiếp từ VPS
+  document.addEventListener(&#x27;visibilitychange&#x27;, tickWatch);
+  if (!XK_APP) loadDemo();                       // bản artifact: dữ liệu mô phỏng
+  else if (!xkLoadBars()) { updateInfo(); say(&#x27;Chưa có nến. Bấm Nạp file để nạp CSV, hoặc Demo.&#x27;); }
+  tdAutoStart();                                  // đã có khoá Twelve Data: tự tải nến thật
+}
+
 /* ===== Phóng to: khung biểu đồ lấp kín màn hình (chỉ trong app). Trang app ẩn thanh chọn, nút nằm ở góc phải thanh trên. ===== */
 let XK_FULL = false;
 function setFullBtn() {
@@ -184,19 +228,19 @@ else xkBoot();
   </div>
 </section>
 
-<!-- VỊ THẾ: lệnh đang mở, lệnh chờ, lịch sử -->
+<!-- VỊ THẾ: lệnh đang mở, lệnh chờ, lịch sử (kiểu Mitrade) -->
 <section id="view-pos" class="view">
   <div class="pos-top">
     <div class="pos-sum" id="posSum">
-      <div class="big"><span>Vốn (equity)</span><b id="psEq">—</b></div>
+      <div class="big"><span>Vốn (equity)</span><b id="psEq">—</b><em id="psPl"></em></div>
       <div><span>Số dư</span><b id="psBal">—</b></div>
-      <div><span>Lãi/lỗ đang mở</span><b id="psPl">—</b></div>
+      <div><span>Số dư khả dụng</span><b id="psFree">—</b></div>
       <div><span>Ký quỹ</span><b id="psMg">—</b></div>
-      <div><span>Ký quỹ khả dụng</span><b id="psFree">—</b></div>
+      <div><span>Tỷ lệ ký quỹ</span><b id="psLvl">—</b></div>
     </div>
-    <div class="seg3 pos-tabs" id="posTabs" role="tablist" aria-label="Loại lệnh">
+    <div class="ul-tabs pos-tabs" id="posTabs" role="tablist" aria-label="Loại lệnh">
       <button type="button" data-pt="open" class="on">Mở<span id="posNOpen"></span></button>
-      <button type="button" data-pt="pend">Đang chờ<span id="posNPend"></span></button>
+      <button type="button" data-pt="pend">Đang chờ xử lý<span id="posNPend"></span></button>
       <button type="button" data-pt="hist">Lịch sử</button>
     </div>
   </div>
@@ -205,39 +249,40 @@ else xkBoot();
     <p class="note" id="posMsg" hidden></p>
     <div class="pos-list" id="tradePos" data-pt="open"></div>
     <div class="pos-list" id="tradeOrders" data-pt="pend" hidden></div>
-    <div class="pos-list" id="posHist" data-pt="hist" hidden></div>
+    <div class="pos-list" id="posHistPane" data-pt="hist" hidden>
+      <div class="hist-filter" id="histDays" role="tablist" aria-label="Khoảng thời gian">
+        <button type="button" data-days="7">7 ngày</button>
+        <button type="button" data-days="30" class="on">30 ngày</button>
+        <button type="button" data-days="90">3 tháng</button>
+      </div>
+      <div class="pos-list" id="posHist"></div>
+    </div>
+  </div>
+  <!-- Chi tiết một lệnh đã đóng -->
+  <div class="hist-detail" id="histDetail" hidden>
+    <div class="hd-head"><button type="button" id="hdBack" class="hd-back" aria-label="Quay lại">‹</button><b id="hdTitle">Chi tiết lệnh</b></div>
+    <div class="scroll" id="hdBody"></div>
   </div>
 </section>
 
-<!-- QUY TẮC -->
-<section id="view-rules" class="view">
+<!-- TIN TỨC KINH TẾ: lịch tin mạnh, đếm ngược, báo trước khi tin ra -->
+<section id="view-news" class="view">
   <div class="scroll">
-    <div class="card">
-      <h2 id="ruleFormTitle">Dạy quy tắc mới</h2>
-      <p class="hint">Dòng đầu là tên quy tắc. Viết điều kiện bằng lời và ghi rõ tham số, AI hiểu lời mô tả tốt hơn code.</p>
-      <textarea id="ruleText" rows="7" placeholder="EMA 34/80 M30&#10;Xu hướng: EMA 34 trên EMA 80 là tăng, dưới là giảm.&#10;BUY P: nến 3 chạm vùng EMA 34-80, MACD line &gt; 0.5.&#10;SELL P: nến 3 chạm vùng EMA 34-80, MACD line &lt; 1."></textarea>
-      <div class="row">
-        <button id="pickRule" class="tool">🖼 Ảnh mẫu</button>
-        <span id="ruleImgNote" class="hint" style="margin:0">Không bắt buộc</span>
-      </div>
-      <div id="ruleImgBox" class="rule-img" hidden>
-        <img id="ruleImg" alt="Ảnh mẫu của quy tắc">
-        <button id="ruleImgRemove" class="link danger">Bỏ ảnh</button>
-      </div>
-      <div class="row" style="margin-top:12px">
-        <button id="ruleSave" class="btn gold grow">Lưu quy tắc</button>
-        <button id="ruleCancel" class="btn" hidden>Huỷ sửa</button>
-      </div>
-      <p id="ruleMsg" class="note" hidden></p>
-      <input id="fileRule" type="file" accept="image/*" hidden>
+    <div class="news-head">
+      <h2>Lịch tin kinh tế</h2>
+      <p class="hint" id="alNewsStat">Lịch tin: chưa tải.</p>
     </div>
-    <div class="card">
-      <div class="card-head">
-        <h2>Quy tắc đã lưu</h2>
-        <button id="ruleReload" class="link">Làm mới</button>
+    <div class="news-next" id="newsNext" hidden></div>
+    <div class="news-list" id="alNewsList"></div>
+    <div class="card news-set">
+      <h3 class="acct-sub">🔔 Báo trước khi tin ra</h3>
+      <label class="vchk"><input type="checkbox" id="alNews"> Báo trước khi tin mạnh ra (và nhắc lại trước 5 phút)</label>
+      <div class="al-news-opt">
+        <label>Báo trước<select id="alNewsBefore"><option value="15">15 phút</option><option value="30" selected>30 phút</option><option value="60">60 phút</option></select></label>
+        <label>Mức tin<select id="alNewsImpact"><option value="High">Chỉ tin mạnh (đỏ)</option><option value="Medium">Mạnh + vừa (cam)</option></select></label>
+        <label>Đồng tiền<select id="alNewsCur"><option value="USD">Chỉ USD (hợp với vàng)</option><option value="ALL">Mọi đồng tiền</option></select></label>
       </div>
-      <p id="ruleStats" class="hint"></p>
-      <div id="ruleList"></div>
+      <p class="note" id="newsMsg" hidden></p>
     </div>
   </div>
 </section>
@@ -426,15 +471,7 @@ else xkBoot();
         <button type="button" id="aiRun" class="btn">▶️ Phân tích ngay</button>
       </div>
       <p class="note" id="aiStat">AI trên VPS: chưa tải.</p>
-      <h3 class="acct-sub">📰 Tin kinh tế mạnh</h3>
-      <label class="vchk"><input type="checkbox" id="alNews"> Báo trước khi tin mạnh ra (và nhắc lại trước 5 phút)</label>
-      <div class="al-news-opt">
-        <label>Báo trước<select id="alNewsBefore"><option value="15">15 phút</option><option value="30" selected>30 phút</option><option value="60">60 phút</option></select></label>
-        <label>Mức tin<select id="alNewsImpact"><option value="High">Chỉ tin mạnh (đỏ)</option><option value="Medium">Mạnh + vừa (cam)</option></select></label>
-        <label>Đồng tiền<select id="alNewsCur"><option value="USD">Chỉ USD (hợp với vàng)</option><option value="ALL">Mọi đồng tiền</option></select></label>
-      </div>
-      <p class="hint" id="alNewsStat">Lịch tin: chưa tải.</p>
-      <div class="acct-pos" id="alNewsList"></div>
+      <p class="hint">📰 Tin kinh tế mạnh (lịch tin, báo trước khi tin ra): xem tab <b>Tin tức</b> ở thanh dưới.</p>
       <h3 class="acct-sub">Giá chạm mức</h3>
       <div class="row">
         <input id="alLevel" type="text" inputmode="decimal" placeholder="Mức giá, vd 3680" class="al-in">
@@ -447,6 +484,35 @@ else xkBoot();
 
     </div>
 
+    <div class="set-pane" data-pane="rules" hidden>
+    <div class="card">
+      <h2 id="ruleFormTitle">Dạy quy tắc mới</h2>
+      <p class="hint">Dòng đầu là tên quy tắc. Viết điều kiện bằng lời và ghi rõ tham số, AI hiểu lời mô tả tốt hơn code.</p>
+      <textarea id="ruleText" rows="7" placeholder="EMA 34/80 M30&#10;Xu hướng: EMA 34 trên EMA 80 là tăng, dưới là giảm.&#10;BUY P: nến 3 chạm vùng EMA 34-80, MACD line &gt; 0.5.&#10;SELL P: nến 3 chạm vùng EMA 34-80, MACD line &lt; 1."></textarea>
+      <div class="row">
+        <button id="pickRule" class="tool">🖼 Ảnh mẫu</button>
+        <span id="ruleImgNote" class="hint" style="margin:0">Không bắt buộc</span>
+      </div>
+      <div id="ruleImgBox" class="rule-img" hidden>
+        <img id="ruleImg" alt="Ảnh mẫu của quy tắc">
+        <button id="ruleImgRemove" class="link danger">Bỏ ảnh</button>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button id="ruleSave" class="btn gold grow">Lưu quy tắc</button>
+        <button id="ruleCancel" class="btn" hidden>Huỷ sửa</button>
+      </div>
+      <p id="ruleMsg" class="note" hidden></p>
+      <input id="fileRule" type="file" accept="image/*" hidden>
+    </div>
+    <div class="card">
+      <div class="card-head">
+        <h2>Quy tắc đã lưu</h2>
+        <button id="ruleReload" class="link">Làm mới</button>
+      </div>
+      <p id="ruleStats" class="hint"></p>
+      <div id="ruleList"></div>
+    </div>
+    </div>
     <div class="set-pane" data-pane="keys" hidden>
     <div class="card">
       <h2>Khoá và kết nối</h2>
@@ -518,6 +584,7 @@ else xkBoot();
     <button type="button" data-set="data">📈 Dữ liệu</button>
     <button type="button" data-set="acct">🏦 Tài khoản</button>
     <button type="button" data-set="alert">🔔 Cảnh báo</button>
+    <button type="button" data-set="rules">📚 Quy tắc</button>
     <button type="button" data-set="keys">🔑 Khoá AI</button>
     <button type="button" data-set="check">🔍 Kiểm tra</button>
     <button type="button" data-set="sql">🗄️ SQL</button>
@@ -805,11 +872,11 @@ function toggleZoom(ev) {
 }
 
 // ===== CHUYỂN MỤC =====
-const VIEWS = ["chart", "pos", "chat", "rules", "settings"];
+const VIEWS = ["chart", "pos", "chat", "news", "settings"];
 let current = "chat";
 
 // Tab Cài đặt chia 4 mục: Dữ liệu, Tài khoản, Cảnh báo, Khoá AI. Nhớ mục đang mở.
-const SET_TABS = ["data", "acct", "alert", "keys", "check", "sql"], SET_KEY = "xike-set-tab";
+const SET_TABS = ["data", "acct", "alert", "rules", "keys", "check", "sql"], SET_KEY = "xike-set-tab";
 function setTab(name) {
   if (!SET_TABS.includes(name)) name = "data";
   for (const p of document.querySelectorAll("#view-settings .set-pane")) p.hidden = p.dataset.pane !== name;
@@ -818,6 +885,7 @@ function setTab(name) {
   const sc = document.querySelector("#view-settings .scroll");
   if (sc) sc.scrollTop = 0;
   if (name === "alert") { try { const f = fw(); if (f && typeof f.aiLoad === "function") f.aiLoad(); } catch (e) { /* bỏ qua */ } }
+  if (name === "rules" && !rulesLoaded) loadRules();
 }
 function openSettings(tab) {
   if (tab) setTab(tab);
@@ -838,12 +906,13 @@ applyColor(colorMode(), false);
 function show(name) {
   current = name;
   if (name !== "chart" && !$("trade").hidden) closeTrade();
+  if (name !== "pos" && $("histDetail")) $("histDetail").hidden = true;
   if (name !== "chart" && document.body.classList.contains("chart-full")) setChartFull(false);
   for (const v of VIEWS) {
     $("view-" + v).classList.toggle("on", v === name);
     $("nav-" + v).classList.toggle("on", v === name);
   }
-  if (name === "rules" && !rulesLoaded) loadRules();
+  if (name === "news") { try { const f = fw(); if (f && typeof f.alLoad === "function") f.alLoad(true); } catch (e) { /* bỏ qua */ } }
   if (name === "chat") {
     scrollLogEnd();
     if (/^🛰️/.test($("composerHint").textContent || "")) hint("");   // đã mở tab Phân tích: bỏ dòng nhắc tin từ VPS
@@ -2058,7 +2127,7 @@ function startEdit(rule) {
   $("ruleCancel").hidden = false;
   $("ruleImgNote").textContent = rule.images ? "Chọn ảnh mới sẽ thay ảnh mẫu cũ" : "Không bắt buộc";
   showNote("ruleMsg", "");
-  $("view-rules").querySelector(".scroll").scrollTop = 0;
+  document.querySelector("#view-settings .scroll").scrollTop = 0;
 }
 
 function resetRuleForm() {
@@ -2227,7 +2296,9 @@ function bind() {
   for (const b of document.querySelectorAll("#posTabs button")) {
     b.addEventListener("click", () => {
       for (const x of document.querySelectorAll("#posTabs button")) x.classList.toggle("on", x === b);
-      for (const p of document.querySelectorAll("#view-pos .pos-list")) p.hidden = p.dataset.pt !== b.dataset.pt;
+      for (const p of document.querySelectorAll("#view-pos .scroll > [data-pt]")) p.hidden = p.dataset.pt !== b.dataset.pt;
+      $("posEnable").closest("label").hidden = b.dataset.pt === "hist";   // lịch sử không cần ô cho phép sửa/đóng
+      if (b.dataset.pt === "hist") { try { fw().posHistLoad(true); } catch (e) { /* bỏ qua */ } }
     });
   }
   for (const b of document.querySelectorAll("#view-settings .set-tabs button")) b.addEventListener("click", () => setTab(b.dataset.set));

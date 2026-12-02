@@ -1793,6 +1793,18 @@ function bindUI() {
     if (acctLast.positions) acctRenderPos(acctLast.positions, (acctLast.account &amp;&amp; acctLast.account.currency) || &#x27;&#x27;);
     ordersRefresh();
   });
+  if ($(&#x27;histDays&#x27;)) {
+    const btns = XK_HOST ? XK_HOST.querySelectorAll(&#x27;#histDays button&#x27;) : document.querySelectorAll(&#x27;#histDays button&#x27;);
+    for (const b of btns) {
+      b.addEventListener(&#x27;click&#x27;, () =&gt; {
+        for (const x of btns) x.classList.toggle(&#x27;on&#x27;, x === b);
+        posHistDays = Number(b.dataset.days) || 30;
+        posHistData = null;
+        posHistLoad(true);
+      });
+    }
+    $(&#x27;hdBack&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; { $(&#x27;histDetail&#x27;).hidden = true; });
+  }
   if ($(&#x27;posEnable&#x27;)) $(&#x27;posEnable&#x27;).addEventListener(&#x27;change&#x27;, () =&gt; { $(&#x27;ordEnable&#x27;).checked = $(&#x27;posEnable&#x27;).checked; $(&#x27;ordEnable&#x27;).dispatchEvent(new Event(&#x27;change&#x27;)); });
   $(&#x27;ordBuy&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; ordClick(&#x27;BUY&#x27;));
   $(&#x27;ordSell&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; ordClick(&#x27;SELL&#x27;));
@@ -1952,7 +1964,7 @@ function posCardsInto(box, list, c) {
   box.textContent = &#x27;&#x27;;
   if ($(&#x27;posNOpen&#x27;)) $(&#x27;posNOpen&#x27;).textContent = list &amp;&amp; list.length ? String(list.length) : &#x27;&#x27;;
   if (!list) { acctEmpty(box, vpsConn() ? &#x27;Chưa đọc được lệnh từ VPS.&#x27; : &#x27;Chưa kết nối VPS: vào ⚙️ Cài đặt → 🏦 Tài khoản.&#x27;); return; }
-  if (!list.length) { acctEmpty(box, &#x27;Không có lệnh đang mở.&#x27;); return; }
+  if (!list.length) { posEmpty(box, &#x27;Chưa có lệnh đang mở. Thị trường luôn thay đổi: vào tab Giao dịch để đặt lệnh.&#x27;); return; }
   for (const o of list) {
     const card = document.createElement(&#x27;div&#x27;);
     card.className = &#x27;pcard&#x27;;
@@ -1989,47 +2001,147 @@ function posCardsInto(box, list, c) {
 // Tóm tắt tài khoản trên cùng màn hình Vị thế
 function posSumRender(acc, c) {
   if (!$(&#x27;psEq&#x27;)) return;
-  const put = (id, v, tone) =&gt; { const e = $(id); e.textContent = v; e.className = tone || &#x27;&#x27;; };
-  if (!acc) { for (const id of [&#x27;psEq&#x27;, &#x27;psBal&#x27;, &#x27;psPl&#x27;, &#x27;psMg&#x27;, &#x27;psFree&#x27;]) put(id, &#x27;—&#x27;); return; }
-  const pl = Number(acc.profit) || 0;
+  const put = (id, v, tone) =&gt; { const e = $(id); if (e) { e.textContent = v; e.className = tone || &#x27;&#x27;; } };
+  if (!acc) { for (const id of [&#x27;psEq&#x27;, &#x27;psBal&#x27;, &#x27;psPl&#x27;, &#x27;psMg&#x27;, &#x27;psFree&#x27;, &#x27;psLvl&#x27;]) put(id, &#x27;—&#x27;); return; }
+  const pl = Number(acc.profit) || 0, mg = Number(acc.margin) || 0;
   put(&#x27;psEq&#x27;, acctNum(acc.equity, c));
+  put(&#x27;psPl&#x27;, &#x27;Lãi/lỗ đang mở &#x27; + (pl &gt; 0 ? &#x27;+&#x27; : &#x27;&#x27;) + acctNum(pl, c), pl &lt; 0 ? &#x27;down&#x27; : pl &gt; 0 ? &#x27;up&#x27; : &#x27;&#x27;);
   put(&#x27;psBal&#x27;, acctNum(acc.balance, c));
-  put(&#x27;psPl&#x27;, (pl &gt; 0 ? &#x27;+&#x27; : &#x27;&#x27;) + acctNum(pl, c), pl &lt; 0 ? &#x27;down&#x27; : pl &gt; 0 ? &#x27;up&#x27; : &#x27;&#x27;);
-  put(&#x27;psMg&#x27;, acctNum(acc.margin, c));
   put(&#x27;psFree&#x27;, acctNum(acc.margin_free, c));
+  put(&#x27;psMg&#x27;, acctNum(mg, c));
+  put(&#x27;psLvl&#x27;, mg &gt; 0 ? (Number(acc.equity) / mg * 100).toFixed(0) + &#x27;%&#x27; : &#x27;—&#x27;);
 }
-// Lịch sử lệnh đã đóng (màn hình Vị thế)
+// Màn trống (kiểu Mitrade): hình hộp, lời nhắc, nút sang tab Giao dịch
+function posEmpty(box, text) {
+  const d = document.createElement(&#x27;div&#x27;);
+  d.className = &#x27;pos-empty&#x27;;
+  d.innerHTML = &#x27;&lt;svg viewBox=&quot;0 0 64 64&quot; aria-hidden=&quot;true&quot;&gt;&lt;path d=&quot;M8 22 32 12l24 10-24 10z&quot; /&gt;&lt;path d=&quot;M8 22v22l24 10 24-10V22&quot; /&gt;&lt;path d=&quot;M32 32v22&quot; /&gt;&lt;/svg&gt;&lt;div&gt;&lt;/div&gt;&lt;button type=&quot;button&quot;&gt;Giao dịch&lt;/button&gt;&#x27;;
+  d.querySelector(&#x27;div&#x27;).textContent = text;
+  d.querySelector(&#x27;button&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; { try { window.parent.show(&#x27;chart&#x27;); } catch (err) { /* bỏ qua */ } });
+  box.appendChild(d);
+}
+// Lịch sử lệnh đã đóng (màn hình Vị thế): lọc 7 ngày / 30 ngày / 3 tháng, bấm thẻ để xem chi tiết
+const DEAL_REASON = { 0: &#x27;Đóng tay trên MT5 (máy tính)&#x27;, 1: &#x27;Đóng tay trên MT5 (điện thoại)&#x27;, 2: &#x27;Đóng tay trên web&#x27;, 3: &#x27;Đóng từ app XIKE / VPS&#x27;,
+  4: &#x27;Chạm Dừng lỗ (SL)&#x27;, 5: &#x27;Chạm Chốt lời (TP)&#x27;, 6: &#x27;Bị cắt lỗ do thiếu ký quỹ (stop out)&#x27;, 7: &#x27;Qua ngày (rollover)&#x27;, 8: &#x27;Điều chỉnh ký quỹ&#x27;, 9: &#x27;Tách mã (split)&#x27; };
+let posHistDays = 30, posHistData = null, posHistAt = 0, posHistBusy = false;
+function posHistShown() {
+  try { return posViewOn() &amp;&amp; !XK_HOST.getElementById(&#x27;posHistPane&#x27;).hidden; } catch (err) { return false; }
+}
+async function posHistLoad(force) {
+  const c = vpsConn(), box = $(&#x27;posHist&#x27;);
+  if (!box) return;
+  if (!c) { box.textContent = &#x27;&#x27;; acctEmpty(box, &#x27;Chưa kết nối VPS: vào ⚙️ Cài đặt → 🏦 Tài khoản.&#x27;); return; }
+  if (posHistBusy || (!force &amp;&amp; posHistData &amp;&amp; Date.now() - posHistAt &lt; 30000)) return;
+  posHistBusy = true;
+  try {
+    const days = posHistDays;
+    const h = await acctGet(c.base, c.token, &#x27;/history?days=&#x27; + days);
+    if (days !== posHistDays) return;                // đã đổi khoảng thời gian trong lúc chờ
+    posHistData = h;
+    posHistAt = Date.now();
+    posHistRender(h, (h &amp;&amp; h.currency) || (acctLast.account &amp;&amp; acctLast.account.currency) || &#x27;&#x27;);
+  } catch (err) {
+    box.textContent = &#x27;&#x27;;
+    acctEmpty(box, &#x27;Không đọc được lịch sử: &#x27; + (err.message || &#x27;lỗi không rõ&#x27;));
+  } finally { posHistBusy = false; }
+}
 function posHistRender(h, c) {
   const box = $(&#x27;posHist&#x27;);
   if (!box) return;
   box.textContent = &#x27;&#x27;;
   if (!h) return;
   const list = Array.isArray(h.trades) ? h.trades : [];
+  if (!list.length) { posEmpty(box, &#x27;Không có lệnh đã đóng trong &#x27; + (posHistDays === 90 ? &#x27;3 tháng&#x27; : posHistDays + &#x27; ngày&#x27;) + &#x27;.&#x27;); return; }
   const sum = document.createElement(&#x27;p&#x27;);
-  sum.className = &#x27;note&#x27; + (Number(h.net) &lt; 0 ? &#x27; err&#x27; : &#x27; ok&#x27;);
-  sum.textContent = h.count + &#x27; lệnh đã đóng trong &#x27; + ACCT_HIST_DAYS + &#x27; ngày · lãi/lỗ ròng &#x27; + acctNum(h.net, c);
+  sum.className = &#x27;hist-sum&#x27;;
+  sum.innerHTML = &#x27;&lt;span&gt;&lt;/span&gt; · lãi/lỗ ròng &lt;b&gt;&lt;/b&gt;&#x27;;
+  sum.querySelector(&#x27;span&#x27;).textContent = h.count + &#x27; lệnh đã đóng&#x27;;
+  const nb = sum.querySelector(&#x27;b&#x27;);
+  nb.textContent = (Number(h.net) &gt; 0 ? &#x27;+&#x27; : &#x27;&#x27;) + acctNum(h.net, c);
+  nb.style.color = Number(h.net) &lt; 0 ? &#x27;var(--down)&#x27; : &#x27;var(--up)&#x27;;
   box.appendChild(sum);
   for (const t of list) {
-    const card = document.createElement(&#x27;div&#x27;);
-    card.className = &#x27;pcard&#x27;;
     const buy = t.side === &#x27;BUY&#x27;, net = Number(t.net) || 0;
-    card.innerHTML = &#x27;&lt;div class=&quot;pc-top&quot;&gt;&lt;span class=&quot;pc-sym&quot;&gt;&lt;/span&gt;&lt;span class=&quot;pc-side&quot;&gt;&lt;/span&gt;&lt;span class=&quot;pc-lot&quot;&gt;&lt;/span&gt;&lt;b class=&quot;pc-pl&quot;&gt;&lt;/b&gt;&lt;/div&gt;&#x27; +
-      &#x27;&lt;div class=&quot;pc-mid&quot;&gt;Giá vào &lt;b&gt;&lt;/b&gt; → giá đóng &lt;b&gt;&lt;/b&gt;&lt;/div&gt;&lt;div class=&quot;pc-sltp&quot;&gt;&lt;span&gt;&lt;/span&gt;&lt;/div&gt;&#x27;;
-    card.querySelector(&#x27;.pc-sym&#x27;).textContent = t.symbol;
+    const card = document.createElement(&#x27;button&#x27;);
+    card.type = &#x27;button&#x27;;
+    card.className = &#x27;hcard&#x27;;
+    card.innerHTML = &#x27;&lt;div class=&quot;hc-top&quot;&gt;&lt;span class=&quot;pc-side&quot;&gt;&lt;/span&gt;&lt;span class=&quot;hc-name&quot;&gt;&lt;/span&gt;&lt;span class=&quot;hc-go&quot;&gt;↗&lt;/span&gt;&lt;/div&gt;&#x27; +
+      &#x27;&lt;div class=&quot;hc-mid&quot;&gt;&lt;div&gt;&lt;span class=&quot;hc-lot&quot;&gt;&lt;/span&gt;&lt;small&gt;&lt;/small&gt;&lt;/div&gt;&lt;div class=&quot;hc-pl&quot;&gt;&lt;/div&gt;&lt;/div&gt;&#x27;;
     const sd = card.querySelector(&#x27;.pc-side&#x27;);
     sd.className = &#x27;pc-side &#x27; + (buy ? &#x27;buy&#x27; : &#x27;sell&#x27;);
     sd.textContent = buy ? &#x27;Mua&#x27; : &#x27;Bán&#x27;;
-    card.querySelector(&#x27;.pc-lot&#x27;).textContent = Number(t.volume).toFixed(2) + &#x27; lô&#x27;;
-    const pe = card.querySelector(&#x27;.pc-pl&#x27;);
-    pe.className = &#x27;pc-pl &#x27; + (net &lt; 0 ? &#x27;down&#x27; : &#x27;up&#x27;);
+    card.querySelector(&#x27;.hc-name&#x27;).textContent = t.symbol;
+    card.querySelector(&#x27;.hc-lot&#x27;).textContent = Number(t.volume).toFixed(2) + &#x27; lô&#x27;;
+    card.querySelector(&#x27;.hc-mid small&#x27;).textContent = t.price_in + &#x27; → &#x27; + t.price_out;
+    const pe = card.querySelector(&#x27;.hc-pl&#x27;);
+    pe.className = &#x27;hc-pl &#x27; + (net &lt; 0 ? &#x27;down&#x27; : &#x27;up&#x27;);
     pe.textContent = (net &gt; 0 ? &#x27;+&#x27; : &#x27;&#x27;) + acctNum(net, c);
-    const bs = card.querySelectorAll(&#x27;.pc-mid b&#x27;);
-    bs[0].textContent = t.price_in;
-    bs[1].textContent = t.price_out;
-    card.querySelector(&#x27;.pc-sltp span&#x27;).textContent = &#x27;Đóng &#x27; + acctWhen(t.time_out);
+    const dt = document.createElement(&#x27;small&#x27;);
+    dt.textContent = acctWhen(t.time_out);
+    pe.appendChild(dt);
+    card.addEventListener(&#x27;click&#x27;, () =&gt; posHistOpen(t, c));
     box.appendChild(card);
   }
-  if (!list.length) acctEmpty(box, &#x27;Không có lệnh đã đóng trong &#x27; + ACCT_HIST_DAYS + &#x27; ngày.&#x27;);
+  if (h.count &gt; list.length) acctEmpty(box, &#x27;Chỉ hiện &#x27; + list.length + &#x27; lệnh gần nhất.&#x27;);
+}
+// Trang chi tiết một lệnh đã đóng (kiểu Mitrade)
+function posHistOpen(t, c) {
+  const pane = $(&#x27;histDetail&#x27;), body = $(&#x27;hdBody&#x27;);
+  if (!pane || !body) return;
+  const buy = t.side === &#x27;BUY&#x27;, net = Number(t.net) || 0;
+  $(&#x27;hdTitle&#x27;).textContent = t.symbol + &#x27; · #&#x27; + t.ticket;
+  body.textContent = &#x27;&#x27;;
+  const sumEl = document.createElement(&#x27;div&#x27;);
+  sumEl.className = &#x27;hd-sum&#x27;;
+  sumEl.innerHTML = &#x27;&lt;div class=&quot;hd-top&quot;&gt;&lt;span class=&quot;pc-side&quot;&gt;&lt;/span&gt;&lt;b&gt;&lt;/b&gt;&lt;span&gt;&lt;/span&gt;&lt;/div&gt;&#x27; +
+    &#x27;&lt;div class=&quot;hd-grid&quot;&gt;&lt;div&gt;&lt;b&gt;&lt;/b&gt;&lt;span&gt;Lãi/lỗ ròng&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;b&gt;&lt;/b&gt;&lt;span&gt;Giá mở&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;b&gt;&lt;/b&gt;&lt;span&gt;Giá đóng&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;&#x27;;
+  const sd = sumEl.querySelector(&#x27;.pc-side&#x27;);
+  sd.className = &#x27;pc-side &#x27; + (buy ? &#x27;buy&#x27; : &#x27;sell&#x27;);
+  sd.textContent = buy ? &#x27;Mua&#x27; : &#x27;Bán&#x27;;
+  sumEl.querySelector(&#x27;.hd-top b&#x27;).textContent = t.symbol;
+  sumEl.querySelector(&#x27;.hd-top span:last-child&#x27;).textContent = Number(t.volume).toFixed(2) + &#x27; lô&#x27;;
+  const gb = sumEl.querySelectorAll(&#x27;.hd-grid b&#x27;);
+  gb[0].textContent = (net &gt; 0 ? &#x27;+&#x27; : &#x27;&#x27;) + acctNum(net, c);
+  gb[0].className = net &lt; 0 ? &#x27;down&#x27; : &#x27;up&#x27;;
+  gb[1].textContent = t.price_in || &#x27;—&#x27;;
+  gb[2].textContent = t.price_out || &#x27;—&#x27;;
+  body.appendChild(sumEl);
+  const rows = document.createElement(&#x27;div&#x27;);
+  rows.className = &#x27;hd-rows&#x27;;
+  const money = (v) =&gt; (v === undefined || v === null ? null : (Number(v) &gt; 0 ? &#x27;+&#x27; : &#x27;&#x27;) + acctNum(v, c));
+  const row = (k, v, tone) =&gt; {
+    const r = document.createElement(&#x27;div&#x27;);
+    r.className = &#x27;hd-row&#x27;;
+    const a = document.createElement(&#x27;span&#x27;), b = document.createElement(&#x27;b&#x27;);
+    a.textContent = k;
+    b.textContent = v === null || v === undefined || v === &#x27;&#x27; ? &#x27;Không có&#x27; : v;
+    if (v === null || v === undefined || v === &#x27;&#x27;) b.className = &#x27;na&#x27;;
+    else if (tone) b.className = tone;
+    r.append(a, b);
+    rows.appendChild(r);
+  };
+  const tone = (v) =&gt; (Number(v) &lt; 0 ? &#x27;down&#x27; : Number(v) &gt; 0 ? &#x27;up&#x27; : &#x27;&#x27;);
+  const dist = t.price_in &amp;&amp; t.price_out ? Math.abs(t.price_out - t.price_in) : null;
+  row(&#x27;Mã lệnh (ticket)&#x27;, &#x27;#&#x27; + t.ticket);
+  row(&#x27;Thời gian vào lệnh&#x27;, t.time_in ? acctWhen(t.time_in) : null);
+  row(&#x27;Thời gian đóng&#x27;, acctWhen(t.time_out));
+  if (t.time_in &amp;&amp; t.time_out &gt; t.time_in) {
+    const m = Math.round((t.time_out - t.time_in) / 60);
+    row(&#x27;Giữ lệnh&#x27;, m &lt; 60 ? m + &#x27; phút&#x27; : Math.floor(m / 60) + &#x27; giờ &#x27; + (m % 60) + &#x27; phút&#x27;);
+  }
+  row(&#x27;Lý do đóng&#x27;, t.reason !== undefined &amp;&amp; t.reason &gt;= 0 ? (DEAL_REASON[t.reason] || &#x27;Mã &#x27; + t.reason) : null);
+  row(&#x27;Dừng lỗ (SL) lúc vào lệnh&#x27;, Number(t.sl) ? String(t.sl) : (t.sl === undefined ? null : &#x27;Không đặt&#x27;));
+  row(&#x27;Chốt lời (TP) lúc vào lệnh&#x27;, Number(t.tp) ? String(t.tp) : (t.tp === undefined ? null : &#x27;Không đặt&#x27;));
+  row(&#x27;Quãng giá&#x27;, dist !== null ? dist.toFixed(2) + &#x27; giá ≈ &#x27; + Math.round(dist * 10) + &#x27; pip&#x27; : null);
+  row(&#x27;Lãi/lỗ theo giá&#x27;, t.profit !== undefined ? money(t.profit) : null, tone(t.profit));
+  row(&#x27;Phí qua đêm (swap)&#x27;, t.swap !== undefined ? money(t.swap) : null, tone(t.swap));
+  row(&#x27;Phí giao dịch&#x27;, t.commission !== undefined ? money(t.commission) : null, tone(t.commission));
+  row(&#x27;Lãi/lỗ ròng đã nhận&#x27;, money(net), tone(net));
+  if (t.comment) row(&#x27;Ghi chú&#x27;, t.comment);
+  body.appendChild(rows);
+  if (t.reason === undefined) acctEmpty(body, &#x27;Cập nhật cầu nối VPS (chạy lại cai_dat.ps1) để xem giờ vào lệnh, lý do đóng, SL/TP và phí.&#x27;);
+  pane.hidden = false;
+  body.scrollTop = 0;
 }
 function acctRenderPosInto(box, list, c) {
   // Đang gõ SL/TP hoặc nút đang chờ bấm Xác nhận: giữ nguyên các dòng (trừ khi danh sách lệnh đã đổi)
@@ -2102,7 +2214,7 @@ async function acctRefresh() {
   acctRenderPos(list, c);
   acctRenderHist(hist, c);
   posSumRender(acc, c);
-  posHistRender(hist, c);
+  if (posHistShown()) posHistLoad(false);
   Object.assign(acctLast, { health: suc, account: acc, positions: list, history: hist, at: Date.now() });
   if (!hong.length) acctMsg(&#x27;Đã kết nối · cập nhật &#x27; + acctClock());
   else acctMsg(kq[hong[0]].msg + &#x27; (&#x27; + hong.length + &#x27; cầu nối lỗi)&#x27;);
@@ -2136,12 +2248,4 @@ function acctSaveClick() {
   $(&#x27;acctUrl&#x27;).value = base;
   acctPanelChanged(true);
 }
-
-/* ===== Nguồn dữ liệu Twelve Data: tải nến XAU/USD thật, tự cập nhật ===== */
-const TD_KEY = &#x27;xau-chart-twelvedata-v1&#x27;;   // khoá API (chỉ đọc giá), mã, khung gốc, chu kỳ cập nhật
-const TD_IV = { M1: &#x27;1min&#x27;, M5: &#x27;5min&#x27;, M15: &#x27;15min&#x27;, M30: &#x27;30min&#x27;, H1: &#x27;1h&#x27;, H4: &#x27;4h&#x27;, D1: &#x27;1day&#x27; };
-const OA_HOST = { practice: &#x27;https://api-fxpractice.oanda.com&#x27;, live: &#x27;https://api-fxtrade.oanda.com&#x27; };
-const FD_NAME = { twelve: &#x27;Twelve Data&#x27;, oanda: &#x27;OANDA&#x27;, vps: &#x27;Exness/MT5 qua VPS&#x27; };
-const FD_SYM = { twelve: &#x27;XAU/USD&#x27;, oanda: &#x27;XAU_USD&#x27;, vps: &#x27;&#x27; };   // VPS: để trống = mã đầu tiên trong XIKE_SYMBOLS
-let tdTimer = 0, tdBusy = false, tdClosedSaid = false;
 

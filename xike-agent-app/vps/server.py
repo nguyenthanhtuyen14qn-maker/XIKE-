@@ -51,7 +51,7 @@ MAX_LOT = float(os.environ.get("XIKE_MAX_LOT", "0.10"))
 ALLOWED = {s.strip() for s in os.environ.get("XIKE_SYMBOLS", "XAUUSD").split(",") if s.strip()}
 ALLOWED_BY_KEY = {s.lower(): s for s in ALLOWED}
 MAGIC = 14014
-HIST_LIMIT = 50
+HIST_LIMIT = 100
 
 app = Flask(__name__)
 EXN = None                       # ExnessBridge khi MODE == "exness" (tạo trong main)
@@ -246,6 +246,16 @@ def history():
             return bad
         end = datetime.now(timezone.utc) + timedelta(days=1)
         deals = mt5.history_deals_get(end - timedelta(days=days + 1), end) or ()
+        # Lệnh (order) mở vị thế: lấy SL/TP lúc vào lệnh
+        try:
+            horders = mt5.history_orders_get(end - timedelta(days=days + 2), end) or ()
+        except Exception:
+            horders = ()
+    first_order = {}
+    for o in horders:
+        pid = getattr(o, "position_id", 0)
+        if pid and (pid not in first_order or o.time_setup < first_order[pid].time_setup):
+            first_order[pid] = o
     opens, closes = {}, []
     for d in deals:
         if d.type not in (mt5.DEAL_TYPE_BUY, mt5.DEAL_TYPE_SELL):
@@ -261,12 +271,18 @@ def history():
         if o is not None:
             net += o.commission + getattr(o, "fee", 0.0)
         net_all += net
+        fo = first_order.get(d.position_id)
         trades.append({
             "ticket": d.position_id, "symbol": d.symbol,
             # deal đóng ngược chiều lệnh: deal SELL đóng lệnh BUY
             "side": "BUY" if d.type == mt5.DEAL_TYPE_SELL else "SELL",
             "volume": d.volume, "price_in": o.price if o else 0, "price_out": d.price,
-            "net": round(net, 2), "time_out": d.time,
+            "net": round(net, 2), "time_out": d.time, "time_in": o.time if o else 0,
+            # chi tiết cho trang lệnh đã đóng trong app
+            "profit": round(d.profit, 2), "swap": round(d.swap + (o.swap if o else 0), 2),
+            "commission": round(d.commission + getattr(d, "fee", 0.0) + ((o.commission + getattr(o, "fee", 0.0)) if o else 0), 2),
+            "reason": int(getattr(d, "reason", -1)), "comment": str(getattr(o, "comment", "") or getattr(d, "comment", "") or "")[:40],
+            "sl": float(getattr(fo, "sl", 0) or 0), "tp": float(getattr(fo, "tp", 0) or 0),
         })
     trades.sort(key=lambda t: t["time_out"], reverse=True)
     return ok({"count": len(trades), "net": round(net_all, 2), "currency": a.currency, "trades": trades[:HIST_LIMIT]})
