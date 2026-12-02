@@ -249,10 +249,10 @@ else xkBoot();
     <div class="set-pane" data-pane="data">
     <div class="card">
       <h2>🎨 Màu tăng / giảm</h2>
-      <p class="hint">Màu cho nến, giá, lãi/lỗ, nút Mua/Bán. Mitrade bản Việt Nam dùng đỏ = tăng, xanh = giảm.</p>
+      <p class="hint">Màu cho nến, giá, lãi/lỗ, nút Mua/Bán. Mặc định: xanh = tăng / Mua, đỏ = giảm / Bán.</p>
       <div class="seg3 color-seg" id="colorSeg" role="radiogroup" aria-label="Màu tăng giảm">
-        <button type="button" data-color="red-up">🔴 Đỏ tăng (Mitrade)</button>
-        <button type="button" data-color="green-up">🟢 Xanh tăng</button>
+        <button type="button" data-color="green-up">🟢 Xanh tăng · đỏ giảm</button>
+        <button type="button" data-color="red-up">🔴 Đỏ tăng</button>
       </div>
     </div>
     <div class="card" id="feed">
@@ -824,12 +824,12 @@ function openSettings(tab) {
   show("settings");
 }
 
-// 🎨 Kiểu màu tăng / giảm: "red-up" (đỏ tăng, mặc định như Mitrade) hoặc "green-up"
+// 🎨 Kiểu màu tăng / giảm: "green-up" (xanh tăng / Mua, đỏ giảm / Bán, mặc định) hoặc "red-up"
 const COLOR_KEY = "xike-color-v1";
-function colorMode() { try { return localStorage.getItem(COLOR_KEY) === "green-up" ? "green-up" : "red-up"; } catch (e) { return "red-up"; } }
+function colorMode() { try { return localStorage.getItem(COLOR_KEY) === "red-up" ? "red-up" : "green-up"; } catch (e) { return "green-up"; } }
 function applyColor(mode, save) {
   if (save) { try { localStorage.setItem(COLOR_KEY, mode); } catch (e) { /* bỏ qua */ } }
-  document.documentElement.classList.toggle("green-up", mode === "green-up");
+  document.documentElement.classList.toggle("red-up", mode === "red-up");
   for (const b of document.querySelectorAll("#colorSeg button")) b.classList.toggle("on", b.dataset.color === mode);
   try { const f = fw(); if (f && typeof f.xkColorMode === "function") f.xkColorMode(mode); } catch (e) { /* khung chưa sẵn sàng */ }
 }

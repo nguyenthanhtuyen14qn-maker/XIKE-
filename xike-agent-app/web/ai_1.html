@@ -20,22 +20,22 @@
   /* Trạng thái (không đổi theo kiểu màu): ổn = xanh, lỗi / nguy hiểm = đỏ */
   --ok: #0b9981;
   --bad: #f23645;
-  /* Hướng giá, mặc định như Mitrade: ĐỎ = tăng / Mua, XANH = giảm / Bán */
-  --up: #f23645;
-  --down: #0b9981;
-  --buy: #f23645;
-  --sell: #0b9981;
-  --up-t: rgba(242, 54, 69, .15);
-  --down-t: rgba(11, 153, 129, .17);
-}
-/* Kiểu màu cũ: xanh = tăng / Mua, đỏ = giảm / Bán (chọn trong Cài đặt → Dữ liệu) */
-html.green-up {
+  /* Hướng giá (mặc định): XANH = tăng / Mua, ĐỎ = giảm / Bán */
   --up: #0b9981;
   --down: #f23645;
   --buy: #0b9981;
   --sell: #f23645;
   --up-t: rgba(11, 153, 129, .17);
   --down-t: rgba(242, 54, 69, .15);
+}
+/* Tuỳ chọn phụ: đỏ = tăng / Mua, xanh = giảm / Bán (Cài đặt → Dữ liệu) */
+html.red-up {
+  --up: #f23645;
+  --down: #0b9981;
+  --buy: #f23645;
+  --sell: #0b9981;
+  --up-t: rgba(242, 54, 69, .15);
+  --down-t: rgba(11, 153, 129, .17);
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
@@ -488,8 +488,8 @@ input, textarea, select { background: var(--raised); border-color: var(--line); 
   --text: #d1d4dc;
   --muted: #787b86;
   --accent: #2962ff;
-  --up: #f23645;            /* mặc định như Mitrade: đỏ = tăng */
-  --down: #089981;
+  --up: #089981;            /* mặc định: xanh = tăng, đỏ = giảm */
+  --down: #f23645;
   --ok: #089981;            /* trạng thái: ổn / lỗi (không đổi theo kiểu màu) */
   --bad: #f23645;
   --f-tv: -apple-system, BlinkMacSystemFont, &quot;Trebuchet MS&quot;, Roboto, Ubuntu, sans-serif;
@@ -1703,7 +1703,7 @@ const COL = {
   grid: &#x27;rgba(120,123,134,0.45)&#x27;, cross: &#x27;#9598a1&#x27;, box: &#x27;#363a45&#x27;,
   axis: &#x27;#b2b5be&#x27;, border: &#x27;#2a2e39&#x27;
 };
-// 🎨 Kiểu màu tăng / giảm (Cài đặt → Dữ liệu): &quot;red-up&quot; đỏ tăng như Mitrade (mặc định), &quot;green-up&quot; xanh tăng
+// 🎨 Kiểu màu tăng / giảm (Cài đặt → Dữ liệu): &quot;green-up&quot; xanh tăng (mặc định), &quot;red-up&quot; đỏ tăng
 const COLOR_SETS = {
   &#x27;red-up&#x27;: { up: &#x27;#f23645&#x27;, down: &#x27;#089981&#x27;, zoneUp: &#x27;rgba(242,54,69,0.14)&#x27;, zoneDn: &#x27;rgba(8,153,129,0.14)&#x27;,
     volUp: &#x27;rgba(242,54,69,0.45)&#x27;, volDn: &#x27;rgba(8,153,129,0.45)&#x27;, histUp: &#x27;#ff5252&#x27;, histDn: &#x27;#26a69a&#x27; },
@@ -1711,7 +1711,7 @@ const COLOR_SETS = {
     volUp: &#x27;rgba(8,153,129,0.45)&#x27;, volDn: &#x27;rgba(242,54,69,0.45)&#x27;, histUp: &#x27;#26a69a&#x27;, histDn: &#x27;#ff5252&#x27; }
 };
 function xkColorMode(mode) {
-  if (!COLOR_SETS[mode]) mode = &#x27;red-up&#x27;;
+  if (!COLOR_SETS[mode]) mode = &#x27;green-up&#x27;;
   Object.assign(COL, COLOR_SETS[mode]);
   document.documentElement.style.setProperty(&#x27;--up&#x27;, COL.up);
   document.documentElement.style.setProperty(&#x27;--down&#x27;, COL.down);
@@ -5454,7 +5454,7 @@ function start(st) {
   statusEl = $(&#x27;status&#x27;);
   DPR = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
   readTokens();
-  try { xkColorMode(localStorage.getItem(&#x27;xike-color-v1&#x27;) === &#x27;green-up&#x27; ? &#x27;green-up&#x27; : &#x27;red-up&#x27;); } catch (err) { xkColorMode(&#x27;red-up&#x27;); }
+  try { xkColorMode(localStorage.getItem(&#x27;xike-color-v1&#x27;) === &#x27;red-up&#x27; ? &#x27;red-up&#x27; : &#x27;green-up&#x27;); } catch (err) { xkColorMode(&#x27;green-up&#x27;); }
   blockPat = makeHatch();
   applyState(st || {});
   loadView();
@@ -5742,10 +5742,10 @@ else xkBoot();
     <div class="set-pane" data-pane="data">
     <div class="card">
       <h2>🎨 Màu tăng / giảm</h2>
-      <p class="hint">Màu cho nến, giá, lãi/lỗ, nút Mua/Bán. Mitrade bản Việt Nam dùng đỏ = tăng, xanh = giảm.</p>
+      <p class="hint">Màu cho nến, giá, lãi/lỗ, nút Mua/Bán. Mặc định: xanh = tăng / Mua, đỏ = giảm / Bán.</p>
       <div class="seg3 color-seg" id="colorSeg" role="radiogroup" aria-label="Màu tăng giảm">
-        <button type="button" data-color="red-up">🔴 Đỏ tăng (Mitrade)</button>
-        <button type="button" data-color="green-up">🟢 Xanh tăng</button>
+        <button type="button" data-color="green-up">🟢 Xanh tăng · đỏ giảm</button>
+        <button type="button" data-color="red-up">🔴 Đỏ tăng</button>
       </div>
     </div>
     <div class="card" id="feed">
@@ -6317,12 +6317,12 @@ function openSettings(tab) {
   show("settings");
 }
 
-// 🎨 Kiểu màu tăng / giảm: "red-up" (đỏ tăng, mặc định như Mitrade) hoặc "green-up"
+// 🎨 Kiểu màu tăng / giảm: "green-up" (xanh tăng / Mua, đỏ giảm / Bán, mặc định) hoặc "red-up"
 const COLOR_KEY = "xike-color-v1";
-function colorMode() { try { return localStorage.getItem(COLOR_KEY) === "green-up" ? "green-up" : "red-up"; } catch (e) { return "red-up"; } }
+function colorMode() { try { return localStorage.getItem(COLOR_KEY) === "red-up" ? "red-up" : "green-up"; } catch (e) { return "green-up"; } }
 function applyColor(mode, save) {
   if (save) { try { localStorage.setItem(COLOR_KEY, mode); } catch (e) { /* bỏ qua */ } }
-  document.documentElement.classList.toggle("green-up", mode === "green-up");
+  document.documentElement.classList.toggle("red-up", mode === "red-up");
   for (const b of document.querySelectorAll("#colorSeg button")) b.classList.toggle("on", b.dataset.color === mode);
   try { const f = fw(); if (f && typeof f.xkColorMode === "function") f.xkColorMode(mode); } catch (e) { /* khung chưa sẵn sàng */ }
 }
