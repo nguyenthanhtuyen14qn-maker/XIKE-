@@ -247,6 +247,14 @@ else xkBoot();
   <div class="scroll">
     <!-- 4 mục, chọn bằng thanh nút ở dưới (giống thanh nút của tab Biểu đồ) -->
     <div class="set-pane" data-pane="data">
+    <div class="card">
+      <h2>🎨 Màu tăng / giảm</h2>
+      <p class="hint">Màu cho nến, giá, lãi/lỗ, nút Mua/Bán. Mitrade bản Việt Nam dùng đỏ = tăng, xanh = giảm.</p>
+      <div class="seg3 color-seg" id="colorSeg" role="radiogroup" aria-label="Màu tăng giảm">
+        <button type="button" data-color="red-up">🔴 Đỏ tăng (Mitrade)</button>
+        <button type="button" data-color="green-up">🟢 Xanh tăng</button>
+      </div>
+    </div>
     <div class="card" id="feed">
       <h2>Nguồn dữ liệu biểu đồ</h2>
       <p class="hint">Nến XAU/USD thật cho tab Biểu đồ và cho nút 🤖 AI.</p>
@@ -815,6 +823,17 @@ function openSettings(tab) {
   if (tab) setTab(tab);
   show("settings");
 }
+
+// 🎨 Kiểu màu tăng / giảm: "red-up" (đỏ tăng, mặc định như Mitrade) hoặc "green-up"
+const COLOR_KEY = "xike-color-v1";
+function colorMode() { try { return localStorage.getItem(COLOR_KEY) === "green-up" ? "green-up" : "red-up"; } catch (e) { return "red-up"; } }
+function applyColor(mode, save) {
+  if (save) { try { localStorage.setItem(COLOR_KEY, mode); } catch (e) { /* bỏ qua */ } }
+  document.documentElement.classList.toggle("green-up", mode === "green-up");
+  for (const b of document.querySelectorAll("#colorSeg button")) b.classList.toggle("on", b.dataset.color === mode);
+  try { const f = fw(); if (f && typeof f.xkColorMode === "function") f.xkColorMode(mode); } catch (e) { /* khung chưa sẵn sàng */ }
+}
+applyColor(colorMode(), false);
 
 function show(name) {
   current = name;
@@ -2199,6 +2218,7 @@ function bind() {
   $("actInd").addEventListener("click", openIndicators);
   $("sigClose").addEventListener("click", () => toggleSignals(false));
   $("actOrd").addEventListener("click", toggleTrade);
+  for (const b of document.querySelectorAll("#colorSeg button")) b.addEventListener("click", () => applyColor(b.dataset.color, true));
   $("qBuy").addEventListener("click", () => openTrade("BUY"));
   $("qSell").addEventListener("click", () => openTrade("SELL"));
   $("trClose").addEventListener("click", closeTrade);

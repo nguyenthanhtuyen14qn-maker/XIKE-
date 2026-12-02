@@ -6,20 +6,36 @@
 <title>AI Cloud</title>
 <style>
 :root {
-  --bg: #000000;            /* đen tuyền */
-  --surface: #000000;       /* thẻ cũng đen, tách nhau bằng viền mảnh rõ nét */
-  --raised: #141417;        /* ô nhập, nút phụ */
+  --bg: #000000;            /* đen tuyền như Mitrade */
+  --surface: #000000;       /* thanh dưới, thanh nhập chat */
+  --card: #151517;          /* thẻ (như ô "Phạm vi giá" của Mitrade) */
+  --raised: #1f1f25;        /* ô nhập, nút phụ */
   --line: #26262b;
   --text: #ffffff;
   --muted: #a3a3ad;
   --gold: #2f7bff;          /* màu chính (tên cũ --gold, nay là xanh dương) */
   --gold-ink: #ffffff;
   --accent: #2f7bff;
-  --buy: #0ecb81;
-  --sell: #f6465d;
   --info: #5c95ff;
-  --up: #0ecb81;
-  --down: #f6465d;
+  /* Trạng thái (không đổi theo kiểu màu): ổn = xanh, lỗi / nguy hiểm = đỏ */
+  --ok: #0b9981;
+  --bad: #f23645;
+  /* Hướng giá, mặc định như Mitrade: ĐỎ = tăng / Mua, XANH = giảm / Bán */
+  --up: #f23645;
+  --down: #0b9981;
+  --buy: #f23645;
+  --sell: #0b9981;
+  --up-t: rgba(242, 54, 69, .15);
+  --down-t: rgba(11, 153, 129, .17);
+}
+/* Kiểu màu cũ: xanh = tăng / Mua, đỏ = giảm / Bán (chọn trong Cài đặt → Dữ liệu) */
+html.green-up {
+  --up: #0b9981;
+  --down: #f23645;
+  --buy: #0b9981;
+  --sell: #f23645;
+  --up-t: rgba(11, 153, 129, .17);
+  --down-t: rgba(242, 54, 69, .15);
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
@@ -75,7 +91,7 @@ label select { margin-top: 4px; }
   border: 1px solid var(--line); background: var(--bg); color: var(--text); font-weight: 600; font-size: 14px;
 }
 .link { background: none; border: 0; padding: 6px 2px; color: var(--info); font-weight: 600; font-size: 14px; }
-.link.danger { color: var(--sell); }
+.link.danger { color: var(--bad); }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
 .grow { flex: 1; }
 .note { font-size: 13px; padding: 10px 12px; border-radius: 10px; margin: 12px 0 0; white-space: pre-wrap; }
@@ -153,8 +169,8 @@ details.models summary { color: var(--info); font-weight: 600; font-size: 14px; 
 .diag { list-style: none; margin: 8px 0 0; padding: 0; }
 .diag li { display: flex; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
 .diag li:first-child { border-top: 0; }
-.diag .ok { color: var(--buy); }
-.diag .bad { color: var(--sell); }
+.diag .ok { color: var(--ok); }
+.diag .bad { color: var(--bad); }
 .diag small { display: block; color: var(--muted); font-size: 12.5px; white-space: pre-wrap; }
 .sql {
   margin: 0 0 10px; padding: 10px; max-height: 220px; overflow: auto; border-radius: 10px;
@@ -177,7 +193,7 @@ details.models summary { color: var(--info); font-weight: 600; font-size: 14px; 
 .acct-pos { display: grid; gap: 6px; max-height: 240px; overflow-y: auto; }
 .acct-pos .note { margin: 0; }
 .acct-pos-row { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; font: 500 13px/1.45 ui-monospace, "Roboto Mono", monospace; overflow-wrap: anywhere; }
-.acct-pos-row .ord-close { float: right; margin: -2px -2px 0 8px; padding: 6px 10px; border-radius: 8px; border: 1px solid rgba(248, 113, 113, .5); background: transparent; color: var(--sell); font: 600 12px/1 system-ui, sans-serif; }
+.acct-pos-row .ord-close { float: right; margin: -2px -2px 0 8px; padding: 6px 10px; border-radius: 8px; border: 1px solid rgba(248, 113, 113, .5); background: transparent; color: var(--bad); font: 600 12px/1 system-ui, sans-serif; }
 
 /* Xem ảnh toàn màn hình */
 .viewer { position: fixed; inset: 0; z-index: 50; background: #000; display: flex; flex-direction: column; }
@@ -247,7 +263,7 @@ body.chart-full .chart-actions { display: none; }
 .vps-head { margin-bottom: 6px; color: var(--gold); font: 600 12.5px/1.4 system-ui, sans-serif; }
 .ai-foot .fill { color: var(--gold); font-weight: 700; }
 .pos-acts button { flex: 1 1 auto; min-height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); color: var(--text); font: 600 12px/1 system-ui, sans-serif; }
-.pos-acts button.danger { color: var(--sell); border-color: rgba(248, 113, 113, .5); }
+.pos-acts button.danger { color: var(--bad); border-color: rgba(242, 54, 69, .5); }
 .pos-acts button.arm { background: var(--gold); color: var(--gold-ink); border-color: var(--gold); }
 .pos-edit { display: flex; gap: 6px; margin-top: 6px; align-items: center; }
 .pos-edit input { flex: 1 1 0; min-width: 0; margin: 0; padding: 8px; font-size: 13px; }
@@ -296,8 +312,8 @@ body.chart-full .chart-actions { display: none; }
 .sig-row b.down { color: var(--down); }
 .sig-sub { margin: 10px 0 4px; font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .sig-chip { display: inline-block; margin: 3px 4px 0 0; padding: 4px 8px; border-radius: 6px; font: 600 12px/1.3 ui-monospace, "Roboto Mono", monospace; }
-.sig-chip.up { background: rgba(74, 222, 128, .14); color: var(--up); }
-.sig-chip.down { background: rgba(248, 113, 113, .14); color: var(--down); }
+.sig-chip.up { background: var(--up-t); color: var(--up); }
+.sig-chip.down { background: var(--down-t); color: var(--down); }
 .sig-foot { margin-top: 10px; }
 
 /* ===================== Giao diện kiểu Mitrade (nền tối, màu chính xanh dương) ===================== */
@@ -310,15 +326,16 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, syste
 .nav.tabbar svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 body.chart-full .nav.tabbar { display: none; }
 /* Thẻ, ô, nút */
-.card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
+.card { background: var(--card); border: 0; border-radius: 16px; }
 input, textarea, select { background: var(--raised); border-color: var(--line); }
 .btn { background: var(--raised); border-color: transparent; }
 .btn.gold { background: var(--accent); border-color: var(--accent); color: #fff; }
 .tool { background: var(--raised); border-color: transparent; }
 .login, .acct-br-row, .acct-grid > div { background: var(--raised); border-color: transparent; }
 .acct-pos-row, .news-row { background: var(--raised); border-color: transparent; }
+.color-seg { margin-top: 4px; }
 .msg.me { background: rgba(47, 123, 255, .16); border: 0; }
-.msg.ai { background: var(--surface); border: 1px solid var(--line); }
+.msg.ai { background: var(--card); border: 0; }
 .composer { background: var(--surface); }
 .composer-hint { color: #9db8ff; }
 .sql { background: var(--raised); }
@@ -343,19 +360,19 @@ input, textarea, select { background: var(--raised); border-color: var(--line); 
 .sig-sheet { background: var(--surface); border-top-color: var(--accent); bottom: 64px; }
 /* Khung đặt lệnh trượt từ dưới lên */
 .tr-back { position: absolute; inset: 0; z-index: 8; background: rgba(0, 0, 0, .7); }
-.trade.sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 9; max-height: 88%; overflow-y: auto; gap: 12px; padding: 0 14px 18px; border-top: 1px solid #3a3a42; border-radius: 18px 18px 0 0; background: var(--surface); box-shadow: 0 -12px 40px rgba(0, 0, 0, .6); }
-.sheet-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 14px 0 6px; background: var(--surface); }
+.trade.sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 9; max-height: 88%; overflow-y: auto; gap: 12px; padding: 0 14px 18px; border-top: 0; border-radius: 18px 18px 0 0; background: var(--card); box-shadow: 0 -12px 40px rgba(0, 0, 0, .6); }
+.sheet-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 14px 0 6px; background: var(--card); }
 .sheet-head .grab { position: absolute; left: 50%; top: 5px; width: 38px; height: 4px; margin-left: -19px; border-radius: 2px; background: #4a4a52; }
 .sheet-head b { flex: 1; font-size: 17px; }
 .sheet-head .tr-on { font-size: 12.5px; color: var(--muted); }
 .seg2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .seg2 button { min-height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--raised); color: var(--muted); font-size: 15px; font-weight: 700; }
 .seg2 button small { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.seg2 .sell.on { background: rgba(246, 70, 93, .14); border-color: var(--sell); color: var(--sell); }
-.seg2 .buy.on { background: rgba(14, 203, 129, .14); border-color: var(--buy); color: var(--buy); }
+.seg2 .sell.on { background: var(--down-t); border-color: var(--sell); color: var(--sell); }
+.seg2 .buy.on { background: var(--up-t); border-color: var(--buy); color: var(--buy); }
 .seg3 { display: flex; gap: 3px; padding: 3px; border-radius: 11px; background: var(--raised); }
 .seg3 button { flex: 1 1 0; min-height: 36px; padding: 0 6px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font-size: 13px; font-weight: 600; }
-.seg3 button.on { background: #2a2a31; color: var(--text); box-shadow: none; }
+.seg3 button.on { background: #34343c; color: var(--text); box-shadow: none; }
 .tr-field { display: grid; gap: 6px; margin: 0; color: var(--muted); font-size: 12.5px; }
 .tr-field > span { display: flex; justify-content: space-between; gap: 8px; }
 .tr-field > span em { font-style: normal; color: var(--text); font-variant-numeric: tabular-nums; }
@@ -381,7 +398,7 @@ input, textarea, select { background: var(--raised); border-color: var(--line); 
 .trade .ord-msg { margin: 0; }
 /* Màn hình Vị thế */
 #view-pos .pos-top { flex: none; padding: 10px 12px 8px; background: var(--bg); }
-.pos-sum { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.pos-sum { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; padding: 14px; border: 0; border-radius: 16px; background: var(--card); }
 .pos-sum > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .pos-sum span { color: var(--muted); font-size: 12px; }
 .pos-sum b { font-size: 15.5px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -395,12 +412,12 @@ input, textarea, select { background: var(--raised); border-color: var(--line); 
 .pos-en input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
 .pos-list { display: grid; gap: 10px; }
 .pos-list .note { margin: 0; }
-.pcard { padding: 12px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.pcard { padding: 12px 14px; border: 0; border-radius: 16px; background: var(--card); }
 .pc-top { display: flex; align-items: center; gap: 8px; }
 .pc-sym { font-size: 15.5px; font-weight: 700; }
 .pc-side { padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 700; }
-.pc-side.buy { color: var(--buy); background: rgba(14, 203, 129, .14); }
-.pc-side.sell { color: var(--sell); background: rgba(246, 70, 93, .14); }
+.pc-side.buy { color: var(--buy); background: var(--up-t); }
+.pc-side.sell { color: var(--sell); background: var(--down-t); }
 .pc-lot { color: var(--muted); font-size: 13px; }
 .pc-pl { margin-left: auto; font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .pc-pl.up { color: var(--up); }
@@ -410,7 +427,7 @@ input, textarea, select { background: var(--raised); border-color: var(--line); 
 .pc-sltp { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .pc-sltp b { color: var(--text); font-weight: 600; }
 .pcard .pos-acts button { min-height: 34px; border: 0; border-radius: 9px; background: var(--raised); }
-.pcard .pos-acts button.danger { color: var(--sell); background: rgba(246, 70, 93, .12); }
+.pcard .pos-acts button.danger { color: var(--bad); background: rgba(242, 54, 69, .13); }
 .pcard .pos-acts button.arm { background: var(--accent); color: #fff; }
 .pcard .pos-watch { border: 0; background: var(--raised); }
 .pcard .pos-watch.warn { background: rgba(255, 152, 0, .12); }
@@ -471,8 +488,10 @@ input, textarea, select { background: var(--raised); border-color: var(--line); 
   --text: #d1d4dc;
   --muted: #787b86;
   --accent: #2962ff;
-  --up: #089981;
-  --down: #f23645;
+  --up: #f23645;            /* mặc định như Mitrade: đỏ = tăng */
+  --down: #089981;
+  --ok: #089981;            /* trạng thái: ổn / lỗi (không đổi theo kiểu màu) */
+  --bad: #f23645;
   --f-tv: -apple-system, BlinkMacSystemFont, &quot;Trebuchet MS&quot;, Roboto, Ubuntu, sans-serif;
   --f-display: &quot;Barlow Condensed&quot;, &quot;Arial Narrow&quot;, Arial, sans-serif;
   --f-ui: &quot;IBM Plex Sans&quot;, system-ui, -apple-system, &quot;Segoe UI&quot;, Roboto, Arial, sans-serif;
@@ -498,7 +517,7 @@ body { font-family: var(--f-tv); }
 .toolbar button.on, .dtb button.on { background: rgba(41, 98, 255, .16) !important; color: #5b8cff !important; }
 .toolbar .seg { border: 0 !important; gap: 0; }
 .toolbar .seg button + button { border-left: 0 !important; }
-.toolbar .seg button.on { background: transparent !important; color: #5b8cff !important; font-weight: 700; }
+.toolbar .seg button.on { background: #1e1d24 !important; color: #ffffff !important; font-weight: 700; border-radius: 6px; }
 .toolbar .badge { background: #2962ff; }
 .toolbar .fx { font: italic 600 14px/1 Georgia, &quot;Times New Roman&quot;, serif; }
 .toolbar .sep { background: var(--line); }
@@ -534,7 +553,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .seg button.on { background: var(--accent); }
 .ind-btn { display: inline-flex; align-items: center; gap: 6px; }
 .badge { min-width: 18px; padding: 3px 5px; border-radius: 9px; background: var(--accent); color: #fff; font: 600 10px/1 var(--f-num); text-align: center; }
-.danger { color: var(--down); border-color: rgba(239, 100, 113, .45); }
+.danger { color: var(--bad); border-color: rgba(239, 100, 113, .45); }
 
 #wrap { position: relative; flex: 1; min-height: 0; }
 #cv { position: absolute; left: 0; top: 0; display: block; touch-action: none; -webkit-touch-callout: none; }
@@ -545,7 +564,7 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #legend .lg .sym { font-weight: 600; }
 #legend .lg .src { color: var(--muted); }
 #legend .plg { position: absolute; left: 0; right: 0; }
-#legend .blk { color: var(--down); }
+#legend .blk { color: var(--bad); }
 #legend .sw { display: none; }
 #legend [data-uid] { pointer-events: auto; cursor: pointer; }
 /* Nút thu gọn / mở thông số chỉ báo, kiểu TradingView */
@@ -603,8 +622,8 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tr-more summary { cursor: pointer; font-size: 12px; color: var(--muted); padding: 2px 0; }
 .tr-more[open] summary { margin-bottom: 8px; }
 .tr-more .note { margin-top: 8px; }
-.ord-msg.ok { color: var(--up); }
-.ord-msg.err { color: var(--down); }
+.ord-msg.ok { color: var(--ok); }
+.ord-msg.err { color: var(--bad); }
 .acct-pos-row .ord-close { float: right; margin: -3px -4px 0 8px; padding: 4px 8px; font-size: 11px; }
 #settings label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
 #settings input, .fields input { font: 500 14px/1 var(--f-num); color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; width: 100%; }
@@ -1265,7 +1284,7 @@ const IND_ALL = [
           { name: &#x27;EMA&#x27; + p.f, v: e34, color: PAL.amber },
           { name: &#x27;EMA&#x27; + p.s, v: e80, color: PAL.blue }
         ],
-        band: { a: 0, b: 1, up: &#x27;rgba(8,153,129,0.14)&#x27;, dn: &#x27;rgba(242,54,69,0.14)&#x27; },
+        band: { a: 0, b: 1, up: COL.zoneUp, dn: COL.zoneDn },
         marks: zoneMarks(h, l, c, e34, e80, mac, p.nb, p.bt, p.st)
       };
     }
@@ -1417,7 +1436,7 @@ const IND_ALL = [
         lines: [
           { name: &#x27;MACD&#x27;, v: m, color: PAL.blue },
           { name: &#x27;Tín hiệu&#x27;, v: sg, color: PAL.orange },
-          { name: &#x27;Hist&#x27;, v: hist, type: &#x27;hist&#x27;, up: &#x27;#26a69a&#x27;, dn: &#x27;#ff5252&#x27; }
+          { name: &#x27;Hist&#x27;, v: hist, type: &#x27;hist&#x27;, up: COL.histUp, dn: COL.histDn }
         ]
       };
     }
@@ -1680,10 +1699,27 @@ const COL = {
   accent: &#x27;#2962ff&#x27;, up: &#x27;#089981&#x27;, down: &#x27;#f23645&#x27;,
   fan: &#x27;#9598a1&#x27;, hline: &#x27;#2962ff&#x27;, levels: &#x27;#7e57c2&#x27;,
   zoneUp: &#x27;rgba(8,153,129,0.14)&#x27;, zoneDn: &#x27;rgba(242,54,69,0.14)&#x27;,
-  volUp: &#x27;rgba(8,153,129,0.45)&#x27;, volDn: &#x27;rgba(242,54,69,0.45)&#x27;,
+  volUp: &#x27;rgba(8,153,129,0.45)&#x27;, volDn: &#x27;rgba(242,54,69,0.45)&#x27;, histUp: &#x27;#26a69a&#x27;, histDn: &#x27;#ff5252&#x27;,
   grid: &#x27;rgba(120,123,134,0.45)&#x27;, cross: &#x27;#9598a1&#x27;, box: &#x27;#363a45&#x27;,
   axis: &#x27;#b2b5be&#x27;, border: &#x27;#2a2e39&#x27;
 };
+// 🎨 Kiểu màu tăng / giảm (Cài đặt → Dữ liệu): &quot;red-up&quot; đỏ tăng như Mitrade (mặc định), &quot;green-up&quot; xanh tăng
+const COLOR_SETS = {
+  &#x27;red-up&#x27;: { up: &#x27;#f23645&#x27;, down: &#x27;#089981&#x27;, zoneUp: &#x27;rgba(242,54,69,0.14)&#x27;, zoneDn: &#x27;rgba(8,153,129,0.14)&#x27;,
+    volUp: &#x27;rgba(242,54,69,0.45)&#x27;, volDn: &#x27;rgba(8,153,129,0.45)&#x27;, histUp: &#x27;#ff5252&#x27;, histDn: &#x27;#26a69a&#x27; },
+  &#x27;green-up&#x27;: { up: &#x27;#089981&#x27;, down: &#x27;#f23645&#x27;, zoneUp: &#x27;rgba(8,153,129,0.14)&#x27;, zoneDn: &#x27;rgba(242,54,69,0.14)&#x27;,
+    volUp: &#x27;rgba(8,153,129,0.45)&#x27;, volDn: &#x27;rgba(242,54,69,0.45)&#x27;, histUp: &#x27;#26a69a&#x27;, histDn: &#x27;#ff5252&#x27; }
+};
+function xkColorMode(mode) {
+  if (!COLOR_SETS[mode]) mode = &#x27;red-up&#x27;;
+  Object.assign(COL, COLOR_SETS[mode]);
+  document.documentElement.style.setProperty(&#x27;--up&#x27;, COL.up);
+  document.documentElement.style.setProperty(&#x27;--down&#x27;, COL.down);
+  cache = {};
+  if (typeof indsVer !== &#x27;undefined&#x27;) indsVer += 1;
+  legendKey = &#x27;&#x27;;
+  if (hasData) { updateInfo(); schedule(); }
+}
 const FONT = {
   num: &#x27;-apple-system, BlinkMacSystemFont, &quot;Trebuchet MS&quot;, Roboto, Ubuntu, sans-serif&#x27;,
   ui: &#x27;-apple-system, BlinkMacSystemFont, &quot;Trebuchet MS&quot;, Roboto, Ubuntu, sans-serif&#x27;
@@ -2894,7 +2930,7 @@ function drawSelTag(bars) {
   const r = delTagRect(bars);
   if (!r) return;
   cx.save();
-  cx.fillStyle = COL.down;
+  cx.fillStyle = &#x27;#f23645&#x27;;        // nút Xoá: luôn đỏ
   cx.fillRect(r.x, r.y, r.w, r.h);
   cx.fillStyle = &#x27;#ffffff&#x27;;
   cx.font = &#x27;600 12px &#x27; + FONT.num;
@@ -3566,7 +3602,7 @@ function acctEmpty(box, text) {
 function acctBr(key, text, ok) {
   const el = $(&#x27;br-&#x27; + key);
   el.textContent = text;
-  el.style.color = ok ? &#x27;var(--up)&#x27; : &#x27;var(--down)&#x27;;
+  el.style.color = ok ? &#x27;var(--ok)&#x27; : &#x27;var(--bad)&#x27;;
 }
 function acctRenderGrid(acc, nLenh, c) {
   const grid = $(&#x27;acctGrid&#x27;);
@@ -5418,6 +5454,7 @@ function start(st) {
   statusEl = $(&#x27;status&#x27;);
   DPR = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
   readTokens();
+  try { xkColorMode(localStorage.getItem(&#x27;xike-color-v1&#x27;) === &#x27;green-up&#x27; ? &#x27;green-up&#x27; : &#x27;red-up&#x27;); } catch (err) { xkColorMode(&#x27;red-up&#x27;); }
   blockPat = makeHatch();
   applyState(st || {});
   loadView();
@@ -5703,6 +5740,14 @@ else xkBoot();
   <div class="scroll">
     <!-- 4 mục, chọn bằng thanh nút ở dưới (giống thanh nút của tab Biểu đồ) -->
     <div class="set-pane" data-pane="data">
+    <div class="card">
+      <h2>🎨 Màu tăng / giảm</h2>
+      <p class="hint">Màu cho nến, giá, lãi/lỗ, nút Mua/Bán. Mitrade bản Việt Nam dùng đỏ = tăng, xanh = giảm.</p>
+      <div class="seg3 color-seg" id="colorSeg" role="radiogroup" aria-label="Màu tăng giảm">
+        <button type="button" data-color="red-up">🔴 Đỏ tăng (Mitrade)</button>
+        <button type="button" data-color="green-up">🟢 Xanh tăng</button>
+      </div>
+    </div>
     <div class="card" id="feed">
       <h2>Nguồn dữ liệu biểu đồ</h2>
       <p class="hint">Nến XAU/USD thật cho tab Biểu đồ và cho nút 🤖 AI.</p>
@@ -6271,6 +6316,17 @@ function openSettings(tab) {
   if (tab) setTab(tab);
   show("settings");
 }
+
+// 🎨 Kiểu màu tăng / giảm: "red-up" (đỏ tăng, mặc định như Mitrade) hoặc "green-up"
+const COLOR_KEY = "xike-color-v1";
+function colorMode() { try { return localStorage.getItem(COLOR_KEY) === "green-up" ? "green-up" : "red-up"; } catch (e) { return "red-up"; } }
+function applyColor(mode, save) {
+  if (save) { try { localStorage.setItem(COLOR_KEY, mode); } catch (e) { /* bỏ qua */ } }
+  document.documentElement.classList.toggle("green-up", mode === "green-up");
+  for (const b of document.querySelectorAll("#colorSeg button")) b.classList.toggle("on", b.dataset.color === mode);
+  try { const f = fw(); if (f && typeof f.xkColorMode === "function") f.xkColorMode(mode); } catch (e) { /* khung chưa sẵn sàng */ }
+}
+applyColor(colorMode(), false);
 
 function show(name) {
   current = name;
@@ -7655,6 +7711,7 @@ function bind() {
   $("actInd").addEventListener("click", openIndicators);
   $("sigClose").addEventListener("click", () => toggleSignals(false));
   $("actOrd").addEventListener("click", toggleTrade);
+  for (const b of document.querySelectorAll("#colorSeg button")) b.addEventListener("click", () => applyColor(b.dataset.color, true));
   $("qBuy").addEventListener("click", () => openTrade("BUY"));
   $("qSell").addEventListener("click", () => openTrade("SELL"));
   $("trClose").addEventListener("click", closeTrade);
