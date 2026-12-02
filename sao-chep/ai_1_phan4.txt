@@ -1,3 +1,1123 @@
+function ordLoad() {
+  let v = {};
+  try { v = JSON.parse(localStorage.getItem(ORD_KEY) || &#x27;null&#x27;) || {}; } catch (err) { v = {}; }
+  if (v.sym) $(&#x27;ordSym&#x27;).value = v.sym;
+  if (v.vol) $(&#x27;ordVol&#x27;).value = v.vol;
+  if (v.max) $(&#x27;ordMax&#x27;).value = v.max;
+  if (v.note) $(&#x27;ordNote&#x27;).value = v.note;
+  $(&#x27;ordEnable&#x27;).checked = false;
+  ordSync();
+}
+function ordStep(dir) {
+  const v = ordNum(&#x27;ordVol&#x27;);
+  const cur = Number.isFinite(v) &amp;&amp; v &gt; 0 ? v : 0.01;
+  const nx = Math.max(0.01, Math.round((cur + dir * 0.01) * 100) / 100);
+  $(&#x27;ordVol&#x27;).value = nx.toFixed(2);
+  $(&#x27;ordVol&#x27;).dispatchEvent(new Event(&#x27;input&#x27;));
+  ordStore();
+}
+// Giá tham khảo trên nút BUY/SELL (giá đóng nến mới nhất của biểu đồ live)
+// Giá trên nút Bán / Mua: bid / ask trực tiếp từ MT5 (tick dưới 15 giây), không có thì giá đóng nến mới nhất
+function ordQuote() {
+  const px = ordChartPrice();
+  if (tkBid &gt; 0 &amp;&amp; Date.now() - tkQuoteAt &lt; 15000) return { bid: tkBid, ask: tkAsk &gt; 0 ? tkAsk : tkBid, live: true };
+  return px === null ? null : { bid: px, ask: px, live: false };
+}
+function ordPrices() {
+  const q = ordQuote();
+  const f = v =&gt; (Number.isFinite(v) ? (Math.round(v * 100) / 100).toFixed(2) : &#x27;—&#x27;);
+  const bid = q ? f(q.bid) : &#x27;—&#x27;, ask = q ? f(q.ask) : &#x27;—&#x27;;
+  for (const [id, t] of [[&#x27;qSellPx&#x27;, bid], [&#x27;qBuyPx&#x27;, ask], [&#x27;trSellPx&#x27;, bid], [&#x27;trBuyPx&#x27;, ask]]) { const el = $(id); if (el) el.textContent = t; }
+  if ($(&#x27;trade&#x27;) &amp;&amp; !$(&#x27;trade&#x27;).hidden) ordSummary();
+}
+/* ===== Khung đặt lệnh kiểu Mitrade: hướng Bán/Mua, loại lệnh, nút −/+, tóm tắt rủi ro ===== */
+let ordSide = &#x27;BUY&#x27;;
+function ordSetSide(side) {
+  ordSide = side === &#x27;SELL&#x27; ? &#x27;SELL&#x27; : &#x27;BUY&#x27;;
+  const buy = ordSide === &#x27;BUY&#x27;;
+  if ($(&#x27;trBuy&#x27;)) { $(&#x27;trBuy&#x27;).classList.toggle(&#x27;on&#x27;, buy); $(&#x27;trSell&#x27;).classList.toggle(&#x27;on&#x27;, !buy); }
+  $(&#x27;ordBuy&#x27;).hidden = !buy;
+  $(&#x27;ordSell&#x27;).hidden = buy;
+  const sym = $(&#x27;ordSym&#x27;).value.trim() || &#x27;XAUUSD&#x27;;
+  if ($(&#x27;trTitle&#x27;)) $(&#x27;trTitle&#x27;).textContent = (buy ? &#x27;Mua &#x27; : &#x27;Bán &#x27;) + sym;
+  ordDisarm();
+  ordSync();
+  ordSummary();
+}
+function ordKindSeg() {
+  for (const b of document.querySelectorAll(&#x27;#trKind button&#x27;)) b.classList.toggle(&#x27;on&#x27;, b.dataset.kind === ordKind());
+  if (XK_HOST) for (const b of XK_HOST.querySelectorAll(&#x27;#trKind button&#x27;)) b.classList.toggle(&#x27;on&#x27;, b.dataset.kind === ordKind());
+}
+// Nút −/+ cho giá đặt, SL, TP: mỗi bước 1 giá (10 pip với vàng). Ô trống thì lấy mốc từ giá hiện tại.
+function ordNudge(id, dir) {
+  const q = ordQuote();
+  const ref = ordKind() === &#x27;market&#x27; ? (q ? (ordSide === &#x27;BUY&#x27; ? q.ask : q.bid) : null) : ordNum(&#x27;ordPx&#x27;);
+  let v = ordNum(id);
+  if (!(v &gt; 0)) {
+    const base = id === &#x27;ordPx&#x27; ? (q ? (ordSide === &#x27;BUY&#x27; ? q.ask : q.bid) : null) : ref;
+    if (!(base &gt; 0)) { ordSay(&#x27;Chưa có giá: mở biểu đồ với nguồn VPS trước.&#x27;, &#x27;err&#x27;); return; }
+    const away = id === &#x27;ordSl&#x27; ? -10 : id === &#x27;ordTp&#x27; ? 20 : 0;    // SL mặc định cách 10 giá, TP 20 giá
+    v = base + (ordSide === &#x27;BUY&#x27; ? away : -away);
+  } else {
+    v += dir;
+  }
+  $(id).value = (Math.round(v * 100) / 100).toFixed(2);
+  $(id).dispatchEvent(new Event(&#x27;input&#x27;));
+}
+function ordSummary() {
+  if (!$(&#x27;ordSum&#x27;)) return;
+  const buy = ordSide === &#x27;BUY&#x27;, q = ordQuote();
+  const kind = ordKind(), vol = ordNum(&#x27;ordVol&#x27;), sl = ordNum(&#x27;ordSl&#x27;), tp = ordNum(&#x27;ordTp&#x27;);
+  const entry = kind === &#x27;market&#x27; ? (q ? (buy ? q.ask : q.bid) : null) : ordNum(&#x27;ordPx&#x27;);
+  const pip = d =&gt; Math.round(Math.abs(d) * 10) + &#x27; pip&#x27;;
+  const okSide = (lvl, above) =&gt; (above ? lvl &gt; entry : lvl &lt; entry);
+  $(&#x27;ordSlInfo&#x27;).textContent = sl &gt; 0 &amp;&amp; entry &gt; 0 ? (okSide(sl, !buy) ? pip(entry - sl) : &#x27;sai phía&#x27;) : &#x27;&#x27;;
+  $(&#x27;ordTpInfo&#x27;).textContent = tp &gt; 0 &amp;&amp; entry &gt; 0 ? (okSide(tp, buy) ? pip(tp - entry) : &#x27;sai phía&#x27;) : &#x27;&#x27;;
+  if ($(&#x27;ordPxInfo&#x27;)) $(&#x27;ordPxInfo&#x27;).textContent = kind !== &#x27;market&#x27; &amp;&amp; entry &gt; 0 &amp;&amp; q ? (entry &gt; (buy ? q.ask : q.bid) ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; giá hiện tại &#x27; + pip(entry - (buy ? q.ask : q.bid)) : &#x27;&#x27;;
+  // Tiền mất nếu chạm SL: theo thông số mã trên VPS nếu đã có, không thì ước 100 oz mỗi lô (vàng)
+  let risk = &#x27;&#x27;;
+  if (sl &gt; 0 &amp;&amp; entry &gt; 0 &amp;&amp; vol &gt; 0 &amp;&amp; okSide(sl, !buy)) {
+    const dist = Math.abs(entry - sl);
+    const per = symSpec &amp;&amp; symSpec.tick_size &gt; 0 ? dist / symSpec.tick_size * (symSpec.tick_value_loss || symSpec.tick_value) : dist * 100;
+    const ccy = (symSpec &amp;&amp; symSpec.currency) || (acctLast.account &amp;&amp; acctLast.account.currency) || &#x27;USD&#x27;;
+    const bal = (symSpec &amp;&amp; symSpec.balance) || (acctLast.account &amp;&amp; acctLast.account.balance) || 0;
+    risk = &#x27; · chạm SL mất &#x27; + (symSpec ? &#x27;&#x27; : &#x27;≈ &#x27;) + (vol * per).toFixed(2) + &#x27; &#x27; + ccy + (bal &gt; 0 ? &#x27; (&#x27; + (vol * per / bal * 100).toFixed(1) + &#x27;% số dư)&#x27; : &#x27;&#x27;);
+  }
+  const kindTxt = kind === &#x27;market&#x27; ? &#x27;thị trường&#x27; : kind.toUpperCase() + &#x27; @ &#x27; + (entry &gt; 0 ? entry : &#x27;—&#x27;);
+  $(&#x27;ordSum&#x27;).textContent = (buy ? &#x27;Mua &#x27; : &#x27;Bán &#x27;) + kindTxt + &#x27; · &#x27; + (vol &gt; 0 ? vol.toFixed(2) : &#x27;—&#x27;) + &#x27; lô&#x27; +
+    (entry &gt; 0 ? &#x27; · giá vào ≈ &#x27; + entry.toFixed(2) : &#x27;&#x27;) + (sl &gt; 0 ? &#x27; · SL &#x27; + sl : &#x27; · chưa có SL&#x27;) + (tp &gt; 0 ? &#x27; · TP &#x27; + tp : &#x27;&#x27;) + risk;
+  const conf = $(buy ? &#x27;ordBuyPx&#x27; : &#x27;ordSellPx&#x27;);
+  if (conf) conf.textContent = (vol &gt; 0 ? vol.toFixed(2) : &#x27;—&#x27;) + &#x27; lô · &#x27; + (kind === &#x27;market&#x27; ? &#x27;giá thị trường&#x27; : kindTxt);
+}
+function ordStore() {
+  const v = { sym: $(&#x27;ordSym&#x27;).value.trim(), vol: $(&#x27;ordVol&#x27;).value, max: $(&#x27;ordMax&#x27;).value, note: $(&#x27;ordNote&#x27;).value.trim() };
+  try { localStorage.setItem(ORD_KEY, JSON.stringify(v)); } catch (err) { /* không lưu được: vẫn dùng trong phiên */ }
+}
+function ordSay(text, kind) {
+  const el = $(&#x27;ordMsg&#x27;);
+  el.textContent = text;
+  el.className = &#x27;note ord-msg&#x27; + (kind ? &#x27; &#x27; + kind : &#x27;&#x27;);
+  const pm = $(&#x27;posMsg&#x27;);
+  if (pm &amp;&amp; posViewOn()) { pm.hidden = false; pm.textContent = text; pm.className = &#x27;note&#x27; + (kind ? &#x27; &#x27; + kind : &#x27;&#x27;); }
+}
+function posViewOn() {
+  try { return !!(XK_HOST &amp;&amp; XK_HOST.getElementById(&#x27;view-pos&#x27;).classList.contains(&#x27;on&#x27;)); } catch (err) { return false; }
+}
+function ordDisarm() {
+  clearTimeout(ordArmTimer);
+  ordArmTimer = 0;
+  ordArm = null;
+  $(&#x27;ordBuy&#x27;).classList.remove(&#x27;arm&#x27;);
+  $(&#x27;ordSell&#x27;).classList.remove(&#x27;arm&#x27;);
+  $(&#x27;ordBuy&#x27;).querySelector(&#x27;b&#x27;).textContent = &#x27;Mua&#x27;;
+  $(&#x27;ordSell&#x27;).querySelector(&#x27;b&#x27;).textContent = &#x27;Bán&#x27;;
+}
+function ordSync() {
+  const on = $(&#x27;ordEnable&#x27;).checked &amp;&amp; !ordBusy;
+  $(&#x27;ordBuy&#x27;).disabled = !on;
+  $(&#x27;ordSell&#x27;).disabled = !on;
+  if (!on) ordDisarm();
+  if (!$(&#x27;ordEnable&#x27;).checked &amp;&amp; !ordBusy) ordSay(&#x27;Đặt lệnh đang tắt: tích ô &quot;Cho phép đặt lệnh&quot; ở trên cùng khung này.&#x27;);
+  else if (on &amp;&amp; !ordArm) ordSay(&#x27;Nhập số lô và SL, rồi bấm nút &#x27; + (ordSide === &#x27;BUY&#x27; ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + &#x27; bên dưới để gửi.&#x27;);
+}
+// Giá cuối trên biểu đồ, chỉ dùng khi đang nhận nến live (nến demo/file có thể lệch xa giá thật)
+function ordChartPrice() {
+  if (!hasData || !BASE.length || !/^Live/.test(baseName)) return null;
+  const c = Number(BASE[BASE.length - 1].c);
+  return Number.isFinite(c) ? Math.round(c * 100) / 100 : null;
+}
+function ordNum(id) {
+  const raw = String($(id).value || &#x27;&#x27;).trim().replace(&#x27;,&#x27;, &#x27;.&#x27;);
+  if (!raw) return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : NaN;
+}
+// Trả về { order } nếu hợp lệ, hoặc { error }
+function ordRead(side) {
+  const cfg = acctStored();
+  const base = acctBase(cfg.url), token = String(cfg.token || &#x27;&#x27;);
+  if (!base || !token) return { error: &#x27;Chưa kết nối VPS. Nhập địa chỉ và token ở trên trước.&#x27; };
+  const symbol = $(&#x27;ordSym&#x27;).value.trim();   // giữ hoa/thường: Exness Standard dùng XAUUSDm
+  if (!/^[A-Za-z0-9._#-]{3,20}$/.test(symbol)) return { error: &#x27;Mã không hợp lệ.&#x27; };
+  const vol = ordNum(&#x27;ordVol&#x27;), max = ordNum(&#x27;ordMax&#x27;), sl = ordNum(&#x27;ordSl&#x27;), tp = ordNum(&#x27;ordTp&#x27;);
+  if (!(vol &gt; 0)) return { error: &#x27;Khối lượng phải lớn hơn 0.&#x27; };
+  if (Math.abs(vol * 100 - Math.round(vol * 100)) &gt; 1e-6) return { error: &#x27;Khối lượng chỉ lấy 2 số lẻ (bước 0.01).&#x27; };
+  if (!(max &gt; 0)) return { error: &#x27;Lot tối đa phải lớn hơn 0.&#x27; };
+  if (vol &gt; max + 1e-9) return { error: &#x27;Khối lượng &#x27; + vol + &#x27; vượt lot tối đa &#x27; + max + &#x27;.&#x27; };
+  if (sl === null) return { error: &#x27;Phải có SL.&#x27; };
+  if (!(sl &gt; 0)) return { error: &#x27;SL không hợp lệ.&#x27; };
+  if (tp !== null &amp;&amp; !(tp &gt; 0)) return { error: &#x27;TP không hợp lệ.&#x27; };
+  if (tp !== null) {
+    if (side === &#x27;BUY&#x27; &amp;&amp; !(tp &gt; sl)) return { error: &#x27;Lệnh BUY: TP phải cao hơn SL.&#x27; };
+    if (side === &#x27;SELL&#x27; &amp;&amp; !(tp &lt; sl)) return { error: &#x27;Lệnh SELL: TP phải thấp hơn SL.&#x27; };
+  }
+  const kind = ordKind(), live = ordChartPrice();
+  let px = live, where = &#x27;giá hiện tại&#x27;;
+  if (kind !== &#x27;market&#x27;) {
+    const entry = ordNum(&#x27;ordPx&#x27;);
+    if (!(entry &gt; 0)) return { error: &#x27;Lệnh chờ cần Giá đặt.&#x27; };
+    if (live !== null) {
+      // Limit: mua dưới / bán trên giá hiện tại. Stop: mua trên / bán dưới giá hiện tại.
+      const below = (kind === &#x27;limit&#x27;) === (side === &#x27;BUY&#x27;);
+      if (below &amp;&amp; !(entry &lt; live)) return { error: kind.toUpperCase() + &#x27; &#x27; + side + &#x27;: Giá đặt phải thấp hơn giá hiện tại &#x27; + live + &#x27;.&#x27; };
+      if (!below &amp;&amp; !(entry &gt; live)) return { error: kind.toUpperCase() + &#x27; &#x27; + side + &#x27;: Giá đặt phải cao hơn giá hiện tại &#x27; + live + &#x27;.&#x27; };
+    }
+    px = entry;
+    where = &#x27;giá đặt&#x27;;
+  }
+  if (px !== null) {
+    if (side === &#x27;BUY&#x27; &amp;&amp; !(sl &lt; px)) return { error: &#x27;Lệnh BUY: SL phải thấp hơn &#x27; + where + &#x27; &#x27; + px + &#x27;.&#x27; };
+    if (side === &#x27;SELL&#x27; &amp;&amp; !(sl &gt; px)) return { error: &#x27;Lệnh SELL: SL phải cao hơn &#x27; + where + &#x27; &#x27; + px + &#x27;.&#x27; };
+    if (tp !== null &amp;&amp; side === &#x27;BUY&#x27; &amp;&amp; !(tp &gt; px)) return { error: &#x27;Lệnh BUY: TP phải cao hơn &#x27; + where + &#x27; &#x27; + px + &#x27;.&#x27; };
+    if (tp !== null &amp;&amp; side === &#x27;SELL&#x27; &amp;&amp; !(tp &lt; px)) return { error: &#x27;Lệnh SELL: TP phải thấp hơn &#x27; + where + &#x27; &#x27; + px + &#x27;.&#x27; };
+  }
+  const note = $(&#x27;ordNote&#x27;).value.trim().replace(/[^\w .-]/g, &#x27;&#x27;).slice(0, 20);
+  const order = { symbol, side, volume: Math.round(vol * 100) / 100, sl, tp: tp === null ? 0 : tp, comment: note || &#x27;XIKE&#x27;, kind };
+  if (kind !== &#x27;market&#x27;) order.price = px;
+  return { base, token, px, order };
+}
+// Gửi POST tới VPS. Không tự thử lại: lỗi mạng có thể là lệnh đã khớp mà chưa kịp trả lời.
+async function ordPost(base, token, path, body) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() =&gt; ctl.abort(), 15000);
+  try {
+    const res = await fetch(base + path, {
+      method: &#x27;POST&#x27;, cache: &#x27;no-store&#x27;, signal: ctl.signal,
+      headers: { &#x27;X-Token&#x27;: token, &#x27;Content-Type&#x27;: &#x27;application/json&#x27; },
+      body: JSON.stringify(body)
+    });
+    const data = await res.json().catch(() =&gt; ({}));
+    if (res.status === 401) throw new Error(&#x27;Sai token.&#x27;);
+    if (res.status === 404 || res.status === 405) throw new Error(&#x27;VPS chưa có cổng &#x27; + path + &#x27;. Cần cập nhật code VPS.&#x27;);
+    if (!res.ok || data.ok === false) {
+      const why = data.error || data.comment || (&#x27;VPS trả lỗi &#x27; + res.status);
+      throw new Error(String(why) + (data.retcode ? &#x27; (mã &#x27; + data.retcode + &#x27;)&#x27; : &#x27;&#x27;) + &#x27;.&#x27;);
+    }
+    return data;
+  } catch (err) {
+    if (err.name === &#x27;AbortError&#x27;) throw new Error(&#x27;Hết thời gian chờ VPS. Lệnh CÓ THỂ đã khớp: xem lại Lệnh đang mở trước khi đặt lại.&#x27;);
+    if (err instanceof TypeError) throw new Error(&#x27;Không gửi được tới VPS. Lệnh CÓ THỂ đã tới VPS: xem lại Lệnh đang mở trước khi đặt lại.&#x27;);
+    throw err;
+  } finally { clearTimeout(timer); }
+}
+function ordId() {
+  const a = new Uint32Array(2);
+  (window.crypto || {}).getRandomValues ? crypto.getRandomValues(a) : (a[0] = Math.random() * 4e9, a[1] = Date.now());
+  return &#x27;xk&#x27; + a[0].toString(36) + a[1].toString(36);
+}
+async function ordClick(side) {
+  if (ordBusy) return;
+  if (!$(&#x27;ordEnable&#x27;).checked) { ordSay(&#x27;Tích ô &quot;Cho phép đặt lệnh&quot; ở trên cùng khung này trước.&#x27;, &#x27;err&#x27;); return; }
+  const r = ordRead(side);
+  if (r.error) { ordDisarm(); ordSay(r.error, &#x27;err&#x27;); return; }
+  const o = r.order;
+  // Khung đặt lệnh là bước xem lại: bấm nút xác nhận một lần là gửi (kèm quét vân tay nếu bật khoá)
+  ordArm = { side, sig: JSON.stringify(o), id: ordId() };
+  // Bấm lần hai: quét vân tay rồi gửi đúng một lần
+  const id = ordArm.id;
+  ordDisarm();
+  const kindTxt2 = o.kind === &#x27;market&#x27; ? &#x27;&#x27; : &#x27; &#x27; + o.kind.toUpperCase() + &#x27; @ &#x27; + o.price;
+  if ((await lockCheck(side + kindTxt2 + &#x27; &#x27; + o.volume.toFixed(2) + &#x27; lot &#x27; + o.symbol + &#x27; · SL &#x27; + o.sl)) !== true) return;
+  ordBusy = true;
+  ordSync();
+  ordSay(&#x27;Đang gửi lệnh &#x27; + (side === &#x27;BUY&#x27; ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + &#x27; &#x27; + o.volume.toFixed(2) + &#x27; lô...&#x27;);
+  try {
+    const d = await ordPost(r.base, r.token, &#x27;/order&#x27;, Object.assign({ client_id: id }, o));
+    const vn = side === &#x27;BUY&#x27; ? &#x27;Mua&#x27; : &#x27;Bán&#x27;;
+    if (o.kind !== &#x27;market&#x27;) ordSay(&#x27;Đã đặt lệnh chờ &#x27; + vn + &#x27; &#x27; + o.kind.toUpperCase() + &#x27; &#x27; + o.volume.toFixed(2) + &#x27; lô @ &#x27; + o.price + (d.ticket ? &#x27; · #&#x27; + d.ticket : &#x27;&#x27;) + &#x27;. Xem ở 💼 Vị thế → Đang chờ.&#x27;, &#x27;ok&#x27;);
+    else ordSay(&#x27;Đã khớp &#x27; + vn + &#x27; &#x27; + o.volume.toFixed(2) + &#x27; lô&#x27; + (d.price ? &#x27; giá &#x27; + d.price : &#x27;&#x27;) + (d.ticket ? &#x27; · #&#x27; + d.ticket : &#x27;&#x27;) + &#x27;. Xem ở 💼 Vị thế.&#x27;, &#x27;ok&#x27;);
+    $(&#x27;ordSl&#x27;).value = &#x27;&#x27;;
+    $(&#x27;ordTp&#x27;).value = &#x27;&#x27;;
+    say(&#x27;Đã đặt lệnh &#x27; + side + (d.ticket ? &#x27; #&#x27; + d.ticket : &#x27;&#x27;));
+  } catch (err) {
+    ordSay(&#x27;Không đặt được lệnh: &#x27; + (err.message || &#x27;Lỗi không rõ.&#x27;), &#x27;err&#x27;);
+  } finally {
+    ordBusy = false;
+    $(&#x27;ordBuy&#x27;).disabled = $(&#x27;ordSell&#x27;).disabled = !$(&#x27;ordEnable&#x27;).checked;
+    acctRefresh();
+  }
+}
+// Đóng một lệnh đang mở theo ticket (bấm 2 lần trong 6 giây)
+let closeArm = 0, closeArmTimer = 0;
+async function ordCloseClick(bt, ticket) {
+  if (ordBusy || !$(&#x27;ordEnable&#x27;).checked) return;
+  if (closeArm !== ticket) {
+    closeArm = ticket;
+    bt.textContent = &#x27;Xác nhận đóng&#x27;;
+    clearTimeout(closeArmTimer);
+    closeArmTimer = setTimeout(() =&gt; { closeArm = 0; bt.textContent = &#x27;Đóng&#x27;; }, ORD_ARM_MS);
+    return;
+  }
+  clearTimeout(closeArmTimer);
+  closeArm = 0;
+  const cfg = acctStored();
+  const base = acctBase(cfg.url), token = String(cfg.token || &#x27;&#x27;);
+  if (!base || !token) { ordSay(&#x27;Chưa kết nối VPS.&#x27;, &#x27;err&#x27;); return; }
+  ordBusy = true;
+  ordSync();
+  bt.disabled = true;
+  bt.textContent = &#x27;Đang đóng...&#x27;;
+  try {
+    const d = await ordPost(base, token, &#x27;/close&#x27;, { ticket, client_id: ordId() });
+    ordSay(&#x27;Đã đóng lệnh #&#x27; + ticket + (d.price ? &#x27; giá &#x27; + d.price : &#x27;&#x27;) + &#x27;.&#x27;, &#x27;ok&#x27;);
+  } catch (err) {
+    ordSay(&#x27;Không đóng được #&#x27; + ticket + &#x27;: &#x27; + (err.message || &#x27;Lỗi không rõ.&#x27;), &#x27;err&#x27;);
+  } finally {
+    ordBusy = false;
+    $(&#x27;ordBuy&#x27;).disabled = $(&#x27;ordSell&#x27;).disabled = !$(&#x27;ordEnable&#x27;).checked;
+    acctRefresh();
+  }
+}
+
+/* ===== Loại lệnh (thị trường / Limit / Stop) và tính lot theo % rủi ro ===== */
+function ordKind() {
+  const el = $(&#x27;ordKind&#x27;);
+  const v = el ? el.value : &#x27;market&#x27;;
+  return v === &#x27;limit&#x27; || v === &#x27;stop&#x27; ? v : &#x27;market&#x27;;
+}
+function ordKindChange() {
+  $(&#x27;ordPxWrap&#x27;).hidden = ordKind() === &#x27;market&#x27;;
+  if (ordArm) { ordDisarm(); ordSay(&#x27;Đã đổi loại lệnh: bấm lại BUY hoặc SELL.&#x27;); }
+}
+function vpsConn() {
+  const cfg = acctStored();
+  const base = acctBase(cfg.url), token = String(cfg.token || &#x27;&#x27;);
+  return base &amp;&amp; token ? { base, token } : null;
+}
+let symSpec = null, symSpecAt = 0;
+async function ordCalcLot() {
+  const out = $(&#x27;ordCalcMsg&#x27;);
+  const show = (t, kind) =&gt; { out.hidden = false; out.textContent = t; out.className = &#x27;note&#x27; + (kind ? &#x27; &#x27; + kind : &#x27;&#x27;); };
+  const risk = ordNum(&#x27;ordRisk&#x27;), sl = ordNum(&#x27;ordSl&#x27;);
+  const entry = ordKind() === &#x27;market&#x27; ? ordChartPrice() : ordNum(&#x27;ordPx&#x27;);
+  if (!(risk &gt; 0 &amp;&amp; risk &lt;= 20)) { show(&#x27;Rủi ro % phải từ 0.1 đến 20.&#x27;, &#x27;err&#x27;); return; }
+  if (!(sl &gt; 0)) { show(&#x27;Nhập SL trước rồi bấm Tính lot.&#x27;, &#x27;err&#x27;); return; }
+  if (!(entry &gt; 0)) { show(ordKind() === &#x27;market&#x27; ? &#x27;Chưa có giá live: chọn nguồn Exness/MT5 qua VPS trong Cài đặt.&#x27; : &#x27;Nhập Giá đặt của lệnh chờ trước.&#x27;, &#x27;err&#x27;); return; }
+  const dist = Math.abs(entry - sl);
+  if (!(dist &gt; 0)) { show(&#x27;SL trùng giá vào lệnh.&#x27;, &#x27;err&#x27;); return; }
+  const c = vpsConn();
+  let spec = null, note = &#x27;&#x27;;
+  if (c) {
+    try {
+      if (!symSpec || Date.now() - symSpecAt &gt; 60000) {
+        symSpec = await acctGet(c.base, c.token, &#x27;/symbol?symbol=&#x27; + encodeURIComponent($(&#x27;ordSym&#x27;).value.trim()));
+        symSpecAt = Date.now();
+      }
+      spec = symSpec;
+    } catch (err) { spec = null; }
+  }
+  let balance = spec ? Number(spec.balance) : Number(acctLast.account &amp;&amp; acctLast.account.balance);
+  const ccy = (spec &amp;&amp; spec.currency) || (acctLast.account &amp;&amp; acctLast.account.currency) || &#x27;USD&#x27;;
+  let lossPerLot, step = 0.01, vmin = 0.01, vmax = Infinity;
+  if (spec &amp;&amp; spec.tick_size &gt; 0 &amp;&amp; spec.tick_value_loss &gt; 0) {
+    lossPerLot = dist / spec.tick_size * spec.tick_value_loss;
+    step = spec.volume_step || 0.01; vmin = spec.volume_min || 0.01; vmax = Math.min(spec.volume_max || Infinity, spec.max_lot || Infinity);
+  } else {
+    lossPerLot = dist * 100;            // vàng: 1 lot = 100 oz
+    note = &#x27; (ước tính theo vàng 100 oz/lot)&#x27;;
+  }
+  if (!(balance &gt; 0)) { show(&#x27;Chưa đọc được số dư tài khoản: kết nối VPS ở Cài đặt.&#x27;, &#x27;err&#x27;); return; }
+  const riskMoney = balance * risk / 100;
+  let lot = Math.floor(riskMoney / lossPerLot / step + 1e-9) * step;
+  const maxUser = ordNum(&#x27;ordMax&#x27;);
+  if (maxUser &gt; 0) vmax = Math.min(vmax, maxUser);
+  if (lot &lt; vmin) {
+    const r1 = vmin * lossPerLot;
+    show(&#x27;Rủi ro &#x27; + risk + &#x27;% = &#x27; + riskMoney.toFixed(2) + &#x27; &#x27; + ccy + &#x27; quá nhỏ cho SL cách &#x27; + dist.toFixed(2) + &#x27;. Lot nhỏ nhất &#x27; + vmin + &#x27; sẽ mất &#x27; + r1.toFixed(2) + &#x27; &#x27; + ccy + &#x27; (&#x27; + (r1 / balance * 100).toFixed(1) + &#x27;% số dư) nếu chạm SL.&#x27; + note, &#x27;err&#x27;);
+    return;
+  }
+  let capped = &#x27;&#x27;;
+  if (lot &gt; vmax) { lot = Math.floor(vmax / step + 1e-9) * step; capped = &#x27; · đã giới hạn ở lot tối đa &#x27; + vmax; }
+  lot = Math.round(lot * 100) / 100;
+  $(&#x27;ordVol&#x27;).value = lot.toFixed(2);
+  $(&#x27;ordVol&#x27;).dispatchEvent(new Event(&#x27;input&#x27;));
+  ordStore();
+  show(&#x27;Số dư &#x27; + balance.toFixed(2) + &#x27; &#x27; + ccy + &#x27; · rủi ro &#x27; + risk + &#x27;% = &#x27; + riskMoney.toFixed(2) + &#x27; &#x27; + ccy + &#x27; · SL cách &#x27; + dist.toFixed(2) +
+    &#x27; → &#x27; + lot.toFixed(2) + &#x27; lot (mất khoảng &#x27; + (lot * lossPerLot).toFixed(2) + &#x27; &#x27; + ccy + &#x27; nếu chạm SL)&#x27; + capped + note, &#x27;ok&#x27;);
+}
+
+/* ===== Quản lý lệnh đang mở: sửa SL/TP, hoà vốn, đóng một nửa, đóng; huỷ lệnh chờ ===== */
+let posArm = { key: &#x27;&#x27;, btn: null, label: &#x27;&#x27;, t: 0 };
+// Bấm lần đầu: nút chuyển sang &quot;Xác nhận&quot;; bấm lần hai trong 6 giây: trả true để thực hiện
+function armOnce(bt, key, label) {
+  if (posArm.key === key &amp;&amp; posArm.btn === bt) {
+    clearTimeout(posArm.t);
+    posArm = { key: &#x27;&#x27;, btn: null, label: &#x27;&#x27;, t: 0 };
+    return true;
+  }
+  if (posArm.btn) { posArm.btn.classList.remove(&#x27;arm&#x27;); posArm.btn.textContent = posArm.label; }
+  clearTimeout(posArm.t);
+  const old = bt.textContent;
+  posArm = { key, btn: bt, label: old, t: setTimeout(() =&gt; { bt.classList.remove(&#x27;arm&#x27;); bt.textContent = old; posArm = { key: &#x27;&#x27;, btn: null, label: &#x27;&#x27;, t: 0 }; }, ORD_ARM_MS) };
+  bt.classList.add(&#x27;arm&#x27;);
+  bt.textContent = label;
+  return false;
+}
+/* ===== 🔒 Khoá vân tay trước khi gửi lệnh ===== */
+const LOCK_KEY = &#x27;xike-lock-v1&#x27;;
+let lockOkUntil = 0;              // vừa quét xong: 30 giây sau không hỏi lại (thao tác nhiều lệnh liền nhau)
+function lockOn() {
+  try { return localStorage.getItem(LOCK_KEY) !== &#x27;0&#x27;; } catch (err) { return true; }
+}
+const LOCK_MSG = {
+  fail: &#x27;Chưa quét vân tay: lệnh không được gửi.&#x27;,
+  timeout: &#x27;Hết thời gian quét vân tay: lệnh không được gửi.&#x27;,
+  none: &#x27;Điện thoại chưa cài vân tay hoặc mã khoá màn hình, nên không khoá được. Cài trong Cài đặt điện thoại → Bảo mật, hoặc tắt ô 🔒 trong mục Tuỳ chọn.&#x27;,
+  nosupport: &#x27;App chưa có khoá vân tay (cần MainActivity.kt bản mới và build lại APK). Tạm thời tắt ô 🔒 trong mục Tuỳ chọn để đặt lệnh.&#x27;
+};
+// true = được phép gửi. force = bỏ qua 30 giây miễn hỏi.
+async function lockCheck(reason, force) {
+  if (!lockOn()) return true;
+  if (!force &amp;&amp; Date.now() &lt; lockOkUntil) return true;
+  let r = &#x27;nosupport&#x27;;
+  try { r = await window.parent.xkAuth(reason); } catch (err) { r = &#x27;nosupport&#x27;; }
+  if (r === &#x27;ok&#x27;) { lockOkUntil = Date.now() + 30000; return true; }
+  ordSay(LOCK_MSG[r] || LOCK_MSG.fail, &#x27;err&#x27;);
+  return r;
+}
+function lockBind() {
+  const el = $(&#x27;ordLock&#x27;);
+  if (!el) return;
+  el.checked = lockOn();
+  el.addEventListener(&#x27;change&#x27;, async () =&gt; {
+    if (el.checked) {
+      try { localStorage.setItem(LOCK_KEY, &#x27;1&#x27;); } catch (err) { /* bỏ qua */ }
+      ordSay(&#x27;Đã bật khoá: mỗi lần gửi lệnh phải quét vân tay.&#x27;, &#x27;ok&#x27;);
+      return;
+    }
+    // Tắt khoá cũng phải quét vân tay (trừ khi máy/app không hỗ trợ khoá thì không có gì để bảo vệ)
+    el.checked = true;
+    const r = await lockCheck(&#x27;Tắt khoá vân tay khi đặt lệnh&#x27;, true);
+    if (r === true || r === &#x27;nosupport&#x27; || r === &#x27;none&#x27;) {
+      try { localStorage.setItem(LOCK_KEY, &#x27;0&#x27;); } catch (err) { /* bỏ qua */ }
+      el.checked = false;
+      ordSay(&#x27;Đã tắt khoá vân tay khi gửi lệnh.&#x27;, &#x27;ok&#x27;);
+    }
+  });
+}
+async function posPost(path, body, okText) {
+  const c = vpsConn();
+  if (!c) { ordSay(&#x27;Chưa kết nối VPS.&#x27;, &#x27;err&#x27;); return false; }
+  if (ordBusy) return false;
+  const what = { &#x27;/close&#x27;: &#x27;Đóng lệnh&#x27;, &#x27;/modify&#x27;: &#x27;Sửa SL/TP&#x27;, &#x27;/cancel&#x27;: &#x27;Huỷ lệnh chờ&#x27; }[path] || &#x27;Gửi lệnh&#x27;;
+  if ((await lockCheck(what + (body.ticket ? &#x27; #&#x27; + body.ticket : &#x27;&#x27;))) !== true) return false;
+  ordBusy = true;
+  ordSync();
+  try {
+    const d = await ordPost(c.base, c.token, path, Object.assign({ client_id: ordId() }, body));
+    ordSay(okText(d), &#x27;ok&#x27;);
+    for (const id of [&#x27;acctPos&#x27;, &#x27;tradePos&#x27;]) { const bx = $(id); if (bx) bx.querySelectorAll(&#x27;.pos-edit&#x27;).forEach(x =&gt; x.remove()); }
+    return true;
+  } catch (err) {
+    ordSay(err.message || &#x27;Lỗi không rõ.&#x27;, &#x27;err&#x27;);
+    return false;
+  } finally {
+    ordBusy = false;
+    $(&#x27;ordBuy&#x27;).disabled = $(&#x27;ordSell&#x27;).disabled = !$(&#x27;ordEnable&#x27;).checked;
+    acctRefresh();
+  }
+}
+function posActions(row, o, tk) {
+  const acts = document.createElement(&#x27;div&#x27;);
+  acts.className = &#x27;pos-acts&#x27;;
+  const mk = (txt, cls, fn) =&gt; {
+    const b = document.createElement(&#x27;button&#x27;);
+    b.type = &#x27;button&#x27;;
+    b.textContent = txt;
+    if (cls) b.className = cls;
+    b.addEventListener(&#x27;click&#x27;, (e) =&gt; { e.stopPropagation(); fn(b); });
+    acts.appendChild(b);
+    return b;
+  };
+  mk(&#x27;✏️ SL/TP&#x27;, &#x27;&#x27;, () =&gt; {
+    const old = row.querySelector(&#x27;.pos-edit&#x27;);
+    if (old) { old.remove(); return; }
+    const ed = document.createElement(&#x27;div&#x27;);
+    ed.className = &#x27;pos-edit&#x27;;
+    ed.innerHTML = &#x27;&lt;input inputmode=&quot;decimal&quot; placeholder=&quot;SL&quot;&gt;&lt;input inputmode=&quot;decimal&quot; placeholder=&quot;TP (trống = bỏ)&quot;&gt;&lt;button type=&quot;button&quot;&gt;Lưu&lt;/button&gt;&#x27;;
+    const [iSl, iTp] = ed.querySelectorAll(&#x27;input&#x27;), save = ed.querySelector(&#x27;button&#x27;);
+    iSl.value = Number(o.sl) ? o.sl : &#x27;&#x27;;
+    iTp.value = Number(o.tp) ? o.tp : &#x27;&#x27;;
+    save.addEventListener(&#x27;click&#x27;, () =&gt; {
+      const sl = Number(String(iSl.value).replace(&#x27;,&#x27;, &#x27;.&#x27;)), tp = String(iTp.value).trim() ? Number(String(iTp.value).replace(&#x27;,&#x27;, &#x27;.&#x27;)) : 0;
+      if (!(sl &gt; 0)) { ordSay(&#x27;SL là bắt buộc.&#x27;, &#x27;err&#x27;); return; }
+      if (!Number.isFinite(tp) || tp &lt; 0) { ordSay(&#x27;TP không hợp lệ.&#x27;, &#x27;err&#x27;); return; }
+      if (!armOnce(save, &#x27;mod&#x27; + tk, &#x27;Xác nhận&#x27;)) { ordSay(&#x27;Bấm Xác nhận để đổi #&#x27; + tk + &#x27;: SL &#x27; + sl + &#x27; · TP &#x27; + (tp || &#x27;—&#x27;) + &#x27;.&#x27;); return; }
+      posPost(&#x27;/modify&#x27;, { ticket: tk, sl, tp }, () =&gt; &#x27;Đã đổi #&#x27; + tk + &#x27;: SL &#x27; + sl + &#x27; · TP &#x27; + (tp || &#x27;—&#x27;) + &#x27;.&#x27;);
+    });
+    row.appendChild(ed);
+    iSl.focus();
+  });
+  mk(&#x27;⚖️ Hoà vốn&#x27;, &#x27;&#x27;, (b) =&gt; {
+    const sl = Number(o.price_open);
+    if (!armOnce(b, &#x27;be&#x27; + tk, &#x27;Xác nhận&#x27;)) { ordSay(&#x27;Bấm Xác nhận để dời SL #&#x27; + tk + &#x27; về giá vào &#x27; + sl + &#x27; (giá phải đang có lãi).&#x27;); return; }
+    posPost(&#x27;/modify&#x27;, { ticket: tk, sl, tp: Number(o.tp) || 0 }, () =&gt; &#x27;Đã dời SL #&#x27; + tk + &#x27; về hoà vốn &#x27; + sl + &#x27;.&#x27;);
+  });
+  const half = Math.floor(Number(o.volume) / 2 * 100 + 1e-9) / 100;
+  if (half &gt;= 0.01) {
+    mk(&#x27;✂️ Đóng ½&#x27;, &#x27;&#x27;, (b) =&gt; {
+      if (!armOnce(b, &#x27;half&#x27; + tk, &#x27;Xác nhận&#x27;)) { ordSay(&#x27;Bấm Xác nhận để đóng &#x27; + half.toFixed(2) + &#x27; lot của #&#x27; + tk + &#x27;.&#x27;); return; }
+      posPost(&#x27;/close&#x27;, { ticket: tk, volume: half }, (d) =&gt; &#x27;Đã đóng &#x27; + half.toFixed(2) + &#x27; lot #&#x27; + tk + (d.price ? &#x27; giá &#x27; + d.price : &#x27;&#x27;) + &#x27;.&#x27;);
+    });
+  }
+  mk(&#x27;🤖 AI&#x27;, &#x27;&#x27;, () =&gt; aiAskPos(o, false));
+  mk(&#x27;Đóng&#x27;, &#x27;danger&#x27;, (b) =&gt; {
+    if (!armOnce(b, &#x27;cl&#x27; + tk, &#x27;Xác nhận đóng&#x27;)) { ordSay(&#x27;Bấm Xác nhận đóng để đóng hết #&#x27; + tk + &#x27;.&#x27;); return; }
+    posPost(&#x27;/close&#x27;, { ticket: tk }, (d) =&gt; &#x27;Đã đóng lệnh #&#x27; + tk + (d.price ? &#x27; giá &#x27; + d.price : &#x27;&#x27;) + &#x27;.&#x27;);
+  });
+  row.appendChild(acts);
+}
+function ordersRender(list) {
+  const box = $(&#x27;tradeOrders&#x27;);
+  if (!box) return;
+  box.textContent = &#x27;&#x27;;
+  if ($(&#x27;posNPend&#x27;)) $(&#x27;posNPend&#x27;).textContent = list &amp;&amp; list.length ? String(list.length) : &#x27;&#x27;;
+  if (!list || !list.length) { acctEmpty(box, list ? &#x27;Không có lệnh chờ.&#x27; : &#x27;Chưa đọc được lệnh chờ từ VPS.&#x27;); return; }
+  for (const o of list) {
+    const card = document.createElement(&#x27;div&#x27;);
+    card.className = &#x27;pcard pend&#x27;;
+    card.dataset.tk = String(o.ticket);
+    const buy = /BUY/.test(o.type);
+    card.innerHTML = &#x27;&lt;div class=&quot;pc-top&quot;&gt;&lt;span class=&quot;pc-sym&quot;&gt;&lt;/span&gt;&lt;span class=&quot;pc-side&quot;&gt;&lt;/span&gt;&lt;span class=&quot;pc-lot&quot;&gt;&lt;/span&gt;&lt;/div&gt;&#x27; +
+      &#x27;&lt;div class=&quot;pc-mid&quot;&gt;Chờ khớp ở &lt;b&gt;&lt;/b&gt;&lt;/div&gt;&lt;div class=&quot;pc-sltp&quot;&gt;&lt;span&gt;SL &lt;b&gt;&lt;/b&gt;&lt;/span&gt;&lt;span&gt;TP &lt;b&gt;&lt;/b&gt;&lt;/span&gt;&lt;span&gt;&lt;/span&gt;&lt;/div&gt;&#x27;;
+    card.querySelector(&#x27;.pc-sym&#x27;).textContent = o.symbol;
+    card.querySelector(&#x27;.pc-side&#x27;).textContent = (buy ? &#x27;Mua &#x27; : &#x27;Bán &#x27;) + String(o.kind || &#x27;&#x27;).toUpperCase();
+    card.querySelector(&#x27;.pc-lot&#x27;).textContent = Number(o.volume).toFixed(2) + &#x27; lô&#x27;;
+    card.querySelector(&#x27;.pc-mid b&#x27;).textContent = o.price;
+    const sb = card.querySelectorAll(&#x27;.pc-sltp b&#x27;);
+    sb[0].textContent = Number(o.sl) ? o.sl : &#x27;—&#x27;;
+    sb[1].textContent = Number(o.tp) ? o.tp : &#x27;—&#x27;;
+    card.querySelector(&#x27;.pc-sltp span:last-child&#x27;).textContent = &#x27;#&#x27; + o.ticket;
+    const tk = Number(o.ticket);
+    if ($(&#x27;ordEnable&#x27;).checked &amp;&amp; tk &gt; 0) {
+      const acts = document.createElement(&#x27;div&#x27;);
+      acts.className = &#x27;pos-acts&#x27;;
+      const b = document.createElement(&#x27;button&#x27;);
+      b.type = &#x27;button&#x27;;
+      b.className = &#x27;danger&#x27;;
+      b.textContent = &#x27;Huỷ lệnh chờ&#x27;;
+      b.addEventListener(&#x27;click&#x27;, () =&gt; {
+        if (!armOnce(b, &#x27;cx&#x27; + tk, &#x27;Xác nhận huỷ&#x27;)) { ordSay(&#x27;Bấm Xác nhận huỷ để huỷ lệnh chờ #&#x27; + tk + &#x27;.&#x27;); return; }
+        posPost(&#x27;/cancel&#x27;, { ticket: tk }, () =&gt; &#x27;Đã huỷ lệnh chờ #&#x27; + tk + &#x27;.&#x27;);
+      });
+      acts.appendChild(b);
+      card.appendChild(acts);
+    }
+    box.appendChild(card);
+  }
+}
+async function ordersRefresh() {
+  const c = vpsConn();
+  if (!c) { ordersRender(null); return; }
+  try { ordersRender(await acctGet(c.base, c.token, &#x27;/orders&#x27;)); }
+  catch (err) { ordersRender(null); }       // VPS bản cũ chưa có /orders: bỏ qua
+}
+
+/* ===== Cảnh báo về điện thoại (ntfy), cài đặt trong thẻ Cảnh báo ===== */
+const AL_KEY = &#x27;xike-ntfy-v1&#x27;;   // tên kênh và máy chủ ntfy, dùng để tự nhận địa chỉ VPS mới
+let alCfg = null, alAt = 0, alBusy = false;
+function newsViewOn() {
+  try { return !!(XK_HOST &amp;&amp; XK_HOST.getElementById(&#x27;view-news&#x27;).classList.contains(&#x27;on&#x27;)); } catch (err) { return false; }
+}
+function alSay(t, kind) {
+  const nm = $(&#x27;newsMsg&#x27;);
+  if (nm &amp;&amp; newsViewOn()) { nm.hidden = !t; nm.textContent = t; nm.className = &#x27;note &#x27; + (kind || &#x27;info&#x27;); }
+  const el = $(&#x27;alMsg&#x27;);
+  if (!el) return;
+  el.textContent = t;
+  el.className = &#x27;note &#x27; + (kind || &#x27;info&#x27;);
+}
+function alRender() {
+  if (!alCfg || !$(&#x27;alTopic&#x27;)) return;
+  $(&#x27;alTopic&#x27;).textContent = alCfg.topic || &#x27;—&#x27;;
+  $(&#x27;alPos&#x27;).checked = !!alCfg.positions;
+  const s = alCfg.signals || {};
+  $(&#x27;alSig&#x27;).checked = !!s.on;
+  $(&#x27;alTf&#x27;).value = s.tf || &#x27;M15&#x27;;
+  $(&#x27;alEma&#x27;).checked = !!s.ema;
+  $(&#x27;alTrix&#x27;).checked = !!s.trix;
+  $(&#x27;alStoch&#x27;).checked = !!s.stoch;
+  if ($(&#x27;alWatch&#x27;)) {
+    const wt = alCfg.watch || {};
+    $(&#x27;alWatch&#x27;).checked = wt.on !== false;
+    $(&#x27;alWatchTp&#x27;).checked = wt.tp !== false;
+    $(&#x27;alWatchRev&#x27;).checked = wt.rev !== false;
+    $(&#x27;alWatchPct&#x27;).value = String(wt.tp_pct || 80);
+    $(&#x27;alWatchTf&#x27;).value = wt.tf || &#x27;M15&#x27;;
+    $(&#x27;alWatchAI&#x27;).checked = watchAiOn();
+  }
+  trRender();
+  const box = $(&#x27;alList&#x27;);
+  box.textContent = &#x27;&#x27;;
+  for (const p of alCfg.price || []) {
+    const r = document.createElement(&#x27;div&#x27;);
+    r.className = &#x27;acct-pos-row al-row&#x27;;
+    const t = document.createElement(&#x27;span&#x27;);
+    t.textContent = p.symbol + &#x27; &#x27; + (p.dir === &#x27;up&#x27; ? &#x27;▲ lên tới &#x27; : &#x27;▼ xuống tới &#x27;) + p.level + (p.note ? &#x27; · &#x27; + p.note : &#x27;&#x27;);
+    const b = document.createElement(&#x27;button&#x27;);
+    b.type = &#x27;button&#x27;;
+    b.className = &#x27;ord-close danger&#x27;;
+    b.textContent = &#x27;Xoá&#x27;;
+    b.addEventListener(&#x27;click&#x27;, () =&gt; alPost({ del_price: p.id }, &#x27;Đã xoá cảnh báo &#x27; + p.level + &#x27;.&#x27;));
+    r.append(t, b);
+    box.appendChild(r);
+  }
+  if (!(alCfg.price || []).length) { const e = document.createElement(&#x27;p&#x27;); e.className = &#x27;note&#x27;; e.textContent = &#x27;Chưa có mức giá nào.&#x27;; box.appendChild(e); }
+  newsRender();
+  const err = alCfg.last_error ? &#x27; · lỗi gửi gần nhất: &#x27; + alCfg.last_error : &#x27;&#x27;;
+  alSay(&#x27;Đã gửi &#x27; + (alCfg.sent || 0) + &#x27; thông báo từ lúc cầu nối chạy&#x27; + err + &#x27;.&#x27;, alCfg.last_error ? &#x27;warn&#x27; : &#x27;ok&#x27;);
+}
+function alRemember() {
+  if (!alCfg || !alCfg.topic) return;
+  try { localStorage.setItem(AL_KEY, JSON.stringify({ topic: alCfg.topic, server: alCfg.server || &#x27;https://ntfy.sh&#x27; })); } catch (err) { /* bỏ qua */ }
+  alAppSync(false);
+}
+/* ===== 📰 Tin kinh tế mạnh: danh sách trong thẻ Cảnh báo và dòng cảnh báo ở khung Đặt lệnh ===== */
+function newsName(e) { return (e.vi ? e.vi + &#x27; (&#x27; + e.title + &#x27;)&#x27; : e.title); }
+function newsRender() {
+  if (!alCfg || !$(&#x27;alNews&#x27;)) return;
+  const n = alCfg.news || {};
+  $(&#x27;alNews&#x27;).checked = !!n.on;
+  $(&#x27;alNewsBefore&#x27;).value = String(n.before || 30);
+  $(&#x27;alNewsImpact&#x27;).value = n.impact === &#x27;Medium&#x27; ? &#x27;Medium&#x27; : &#x27;High&#x27;;
+  $(&#x27;alNewsCur&#x27;).value = n.currency === &#x27;ALL&#x27; ? &#x27;ALL&#x27; : &#x27;USD&#x27;;
+  const list = alCfg.news_list || [], box = $(&#x27;alNewsList&#x27;), now = Date.now() / 1000;
+  box.textContent = &#x27;&#x27;;
+  const left = (t) =&gt; {
+    const m = Math.round((t - now) / 60);
+    if (m &lt;= 0) return m &gt; -30 ? &#x27;vừa ra &#x27; + Math.max(1, -m) + &#x27; phút trước&#x27; : &#x27;đã ra&#x27;;
+    if (m &lt; 60) return &#x27;còn &#x27; + m + &#x27; phút&#x27;;
+    const h = Math.floor(m / 60), r = m % 60;
+    return &#x27;còn &#x27; + (h &gt;= 24 ? Math.floor(h / 24) + &#x27; ngày &#x27; + (h % 24) + &#x27; giờ&#x27; : h + &#x27; giờ&#x27; + (r ? &#x27; &#x27; + r + &#x27; phút&#x27; : &#x27;&#x27;));
+  };
+  // Tin mạnh sắp ra gần nhất: ô đếm ngược ở trên cùng
+  const nx = list.find(e =&gt; e.impact === &#x27;High&#x27; &amp;&amp; e.t &gt; now - 300);
+  const nn = $(&#x27;newsNext&#x27;);
+  if (nn) {
+    nn.hidden = !nx;
+    nn.textContent = &#x27;&#x27;;
+    if (nx) {
+      const mk = (cls, t) =&gt; { const d = document.createElement(&#x27;div&#x27;); d.className = cls; d.textContent = t; nn.appendChild(d); };
+      mk(&#x27;nn-in&#x27;, &#x27;Tin mạnh tiếp theo · &#x27; + fmtTs(nx.t, &#x27;dhm&#x27;) + &#x27; · &#x27; + nx.country);
+      mk(&#x27;nn-count&#x27;, left(nx.t));
+      mk(&#x27;nn-name&#x27;, newsName(nx));
+      mk(&#x27;nn-sub&#x27;, (nx.forecast ? &#x27;Dự báo &#x27; + nx.forecast : &#x27;Chưa có dự báo&#x27;) + (nx.previous ? &#x27; · kỳ trước &#x27; + nx.previous : &#x27;&#x27;) + &#x27;. Giá vàng có thể nhảy mạnh: cân nhắc không vào lệnh mới quanh giờ này.&#x27;);
+    }
+  }
+  let day = &#x27;&#x27;;
+  for (const e of list.slice(0, 30)) {
+    const d = fmtTs(e.t, &#x27;dm&#x27;);
+    if (d !== day) {
+      day = d;
+      const h = document.createElement(&#x27;div&#x27;);
+      h.className = &#x27;news-day&#x27;;
+      const dt = new Date((e.t + S.tz * 3600) * 1000), wd = [&#x27;Chủ nhật&#x27;, &#x27;Thứ Hai&#x27;, &#x27;Thứ Ba&#x27;, &#x27;Thứ Tư&#x27;, &#x27;Thứ Năm&#x27;, &#x27;Thứ Sáu&#x27;, &#x27;Thứ Bảy&#x27;][dt.getUTCDay()];
+      h.textContent = wd + &#x27;, &#x27; + d;
+      box.appendChild(h);
+    }
+    const r = document.createElement(&#x27;div&#x27;);
+    r.className = &#x27;news-item &#x27; + (e.impact === &#x27;High&#x27; ? &#x27;high&#x27; : &#x27;medium&#x27;) + (e.t &lt; now - 1800 ? &#x27; past&#x27; : &#x27;&#x27;);
+    r.innerHTML = &#x27;&lt;div&gt;&lt;div class=&quot;ni-time&quot;&gt;&lt;/div&gt;&lt;span class=&quot;ni-dot&quot;&gt;&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;div class=&quot;ni-name&quot;&gt;&lt;/div&gt;&lt;div class=&quot;ni-sub&quot;&gt;&lt;/div&gt;&lt;div class=&quot;ni-when&quot;&gt;&lt;/div&gt;&lt;/div&gt;&#x27;;
+    r.querySelector(&#x27;.ni-time&#x27;).textContent = fmtTs(e.t, &#x27;hm&#x27;);
+    r.querySelector(&#x27;.ni-name&#x27;).textContent = newsName(e);
+    r.querySelector(&#x27;.ni-sub&#x27;).textContent = e.country + (e.impact === &#x27;High&#x27; ? &#x27; · tin mạnh&#x27; : &#x27; · tin vừa&#x27;) + (e.forecast ? &#x27; · dự báo &#x27; + e.forecast : &#x27;&#x27;) + (e.previous ? &#x27; · kỳ trước &#x27; + e.previous : &#x27;&#x27;);
+    r.querySelector(&#x27;.ni-when&#x27;).textContent = left(e.t);
+    box.appendChild(r);
+  }
+  if (!list.length) { const p = document.createElement(&#x27;p&#x27;); p.className = &#x27;note&#x27;; p.textContent = alCfg.news_err ? &#x27;&#x27; : &#x27;Không có tin nào khớp trong 7 ngày tới.&#x27;; if (p.textContent) box.appendChild(p); }
+  $(&#x27;alNewsStat&#x27;).textContent = alCfg.news_err ? alCfg.news_err + &#x27; (VPS sẽ tự thử lại sau 15 phút)&#x27;
+    : alCfg.news_at ? &#x27;Lịch tin ForexFactory, cập nhật lúc &#x27; + fmtTs(alCfg.news_at, &#x27;dhm&#x27;) + &#x27; (giờ trên biểu đồ).&#x27; : &#x27;Lịch tin: VPS đang tải...&#x27;;
+  newsBanner();
+}
+// Dòng cảnh báo trong khung Đặt lệnh: có tin mạnh trong 60 phút tới, hoặc vừa ra trong 15 phút
+function newsWarn() {
+  const list = (alCfg &amp;&amp; alCfg.news_list) || [], now = Date.now() / 1000;
+  const e = list.filter(x =&gt; x.impact === &#x27;High&#x27; &amp;&amp; x.t &gt;= now - 900 &amp;&amp; x.t &lt;= now + 3600).sort((a, b) =&gt; Math.abs(a.t - now) - Math.abs(b.t - now))[0];
+  if (!e) return &#x27;&#x27;;
+  const m = Math.round(Math.abs(e.t - now) / 60);
+  return e.t &gt; now ? &#x27;⚠️ Tin mạnh sau &#x27; + m + &#x27; phút (&#x27; + fmtTs(e.t, &#x27;hm&#x27;) + &#x27;): &#x27; + newsName(e) + &#x27; · &#x27; + e.country + &#x27;. Giá có thể nhảy mạnh.&#x27;
+    : &#x27;⚠️ Tin mạnh vừa ra &#x27; + m + &#x27; phút trước: &#x27; + newsName(e) + &#x27; · &#x27; + e.country + &#x27;. Giá đang biến động mạnh.&#x27;;
+}
+function newsBanner() {
+  const el = $(&#x27;ordNews&#x27;);
+  if (!el) return;
+  const t = newsWarn();
+  el.hidden = !t;
+  el.textContent = t;
+}
+
+// Thông báo hệ thống của app: gửi cấu hình cho app Android khi bật/tắt hoặc khi đổi kênh
+const AL_APP_KEY = &#x27;xike-app-notify-v1&#x27;;
+function alAppState() {
+  try { return JSON.parse(localStorage.getItem(AL_APP_KEY) || &#x27;null&#x27;) || { on: false, sent: &#x27;&#x27; }; } catch (err) { return { on: false, sent: &#x27;&#x27; }; }
+}
+function alAppSync(force) {
+  const st = alAppState();
+  if ($(&#x27;alApp&#x27;)) { $(&#x27;alApp&#x27;).checked = !!st.on; $(&#x27;alAppHint&#x27;).hidden = !st.on; }
+  const topic = alCfg &amp;&amp; alCfg.topic, server = (alCfg &amp;&amp; alCfg.server) || &#x27;https://ntfy.sh&#x27;;
+  const key = (st.on ? 1 : 0) + &#x27;|&#x27; + (topic || &#x27;&#x27;) + &#x27;|&#x27; + server;
+  if (!force &amp;&amp; key === st.sent) return;
+  if (!force &amp;&amp; !st.on &amp;&amp; !st.sent) return;       // chưa từng bật: không cần báo app
+  if (st.on &amp;&amp; !topic) return;                    // chưa biết tên kênh: chờ lần Làm mới
+  try { window.parent.nativeAlerts(st.on, topic || &#x27;&#x27;, server); } catch (err) { return; }
+  st.sent = key;
+  try { localStorage.setItem(AL_APP_KEY, JSON.stringify(st)); } catch (err) { /* bỏ qua */ }
+}
+async function alLoad(force) {
+  const c = vpsConn();
+  if (!c || !$(&#x27;alTopic&#x27;)) return;
+  if (!force &amp;&amp; Date.now() - alAt &lt; 30000) return;
+  alAt = Date.now();
+  try {
+    alCfg = await acctGet(c.base, c.token, &#x27;/alerts&#x27;);
+    alRemember();
+    alRender();
+  } catch (err) {
+    alSay(/50[01]|404/.test(err.message) ? &#x27;Cảnh báo cần cầu nối VPS bản mới ở chế độ MT5: chạy lại cai_dat.ps1 trên VPS rồi mở lại XIKE Bridge.&#x27; : err.message, &#x27;warn&#x27;);
+  }
+}
+async function alPost(body, okText) {
+  const c = vpsConn();
+  if (!c) { alSay(&#x27;Chưa kết nối VPS.&#x27;, &#x27;err&#x27;); return; }
+  if (alBusy) return;
+  alBusy = true;
+  try {
+    alCfg = await ordPost(c.base, c.token, &#x27;/alerts&#x27;, body);
+    alRemember();
+    alRender();
+    if (okText) alSay(okText, &#x27;ok&#x27;);
+  } catch (err) {
+    alSay(err.message || &#x27;Lỗi không rõ.&#x27;, &#x27;err&#x27;);
+  } finally { alBusy = false; }
+}
+function alSignals() {
+  return { signals: { on: $(&#x27;alSig&#x27;).checked, tf: $(&#x27;alTf&#x27;).value, ema: $(&#x27;alEma&#x27;).checked, trix: $(&#x27;alTrix&#x27;).checked, stoch: $(&#x27;alStoch&#x27;).checked } };
+}
+function alBind() {
+  if (!$(&#x27;alTopic&#x27;)) return;
+  $(&#x27;alReload&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; alLoad(true));
+  $(&#x27;alTest&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; alPost({ test: true }, &#x27;Đã gửi thông báo thử. Không thấy trên điện thoại: kiểm tra đã đăng ký đúng tên kênh trong app ntfy.&#x27;));
+  $(&#x27;alCopy&#x27;).addEventListener(&#x27;click&#x27;, async () =&gt; {
+    const t = alCfg &amp;&amp; alCfg.topic;
+    if (!t) return;
+    try { await navigator.clipboard.writeText(t); alSay(&#x27;Đã chép tên kênh. Dán vào app ntfy (nút +).&#x27;, &#x27;ok&#x27;); }
+    catch (err) { alSay(&#x27;Chạm giữ tên kênh để chép.&#x27;, &#x27;warn&#x27;); }
+  });
+  for (const id of [&#x27;alNews&#x27;, &#x27;alNewsBefore&#x27;, &#x27;alNewsImpact&#x27;, &#x27;alNewsCur&#x27;]) {
+    if (!$(id)) continue;
+    $(id).addEventListener(&#x27;change&#x27;, () =&gt; alPost({ news: { on: $(&#x27;alNews&#x27;).checked, before: Number($(&#x27;alNewsBefore&#x27;).value), impact: $(&#x27;alNewsImpact&#x27;).value, currency: $(&#x27;alNewsCur&#x27;).value } },
+      $(&#x27;alNews&#x27;).checked ? &#x27;Sẽ báo trước &#x27; + $(&#x27;alNewsBefore&#x27;).value + &#x27; phút khi có tin mạnh.&#x27; : &#x27;Đã tắt báo tin kinh tế.&#x27;));
+  }
+  setInterval(newsBanner, 30000);
+  setInterval(() =&gt; { if (newsViewOn() &amp;&amp; !document.hidden) { alLoad(false); if (alCfg) newsRender(); } }, 30000);
+  if ($(&#x27;alApp&#x27;)) {
+    alAppSync(false);
+    $(&#x27;alApp&#x27;).addEventListener(&#x27;change&#x27;, () =&gt; {
+      const st = alAppState();
+      st.on = $(&#x27;alApp&#x27;).checked;
+      try { localStorage.setItem(AL_APP_KEY, JSON.stringify(st)); } catch (err) { /* bỏ qua */ }
+      if (st.on &amp;&amp; !(alCfg &amp;&amp; alCfg.topic)) { alSay(&#x27;Bấm Làm mới để lấy tên kênh, rồi bật lại ô này.&#x27;, &#x27;warn&#x27;); $(&#x27;alApp&#x27;).checked = false; st.on = false; try { localStorage.setItem(AL_APP_KEY, JSON.stringify(st)); } catch (err) { /* bỏ qua */ } return; }
+      alAppSync(true);
+      alSay(st.on ? &#x27;Đã bật thông báo trong app XIKE. Bấm Gửi thử để kiểm tra (cần bản app có AlertService.kt).&#x27; : &#x27;Đã tắt thông báo trong app XIKE.&#x27;, &#x27;ok&#x27;);
+    });
+  }
+  $(&#x27;alPos&#x27;).addEventListener(&#x27;change&#x27;, () =&gt; alPost({ positions: $(&#x27;alPos&#x27;).checked }, $(&#x27;alPos&#x27;).checked ? &#x27;Sẽ báo khi lệnh mở và đóng.&#x27; : &#x27;Đã tắt báo lệnh.&#x27;));
+  if ($(&#x27;alWatch&#x27;)) {
+    for (const id of [&#x27;alWatch&#x27;, &#x27;alWatchTp&#x27;, &#x27;alWatchRev&#x27;, &#x27;alWatchPct&#x27;, &#x27;alWatchTf&#x27;]) {
+      $(id).addEventListener(&#x27;change&#x27;, () =&gt; {
+        const wt = { on: $(&#x27;alWatch&#x27;).checked, tp: $(&#x27;alWatchTp&#x27;).checked, rev: $(&#x27;alWatchRev&#x27;).checked, tp_pct: Number($(&#x27;alWatchPct&#x27;).value), tf: $(&#x27;alWatchTf&#x27;).value };
+        const parts = [wt.tp ? &#x27;sắp chạm TP (&#x27; + wt.tp_pct + &#x27;%)&#x27; : &#x27;&#x27;, wt.rev ? &#x27;có thể quay đầu (khung &#x27; + wt.tf + &#x27;)&#x27; : &#x27;&#x27;].filter(Boolean);
+        alPost({ watch: wt }, wt.on &amp;&amp; parts.length ? &#x27;Đã lưu: lệnh đang chạy sẽ báo &#x27; + parts.join(&#x27; và &#x27;) + &#x27;.&#x27; : &#x27;Đã tắt theo dõi lệnh đang chạy.&#x27;);
+      });
+    }
+    $(&#x27;alWatchAI&#x27;).addEventListener(&#x27;change&#x27;, () =&gt; {
+      try { localStorage.setItem(WATCH_AI_KEY, $(&#x27;alWatchAI&#x27;).checked ? &#x27;1&#x27; : &#x27;0&#x27;); } catch (err) { /* bỏ qua */ }
+      alSay($(&#x27;alWatchAI&#x27;).checked ? &#x27;Có cảnh báo quay đầu lúc app đang mở: AI tự phân tích lệnh đó (mỗi cảnh báo một lần).&#x27; : &#x27;AI chỉ phân tích khi bạn bấm 🤖 AI.&#x27;, &#x27;ok&#x27;);
+      watchPoll();
+    });
+  }
+  for (const id of [&#x27;alSig&#x27;, &#x27;alTf&#x27;, &#x27;alEma&#x27;, &#x27;alTrix&#x27;, &#x27;alStoch&#x27;]) {
+    $(id).addEventListener(&#x27;change&#x27;, () =&gt; alPost(alSignals(), $(&#x27;alSig&#x27;).checked ? &#x27;Đã lưu: báo tín hiệu khung &#x27; + $(&#x27;alTf&#x27;).value + &#x27;.&#x27; : &#x27;Đã tắt báo tín hiệu.&#x27;));
+  }
+  $(&#x27;alAdd&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; {
+    const lv = Number(String($(&#x27;alLevel&#x27;).value).replace(&#x27;,&#x27;, &#x27;.&#x27;));
+    if (!(lv &gt; 0)) { alSay(&#x27;Nhập mức giá.&#x27;, &#x27;err&#x27;); return; }
+    const sym = ($(&#x27;ordSym&#x27;) &amp;&amp; $(&#x27;ordSym&#x27;).value.trim()) || &#x27;&#x27;;
+    alPost({ add_price: { symbol: sym, level: lv, note: $(&#x27;alNote&#x27;).value.trim() } }, &#x27;Đã thêm cảnh báo giá &#x27; + lv + &#x27;.&#x27;);
+    $(&#x27;alLevel&#x27;).value = &#x27;&#x27;;
+    $(&#x27;alNote&#x27;).value = &#x27;&#x27;;
+  });
+}
+
+/* ===== Tự nhận địa chỉ VPS mới (khi VPS khởi động lại, địa chỉ trycloudflare đổi) =====
+   khoi_dong.ps1 trên VPS gửi địa chỉ mới vào kênh ntfy, kèm chữ ký HMAC-SHA256 bằng token.
+   App chỉ nhận địa chỉ có chữ ký đúng với token của mình. */
+let addrAt = 0;
+async function vpsAddrRecover() {
+  if (Date.now() - addrAt &lt; 60000) return false;
+  addrAt = Date.now();
+  let n = {};
+  try { n = JSON.parse(localStorage.getItem(AL_KEY) || &#x27;{}&#x27;) || {}; } catch (err) { n = {}; }
+  const acc = acctStored(), token = String(acc.token || &#x27;&#x27;);
+  if (!n.topic || !token || !(window.crypto &amp;&amp; crypto.subtle)) return false;
+  try {
+    const srv = String(n.server || &#x27;https://ntfy.sh&#x27;).replace(/\/+$/, &#x27;&#x27;);
+    const res = await fetch(srv + &#x27;/&#x27; + encodeURIComponent(n.topic) + &#x27;/json?poll=1&amp;since=72h&#x27;, { cache: &#x27;no-store&#x27; });
+    if (!res.ok) return false;
+    let found = null;
+    for (const ln of (await res.text()).split(&#x27;\n&#x27;)) {
+      try { const m = JSON.parse(ln); if (m.event === &#x27;message&#x27; &amp;&amp; /dia chi VPS moi/.test(m.title || &#x27;&#x27;)) found = m; } catch (err) { /* dòng khác */ }
+    }
+    if (!found) return false;
+    const parts = String(found.message || &#x27;&#x27;).split(&#x27;\n&#x27;).map(x =&gt; x.trim());
+    const url = parts[0], sig = (parts.find(x =&gt; x.startsWith(&#x27;xike-sig:&#x27;)) || &#x27;&#x27;).slice(9);
+    if (!acctBase(url) || !sig) return false;
+    const enc = new TextEncoder();
+    const key = await crypto.subtle.importKey(&#x27;raw&#x27;, enc.encode(token), { name: &#x27;HMAC&#x27;, hash: &#x27;SHA-256&#x27; }, false, [&#x27;sign&#x27;]);
+    const mac = new Uint8Array(await crypto.subtle.sign(&#x27;HMAC&#x27;, key, enc.encode(url)));
+    const hex = Array.from(mac, b =&gt; b.toString(16).padStart(2, &#x27;0&#x27;)).join(&#x27;&#x27;);
+    if (hex !== sig.toLowerCase()) return false;          // chữ ký sai: không phải VPS của mình
+    if (acctBase(url) === acctBase(acc.url)) return false;
+    acctPutStored(acctBase(url), token);
+    acctFill();
+    acctMsg(&#x27;Đã tự cập nhật địa chỉ VPS mới: &#x27; + acctBase(url));
+    say(&#x27;Đã tự cập nhật địa chỉ VPS mới&#x27;);
+    return true;
+  } catch (err) { return false; }
+}
+
+/* ===== AI: lấy lệnh đang mở mới nhất trước khi phân tích ===== */
+async function aiPosRefresh() {
+  const c = vpsConn();
+  if (!c) return;
+  try {
+    const list = await acctGet(c.base, c.token, &#x27;/positions&#x27;);
+    if (Array.isArray(list)) Object.assign(acctLast, { positions: list, at: Date.now() });
+  } catch (err) { /* không lấy được: AI phân tích không có lệnh */ }
+}
+function aiPosText() {
+  const pos = acctLast.positions &amp;&amp; Date.now() - (acctLast.at || 0) &lt; 300000 ? acctLast.positions : null;
+  if (pos === null) return &#x27;Lệnh đang mở trên tài khoản: không rõ (chưa kết nối VPS).&#x27;;
+  if (!pos.length) return &#x27;Lệnh đang mở trên tài khoản: không có.&#x27;;
+  return &#x27;Lệnh đang mở trên tài khoản (hãy nhận định riêng từng lệnh: nên giữ, dời SL về hoà vốn, chốt một phần hay đóng, và vì sao): &#x27; +
+    pos.map(p =&gt; p.type + &#x27; &#x27; + Number(p.volume).toFixed(2) + &#x27; lot &#x27; + p.symbol + &#x27; vào &#x27; + p.price_open + &#x27; · SL &#x27; + (Number(p.sl) || &#x27;không có&#x27;) +
+      &#x27; · TP &#x27; + (Number(p.tp) || &#x27;không có&#x27;) + &#x27; · lãi/lỗ hiện tại &#x27; + p.profit + &#x27; · #&#x27; + p.ticket + watchText(p.watch)).join(&#x27;; &#x27;);
+}
+
+/* ===== 🛰️ Lệnh đang chạy: phân tích của VPS (sắp chạm TP, có thể quay đầu) và AI xem lệnh ===== */
+const WATCH_AI_KEY = &#x27;xike-watch-ai-v1&#x27;, WATCH_SEEN_KEY = &#x27;xike-watch-seen-v1&#x27;;
+const WATCH_EVERY = 30000;
+let watchBusy = false;
+function watchAiOn() { try { return localStorage.getItem(WATCH_AI_KEY) === &#x27;1&#x27;; } catch (err) { return false; } }
+function watchText(w) {
+  if (!w) return &#x27;&#x27;;
+  const out = [];
+  if (Number.isFinite(w.tp_pct)) out.push(&#x27;đã đi &#x27; + w.tp_pct + &#x27;% quãng tới TP&#x27;);
+  if (w.warn) out.push(&#x27;VPS cảnh báo có thể quay đầu (khung &#x27; + w.warn.tf + &#x27;, mức &#x27; + w.warn.level + &#x27;, &#x27; + w.warn.score + &#x27; điểm): &#x27; + (w.warn.reasons || []).join(&#x27;; &#x27;));
+  return out.length ? &#x27; · &#x27; + out.join(&#x27; · &#x27;) : &#x27;&#x27;;
+}
+// Dòng phân tích dưới mỗi lệnh đang mở
+function posWatchEl(o) {
+  const w = o &amp;&amp; o.watch;
+  if (!w || (!w.warn &amp;&amp; !Number.isFinite(w.tp_pct) &amp;&amp; !(w.trail &amp;&amp; w.trail.steps &amp;&amp; w.trail.steps.length))) return null;
+  const d = document.createElement(&#x27;div&#x27;);
+  d.className = &#x27;pos-watch&#x27;;
+  const add = (b, t) =&gt; {
+    const line = document.createElement(&#x27;div&#x27;);
+    const k = document.createElement(&#x27;b&#x27;);
+    k.textContent = b;
+    line.append(k, document.createTextNode(t));
+    d.appendChild(line);
+  };
+  if (w.warn) {
+    d.classList.add(w.warn.level === &#x27;mạnh&#x27; ? &#x27;strong&#x27; : &#x27;warn&#x27;);
+    add(&#x27;⚠️ Có thể quay đầu · &#x27; + w.warn.tf + &#x27; · &#x27; + w.warn.level + &#x27; (&#x27; + w.warn.score + &#x27; điểm): &#x27;, (w.warn.reasons || []).join(&#x27;; &#x27;) + &#x27;.&#x27;);
+  }
+  const tr = w.trail &amp;&amp; Array.isArray(w.trail.steps) ? w.trail.steps : [];
+  if (tr.length) {
+    add(&#x27;🛡️ Tự dời SL: &#x27;, tr.map(st =&gt; (st.done ? &#x27;✓ &#x27; : &#x27;&#x27;) + &#x27;giá tới &#x27; + st.at + &#x27; → SL &#x27; + st.sl).join(&#x27; · &#x27;) + &#x27;.&#x27;);
+  }
+  if (Number.isFinite(w.tp_pct)) {
+    if (!w.warn &amp;&amp; w.tp_pct &gt;= 70) d.classList.add(&#x27;tp&#x27;);
+    const pct = Math.max(-100, Math.min(100, w.tp_pct));
+    add(&#x27;🎯 &#x27;, pct &gt;= 0 ? &#x27;Đã đi &#x27; + pct + &#x27;% quãng tới TP &#x27; + o.tp + &#x27;.&#x27; : &#x27;Giá đang ngược lệnh (&#x27; + pct + &#x27;% so với quãng tới TP).&#x27;);
+  }
+  return d;
+}
+function watchSeen() {
+  try { const v = JSON.parse(localStorage.getItem(WATCH_SEEN_KEY) || &#x27;[]&#x27;); return Array.isArray(v) ? v : []; } catch (err) { return []; }
+}
+function watchMark(id) {
+  const v = watchSeen().filter(x =&gt; x !== id);
+  v.push(id);
+  try { localStorage.setItem(WATCH_SEEN_KEY, JSON.stringify(v.slice(-40))); } catch (err) { /* bỏ qua */ }
+}
+// 🤖 AI xem riêng một lệnh đang mở (bấm nút, hoặc tự chạy khi VPS vừa cảnh báo quay đầu)
+async function aiAskPos(o, auto) {
+  // Tự chạy chỉ khi đang xem Biểu đồ hoặc Chat: không nhảy màn hình lúc đang ở Cài đặt, Quy tắc...
+  if (auto) {
+    let v = &#x27;&#x27;;
+    try { v = (XK_HOST.querySelector(&#x27;.view.on&#x27;) || {}).id || &#x27;&#x27;; } catch (err) { v = &#x27;&#x27;; }
+    if (v !== &#x27;view-chart&#x27; &amp;&amp; v !== &#x27;view-chat&#x27;) return false;
+    try { if (!XK_HOST.getElementById(&#x27;trade&#x27;).hidden) return false; } catch (err) { /* bỏ qua */ }   // đang đặt lệnh: để sau
+  }
+  const w = o.watch || {}, warn = w.warn;
+  const desc = &#x27;#&#x27; + o.ticket + &#x27; &#x27; + o.type + &#x27; &#x27; + Number(o.volume).toFixed(2) + &#x27; lot &#x27; + o.symbol + &#x27; vào &#x27; + o.price_open +
+    &#x27; · SL &#x27; + (Number(o.sl) || &#x27;không có&#x27;) + &#x27; · TP &#x27; + (Number(o.tp) || &#x27;không có&#x27;) + &#x27; · lãi/lỗ hiện tại &#x27; + o.profit;
+  const text = [
+    &#x27;TRỌNG TÂM LẦN NÀY: quản lý lệnh đang mở &#x27; + desc + &#x27;.&#x27;,
+    warn ? &#x27;VPS vừa cảnh báo giá có thể quay đầu ngược lệnh (khung &#x27; + warn.tf + &#x27;, mức &#x27; + warn.level + &#x27;, &#x27; + warn.score + &#x27; điểm): &#x27; + (warn.reasons || []).join(&#x27;; &#x27;) + &#x27;.&#x27; : &#x27;&#x27;,
+    Number.isFinite(w.tp_pct) ? &#x27;Lệnh đã đi &#x27; + w.tp_pct + &#x27;% quãng từ giá vào tới TP.&#x27; : &#x27;&#x27;,
+    &#x27;Trả lời trước tiên cho lệnh này: nên GIỮ, DỜI SL VỀ HOÀ VỐN (hoặc khoá lãi ở mức nào), CHỐT MỘT PHẦN hay ĐÓNG NGAY, và vì sao.&#x27;,
+    &#x27;Ghi rõ mức giá xác nhận giá quay đầu thật, và mức giá cho thấy xu hướng cũ vẫn tiếp tục. Sau đó mới đến các mục phân tích ở trên (mục 4 là kế hoạch cho lệnh đang mở, không phải lệnh mới).&#x27;
+  ].filter(Boolean).join(&#x27;\n&#x27;);
+  const label = &#x27;🤖 &#x27; + (auto ? &#x27;AI tự xem lệnh&#x27; : &#x27;AI xem lệnh&#x27;) + &#x27; #&#x27; + o.ticket + &#x27; &#x27; + o.type + (warn ? &#x27; · cảnh báo quay đầu &#x27; + warn.tf : Number.isFinite(w.tp_pct) ? &#x27; · &#x27; + w.tp_pct + &#x27;% tới TP&#x27; : &#x27;&#x27;);
+  try {
+    return await window.parent.runAI({ text, label, auto: !!auto, tf: warn &amp;&amp; warn.tf, query: &#x27;quản lý lệnh đang mở, giá quay đầu, dời SL hoà vốn, chốt lời một phần&#x27; });
+  } catch (err) {
+    if (!auto) ordSay(&#x27;Không mở được AI: &#x27; + (err.message || &#x27;lỗi không rõ&#x27;), &#x27;err&#x27;);
+    return false;
+  }
+}
+// Mỗi 30 giây (và khi mở lại app): lấy lệnh đang mở; có cảnh báo quay đầu mới thì AI tự phân tích
+async function watchPoll() {
+  if (watchBusy || !watchAiOn() || document.hidden) return;
+  const c = vpsConn();
+  if (!c) return;
+  watchBusy = true;
+  try {
+    const list = await acctGet(c.base, c.token, &#x27;/positions&#x27;);
+    if (!Array.isArray(list)) return;
+    Object.assign(acctLast, { positions: list, at: Date.now() });
+    const cur = (acctLast.account &amp;&amp; acctLast.account.currency) || &#x27;&#x27;;
+    acctRenderPos(list, cur);
+    const seen = watchSeen();
+    const o = list.find(x =&gt; x.watch &amp;&amp; x.watch.warn &amp;&amp; !seen.includes(x.watch.warn.id));
+    if (o &amp;&amp; (await aiAskPos(o, true))) watchMark(o.watch.warn.id);   // AI đang bận: lần sau thử lại
+  } catch (err) { /* mất mạng: lần sau thử lại */ } finally { watchBusy = false; }
+}
+
+/* ===== 🤖 AI trên VPS: cài đặt (thẻ Cảnh báo), lấy kết quả về tab Phân tích, điền lệnh theo AI ===== */
+const AI_FEED_KEY = &#x27;xike-ai-feed-v1&#x27;;      // id kết quả mới nhất đã đưa vào tab Phân tích
+const AI_FEED_EVERY = 60000;
+let aiCfg = null, aiBusy = false, aiFeedBusy = false, aiFeedFirst = true;
+function aiSay(t, kind) {
+  const el = $(&#x27;aiStat&#x27;);
+  if (!el) return;
+  el.textContent = t;
+  el.className = &#x27;note&#x27; + (kind ? &#x27; &#x27; + kind : &#x27;&#x27;);
+}
+function aiRender() {
+  if (!aiCfg || !$(&#x27;aiOn&#x27;)) return;
+  const c = aiCfg.cfg || {};
+  $(&#x27;aiOn&#x27;).checked = !!c.on;
+  $(&#x27;ai34&#x27;).checked = c.touch34 !== false;
+  $(&#x27;ai80&#x27;).checked = c.touch80 !== false;
+  $(&#x27;aiSig&#x27;).checked = c.signals !== false;
+  $(&#x27;aiTf&#x27;).value = c.tf || &#x27;M15&#x27;;
+  $(&#x27;aiGap&#x27;).value = String(c.gap_min || 30);
+  $(&#x27;aiDay&#x27;).value = String(c.day_max || 20);
+  if (document.activeElement !== $(&#x27;aiModel&#x27;)) $(&#x27;aiModel&#x27;).value = c.model || &#x27;&#x27;;
+  if (document.activeElement !== $(&#x27;aiFallback&#x27;)) $(&#x27;aiFallback&#x27;).value = c.fallback || &#x27;&#x27;;
+  $(&#x27;aiKey&#x27;).placeholder = aiCfg.has_key ? &#x27;Khoá trên VPS: đã có (…&#x27; + (aiCfg.key_tail || &#x27;&#x27;) + &#x27;). Dán khoá mới để thay&#x27; : &#x27;Chưa có khoá: dán khoá Gemini (AIza...)&#x27;;
+  const last = aiCfg.last ? &#x27; · lần cuối &#x27; + fmtTs(aiCfg.last, &#x27;dhm&#x27;) : &#x27;&#x27;;
+  const st = (c.on ? &#x27;Đang bật&#x27; : &#x27;Đang tắt&#x27;) + &#x27; · hôm nay &#x27; + (aiCfg.today || 0) + &#x27;/&#x27; + (c.day_max || 20) + &#x27; lần&#x27; + last +
+    &#x27; · &#x27; + (aiCfg.rules_count ? aiCfg.rules_count + &#x27; quy tắc trên VPS&#x27; : &#x27;chưa gửi quy tắc&#x27;) + (aiCfg.busy ? &#x27; · &#x27; + aiCfg.busy + &#x27;...&#x27; : &#x27;&#x27;);
+  aiSay(aiCfg.last_error ? st + &#x27; · ⚠️ &#x27; + aiCfg.last_error : st, aiCfg.last_error ? &#x27;warn&#x27; : (c.on &amp;&amp; aiCfg.has_key ? &#x27;ok&#x27; : &#x27;&#x27;));
+}
+async function aiLoad() {
+  const c = vpsConn();
+  if (!c || !$(&#x27;aiOn&#x27;)) return;
+  try { aiCfg = await acctGet(c.base, c.token, &#x27;/ai&#x27;); aiRender(); }
+  catch (err) { aiSay(/50[01]|404/.test(err.message || &#x27;&#x27;) ? &#x27;Cần cầu nối VPS bản mới: chạy lại cai_dat.ps1 trên VPS rồi mở lại XIKE Bridge.&#x27; : (err.message || &#x27;Lỗi không rõ.&#x27;), &#x27;warn&#x27;); }
+}
+async function aiPost(body, okText) {
+  const c = vpsConn();
+  if (!c) { aiSay(&#x27;Chưa kết nối VPS.&#x27;, &#x27;err&#x27;); return false; }
+  if (aiBusy) return false;
+  aiBusy = true;
+  try {
+    aiCfg = await ordPost(c.base, c.token, &#x27;/ai&#x27;, body);
+    aiRender();
+    if (okText) aiSay(okText, &#x27;ok&#x27;);
+    return true;
+  } catch (err) {
+    aiSay(/50[01]|404/.test(err.message || &#x27;&#x27;) ? &#x27;Cần cầu nối VPS bản mới: chạy lại cai_dat.ps1 trên VPS rồi mở lại XIKE Bridge.&#x27; : (err.message || &#x27;Lỗi không rõ.&#x27;), &#x27;err&#x27;);
+    return false;
+  } finally { aiBusy = false; }
+}
+// Quy tắc đã dạy AI trong app (tab 📚 Quy tắc) gửi lên VPS để AI trên VPS phân tích theo cùng quy tắc
+async function aiSendRules(quiet) {
+  let r;
+  try { r = await window.parent.api(&#x27;listRules&#x27;); } catch (err) { if (!quiet) aiSay(&#x27;Không đọc được quy tắc trong app: &#x27; + (err.message || &#x27;&#x27;), &#x27;err&#x27;); return false; }
+  const rules = (r &amp;&amp; Array.isArray(r.rules) ? r.rules : []).map(x =&gt; ({ title: String(x.title || &#x27;&#x27;), text: String(x.text || &#x27;&#x27;) })).filter(x =&gt; x.text.trim());
+  if (!rules.length) { if (!quiet) aiSay(&#x27;Chưa có quy tắc nào trong tab 📚 Quy tắc.&#x27;, &#x27;warn&#x27;); return false; }
+  return aiPost({ rules }, quiet ? &#x27;&#x27; : &#x27;Đã gửi &#x27; + rules.length + &#x27; quy tắc lên VPS.&#x27;);
+}
+async function aiSave() {
+  const body = {
+    on: $(&#x27;aiOn&#x27;).checked, touch34: $(&#x27;ai34&#x27;).checked, touch80: $(&#x27;ai80&#x27;).checked, signals: $(&#x27;aiSig&#x27;).checked,
+    tf: $(&#x27;aiTf&#x27;).value, gap_min: Number($(&#x27;aiGap&#x27;).value), day_max: Number($(&#x27;aiDay&#x27;).value),
+    model: $(&#x27;aiModel&#x27;).value.trim(), fallback: $(&#x27;aiFallback&#x27;).value.trim()
+  };
+  const key = $(&#x27;aiKey&#x27;).value.trim();
+  if (key) body.key = key;
+  if (body.on &amp;&amp; !key &amp;&amp; !(aiCfg &amp;&amp; aiCfg.has_key)) { aiSay(&#x27;Dán khoá Gemini trước khi bật (lấy ở aistudio.google.com, mục Get API key).&#x27;, &#x27;err&#x27;); return; }
+  if (!(await aiPost(body, &#x27;&#x27;))) return;
+  $(&#x27;aiKey&#x27;).value = &#x27;&#x27;;
+  if (body.on &amp;&amp; aiCfg &amp;&amp; !aiCfg.rules_count) await aiSendRules(true);
+  aiSay(body.on ? &#x27;Đã bật: VPS tự phân tích khung &#x27; + body.tf + &#x27; khi &#x27; + [body.touch34 ? &#x27;chạm EMA 34&#x27; : &#x27;&#x27;, body.touch80 ? &#x27;chạm EMA 80&#x27; : &#x27;&#x27;, body.signals ? &#x27;có tín hiệu&#x27; : &#x27;&#x27;].filter(Boolean).join(&#x27;, &#x27;) +
+    &#x27;. Kết quả hiện ở tab 💬 Phân tích và báo về điện thoại.&#x27; : &#x27;Đã tắt AI trên VPS.&#x27;, &#x27;ok&#x27;);
+}
+function aiBind() {
+  if (!$(&#x27;aiOn&#x27;)) return;
+  $(&#x27;aiSave&#x27;).addEventListener(&#x27;click&#x27;, aiSave);
+  $(&#x27;aiRules&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; aiSendRules(false));
+  $(&#x27;aiRun&#x27;).addEventListener(&#x27;click&#x27;, async () =&gt; {
+    if (await aiPost({ run: true }, &#x27;VPS đang chụp biểu đồ và hỏi AI (khoảng 20–40 giây). Kết quả hiện ở tab 💬 Phân tích.&#x27;)) {
+      for (const ms of [20000, 40000, 70000]) setTimeout(() =&gt; { aiFeedPoll(false); aiLoad(); }, ms);
+    }
+  });
+  setInterval(() =&gt; aiFeedPoll(false), AI_FEED_EVERY);
+  setTimeout(() =&gt; aiFeedPoll(true), 4000);
+}
+// Lấy kết quả mới từ VPS (kèm ảnh), đưa vào tab Phân tích. Lần đầu sau khi mở app: kết quả mới (dưới 15 phút) thì mở luôn tab Phân tích.
+async function aiFeedPoll(startup) {
+  const c = vpsConn();
+  if (!c || aiFeedBusy || document.hidden) return;
+  aiFeedBusy = true;
+  try {
+    let after = &#x27;&#x27;;
+    try { after = localStorage.getItem(AI_FEED_KEY) || &#x27;&#x27;; } catch (err) { after = &#x27;&#x27;; }
+    const d = await acctGet(c.base, c.token, &#x27;/ai/feed&#x27; + (after ? &#x27;?after=&#x27; + encodeURIComponent(after) : &#x27;&#x27;));
+    let items = d &amp;&amp; Array.isArray(d.items) ? d.items : [];
+    if (!items.length) return;
+    // Lần đầu dùng: chỉ lấy kết quả mới nhất nếu chưa quá 3 giờ, không đổ cả lịch sử vào tab Phân tích
+    if (!after) items = items.slice(-1).filter(x =&gt; Date.now() / 1000 - x.t &lt; 3 * 3600);
+    for (const it of items) {
+      try {
+        const res = await fetch(c.base + &#x27;/ai/img/&#x27; + encodeURIComponent(it.id), { headers: { &#x27;X-Token&#x27;: c.token }, cache: &#x27;no-store&#x27; });
+        if (res.ok) {
+          const blob = await res.blob();
+          it.image = await new Promise((ok, bad) =&gt; { const fr = new FileReader(); fr.onload = () =&gt; ok(fr.result); fr.onerror = bad; fr.readAsDataURL(blob); });
+        }
+      } catch (err) { /* không tải được ảnh: vẫn hiện chữ */ }
+    }
+    const newest = d.items[d.items.length - 1].id;
+    const fresh = items.some(x =&gt; Date.now() / 1000 - x.t &lt; 900);
+    const r = await window.parent.vpsAiAdd(items, (startup || aiFeedFirst) &amp;&amp; fresh);
+    if (r === -1) return;                            // tab Phân tích chưa sẵn sàng: lần sau
+    aiFeedFirst = false;
+    try { localStorage.setItem(AI_FEED_KEY, newest); } catch (err) { /* bỏ qua */ }
+  } catch (err) { /* mất mạng hoặc VPS bản cũ: lần sau thử lại */ } finally { aiFeedBusy = false; }
+}
+// 📋 Điền kế hoạch AI vào khung Đặt lệnh: hướng, loại lệnh (thị trường / chờ), giá, SL, TP1
+function ordFillFromAI(plan, now) {
+  const side = String(plan.bias || &#x27;&#x27;).toUpperCase(), entry = Number(plan.entry), sl = Number(plan.sl);
+  ordSetSide(side);
+  const tp = (Array.isArray(plan.tp) ? plan.tp : [plan.tp]).map(Number).find(x =&gt; x &gt; 0) || 0;
+  const px = ordChartPrice() || Number(now) || entry;
+  let kind = &#x27;market&#x27;;
+  if (Math.abs(entry - px) &gt; 1) kind = (side === &#x27;BUY&#x27;) === (entry &lt; px) ? &#x27;limit&#x27; : &#x27;stop&#x27;;   // cách giá hiện tại hơn 1 giá (10 pip): lệnh chờ
+  $(&#x27;ordKind&#x27;).value = kind;
+  $(&#x27;ordKind&#x27;).dispatchEvent(new Event(&#x27;change&#x27;));
+  if (kind !== &#x27;market&#x27;) $(&#x27;ordPx&#x27;).value = String(entry);
+  $(&#x27;ordSl&#x27;).value = String(sl);
+  $(&#x27;ordTp&#x27;).value = tp ? String(tp) : &#x27;&#x27;;
+  for (const id of [&#x27;ordSl&#x27;, &#x27;ordTp&#x27;, &#x27;ordPx&#x27;]) $(id).dispatchEvent(new Event(&#x27;input&#x27;));
+  ordSay(&#x27;Đã điền theo AI: &#x27; + (side === &#x27;BUY&#x27; ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + (kind === &#x27;market&#x27; ? &#x27; thị trường&#x27; : &#x27; &#x27; + kind.toUpperCase() + &#x27; &#x27; + entry) + &#x27; · SL &#x27; + sl + &#x27; · TP &#x27; + (tp || &#x27;—&#x27;) +
+    &#x27;. Kiểm tra số lô (🧮 Tính lô theo SL), rồi bấm nút &#x27; + (side === &#x27;BUY&#x27; ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + &#x27; bên dưới để gửi.&#x27;, &#x27;ok&#x27;);
+  try { $(side === &#x27;BUY&#x27; ? &#x27;ordBuy&#x27; : &#x27;ordSell&#x27;).scrollIntoView({ block: &#x27;nearest&#x27; }); } catch (err) { /* bỏ qua */ }
+}
+
+/* ===== 🛡️ Tự dời SL (VPS làm, cả khi tắt app): chỉnh trong khung Đặt lệnh ===== */
+let trDirty = false, trBusy = false;
+function trSay(t, kind) {
+  const el = $(&#x27;trMsg&#x27;);
+  if (!el) return;
+  el.hidden = !t;
+  el.textContent = t || &#x27;&#x27;;
+  el.className = &#x27;note&#x27; + (kind ? &#x27; &#x27; + kind : &#x27;&#x27;);
+}
+function trFromInputs() {
+  const n = id =&gt; Number(String($(id).value || &#x27;&#x27;).trim().replace(&#x27;,&#x27;, &#x27;.&#x27;));
+  return { on: $(&#x27;trOn&#x27;).checked, s1: { on: $(&#x27;trS1&#x27;).checked, at: n(&#x27;trS1At&#x27;), sl: n(&#x27;trS1Sl&#x27;) }, s2: { on: $(&#x27;trS2&#x27;).checked, at: n(&#x27;trS2At&#x27;), lock: n(&#x27;trS2Lock&#x27;) } };
+}
+function trSummary(t) {
+  if (!t || !t.on) return &#x27;đang tắt&#x27;;
+  const a = [];
+  if (t.s1 &amp;&amp; t.s1.on) a.push(t.s1.at + &#x27;% → SL còn &#x27; + t.s1.sl + &#x27;%&#x27;);
+  if (t.s2 &amp;&amp; t.s2.on) a.push(t.s2.at + &#x27;% → khoá lãi &#x27; + t.s2.lock + &#x27;%&#x27;);
+  return a.length ? &#x27;đang bật · &#x27; + a.join(&#x27; · &#x27;) : &#x27;đang bật (chưa chọn bước nào)&#x27;;
+}
+// Giống trail_plan trong canh_bao.py
+function trPlan(side, entry, tp, sl0, t) {
+  if (!(entry &amp;&amp; tp &amp;&amp; sl0) || tp === entry) return [];
+  const g = side === &#x27;BUY&#x27; ? 1 : -1, dTp = Math.abs(tp - entry), out = [];
+  if (g * (tp - entry) &lt;= 0) return [];
+  const r2 = x =&gt; Math.round(x * 1000) / 1000;
+  if (t.s1 &amp;&amp; t.s1.on &amp;&amp; g * (entry - sl0) &gt; 0) out.push({ n: 1, at: r2(entry + g * dTp * t.s1.at / 100), sl: r2(entry - g * Math.abs(entry - sl0) * t.s1.sl / 100) });
+  if (t.s2 &amp;&amp; t.s2.on) out.push({ n: 2, at: r2(entry + g * dTp * t.s2.at / 100), sl: r2(entry + g * dTp * t.s2.lock / 100) });
+  return out;
+}
+// Xem trước theo SL/TP đang nhập ở khung Đặt lệnh
+function trPreview() {
+  const el = $(&#x27;trPreview&#x27;);
+  if (!el) return;
+  const t = trFromInputs();
+  const sl = ordNum(&#x27;ordSl&#x27;), tp = ordNum(&#x27;ordTp&#x27;);
+  const entry = $(&#x27;ordKind&#x27;).value === &#x27;market&#x27; ? ordChartPrice() : ordNum(&#x27;ordPx&#x27;);
+  if (!(sl &gt; 0) || !(tp &gt; 0) || !(entry &gt; 0)) { el.textContent = &#x27;Nhập SL và TP ở trên để xem trước các mức dời SL.&#x27;; return; }
+  const side = sl &lt; entry ? &#x27;BUY&#x27; : &#x27;SELL&#x27;;
+  const plan = trPlan(side, entry, tp, sl, t);
+  if (!plan.length) { el.textContent = &#x27;SL/TP đang nhập chưa đúng phía của lệnh &#x27; + side + &#x27; (giá vào khoảng &#x27; + entry + &#x27;).&#x27;; return; }
+  const pip = x =&gt; Math.abs(x).toFixed(2) + &#x27; giá ≈ &#x27; + Math.round(Math.abs(x) * 10) + &#x27; pip&#x27;;
+  el.textContent = &#x27;Xem trước lệnh &#x27; + side + &#x27; vào khoảng &#x27; + entry + &#x27; · SL &#x27; + sl + &#x27; · TP &#x27; + tp + &#x27;: &#x27; + plan.map(st =&gt; &#x27;giá tới &#x27; + st.at + &#x27; → SL &#x27; + st.sl +
+    (st.n === 1 ? &#x27; (rủi ro còn &#x27; + pip(entry - st.sl) + &#x27;)&#x27; : &#x27; (khoá lãi &#x27; + pip(st.sl - entry) + &#x27;)&#x27;)).join(&#x27;; &#x27;) + (t.on ? &#x27;.&#x27; : &#x27;. (Chưa bật: tích ô ở trên rồi bấm Lưu.)&#x27;);
+}
+function trRender() {
+  if (!$(&#x27;trOn&#x27;) || !alCfg || !alCfg.trail) return;
+  const t = alCfg.trail;
+  $(&#x27;trSum&#x27;).textContent = trSummary(t);
+  if (trDirty) return;                    // đang sửa dở: không ghi đè chữ đang gõ
+  $(&#x27;trOn&#x27;).checked = !!t.on;
+  $(&#x27;trS1&#x27;).checked = !t.s1 || t.s1.on !== false;
+  $(&#x27;trS2&#x27;).checked = !t.s2 || t.s2.on !== false;
+  if (t.s1) { $(&#x27;trS1At&#x27;).value = String(t.s1.at); $(&#x27;trS1Sl&#x27;).value = String(t.s1.sl); }
+  if (t.s2) { $(&#x27;trS2At&#x27;).value = String(t.s2.at); $(&#x27;trS2Lock&#x27;).value = String(t.s2.lock); }
+  trPreview();
+}
+async function trSave() {
+  const c = vpsConn();
+  if (!c) { trSay(&#x27;Chưa kết nối VPS.&#x27;, &#x27;err&#x27;); return; }
+  if (trBusy) return;
+  const t = trFromInputs();
+  for (const v of [t.s1.at, t.s1.sl, t.s2.at, t.s2.lock]) if (!Number.isFinite(v)) { trSay(&#x27;Nhập số cho các ô phần trăm.&#x27;, &#x27;err&#x27;); return; }
+  trBusy = true;
+  trSay(&#x27;Đang lưu lên VPS...&#x27;);
+  try {
+    alCfg = await ordPost(c.base, c.token, &#x27;/alerts&#x27;, { trail: t });
+    trDirty = false;
+    trRender();
+    alRender();
+    trSay(t.on ? &#x27;Đã bật: VPS tự dời SL (&#x27; + trSummary(alCfg.trail).replace(&#x27;đang bật · &#x27;, &#x27;&#x27;) + &#x27;).&#x27; : &#x27;Đã tắt tự dời SL.&#x27;, &#x27;ok&#x27;);
+  } catch (err) {
+    trSay(/50[01]|404/.test(err.message || &#x27;&#x27;) ? &#x27;Cần cầu nối VPS bản mới: chạy lại cai_dat.ps1 trên VPS rồi mở lại XIKE Bridge.&#x27; : (err.message || &#x27;Lỗi không rõ.&#x27;), &#x27;err&#x27;);
+  } finally { trBusy = false; }
+}
+function trBind() {
+  if (!$(&#x27;trOn&#x27;)) return;
+  for (const id of [&#x27;trOn&#x27;, &#x27;trS1&#x27;, &#x27;trS1At&#x27;, &#x27;trS1Sl&#x27;, &#x27;trS2&#x27;, &#x27;trS2At&#x27;, &#x27;trS2Lock&#x27;]) {
+    $(id).addEventListener(&#x27;input&#x27;, () =&gt; { trDirty = true; trPreview(); });
+    $(id).addEventListener(&#x27;change&#x27;, () =&gt; { trDirty = true; trPreview(); });
+  }
+  for (const id of [&#x27;ordSl&#x27;, &#x27;ordTp&#x27;, &#x27;ordPx&#x27;, &#x27;ordKind&#x27;]) if ($(id)) $(id).addEventListener(&#x27;input&#x27;, trPreview);
+  if ($(&#x27;ordKind&#x27;)) $(&#x27;ordKind&#x27;).addEventListener(&#x27;change&#x27;, trPreview);
+  $(&#x27;trSave&#x27;).addEventListener(&#x27;click&#x27;, trSave);
+  $(&#x27;trBox&#x27;).addEventListener(&#x27;toggle&#x27;, () =&gt; { if ($(&#x27;trBox&#x27;).open) { trPreview(); alLoad(true); } });
+  trPreview();
+}
+
 function start(st) {
   cv = $(&#x27;cv&#x27;);
   cx = cv.getContext(&#x27;2d&#x27;);
@@ -287,2091 +1407,3 @@ else xkBoot();
   </div>
 </section>
 
-<!-- CÀI ĐẶT -->
-<section id="view-settings" class="view">
-  <div class="scroll">
-    <!-- 4 mục, chọn bằng thanh nút ở dưới (giống thanh nút của tab Biểu đồ) -->
-    <div class="set-pane" data-pane="data">
-    <div class="card">
-      <h2>🎨 Màu tăng / giảm</h2>
-      <p class="hint">Màu cho nến, giá, lãi/lỗ, nút Mua/Bán. Mặc định: xanh = tăng / Mua, đỏ = giảm / Bán.</p>
-      <div class="seg3 color-seg" id="colorSeg" role="radiogroup" aria-label="Màu tăng giảm">
-        <button type="button" data-color="green-up">🟢 Xanh tăng · đỏ giảm</button>
-        <button type="button" data-color="red-up">🔴 Đỏ tăng</button>
-      </div>
-    </div>
-    <div class="card" id="feed">
-      <h2>Nguồn dữ liệu biểu đồ</h2>
-      <p class="hint">Nến XAU/USD thật cho tab Biểu đồ và cho nút 🤖 AI.</p>
-      <label>Nhà cung cấp
-        <select id="fdProv">
-          <option value="oanda" selected>OANDA (giá thật, miễn phí)</option>
-          <option value="twelve">Twelve Data</option>
-          <option value="vps">Exness / MT5 (qua VPS): giá đúng tài khoản</option>
-        </select>
-      </label>
-      <div id="fdTwelve" hidden>
-        <p class="hint">Lấy khoá miễn phí ở twelvedata.com (gói Basic: 8 lần gọi/phút, 800 lần/ngày). Khoá chỉ dùng để đọc giá.</p>
-        <label>Khoá API Twelve Data
-          <input id="tdKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Dán khoá API">
-        </label>
-      </div>
-      <div id="fdVps" hidden>
-        <p class="hint"><b>Giá đúng tài khoản giao dịch của bạn</b>: nến lấy từ cầu nối VPS (chế độ Exness API hoặc MT5). Dùng địa chỉ và token ở mục <b>🏦 Tài khoản</b>, không cần khoá riêng. Mã để trống thì VPS dùng mã đầu tiên trong XIKE_SYMBOLS (ví dụ XAUUSDm).</p>
-      </div>
-      <div id="fdOanda">
-        <p class="hint"><b>Giá XAU/USD thật của OANDA</b> (cùng giá OANDA:XAUUSD trên TradingView): biểu đồ, chỉ báo và 🤖 AI tính trên đúng nến bạn đang xem. Tạo token ở OANDA, mục Manage API Access. Nên dùng tài khoản <b>demo (practice)</b>: giá vẫn là giá thật, còn token OANDA có quyền giao dịch nên dùng demo cho an toàn; app chỉ dùng để đọc giá.</p>
-        <label>Token OANDA
-          <input id="oaKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Dán token">
-        </label>
-        <label>Loại tài khoản
-          <select id="oaEnv">
-            <option value="practice">Demo (practice)</option>
-            <option value="live">Thật (live)</option>
-          </select>
-        </label>
-      </div>
-      <div class="row">
-        <button id="tdLoad" class="btn gold grow">Lưu và tải nến</button>
-        <button id="tdStop" class="btn">Dừng cập nhật</button>
-      </div>
-      <p class="note info" id="tdMsg">Chưa kết nối nguồn dữ liệu.</p>
-      <details class="models">
-        <summary>Mã, khung nến, tự cập nhật</summary>
-        <label>Mã
-          <input id="tdSym" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" value="XAU_USD">
-        </label>
-        <label>Khung nến gốc
-          <select id="tdTf">
-            <option value="M1">M1 (khoảng 3,5 ngày)</option>
-            <option value="M5">M5 (khoảng 17 ngày)</option>
-            <option value="M15" selected>M15 (khoảng 52 ngày)</option>
-            <option value="M30">M30 (khoảng 104 ngày)</option>
-            <option value="H1">H1 (khoảng 7 tháng)</option>
-            <option value="H4">H4 (khoảng 3 năm)</option>
-            <option value="D1">D1 (nhiều năm)</option>
-          </select>
-        </label>
-        <label>Tự cập nhật (giây, 0 = tắt)
-          <input id="tdEvery" type="text" inputmode="numeric" value="2">
-        </label>
-        <p class="hint"><b>Thời gian thực</b>: Exness/MT5 qua VPS đẩy <b>từng tick</b> về app ngay khi MT5 nhận được (cần server.py mới). OANDA cập nhật mỗi 1–2 giây. Twelve Data gói miễn phí chỉ 800 lượt/ngày nên tối thiểu 30 giây (nên để 120).</p>
-      </details>
-    </div>
-
-    </div>
-
-    <div class="set-pane" data-pane="acct" hidden>
-    <div class="card" id="acct">
-      <h2>Tài khoản MT5 (qua VPS)</h2>
-      <p class="hint">Địa chỉ và token của cầu nối VPS. Dùng cho khung Đặt lệnh dưới biểu đồ.</p>
-      <label>Địa chỉ VPS (https)
-        <input id="acctUrl" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://ten-mien-cua-ban.com">
-      </label>
-      <label>Token
-        <input id="acctToken" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Token đặt trên VPS">
-      </label>
-      <div class="row">
-        <button id="acctSave" class="btn gold grow">Lưu và kết nối</button>
-        <button id="acctRefresh" class="btn">Làm mới</button>
-      </div>
-      <div class="login" id="login">
-        <h3>Đăng nhập MT5</h3>
-        <p class="hint">VPS sẽ đăng nhập tài khoản này trên MT5. App không lưu mật khẩu.</p>
-        <label>Số tài khoản
-          <input id="mtLogin" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="vd 12345678">
-        </label>
-        <label>Mật khẩu
-          <input id="mtPass" type="password" autocomplete="off" spellcheck="false" placeholder="Mật khẩu giao dịch (master)">
-        </label>
-        <label>Server
-          <input id="mtServer" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="vd Exness-MT5Real8">
-        </label>
-        <div class="row">
-          <button id="mtLoginBtn" class="btn grow">Đăng nhập MT5</button>
-          <button id="mtLogoutBtn" class="btn">Ngắt MT5</button>
-        </div>
-        <p class="note info" id="mtMsg">Lưu địa chỉ VPS và token ở trên trước.</p>
-      </div>
-      <p class="note info" id="acctMsgLine">Chưa kết nối.</p>
-      <div class="acct-bridges" id="acctBridges">
-        <div class="acct-br-row"><span>Trạng thái MT5</span><b id="br-health">Chưa kiểm tra</b></div>
-        <div class="acct-br-row"><span>Tài khoản</span><b id="br-account">Chưa kiểm tra</b></div>
-        <div class="acct-br-row"><span>Lệnh đang mở</span><b id="br-positions">Chưa kiểm tra</b></div>
-        <div class="acct-br-row"><span>Lịch sử lệnh</span><b id="br-history">Chưa kiểm tra</b></div>
-      </div>
-      <div class="acct-grid" id="acctGrid"></div>
-      <div class="acct-pos" id="acctPos"></div>
-      <h3 class="acct-sub">Lệnh đã đóng (7 ngày gần nhất)</h3>
-      <p class="hint" id="acctHistSum"></p>
-      <div class="acct-pos" id="acctHist"></div>
-    </div>
-
-    </div>
-
-    <div class="set-pane" data-pane="alert" hidden>
-    <div class="card" id="alertsCard">
-      <h2>🔔 Cảnh báo về điện thoại</h2>
-      <p class="hint">VPS tự theo dõi và gửi thông báo qua app <b>ntfy</b> (miễn phí trên CH Play), kể cả khi app XIKE đang tắt. Cài ntfy → bấm <b>+</b> → nhập đúng <b>tên kênh</b> dưới đây → Subscribe. Giữ kín tên kênh như mật khẩu.</p>
-      <div class="acct-br-row al-topic"><span>Tên kênh</span><b id="alTopic">Chưa kết nối VPS</b></div>
-      <label class="vchk"><input type="checkbox" id="alApp"> 📲 Hiện thông báo ngay trong app XIKE (nổi trên màn hình, kể cả khi app tắt, không cần app ntfy)</label>
-      <p class="hint" id="alAppHint" hidden>Lần đầu điện thoại hỏi quyền thông báo: bấm <b>Cho phép</b>. Nên vào Cài đặt điện thoại → Ứng dụng → AI XIKE → Pin → <b>Không hạn chế</b> để Android không tắt XIKE khi chạy ngầm. Đã đăng ký kênh trong app ntfy thì huỷ bên đó để khỏi nhận 2 lần.</p>
-      <div class="row">
-        <button type="button" id="alCopy" class="btn">📋 Chép tên kênh</button>
-        <button type="button" id="alTest" class="btn">Gửi thử</button>
-        <button type="button" id="alReload" class="btn">Làm mới</button>
-      </div>
-      <label class="vchk"><input type="checkbox" id="alPos"> Báo khi lệnh mở và khi đóng (chạm SL, chạm TP, đóng tay)</label>
-      <label class="vchk"><input type="checkbox" id="alSig"> Báo tín hiệu chỉ báo khi nến đóng</label>
-      <div class="al-sig">
-        <label>Khung nến<select id="alTf">
-          <option value="M1">M1</option><option value="M5">M5</option><option value="M15" selected>M15</option>
-          <option value="M30">M30</option><option value="H1">H1</option><option value="H4">H4</option>
-        </select></label>
-        <label class="vchk"><input type="checkbox" id="alEma"> EMA 34/80 (BUY/SELL, BUY P/SELL P)</label>
-        <label class="vchk"><input type="checkbox" id="alTrix"> TRIX 25/15</label>
-        <label class="vchk"><input type="checkbox" id="alStoch"> Stoch RSI PRO</label>
-      </div>
-      <h3 class="acct-sub">🛰️ Lệnh đang chạy</h3>
-      <label class="vchk"><input type="checkbox" id="alWatch"> Theo dõi lệnh đang mở (VPS phân tích cả khi tắt app)</label>
-      <div class="al-sig">
-        <label class="vchk"><input type="checkbox" id="alWatchTp"> 🎯 Báo khi giá sắp chạm TP</label>
-        <label class="vchk"><input type="checkbox" id="alWatchRev"> ⚠️ Báo khi giá có thể quay đầu ngược lệnh</label>
-        <div class="al-news-opt al-watch-opt">
-          <label>Sắp chạm TP khi đi được<select id="alWatchPct"><option value="70">70%</option><option value="80" selected>80%</option><option value="90">90%</option></select></label>
-          <label>Khung phân tích quay đầu<select id="alWatchTf"><option value="M5">M5</option><option value="M15" selected>M15</option><option value="M30">M30</option><option value="H1">H1</option></select></label>
-        </div>
-        <label class="vchk"><input type="checkbox" id="alWatchAI"> 🤖 AI tự phân tích lệnh khi có cảnh báo (lúc app đang mở)</label>
-      </div>
-      <p class="hint">Quay đầu = nhiều chỉ báo cùng đi ngược lệnh trên nến vừa đóng: giá đóng qua EMA 34, MACD, TRIX, Stoch RSI, nến nhấn chìm hoặc rút râu, phá đáy/đỉnh gần nhất. Mức <b>chú ý</b> khi giá đã đóng qua EMA 34, mức <b>mạnh</b> khi EMA 34 đã cắt EMA 80. Chỉ là cảnh báo sớm, không tự đóng lệnh.</p>
-      <h3 class="acct-sub">🤖 AI trên VPS</h3>
-      <p class="hint">VPS tự chụp biểu đồ XIKE và nhờ Gemini phân tích theo quy tắc của bạn khi giá chạm EMA 34/80 hoặc có tín hiệu, kể cả khi tắt app. Kết quả hiện trong tab 💬 Phân tích, có ảnh vẽ entry/SL/TP và nút điền lệnh để bạn chốt.</p>
-      <label class="vchk"><input type="checkbox" id="aiOn"> Bật AI tự phân tích trên VPS</label>
-      <div class="al-sig">
-        <label class="vchk"><input type="checkbox" id="ai34" checked> Giá chạm EMA 34</label>
-        <label class="vchk"><input type="checkbox" id="ai80" checked> Giá chạm EMA 80</label>
-        <label class="vchk"><input type="checkbox" id="aiSig" checked> Tín hiệu EMA 34/80, TRIX, Stoch RSI</label>
-        <div class="al-news-opt">
-          <label>Khung nến<select id="aiTf"><option value="M5">M5</option><option value="M15" selected>M15</option><option value="M30">M30</option><option value="H1">H1</option></select></label>
-          <label>Chạm EMA cách nhau<select id="aiGap"><option value="15">15 phút</option><option value="30" selected>30 phút</option><option value="60">60 phút</option><option value="120">2 giờ</option></select></label>
-          <label>Tối đa mỗi ngày<select id="aiDay"><option value="10">10 lần</option><option value="20" selected>20 lần</option><option value="40">40 lần</option></select></label>
-        </div>
-      </div>
-      <label>Khoá Gemini cho VPS (chỉ gửi lên VPS của bạn; để trống = giữ khoá cũ)
-        <input id="aiKey" type="password" autocomplete="off" spellcheck="false" placeholder="AIza...">
-      </label>
-      <details class="models">
-        <summary>Model AI trên VPS</summary>
-        <label>Model chính<input id="aiModel" list="chatModels" autocomplete="off" spellcheck="false"></label>
-        <label>Model dự phòng (khi model chính hết lượt)<input id="aiFallback" list="chatModels" autocomplete="off" spellcheck="false"></label>
-      </details>
-      <div class="row">
-        <button type="button" id="aiSave" class="btn">💾 Lưu</button>
-        <button type="button" id="aiRules" class="btn">📤 Gửi quy tắc</button>
-        <button type="button" id="aiRun" class="btn">▶️ Phân tích ngay</button>
-      </div>
-      <p class="note" id="aiStat">AI trên VPS: chưa tải.</p>
-      <p class="hint">📰 Tin kinh tế mạnh (lịch tin, báo trước khi tin ra): xem tab <b>Tin tức</b> ở thanh dưới.</p>
-      <h3 class="acct-sub">Giá chạm mức</h3>
-      <div class="row">
-        <input id="alLevel" type="text" inputmode="decimal" placeholder="Mức giá, vd 3680" class="al-in">
-        <input id="alNote" type="text" maxlength="60" placeholder="Ghi chú" class="al-in">
-        <button type="button" id="alAdd" class="btn gold">Thêm</button>
-      </div>
-      <div class="acct-pos" id="alList"></div>
-      <p class="note info" id="alMsg">Kết nối VPS ở mục 🏦 Tài khoản để bật cảnh báo.</p>
-    </div>
-
-    </div>
-
-    <div class="set-pane" data-pane="rules" hidden>
-    <div class="card">
-      <h2 id="ruleFormTitle">Dạy quy tắc mới</h2>
-      <p class="hint">Dòng đầu là tên quy tắc. Viết điều kiện bằng lời và ghi rõ tham số, AI hiểu lời mô tả tốt hơn code.</p>
-      <textarea id="ruleText" rows="7" placeholder="EMA 34/80 M30&#10;Xu hướng: EMA 34 trên EMA 80 là tăng, dưới là giảm.&#10;BUY P: nến 3 chạm vùng EMA 34-80, MACD line &gt; 0.5.&#10;SELL P: nến 3 chạm vùng EMA 34-80, MACD line &lt; 1."></textarea>
-      <div class="row">
-        <button id="pickRule" class="tool">🖼 Ảnh mẫu</button>
-        <span id="ruleImgNote" class="hint" style="margin:0">Không bắt buộc</span>
-      </div>
-      <div id="ruleImgBox" class="rule-img" hidden>
-        <img id="ruleImg" alt="Ảnh mẫu của quy tắc">
-        <button id="ruleImgRemove" class="link danger">Bỏ ảnh</button>
-      </div>
-      <div class="row" style="margin-top:12px">
-        <button id="ruleSave" class="btn gold grow">Lưu quy tắc</button>
-        <button id="ruleCancel" class="btn" hidden>Huỷ sửa</button>
-      </div>
-      <p id="ruleMsg" class="note" hidden></p>
-      <input id="fileRule" type="file" accept="image/*" hidden>
-    </div>
-    <div class="card">
-      <div class="card-head">
-        <h2>Quy tắc đã lưu</h2>
-        <button id="ruleReload" class="link">Làm mới</button>
-      </div>
-      <p id="ruleStats" class="hint"></p>
-      <div id="ruleList"></div>
-    </div>
-    </div>
-    <div class="set-pane" data-pane="keys" hidden>
-    <div class="card">
-      <h2>Khoá và kết nối</h2>
-      <p class="hint">Khoá chỉ lưu trong app trên máy này, không nằm trong code. Ô khoá để trống thì giữ khoá cũ.</p>
-      <p id="setIntro" class="note info" hidden></p>
-      <label>Khoá Gemini (Google AI Studio)
-        <input id="gKey" type="password" autocomplete="off" spellcheck="false">
-      </label>
-      <label>Khoá Claude (Anthropic, bắt đầu bằng sk-ant-)
-        <input id="cKey" type="password" autocomplete="off" spellcheck="false">
-      </label>
-      <label>URL Supabase
-        <input id="sUrl" type="url" autocomplete="off" spellcheck="false">
-      </label>
-      <label>Khoá Supabase (sb_secret_...)
-        <input id="sKey" type="password" autocomplete="off" spellcheck="false">
-      </label>
-      <label>AI dùng để trả lời và phân tích
-        <select id="provider">
-          <option value="gemini">Gemini (Google)</option>
-          <option value="claude">Claude (Anthropic)</option>
-        </select>
-      </label>
-      <p class="hint">Claude không tạo được vector, nên quy tắc vẫn cần khoá Gemini.</p>
-      <details class="models">
-        <summary>Model AI</summary>
-        <label>Model chính
-          <input id="mMain" list="chatModels" autocomplete="off" spellcheck="false">
-        </label>
-        <label>Model dự phòng, dùng khi model chính hết lượt hoặc quá tải
-          <input id="mFallback" list="chatModels" autocomplete="off" spellcheck="false">
-        </label>
-        <label>Model tạo vector
-          <input id="mEmbed" list="embedModels" autocomplete="off" spellcheck="false">
-        </label>
-        <label>Model Claude (Sonnet chính xác hơn; Haiku rẻ hơn khoảng 20 lần)
-          <input id="cModel" list="claudeModels" autocomplete="off" spellcheck="false">
-        </label>
-      </details>
-      <div class="row">
-        <button id="setSave" class="btn gold grow">Lưu</button>
-        <button id="setTest" class="btn grow">Kiểm tra kết nối</button>
-      </div>
-      <p id="setMsg" class="note" hidden></p>
-    </div>
-    </div>
-
-    <div class="set-pane" data-pane="check" hidden>
-    <div id="diagCard" class="card">
-      <h2>Kiểm tra kết nối</h2>
-      <p class="hint">Kiểm tra khoá Gemini/Claude, Supabase và các bảng dữ liệu của app. Lưu khoá ở mục 🔑 Khoá AI trước.</p>
-      <button id="setTest2" class="btn gold block">🔍 Kiểm tra ngay</button>
-      <p id="chkMsg" class="note" hidden></p>
-      <ul id="diagList" class="diag"></ul>
-    </div>
-    </div>
-
-    <div class="set-pane" data-pane="sql" hidden>
-    <div id="sqlCard" class="card">
-      <h2>SQL tạo bảng Supabase</h2>
-      <p class="hint">Chạy trong SQL Editor của Supabase khi kiểm tra báo thiếu bảng, thiếu cột hoặc thiếu quyền. Chạy lại nhiều lần cũng không mất dữ liệu.</p>
-      <p id="sqlMsg" class="note" hidden></p>
-      <pre id="sqlBox" class="sql"></pre>
-      <button id="sqlCopy" class="btn block">Sao chép SQL</button>
-    </div>
-    </div>
-  </div>
-  <div class="chart-actions set-tabs" role="tablist" aria-label="Mục cài đặt">
-    <button type="button" data-set="data">📈 Dữ liệu</button>
-    <button type="button" data-set="acct">🏦 Tài khoản</button>
-    <button type="button" data-set="alert">🔔 Cảnh báo</button>
-    <button type="button" data-set="rules">📚 Quy tắc</button>
-    <button type="button" data-set="keys">🔑 Khoá AI</button>
-    <button type="button" data-set="check">🔍 Kiểm tra</button>
-    <button type="button" data-set="sql">🗄️ SQL</button>
-  </div>
-</section>
-
-<datalist id="chatModels">
-  <option value="gemini-3.8-flash"></option>
-  <option value="gemini-3.6-flash"></option>
-  <option value="gemini-3.5-flash-lite"></option>
-</datalist>
-<datalist id="embedModels">
-  <option value="gemini-embedding-2"></option>
-  <option value="gemini-embedding-001"></option>
-</datalist>
-<datalist id="claudeModels">
-  <option value="claude-sonnet-5-5"></option>
-  <option value="claude-haiku-5-5"></option>
-  <option value="claude-opus-5-5"></option>
-</datalist>
-
-<div id="viewer" class="viewer" hidden>
-  <div class="viewer-bar">
-    <span id="viewerHint">Chạm vào ảnh để phóng to</span>
-    <button id="viewerClose" class="btn">✕ Đóng</button>
-  </div>
-  <div id="viewerScroll" class="viewer-scroll"><img id="viewerImg" alt="Ảnh biểu đồ"></div>
-</div>
-
-<script>
-"use strict";
-const $ = (id) => document.getElementById(id);
-
-// ===== CẦU NỐI VỚI KOTLIN =====
-const pending = {};
-let seq = 0;
-
-function api(method, args) {
-  return new Promise((resolve, reject) => {
-    if (!window.AndroidBridge) {
-      reject(new Error("Trang này chỉ chạy trong app AI XIKE."));
-      return;
-    }
-    const id = "r" + ++seq;
-    pending[id] = { resolve, reject };
-    window.AndroidBridge.call(method, JSON.stringify(args || {}), id);
-  });
-}
-
-window.__resolve = function (id, raw) {
-  const p = pending[id];
-  if (!p) return;
-  delete pending[id];
-  let r;
-  try {
-    r = JSON.parse(raw);
-  } catch (e) {
-    p.reject(new Error("Không đọc được phản hồi."));
-    return;
-  }
-  if (r.ok) {
-    p.resolve(r.data);
-  } else {
-    const err = new Error(r.error || "Lỗi không rõ");
-    err.setup = !!r.setup;
-    p.reject(err);
-  }
-};
-
-// ===== NỘI DUNG CỐ ĐỊNH =====
-const ANALYZE_PROMPT = [
-  "Phân tích ảnh biểu đồ XAUUSD này theo đúng các quy tắc tôi đã dạy. Trả lời theo thứ tự:",
-  "1. Khung thời gian và giá hiện tại đọc được trên ảnh.",
-  "2. Xu hướng: EMA 34/80, MACD, TRIX (ghi giá trị đọc được, không đoán).",
-  "3. Tín hiệu theo quy tắc: đã có hay chưa, thuộc quy tắc nào, còn thiếu điều kiện gì.",
-  "4. Kế hoạch: BUY, SELL hoặc ĐỨNG NGOÀI. Nếu vào lệnh thì ghi vùng entry, SL, TP1, TP2, TP3, mỗi mức ghi khoảng cách bằng giá và pip (10 giá = 100 pip).",
-  "5. Điều kiện huỷ kế hoạch.",
-  "Viết ngắn gọn, khoảng 250 chữ.",
-  "",
-  "6. Cuối câu trả lời, thêm một khối số liệu để app vẽ phân tích lên ảnh: dòng <<<VE, rồi một JSON hợp lệ, rồi dòng VE>>>. Không giải thích khối này. Mẫu:",
-  "<<<VE",
-  '{"bias":"SELL","now":3527.95,"resistance":[3550],"support":[3500],"entry":3537,"sl":3556,"tp":[3510,3500,3475],"note":"Xu hướng giảm vẫn chủ đạo do giá nằm dưới đường EMA. Giá đang giằng co nhẹ tại 3,527.95 nhưng có khả năng kiểm tra lại vùng hỗ trợ 3,500 nếu không vượt qua được 3,550.","axis":[{"price":3600,"y":209},{"price":3450,"y":463}],"last_x":465,"callouts":[{"text":"Kháng cự động (EMA/MA)","x":330,"y":275,"tx":520,"ty":228},{"text":"MACD yếu, lực mua không mạnh (Weak momentum)","x":420,"y":540,"tx":650,"ty":510}]}',
-  "VE>>>",
-  "bias: BUY, SELL hoặc SIDEWAY. now: giá hiện tại. resistance, support: tối đa 2 mức chính mỗi loại. entry, sl để null và tp để [] nếu ĐỨNG NGOÀI.",
-  "note: nhận định ngắn, dưới 20 chữ.",
-  "Toạ độ tính trên ảnh gốc theo thang 0-1000 (x: 0 mép trái, 1000 mép phải; y: 0 mép trên, 1000 mép dưới).",
-  "axis: 2 mức giá in trên trục giá của ảnh, một mức gần trên, một mức gần dưới vùng nến, y là vị trí dọc của chữ số đó.",
-  "last_x: vị trí ngang của nến cuối cùng.",
-  "callouts: 2-4 chú thích ngắn (dưới 10 chữ) cho chi tiết đáng chú ý trên ảnh: đường EMA, MACD, TRIX, tín hiệu Buy/Sell, nến đặc biệt. x,y là điểm cần chỉ vào; tx,ty là chỗ đặt chữ, chọn vùng trống không che nến và không trùng nhau.",
-  "Chỉ dùng số đọc được trên ảnh, không đoán."
-].join("\n");
-
-// Phân tích từ dữ liệu nến thật (Twelve Data), không dùng ảnh
-const LIVE_PROMPT = [
-  "Phân tích XAUUSD từ dữ liệu nến và chỉ báo dưới đây (số đã tính sẵn từ giá thật), theo đúng các quy tắc tôi đã dạy. Trả lời theo thứ tự:",
-  "1. Khung thời gian và giá hiện tại.",
-  "2. Xu hướng: EMA 34/80, MACD, TRIX, Stoch RSI (ghi giá trị trong dữ liệu; Stoch RSI trên 80 là quá mua, dưới 20 là quá bán).",
-  "3. Tín hiệu theo quy tắc: đã có hay chưa, thuộc quy tắc nào, còn thiếu điều kiện gì.",
-  "4. Kế hoạch: BUY, SELL hoặc ĐỨNG NGOÀI. Nếu vào lệnh thì ghi vùng entry, SL, TP1, TP2, TP3, mỗi mức ghi khoảng cách bằng giá và pip (10 giá = 100 pip).",
-  "5. Điều kiện huỷ kế hoạch.",
-  "Viết ngắn gọn, khoảng 250 chữ. Chỉ dùng số trong dữ liệu, không đoán.",
-  "",
-  "6. Cuối câu trả lời, thêm khối số liệu để app vẽ lên biểu đồ: dòng <<<VE, một JSON hợp lệ, rồi dòng VE>>>. Không giải thích khối này. Mẫu:",
-  "<<<VE",
-  '{"bias":"SELL","now":3624.63,"resistance":[3695.19],"support":[3600,3500],"entry":3655,"sl":3700,"tp":[3600,3550,3500],"note":"Giảm mạnh dưới dải EMA"}',
-  "VE>>>",
-  "bias: BUY, SELL hoặc SIDEWAY. resistance, support: tối đa 2 mức chính mỗi loại, lấy từ đỉnh/đáy hoặc EMA trong dữ liệu. entry, sl để null và tp để [] nếu ĐỨNG NGOÀI."
-].join("\n");
-
-const ANALYZE_QUERY = "phân tích biểu đồ XAUUSD, tín hiệu EMA 34/80, MACD, TRIX, entry, SL, TP";
-
-const SQL = `create table if not exists public.rules (
-  id text primary key,
-  created_at timestamptz default now(),
-  text text,
-  vector jsonb
-);
-create table if not exists public.cases (
-  id text primary key,
-  created_at timestamptz default now(),
-  rule_id text,
-  image_b64 text,
-  image_mime text
-);
-alter table public.rules add column if not exists created_at timestamptz default now();
-alter table public.rules add column if not exists text text;
-alter table public.rules add column if not exists vector jsonb;
-alter table public.cases add column if not exists created_at timestamptz default now();
-alter table public.cases add column if not exists rule_id text;
-alter table public.cases add column if not exists image_b64 text;
-alter table public.cases add column if not exists image_mime text;
-create index if not exists cases_rule_id_idx on public.cases (rule_id);
-alter table public.rules enable row level security;
-alter table public.cases enable row level security;
-grant select, insert, update, delete on public.rules, public.cases to service_role;
-notify pgrst, 'reload schema';`;
-
-
-// ===== TIỆN ÍCH =====
-function escapeHtml(s) {
-  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-}
-
-// Dọn ký hiệu Markdown còn sót, in đậm tiêu đề mục, tô màu BUY và SELL
-function formatAI(text) {
-  let s = escapeHtml(text || "");
-  s = s.replace(/^#{1,6}\s*/gm, "");
-  s = s.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
-  s = s.replace(/^\s*[*-]\s+/gm, "• ");
-  s = s.replace(/^(\d+\.\s[^:\n<]{1,60}:)/gm, "<b>$1</b>");
-  s = s.replace(/\b(BUY P|BUY)\b/g, '<span class="buy">$1</span>');
-  s = s.replace(/\b(SELL P|SELL)\b/g, '<span class="sell">$1</span>');
-  return s;
-}
-
-function pad(n) {
-  return String(n).padStart(2, "0");
-}
-
-function fmtDate(value) {
-  const d = new Date(value);
-  if (isNaN(d.getTime())) return "";
-  return pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + "/" + d.getFullYear() + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
-}
-
-function showNote(id, text, kind) {
-  const el = $(id);
-  if (!text) {
-    el.hidden = true;
-    return;
-  }
-  el.textContent = text;
-  el.className = "note " + (kind || "info");
-  el.hidden = false;
-}
-
-function setBusy(btn, busy, label) {
-  if (busy) {
-    btn.dataset.label = btn.textContent;
-    btn.textContent = label || "Đang xử lý…";
-    btn.disabled = true;
-  } else {
-    if (btn.dataset.label) btn.textContent = btn.dataset.label;
-    btn.disabled = false;
-  }
-}
-
-// Bấm hai lần để xác nhận, thay cho hộp thoại
-function confirmTap(btn, action, armedLabel) {
-  if (btn.dataset.armed === "1") {
-    clearTimeout(btn._timer);
-    btn.dataset.armed = "";
-    btn.textContent = btn.dataset.idle;
-    action();
-    return;
-  }
-  btn.dataset.idle = btn.textContent;
-  btn.dataset.armed = "1";
-  btn.textContent = armedLabel || "Bấm lần nữa để xác nhận";
-  btn._timer = setTimeout(() => {
-    btn.dataset.armed = "";
-    btn.textContent = btn.dataset.idle;
-  }, 3000);
-}
-
-// ===== ẢNH =====
-function readFile(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = () => reject(new Error("Không đọc được ảnh."));
-    reader.readAsDataURL(file);
-  });
-}
-
-function loadImage(src) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("Ứng dụng không đọc được ảnh này. Hãy chọn ảnh khác."));
-    img.src = src;
-  });
-}
-
-// Thu nhỏ ảnh về JPEG để gửi nhanh và đỡ tốn lượt
-async function shrink(src, maxSide, quality) {
-  const img = await loadImage(src);
-  const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
-  canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
-  const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#000";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-  const dataUrl = canvas.toDataURL("image/jpeg", quality);
-  return { dataUrl, b64: dataUrl.split(",")[1], mime: "image/jpeg" };
-}
-
-async function takeImage(input, maxSide, quality) {
-  const file = input.files && input.files[0];
-  input.value = "";
-  if (!file) return null;
-  const full = await shrink(await readFile(file), maxSide, quality);
-  // Bản thu nhỏ cho bong bóng chat (cạnh dài 900px): đủ nét trên màn hình mật độ cao
-  const thumb = await shrink(full.dataUrl, 900, 0.8);
-  return { dataUrl: full.dataUrl, b64: full.b64, mime: full.mime, thumb: thumb.dataUrl };
-}
-
-// ===== XEM ẢNH TOÀN MÀN HÌNH =====
-function openViewer(src) {
-  const img = $("viewerImg");
-  img.src = src;
-  img.style.width = "";
-  $("viewerScroll").classList.remove("zoom");
-  $("viewerHint").textContent = "Chạm vào ảnh để phóng to";
-  $("viewer").hidden = false;
-}
-
-function closeViewer() {
-  $("viewer").hidden = true;
-  $("viewerImg").removeAttribute("src");
-}
-
-function toggleZoom(ev) {
-  const box = $("viewerScroll");
-  const img = $("viewerImg");
-  if (box.classList.contains("zoom")) {
-    box.classList.remove("zoom");
-    img.style.width = "";
-    $("viewerHint").textContent = "Chạm vào ảnh để phóng to";
-    return;
-  }
-  const rect = img.getBoundingClientRect();
-  const fx = rect.width ? (ev.clientX - rect.left) / rect.width : 0.5;
-  const fy = rect.height ? (ev.clientY - rect.top) / rect.height : 0.5;
-  box.classList.add("zoom");
-  img.style.width = Math.round(Math.max(img.naturalWidth, box.clientWidth * 2.2)) + "px";
-  // Giữ chỗ vừa chạm ở giữa màn hình
-  requestAnimationFrame(() => {
-    box.scrollLeft = fx * img.offsetWidth - box.clientWidth / 2;
-    box.scrollTop = fy * img.offsetHeight - box.clientHeight / 2;
-  });
-  $("viewerHint").textContent = "Vuốt để xem, chạm lần nữa để thu nhỏ";
-}
-
-// ===== CHUYỂN MỤC =====
-const VIEWS = ["chart", "pos", "chat", "news", "settings"];
-let current = "chat";
-
-// Tab Cài đặt chia 4 mục: Dữ liệu, Tài khoản, Cảnh báo, Khoá AI. Nhớ mục đang mở.
-const SET_TABS = ["data", "acct", "alert", "rules", "keys", "check", "sql"], SET_KEY = "xike-set-tab";
-function setTab(name) {
-  if (!SET_TABS.includes(name)) name = "data";
-  for (const p of document.querySelectorAll("#view-settings .set-pane")) p.hidden = p.dataset.pane !== name;
-  for (const b of document.querySelectorAll("#view-settings .set-tabs button")) b.classList.toggle("on", b.dataset.set === name);
-  try { localStorage.setItem(SET_KEY, name); } catch (e) { /* bỏ qua */ }
-  const sc = document.querySelector("#view-settings .scroll");
-  if (sc) sc.scrollTop = 0;
-  if (name === "alert") { try { const f = fw(); if (f && typeof f.aiLoad === "function") f.aiLoad(); } catch (e) { /* bỏ qua */ } }
-  if (name === "rules" && !rulesLoaded) loadRules();
-}
-function openSettings(tab) {
-  if (tab) setTab(tab);
-  show("settings");
-}
-
-// 🎨 Kiểu màu tăng / giảm: "green-up" (xanh tăng / Mua, đỏ giảm / Bán, mặc định) hoặc "red-up"
-const COLOR_KEY = "xike-color-v1";
-function colorMode() { try { return localStorage.getItem(COLOR_KEY) === "red-up" ? "red-up" : "green-up"; } catch (e) { return "green-up"; } }
-function applyColor(mode, save) {
-  if (save) { try { localStorage.setItem(COLOR_KEY, mode); } catch (e) { /* bỏ qua */ } }
-  document.documentElement.classList.toggle("red-up", mode === "red-up");
-  for (const b of document.querySelectorAll("#colorSeg button")) b.classList.toggle("on", b.dataset.color === mode);
-  try { const f = fw(); if (f && typeof f.xkColorMode === "function") f.xkColorMode(mode); } catch (e) { /* khung chưa sẵn sàng */ }
-}
-applyColor(colorMode(), false);
-
-function show(name) {
-  current = name;
-  if (name !== "chart" && !$("trade").hidden) closeTrade();
-  if (name !== "pos" && $("histDetail")) $("histDetail").hidden = true;
-  if (name !== "chart" && document.body.classList.contains("chart-full")) setChartFull(false);
-  for (const v of VIEWS) {
-    $("view-" + v).classList.toggle("on", v === name);
-    $("nav-" + v).classList.toggle("on", v === name);
-  }
-  if (name === "news") { try { const f = fw(); if (f && typeof f.alLoad === "function") f.alLoad(true); } catch (e) { /* bỏ qua */ } }
-  if (name === "chat") {
-    scrollLogEnd();
-    if (/^🛰️/.test($("composerHint").textContent || "")) hint("");   // đã mở tab Phân tích: bỏ dòng nhắc tin từ VPS
-  }
-  // Vào Biểu đồ hoặc Chat: nếu VPS vừa cảnh báo lệnh có thể quay đầu thì AI tự phân tích (khi đã bật)
-  if (name === "chart" || name === "chat") {
-    setTimeout(() => {
-      try {
-        const f = fw();
-        if (f && typeof f.watchPoll === "function") f.watchPoll();
-        if (f && typeof f.aiFeedPoll === "function") f.aiFeedPoll(false);
-      } catch (e) { /* bỏ qua */ }
-    }, 900);
-  }
-  // Tab Cài đặt có phần tài khoản MT5: báo khung biểu đồ bật/tắt làm mới số liệu
-  try {
-    const fw = $("xauFrame").contentWindow;
-    if (fw && typeof fw.acctPanelChanged === "function") fw.acctPanelChanged(fw.acctWanted());
-  } catch (e) { /* khung biểu đồ chưa sẵn sàng */ }
-}
-
-// ===== BIỂU ĐỒ PHÓNG TO =====
-// Khung biểu đồ phóng to lấp kín màn hình: ẩn thanh chọn và các mục khác, chỉ giữ khung biểu đồ.
-// ===== BIỂU ĐỒ XIKE (giao diện kiểu TradingView) =====
-function fw() { try { return $("xauFrame").contentWindow; } catch (e) { return null; } }
-// ✏️ Ẩn / hiện thanh công cụ vẽ bên trái biểu đồ
-const DTB_KEY = "xk-dtb-hide";
-function dtbHidden() { try { return localStorage.getItem(DTB_KEY) === "1"; } catch (e) { return false; } }
-function icBtn(id, icon, label) { const b = $(id); if (b) b.innerHTML = "<i>" + icon + "</i>" + label; }
-function syncDrawBtn() { icBtn("actDraw", "✏️", dtbHidden() ? "Hiện vẽ" : "Ẩn vẽ"); }
-function toggleDrawBar() {
-  const hide = !dtbHidden();
-  try { localStorage.setItem(DTB_KEY, hide ? "1" : "0"); } catch (e) { /* bỏ qua */ }
-  syncDrawBtn();
-  const w = fw();
-  try { if (w && w.xkDrawBar) w.xkDrawBar(hide); } catch (e) { /* khung chưa sẵn sàng */ }
-}
-// 📊 Chỉ báo: mở bảng chỉ báo của biểu đồ (thêm, sửa, ẩn chỉ báo)
-function openIndicators() {
-  toggleSignals(false);
-  const w = fw();
-  try { if (w && w.openSheet) w.openSheet(); } catch (e) { /* khung chưa sẵn sàng */ }
-}
-
-// 💰 Đặt lệnh: khung đặt lệnh dưới biểu đồ (xử lý trong khung XIKE)
-// 💰 Khung đặt lệnh trượt từ dưới lên (kiểu Mitrade): bấm Bán / Mua dưới biểu đồ để mở đúng hướng
-function openTrade(side) {
-  $("trade").hidden = false;
-  $("trBack").hidden = false;
-  const w = fw();
-  try {
-    if (w) {
-      if (side) w.ordSetSide(side);
-      w.ordPrices();
-      w.acctPanelChanged(w.acctWanted());
-      if (!w.mtVps()) w.ordSay("Chưa kết nối VPS: vào ⚙️ Cài đặt → 🏦 Tài khoản, nhập địa chỉ VPS, token và đăng nhập MT5.", "err");
-    }
-  } catch (e) { /* khung chưa sẵn sàng */ }
-}
-function closeTrade() {
-  $("trade").hidden = true;
-  $("trBack").hidden = true;
-  const w = fw();
-  try { if (w) w.acctPanelChanged(w.acctWanted()); } catch (e) { /* bỏ qua */ }
-}
-function toggleTrade() {
-  if ($("trade").hidden) openTrade();
-  else closeTrade();
-}
-
-// 📲 Mở app MetaTrader 5 trên điện thoại để đặt lệnh tay.
-// Lệnh tay không bị chặn như lệnh tự động (tài khoản bị tắt giao dịch thuật toán vẫn đặt tay được).
-// Trang mở link aixike://open-app?...; MainActivity.kt bắt link này và mở MT5 (chưa cài thì mở CH Play).
-// App bản cũ chưa bắt link: không có gì xảy ra, trang hiện lệnh điền sẵn để tự chép qua MT5.
-const MT5_PKG = "net.metaquotes.metatrader5";
-const MT5_STORE = "https://play.google.com/store/apps/details?id=" + MT5_PKG;
-function ordSummary() {
-  const v = (id) => String(($(id) && $(id).value) || "").trim();
-  return (v("ordSym") || "XAUUSD") + " · " + (v("ordVol") || "0.01") + " lot · SL " + (v("ordSl") || "—") + " · TP " + (v("ordTp") || "—");
-}
-function mt5Help(html, order) {
-  const box = $("mt5Help");
-  box.innerHTML = html;
-  box.hidden = false;
-  const o = $("mt5Order");
-  if (o) o.textContent = order;
-  const cp = $("mt5Copy");
-  if (cp) {
-    cp.addEventListener("click", async () => {
-      try { await navigator.clipboard.writeText(order); cp.textContent = "✓ Đã chép"; }
-      catch (e) { cp.textContent = "Chạm giữ dòng lệnh để chép"; }
-    });
-  }
-  const cl = $("mt5Close");
-  if (cl) cl.addEventListener("click", () => { box.hidden = true; });
-}
-function openMt5() {
-  const order = ordSummary(), btn = $("ordMt5");
-  let left = false;
-  const onHide = () => { if (document.hidden) left = true; };
-  document.addEventListener("visibilitychange", onHide);
-  btn.disabled = true;
-  try { location.href = "aixike://open-app?package=" + MT5_PKG + "&fallback=" + encodeURIComponent(MT5_STORE); }
-  catch (e) { /* trình duyệt thường: không mở được */ }
-  const tail = "<div class=\"row\"><button type=\"button\" class=\"mini\" id=\"mt5Copy\">📋 Chép lệnh</button>" +
-    "<button type=\"button\" class=\"mini\" id=\"mt5Close\">Đóng</button></div>";
-  setTimeout(() => {
-    document.removeEventListener("visibilitychange", onHide);
-    btn.disabled = false;
-    if (left || document.hidden) {
-      mt5Help("Đã mở MetaTrader 5 (hoặc CH Play nếu máy chưa cài). Lệnh cần đặt:<span class=\"mt5-order\" id=\"mt5Order\"></span>" +
-        "Trong MT5: chọn mã → <b>Giao dịch / Trade</b> → nhập lot, SL, TP → bấm Mua hoặc Bán." + tail, order);
-    } else {
-      mt5Help("<b>Chưa mở được MT5 tự động</b> (app cần bản MainActivity.kt mới, xem web/MO_MT5.md). " +
-        "Tự mở app <b>MetaTrader 5</b> trên điện thoại, đăng nhập tài khoản Exness rồi đặt lệnh:" +
-        "<span class=\"mt5-order\" id=\"mt5Order\"></span>Lệnh tay trong MT5 không bị chặn như lệnh tự động." + tail, order);
-    }
-  }, 1500);
-}
-
-// 🔒 Quét vân tay / mã khoá màn hình trước khi gửi lệnh (MainActivity.kt bắt link aixike://auth).
-// App báo lại qua window.__xkAuth(id, trạng thái): shown (đã hiện bảng), ok, fail, none (máy chưa cài khoá).
-const xkAuthWait = {};
-window.__xkAuth = function (id, state) {
-  const w = xkAuthWait[id];
-  if (w) w(state);
-};
-function xkAuth(reason) {
-  return new Promise((resolve) => {
-    const id = "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-    let shown = false, done = false, t1 = 0, t2 = 0;
-    const finish = (r) => {
-      if (done) return;
-      done = true;
-      delete xkAuthWait[id];
-      clearTimeout(t1);
-      clearTimeout(t2);
-      resolve(r);
-    };
-    xkAuthWait[id] = (state) => { if (state === "shown") shown = true; else finish(state); };
-    t1 = setTimeout(() => { if (!shown) finish("nosupport"); }, 2500);   // app bản cũ: không ai trả lời
-    t2 = setTimeout(() => finish("timeout"), 120000);
-    try { location.href = "aixike://auth?id=" + id + "&reason=" + encodeURIComponent(String(reason || "").slice(0, 80)); }
-    catch (e) { finish("nosupport"); }
-  });
-}
-
-// 📲 Bật/tắt thông báo hệ thống của app (AlertService.kt trong app Android).
-// MainActivity.kt bắt link aixike://alerts?...; app bản cũ không bắt thì link không làm gì.
-function nativeAlerts(on, topic, server) {
-  try {
-    location.href = "aixike://alerts?on=" + (on ? 1 : 0) + "&topic=" + encodeURIComponent(topic || "") +
-      "&server=" + encodeURIComponent(server || "https://ntfy.sh");
-  } catch (e) { /* trình duyệt thường: bỏ qua */ }
-}
-
-// 🛰️ Kết quả AI trên VPS (khung biểu đồ lấy từ /ai/feed): vẽ entry/SL/TP lên ảnh rồi đưa vào tab Phân tích.
-// items: [{ id, t, tf, symbol, reasons, text, draw, model, now, axis, last_x, pane, image (data URL) }]
-async function vpsAiAdd(items, open) {
-  if (!chatReady) return -1;                 // chưa đọc xong lịch sử chat: lần sau thêm
-  let added = 0;
-  for (const it of items) {
-    if (history.some((h) => h.vps && h.vps.id === it.id)) continue;
-    const reply = { role: "model", text: it.text || "", model: it.model || "", rules: [], note: "", t: (it.t || 0) * 1000,
-      vps: { id: it.id, t: it.t, tf: it.tf, symbol: it.symbol, reasons: it.reasons || [], draw: it.draw || null, now: it.now } };
-    if (it.image) {
-      let full = it.image;
-      if (it.draw) {
-        const d = Object.assign({}, it.draw, { axis: it.axis, last_x: it.last_x, pane: it.pane, callouts: [] });
-        if (!numOrNull(d.now)) d.now = it.now;
-        try { full = (await annotateChart(it.image, d)).dataUrl; } catch (e) { reply.note = "Không vẽ được lên biểu đồ: " + (e.message || "lỗi không rõ") + "."; }
-      } else {
-        reply.note = "AI không trả số liệu để vẽ lên biểu đồ lần này.";
-      }
-      reply.ann = full;
-      try { reply.annThumb = (await shrink(full, 900, 0.8)).dataUrl; } catch (e) { reply.annThumb = ""; }
-    }
-    history.push(reply);
-    addToLog(messageEl(reply));
-    added += 1;
-  }
-  if (!added) return 0;
-  saveChat();
-  // Chỉ tự mở tab Phân tích khi đang xem Biểu đồ (không mở khung đặt lệnh) hoặc Phân tích; đang làm việc khác thì chỉ nhắc
-  if (open && !userNav && ((current === "chart" && $("trade").hidden) || current === "chat")) show("chat");
-  else if (current !== "chat") hint("🛰️ AI trên VPS vừa gửi " + added + " phân tích mới: mở tab 💬 Phân tích để xem và chốt.");
-  return added;
-}
-// 📋 Điền kế hoạch của AI vào khung Đặt lệnh (vẫn phải tự chọn lot và bấm BUY/SELL hai lần để gửi)
-function fillOrderFromAI(plan, now) {
-  show("chart");
-  if ($("trade").hidden) toggleTrade();
-  try { fw().ordFillFromAI(plan, now); } catch (e) { /* khung biểu đồ chưa sẵn sàng */ }
-}
-
-// 🤖 AI: phân tích bằng dữ liệu nến và chỉ báo XIKE (không cần ảnh)
-// focus (không bắt buộc): { text, label, query, tf } để AI xem riêng một lệnh đang mở.
-// Trả true nếu đã bắt đầu phân tích.
-async function runAI(focus) {
-  if (focus && !focus.text) focus = null;          // gọi từ nút bấm: tham số là sự kiện click
-  if (chatBusy) { if (!focus || !focus.auto) { show("chat"); hint("AI đang trả lời câu trước, đợi xong rồi bấm lại."); } return false; }
-  const w = fw();
-  if (!w || typeof w.aiSnapshot !== "function") { if (!focus || !focus.auto) { show("chat"); hint("Biểu đồ XIKE chưa sẵn sàng, thử lại sau vài giây."); } return false; }
-  // Cảnh báo theo khung nào thì AI đọc khung đó
-  if (focus && focus.tf && typeof w.xkSetTf === "function") {
-    // Nguồn VPS: đổi khung là tải nến thật của khung đó, chờ tối đa 8 giây
-    try { await Promise.race([Promise.resolve(w.xkSetTf(focus.tf)), new Promise((r) => setTimeout(r, 8000))]); } catch (e) { /* giữ khung đang xem */ }
-  }
-  // Lấy lệnh đang mở mới nhất để AI nhận định cả lệnh (tối đa 4 giây)
-  if (typeof w.aiPosRefresh === "function") {
-    $("actAI").disabled = true;
-    try { await Promise.race([w.aiPosRefresh(), new Promise((r) => setTimeout(r, 4000))]); } catch (e) { /* bỏ qua */ }
-    $("actAI").disabled = false;
-  }
-  // AI tự chạy: cần khung biểu đồ hiện ra để chụp (đang ở Chat thì chuyển qua Biểu đồ một chút, xong quay lại Chat)
-  if (focus && focus.auto && current !== "chart") { show("chart"); await new Promise((r) => setTimeout(r, 700)); }
-  const snap = w.aiSnapshot();
-  if (snap.error) { if (!focus || !focus.auto) { openSettings("data"); showNote("tdMsg", snap.error, "warn"); } return false; }
-  $("actAI").disabled = true;
-  icBtn("actAI", "🤖", "Đang…");
-  sendLive(Object.assign({ type: "xk-analyze" }, snap), focus);
-  return true;
-}
-
-// 📊 Chỉ báo: bảng tín hiệu XIKE của nến mới nhất
-function renderSignals() {
-  const w = fw();
-  const body = $("sigBody"), tfs = $("sigTfs");
-  body.textContent = "";
-  tfs.textContent = "";
-  let r = null;
-  try { r = w && w.xikeReadout ? w.xikeReadout() : null; } catch (e) { r = { error: e.message }; }
-  if (!r || r.error) {
-    $("sigSrc").textContent = "";
-    const p = document.createElement("p");
-    p.className = "note warn";
-    p.textContent = (r && r.error) || "Biểu đồ XIKE chưa sẵn sàng.";
-    body.appendChild(p);
-    return;
-  }
-  $("sigSrc").textContent = r.src;
-  for (const id of r.tfs) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.textContent = id;
-    if (id === r.tf) b.className = "on";
-    b.addEventListener("click", async () => {
-      try { await Promise.race([Promise.resolve(w.xkSetTf(id)), new Promise((r) => setTimeout(r, 8000))]); } catch (e) { /* bỏ qua */ }
-      renderSignals();
-    });
-    tfs.appendChild(b);
-  }
-  const row = (k, v, tone, note) => {
-    const d = document.createElement("div");
-    d.className = "sig-row";
-    const a = document.createElement("span"), b = document.createElement("b");
-    a.textContent = k;
-    b.textContent = v + (note ? "  · " + note : "");
-    if (tone) b.className = tone;
-    d.appendChild(a); d.appendChild(b);
-    body.appendChild(d);
-  };
-  const sub = (t) => { const h = document.createElement("div"); h.className = "sig-sub"; h.textContent = t; body.appendChild(h); };
-  for (const x of r.rows) row(x.k, x.v, x.tone, x.note);
-  sub("Tín hiệu gần đây (BUY P / SELL P, TRIX, Stoch RSI)");
-  if (!r.marks.length) row("—", "Chưa có tín hiệu trong 80 nến gần nhất");
-  for (const m of r.marks) {
-    const c = document.createElement("span");
-    c.className = "sig-chip " + (m.up ? "up" : "down");
-    c.textContent = m.t + " · " + m.when + (m.ago ? " (" + m.ago + " nến trước)" : " (nến hiện tại)");
-    body.appendChild(c);
-  }
-  if (r.gann) {
-    sub("Gann Fan tự động: " + r.gann.info);
-    for (const lv of r.gann.levels) row(lv.t, lv.v);
-  }
-}
-function toggleSignals(open) {
-  const sh = $("sigSheet");
-  const on = open === undefined ? sh.hidden : open;
-  sh.hidden = !on;
-  $("actInd").classList.toggle("on", on);
-  if (on) renderSignals();
-}
-
-function setChartFull(on) {
-  document.body.classList.toggle("chart-full", !!on);
-  const f = $("xauFrame");
-  if (f && f.contentWindow) f.contentWindow.postMessage({ type: "xk-full", on: !!on }, "*");
-}
-window.addEventListener("message", (e) => {
-  const f = $("xauFrame");
-  if (!f || e.source !== f.contentWindow || !e.data || e.data.type !== "xk-full") return;
-  setChartFull(!!e.data.on);
-});
-
-// Nút quay lại của điện thoại
-window.onBack = function () {
-  if (!$("viewer").hidden) {
-    closeViewer();
-    return true;
-  }
-  if (document.body.classList.contains("chart-full")) {
-    setChartFull(false);
-    return true;
-  }
-  if (current !== "chat") {
-    show("chat");
-    return true;
-  }
-  return false;
-};
-
-// ===== PHÂN TÍCH VÀ TRÒ CHUYỆN =====
-let history = [];
-let attached = null;
-let chatBusy = false;
-let saveTimer = null;
-
-function scrollLogEnd() {
-  const log = $("log");
-  log.scrollTop = log.scrollHeight;
-}
-
-function renderEmpty() {
-  const box = document.createElement("div");
-  box.className = "empty";
-  box.innerHTML =
-    "<h3>Phân tích biểu đồ theo quy tắc của bạn</h3>" +
-    "<ol><li>Bấm <b>📎 Ảnh</b> và chọn ảnh chụp biểu đồ.</li>" +
-    "<li>Ghi chú thêm nếu cần, ví dụ khung M30.</li>" +
-    "<li>Bấm <b>📈 Phân tích</b>.</li></ol>" +
-    "<p>Bạn cũng có thể hỏi bằng chữ, ví dụ: SELL P cần những điều kiện gì?</p>";
-  $("log").appendChild(box);
-}
-
-function toolsEl() {
-  const tools = document.createElement("div");
-  tools.className = "log-tools";
-  const clear = document.createElement("button");
-  clear.className = "link danger";
-  clear.textContent = "Xoá hội thoại";
-  clear.addEventListener("click", () => confirmTap(clear, clearChat, "Bấm lần nữa để xoá"));
-  tools.appendChild(clear);
-  return tools;
-}
-
-function renderLog() {
-  const log = $("log");
-  log.innerHTML = "";
-  if (!history.length) {
-    renderEmpty();
-    return;
-  }
-  log.appendChild(toolsEl());
-  for (const h of history) log.appendChild(messageEl(h));
-  scrollLogEnd();
-}
-
-// Thêm một ô tin nhắn vào cuối, bỏ phần hướng dẫn nếu đang hiện
-function addToLog(el) {
-  const log = $("log");
-  const empty = log.querySelector(".empty");
-  if (empty) empty.remove();
-  if (!log.querySelector(".log-tools")) log.insertBefore(toolsEl(), log.firstChild);
-  log.appendChild(el);
-  scrollLogEnd();
-  return el;
-}
-
-// ===== VẼ PHÂN TÍCH LÊN ẢNH =====
-// AI trả một khối <<<VE {json} VE>>> ở cuối. App bỏ khối đó khỏi chữ, rồi tự vẽ các mức lên ảnh gốc.
-function extractDraw(text) {
-  const src = String(text || "");
-  let m = src.match(/<<<\s*VE\s*([\s\S]*?)\s*VE\s*>>>/);
-  if (!m) m = src.match(/```(?:json)?\s*(\{[\s\S]*?"axis"[\s\S]*?\})\s*```/);
-  if (!m) return { clean: src.trim(), data: null };
-  const clean = (src.slice(0, m.index) + src.slice(m.index + m[0].length)).replace(/\n{3,}/g, "\n\n").trim();
-  let raw = m[1].trim().replace(/^```(?:json)?/, "").replace(/```$/, "").trim();
-  const a = raw.indexOf("{"), b = raw.lastIndexOf("}");
-  if (a < 0 || b <= a) return { clean, data: null };
-  try {
-    return { clean, data: JSON.parse(raw.slice(a, b + 1)) };
-  } catch (e) {
-    return { clean, data: null };
-  }
-}
-
-function numOrNull(v) {
-  const n = Number(v);
-  return v === null || v === "" || !Number.isFinite(n) || n <= 0 ? null : n;
-}
-function numList(v) {
-  return (Array.isArray(v) ? v : [v]).map(numOrNull).filter((n) => n !== null).slice(0, 4);
-}
-function fmtPrice(n) {
-  const parts = Number(n).toFixed(2).split(".");
-  return parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",") + "." + parts[1];
-}
-
-function loadImg(src) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("Không đọc được ảnh."));
-    img.src = src;
-  });
-}
-
-// Chia chữ thành các dòng vừa chiều rộng
-function wrapText(cx, text, maxW) {
-  const words = String(text).split(/\s+/).filter(Boolean);
-  const lines = [];
-  let line = "";
-  for (const w of words) {
-    const t = line ? line + " " + w : w;
-    if (cx.measureText(t).width <= maxW || !line) line = t;
-    else { lines.push(line); line = w; }
-  }
-  if (line) lines.push(line);
-  return lines;
-}
-
-function roundRect(cx, x, y, w, h, r) {
-  cx.beginPath();
-  cx.moveTo(x + r, y);
-  cx.arcTo(x + w, y, x + w, y + h, r);
-  cx.arcTo(x + w, y + h, x, y + h, r);
-  cx.arcTo(x, y + h, x, y, r);
-  cx.arcTo(x, y, x + w, y, r);
-  cx.closePath();
-}
-
-async function annotateChart(src, d) {
-  const img = await loadImg(src);
-  const W = img.naturalWidth, H = img.naturalHeight;
-  const cv = document.createElement("canvas");
-  cv.width = W;
-  cv.height = H;
-  const cx = cv.getContext("2d");
-  cx.drawImage(img, 0, 0);
-  const u = Math.max(9, Math.round(Math.min(W, H * 0.75) / 40));   // cỡ chữ gốc theo kích thước ảnh
-  const FONT = 'system-ui, Roboto, "Segoe UI", sans-serif';
-  const fx = (v, def) => { const n = Number(v); return (Number.isFinite(n) && n >= 0 && n <= 1000 ? n : def) / 1000 * W; };
-  const fy = (v, def) => { const n = Number(v); return (Number.isFinite(n) && n >= 0 && n <= 1000 ? n : def) / 1000 * H; };
-
-  // Chữ trắng có viền tối, đọc được trên mọi nền
-  function label(text, x, y, color, size, align, base) {
-    cx.font = "700 " + Math.round(size) + "px " + FONT;
-    cx.textAlign = align || "center";
-    cx.textBaseline = base || "middle";
-    cx.lineJoin = "round";
-    cx.lineWidth = size * 0.28;
-    cx.strokeStyle = "rgba(8,11,18,.9)";
-    cx.strokeText(text, x, y);
-    cx.fillStyle = color || "#ffffff";
-    cx.fillText(text, x, y);
-  }
-  function lines(arr, x, y, color, size, align) {
-    const lh = size * 1.22;
-    arr.forEach((t, i) => label(t, x, y + i * lh, color, size, align, "top"));
-    return arr.length * lh;
-  }
-  function arrow(x0, y0, x1, y1, opt) {
-    const o = opt || {};
-    cx.save();
-    cx.strokeStyle = cx.fillStyle = o.color || "#ffffff";
-    cx.shadowColor = "rgba(0,0,0,.65)";
-    cx.shadowBlur = u * 0.3;
-    cx.lineWidth = o.width || Math.max(2, u * 0.16);
-    cx.setLineDash(o.dash || []);
-    const ang = Math.atan2(y1 - y0, x1 - x0), head = o.head || u * 0.9;
-    cx.beginPath();
-    cx.moveTo(x0, y0);
-    cx.lineTo(x1 - Math.cos(ang) * head * 0.7, y1 - Math.sin(ang) * head * 0.7);
-    cx.stroke();
-    cx.setLineDash([]);
-    cx.beginPath();
-    cx.moveTo(x1, y1);
-    cx.lineTo(x1 - head * Math.cos(ang - 0.45), y1 - head * Math.sin(ang - 0.45));
-    cx.lineTo(x1 - head * Math.cos(ang + 0.45), y1 - head * Math.sin(ang + 0.45));
-    cx.closePath();
-    cx.fill();
-    cx.restore();
-  }
-
-  // Thang giá: nối 2 mức giá AI đọc trên trục giá (giá cao phải nằm trên)
-  let yOf = null;
-  const ax = Array.isArray(d.axis) ? d.axis.map((a) => ({ p: numOrNull(a && a.price), y: Number(a && a.y) }))
-    .filter((a) => a.p !== null && Number.isFinite(a.y) && a.y >= 0 && a.y <= 1000) : [];
-  if (ax.length >= 2) {
-    ax.sort((a, b) => b.p - a.p);
-    const hi = ax[0], lo = ax[ax.length - 1];
-    if (hi.p > lo.p && hi.y < lo.y) {
-      const k = (lo.y - hi.y) / (hi.p - lo.p);
-      yOf = (p) => ((hi.y + (hi.p - p) * k) / 1000) * H;
-    }
-  }
-  // Vùng nến: khi vẽ lên biểu đồ trong app, chỉ vẽ trong ô giá (không đè xuống ô MACD/TRIX)
-  const pTop = d.pane && Number.isFinite(+d.pane.top) ? +d.pane.top / 1000 * H : H * 0.03;
-  const pBot = d.pane && Number.isFinite(+d.pane.bottom) ? +d.pane.bottom / 1000 * H : H * 0.97;
-  const inside = (y) => y > pTop && y < pBot;
-
-  const bias = String(d.bias || "").toUpperCase();
-  const now = numOrNull(d.now);
-  const res = numList(d.resistance).slice(0, 2), sup = numList(d.support).slice(0, 2);
-  const entry = numOrNull(d.entry), sl = numOrNull(d.sl), tps = numList(d.tp).slice(0, 3);
-  const lastX = fx(d.last_x, 550);
-  cx.font = "700 " + Math.round(u * 0.85) + "px " + FONT;
-  const tagW = cx.measureText("0,000.00").width + u * 0.9, tagH = u * 1.4;
-  const notShown = [];
-  // Khung nhận định góc trên phải: tính chỗ trước để các chữ khác tránh ra
-  let boxW = Math.min(W * 0.54, u * 16.5);
-  const noteSz = u * 0.86, noteLh = noteSz * 1.25, notePad = u * 0.45;
-  const biasText = bias === "BUY" ? "Xu hướng tăng (Bullish)" : bias === "SELL" ? "Xu hướng giảm (Bearish)" : bias ? "Đi ngang (Sideways)" : "";
-  cx.font = "700 " + Math.round(noteSz) + "px " + FONT;
-  // Khung nhận định chỉ ghi xu hướng
-  const noteLines = ["NHẬN ĐỊNH: " + (biasText || "—")];
-  boxW = Math.min(boxW, cx.measureText(noteLines[0]).width + notePad * 2 + u * 0.2);
-  const boxX = () => W - tagW - boxW - u * 0.4;   // bên trái cột nhãn giá, không che SL/TP
-  const box = { x: boxX(), y: d.pane ? pTop + u * 0.3 : fy(d.note_y, 100), w: boxW, h: 0 };
-  box.h = notePad * 2 + noteLh * noteLines.length + u * 0.8 + (yOf ? 0 : noteSz * 1.15 * 3);   // chiều cao dự kiến, gồm dòng chữ nhỏ bên dưới
-  const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
-  const hits = (r) => overlap(r, box);
-  const taken = [];   // vùng đã có chữ, để chú thích tránh ra
-  const tags = [];   // nhãn giá ở mép phải, xếp không chồng nhau
-  function tag(p, color, text) {
-    let y = yOf(p) - tagH / 2;
-    for (const t of tags) if (Math.abs(y - t) < tagH + 2) y = t + tagH + 2;
-    tags.push(y);
-    cx.fillStyle = color;
-    roundRect(cx, W - tagW, y, tagW, tagH, u * 0.2);
-    cx.fill();
-    cx.font = "700 " + Math.round(u * 0.85) + "px " + FONT;
-    cx.fillStyle = "#0b0f17";
-    cx.textAlign = "center";
-    cx.textBaseline = "middle";
-    cx.fillText(text || fmtPrice(p), W - tagW / 2, y + tagH / 2);
-  }
-  function hline(p, color, dash, x0) {
-    cx.save();
-    cx.strokeStyle = color;
-    cx.lineWidth = Math.max(2, u * 0.16);
-    cx.setLineDash(dash);
-    cx.beginPath();
-    cx.moveTo(x0 || 0, yOf(p));
-    cx.lineTo(W - tagW, yOf(p));
-    cx.stroke();
-    cx.restore();
-  }
-
-  if (yOf) {
-    // Kháng cự, hỗ trợ: đường đứt nét ngang cả ảnh, nhãn 2 dòng đặt cạnh nến cuối
-    const srLabels = [], srDraw = [];
-    // SELL: kháng cự bên phải, hỗ trợ bên trái (chừa đường cho mũi tên đi xuống). BUY thì ngược lại.
-    const rightX = Math.min(lastX + W * 0.17, W - tagW - u * 5.5);
-    const leftX = Math.max(u * 5.5, lastX - W * 0.22);
-    const srs = res.map((p) => ({ p, up: true })).concat(sup.map((p) => ({ p, up: false })));
-    for (const L of srs) {
-      if (!inside(yOf(L.p))) { notShown.push((L.up ? "Kháng cự " : "Hỗ trợ ") + fmtPrice(L.p)); continue; }
-      const color = L.up ? "#ef4444" : "#22c55e";
-      hline(L.p, color, [u * 0.9, u * 0.55]);
-      tag(L.p, color);
-      const txt = [(L.up ? "Kháng cự (Resistance):" : "Hỗ trợ (Support):"), "~" + fmtPrice(L.p)];
-      const sz = u * 0.95, hh = sz * 1.22 * 2;
-      let y = L.up ? yOf(L.p) - hh - u * 0.35 : yOf(L.p) + u * 0.35;
-      for (const r of srLabels) if (y < r + hh && y + hh > r) y = L.up ? r - hh - u * 0.2 : r + hh + u * 0.2;
-      srLabels.push(y);
-      const onRight = bias === "BUY" ? !L.up : L.up;
-      let lx = onRight ? rightX : leftX;
-      cx.font = "700 " + Math.round(sz) + "px " + FONT;
-      let lw = Math.max(...txt.map((t) => cx.measureText(t).width));
-      const fitX = (x, w) => Math.max(w / 2 + u * 0.3, Math.min(W - tagW - u * 0.5 - w / 2, x));   // không lấn cột giá
-      lx = fitX(lx, lw);
-      let out = txt;
-      if (hits({ x: lx - lw / 2, y, w: lw, h: hh })) {
-        // Chật: thử nhãn 1 dòng sát đường, không được thì đổi bên
-        const one = [(L.up ? "Kháng cự " : "Hỗ trợ ") + "~" + fmtPrice(L.p)];
-        const y1 = L.up ? yOf(L.p) - sz * 1.22 - u * 0.3 : yOf(L.p) + u * 0.3;
-        const w1 = cx.measureText(one[0]).width;
-        if (!hits({ x: lx - w1 / 2, y: y1, w: w1, h: sz * 1.22 })) { out = one; y = y1; }
-        else lx = onRight ? leftX : rightX;
-      }
-      lw = Math.max(...out.map((t) => cx.measureText(t).width));
-      lx = fitX(lx, lw);
-      taken.push({ x: lx - lw / 2, y, w: lw, h: out.length * sz * 1.22 });
-      srDraw.push(() => lines(out, lx, y, L.up ? "#f87171" : "#4ade80", sz, "center"));
-    }
-    // Kế hoạch lệnh: chỉ vẽ ngắn từ nến cuối ra mép phải
-    const plan = [];
-    if (entry !== null) plan.push({ p: entry, n: "Entry", c: "#f5b301" });
-    if (sl !== null) plan.push({ p: sl, n: "SL", c: "#fb7185" });
-    tps.forEach((p, i) => plan.push({ p, n: "TP" + (i + 1), c: "#86efac" }));
-    for (const L of plan) {
-      if (!inside(yOf(L.p))) { notShown.push(L.n + " " + fmtPrice(L.p)); continue; }
-      if (res.concat(sup).some((q) => Math.abs(q - L.p) < 0.005)) continue;   // trùng đường hỗ trợ/kháng cự
-      hline(L.p, L.c, [u * 0.25, u * 0.3], lastX + u * 0.5);
-      tag(L.p, L.c, L.n + " " + Math.round(L.p));
-    }
-
-    // Mũi tên lớn chỉ hướng giá, từ nến cuối
-    if (now !== null && (bias === "BUY" || bias === "SELL")) {
-      const up = bias === "BUY";
-      const y0 = yOf(now);
-      const ahead = (q) => (up ? q > now : q < now) && Math.abs(yOf(q) - y0) >= u * 3;
-      const near = (a, b) => Math.abs(a - now) - Math.abs(b - now);
-      const cands = (up ? res : sup).filter(ahead).concat(tps.filter(ahead)).sort(near);
-      let y1 = cands.length ? yOf(cands[cands.length > 1 ? 1 : 0]) + (up ? -1 : 1) * u * 2 : y0 + (up ? -1 : 1) * H * 0.12;
-      y1 = Math.max(pTop + u, Math.min(pBot - u, y1));
-      const x0 = lastX + u * 1.2, x1 = Math.min(W - tagW - u * 1.5, x0 + W * 0.3);
-      if (x1 > x0 + u * 2) arrow(x0, y0 + (up ? -u : u), x1, y1, { width: Math.max(4, u * 0.38), dash: [u * 1.2, u * 0.8], head: u * 1.8 });
-    }
-    srDraw.forEach((f) => f());   // chữ hỗ trợ/kháng cự vẽ sau cùng, nằm trên đường và mũi tên
-  }
-
-  // Chú thích kèm mũi tên chỉ vào chi tiết trên biểu đồ (EMA, MACD, tín hiệu...)
-  const callouts = Array.isArray(d.callouts) ? d.callouts.slice(0, 5) : [];
-  for (const c of callouts) {
-    if (!c || !c.text) continue;
-    const px = fx(c.x, NaN), py = fy(c.y, NaN), tx = fx(c.tx, NaN), ty = fy(c.ty, NaN);
-    if (![px, py, tx, ty].every(Number.isFinite)) continue;
-    const sz = u * 0.9;
-    cx.font = "700 " + Math.round(sz) + "px " + FONT;
-    const arr = wrapText(cx, String(c.text).slice(0, 80), Math.min(W * 0.42, u * 13)).slice(0, 3);
-    const tw = Math.max(...arr.map((t) => cx.measureText(t).width)), th = arr.length * sz * 1.22;
-    // Tìm chỗ trống gần vị trí AI chọn: dời lên/xuống, hoặc sang trái khung nhận định; tránh khung và chữ khác
-    const clampX = (v) => Math.max(tw / 2 + u * 0.3, Math.min(W - tw / 2 - u * 0.3, v));
-    const clampY = (v) => Math.max(u * 0.3, Math.min(H - th - u * 0.3, v));
-    const by0 = clampY(ty - th / 2), step = th + u * 0.4;
-    const xs = [clampX(tx), clampX(box.x - tw / 2 - u * 0.4)];
-    const ys = [by0];
-    for (let k = 1; k <= 4; k++) ys.push(clampY(by0 + k * step), clampY(by0 - k * step));
-    const rect = (x, y) => ({ x: x - tw / 2 - u * 0.2, y: y - u * 0.15, w: tw + u * 0.4, h: th + u * 0.3 });
-    let bx = xs[0], by = by0, found = false;
-    for (const yv of ys) {
-      for (const xv of xs) {
-        if (![box].concat(taken).some((r) => overlap(rect(xv, yv), r))) { bx = xv; by = yv; found = true; break; }
-      }
-      if (found) break;
-    }
-    if (!found) {   // không có chỗ trống hẳn: ít nhất không nằm dưới khung nhận định
-      outer: for (const yv of ys) for (const xv of xs) if (!overlap(rect(xv, yv), box)) { bx = xv; by = yv; break outer; }
-    }
-    taken.push({ x: bx - tw / 2, y: by, w: tw, h: th });
-    lines(arr, bx, by, "#ffffff", sz, "center");
-    // Mũi tên từ mép khung chữ gần điểm cần chỉ nhất
-    const sx = Math.max(bx - tw / 2, Math.min(bx + tw / 2, px)), sy = py < by ? by - u * 0.2 : py > by + th ? by + th + u * 0.2 : by + th / 2;
-    const ssx = sy === by + th / 2 ? (px < bx ? bx - tw / 2 - u * 0.3 : bx + tw / 2 + u * 0.3) : sx;
-    if (Math.hypot(px - ssx, py - sy) > u * 1.2) arrow(ssx, sy, px, py, { width: Math.max(2, u * 0.13), head: u * 0.8 });
-  }
-
-  // Vẽ khung nhận định (sau cùng, nằm trên mọi thứ)
-  const extra = yOf ? notShown : res.map((p) => "Kháng cự " + fmtPrice(p)).concat(sup.map((p) => "Hỗ trợ " + fmtPrice(p)),
-    entry !== null ? ["Entry " + fmtPrice(entry)] : [], sl !== null ? ["SL " + fmtPrice(sl)] : [], tps.map((p, i) => "TP" + (i + 1) + " " + fmtPrice(p)));
-  cx.font = "600 " + Math.round(noteSz * 0.9) + "px " + FONT;
-  const extraLines = extra.length ? wrapText(cx, (yOf ? "Ngoài khung: " : "") + extra.join(" · "), boxW - notePad * 2).slice(0, 3) : [];
-  const stamp = "AI XIKE · chỉ để tham khảo" + (yOf ? "" : " · không đọc được trục giá");
-  if (extraLines.length) {
-    boxW = Math.max(boxW, Math.min(W * 0.54, u * 16.5));
-    box.w = boxW;
-    box.x = boxX();
-  }
-  box.h = notePad * 2 + noteLh * noteLines.length + noteSz * 1.15 * extraLines.length;
-  cx.fillStyle = "rgba(0,0,0,.85)";
-  roundRect(cx, box.x, box.y, box.w, box.h, u * 0.3);
-  cx.fill();
-  cx.strokeStyle = "rgba(255,255,255,.85)";
-  cx.lineWidth = Math.max(1.5, u / 10);
-  cx.stroke();
-  cx.textAlign = "left";
-  cx.textBaseline = "top";
-  cx.font = "700 " + Math.round(noteSz) + "px " + FONT;
-  cx.fillStyle = "#ffffff";
-  let yy = box.y + notePad;
-  cx.fillText("NHẬN ĐỊNH: ", box.x + notePad, yy);
-  cx.fillStyle = bias === "BUY" ? "#4ade80" : bias === "SELL" ? "#f87171" : "#fde68a";
-  cx.fillText(biasText || "—", box.x + notePad + cx.measureText("NHẬN ĐỊNH: ").width, yy);
-  yy += noteLh;
-  cx.font = "600 " + Math.round(noteSz * 0.9) + "px " + FONT;
-  cx.fillStyle = "#fde68a";
-  for (const t of extraLines) { cx.fillText(t, box.x + notePad, yy); yy += noteSz * 1.15; }
-  cx.font = "600 " + Math.round(u * 0.55) + "px " + FONT;
-  cx.textAlign = "right";
-  cx.fillStyle = "rgba(255,255,255,.6)";
-  cx.fillText(stamp, box.x + box.w, box.y + box.h + u * 0.25);
-
-  return { dataUrl: cv.toDataURL("image/jpeg", 0.9), scaled: !!yOf };
-}
-
-function messageEl(h) {
-  const el = document.createElement("div");
-  if (h.role === "model") {
-    el.className = "msg ai" + (h.vps ? " vps" : "");
-    if (h.vps) {
-      const head = document.createElement("div");
-      head.className = "vps-head";
-      const when = new Date((h.vps.t || 0) * 1000);
-      const p2 = (n) => String(n).padStart(2, "0");
-      head.textContent = "🛰️ AI trên VPS · " + (h.vps.tf || "") + " · " + p2(when.getDate()) + "/" + p2(when.getMonth() + 1) + " " +
-        p2(when.getHours()) + ":" + p2(when.getMinutes()) + " · Vì: " + (h.vps.reasons || []).join("; ");
-      el.appendChild(head);
-    }
-    if (h.ann || h.annThumb) {
-      const img = document.createElement("img");
-      img.className = "thumb ann";
-      img.alt = "Ảnh phân tích";
-      img.src = h.annThumb || h.ann;
-      img.addEventListener("click", () => openViewer(h.ann || h.annThumb));
-      el.appendChild(img);
-    }
-    const body = document.createElement("div");
-    body.className = "ai-text";
-    body.innerHTML = formatAI(h.text);
-    el.appendChild(body);
-    const foot = document.createElement("div");
-    foot.className = "ai-foot";
-    const copy = document.createElement("button");
-    copy.className = "link";
-    copy.textContent = "📋 Sao chép";
-    copy.addEventListener("click", () => {
-      api("copy", { text: h.text })
-        .then(() => {
-          copy.textContent = "✓ Đã sao chép";
-          setTimeout(() => { copy.textContent = "📋 Sao chép"; }, 2000);
-        })
-        .catch((e) => { copy.textContent = e.message; });
-    });
-    foot.appendChild(copy);
-    const plan = h.vps && h.vps.draw;
-    if (plan && /^(BUY|SELL)$/i.test(String(plan.bias || "")) && numOrNull(plan.entry) && numOrNull(plan.sl)) {
-      const fill = document.createElement("button");
-      fill.className = "link fill";
-      fill.textContent = "📋 Điền vào Đặt lệnh";
-      fill.addEventListener("click", () => fillOrderFromAI(plan, h.vps.now));
-      foot.appendChild(fill);
-    }
-    if (h.model) {
-      const m = document.createElement("span");
-      m.textContent = h.model;
-      foot.appendChild(m);
-    }
-    el.appendChild(foot);
-    if (h.rules && h.rules.length) {
-      const r = document.createElement("div");
-      r.className = "ai-rules";
-      r.textContent = "Theo quy tắc: " + h.rules.join(", ");
-      el.appendChild(r);
-    }
-    if (h.note) {
-      const n = document.createElement("div");
-      n.className = "ai-warn";
-      n.textContent = h.note;
-      el.appendChild(n);
-    }
-  } else {
-    el.className = "msg me";
-    if (h.thumb || h.full) {
-      const img = document.createElement("img");
-      img.className = "thumb";
-      img.alt = "Ảnh biểu đồ";
-      img.src = h.thumb || h.full;
-      img.addEventListener("click", () => openViewer(h.full || h.thumb));
-      el.appendChild(img);
-    }
-    const t = document.createElement("div");
-    t.textContent = h.display || h.text;
-    el.appendChild(t);
-  }
-  return el;
-}
-
-function errorEl(message) {
-  const el = document.createElement("div");
-  el.className = "msg ai err";
-  const t = document.createElement("div");
-  t.style.whiteSpace = "pre-wrap";
-  t.textContent = "❌ " + message;
-  el.appendChild(t);
-  if (/Cài đặt/.test(message)) {
-    const b = document.createElement("button");
-    b.className = "link";
-    b.textContent = "Mở Cài đặt";
-    b.addEventListener("click", () => openSettings("keys"));
-    el.appendChild(b);
-  }
-  return el;
-}
-
-function typingEl(label) {
-  const el = document.createElement("div");
-  el.className = "msg ai typing";
-  el.innerHTML = "<span></span><span></span><span></span>";
-  el.appendChild(document.createTextNode(label));
-  return el;
-}
-
-function hint(text) {
-  const el = $("composerHint");
-  el.textContent = text || "";
-  el.hidden = !text;
-}
-
-function setAttach(a) {
-  attached = a;
-  $("attachImg").src = a.thumb;
-  $("attach").hidden = false;
-  hint("");
-}
-
-function clearAttach() {
-  attached = null;
-  $("attach").hidden = true;
-  $("attachImg").removeAttribute("src");
-}
-
-function setChatBusy(busy) {
-  chatBusy = busy;
-  $("btnAnalyze").disabled = busy;
-  $("btnSend").disabled = busy;
-  $("pickChat").disabled = busy;
-}
-
-function growComposer() {
-  const t = $("msg");
-  t.style.height = "auto";
-  t.style.height = Math.min(t.scrollHeight + 2, 140) + "px";
-}
-
-async function send(analyze) {
-  if (chatBusy) return;
-  const note = $("msg").value.trim();
-  if (analyze && !attached) {
-    hint("Chọn ảnh biểu đồ bằng nút 📎 Ảnh trước, rồi bấm Phân tích.");
-    return;
-  }
-  if (!note && !attached) {
-    hint("Nhập câu hỏi hoặc chọn ảnh biểu đồ.");
-    return;
-  }
-  hint("");
-  const isAnalyze = analyze || (!note && !!attached);
-  const text = isAnalyze ? ANALYZE_PROMPT + (note ? "\n\nGhi chú của tôi: " + note : "") : note;
-  const image = attached;
-  const entry = {
-    role: "user",
-    text: image ? text + "\n[Có gửi kèm ảnh biểu đồ]" : text,
-    display: note || "📈 Phân tích biểu đồ",
-    thumb: image ? image.thumb : "",
-    full: image ? image.dataUrl : "",
-    t: Date.now()
-  };
-  history.push(entry);
-  const bubble = addToLog(messageEl(entry));
-  $("msg").value = "";
-  growComposer();
-  clearAttach();
-  setChatBusy(true);
-  const waiting = addToLog(typingEl(isAnalyze ? "AI đang đọc biểu đồ…" : "AI đang trả lời…"));
-
-  let extra = "";
-  if ($("withJournal").checked) {
-    try {
-      extra = await journalContext();
-    } catch (e) {
-      extra = "";
-    }
-  }
-  // Gửi tối đa 12 tin gần nhất, bắt đầu bằng tin của người dùng
-  const recent = history.slice(-12).map((h) => ({ role: h.role, text: h.text }));
-  while (recent.length && recent[0].role !== "user") recent.shift();
-
-  try {
-    const r = await api("chat", {
-      history: recent,
-      imageB64: image ? image.b64 : "",
-      imageMime: image ? image.mime : "",
-      analyze: isAnalyze,
-      query: note || (isAnalyze ? ANALYZE_QUERY : text),
-      extraContext: extra
-    });
-    const ex = extractDraw(r.text);
-    const reply = { role: "model", text: ex.clean, model: r.model, rules: r.rules || [], note: r.note || "", t: Date.now() };
-    if (image && ex.data) {
-      try {
-        const out = await annotateChart(image.dataUrl, ex.data);
-        reply.ann = out.dataUrl;
-        reply.annThumb = (await shrink(out.dataUrl, 900, 0.8)).dataUrl;
-        if (!out.scaled) reply.note = (reply.note ? reply.note + "\n" : "") + "AI không đọc được trục giá nên chỉ ghi các mức trong khung nhận định.";
-      } catch (err) {
-        reply.note = (reply.note ? reply.note + "\n" : "") + "Không vẽ được lên ảnh: " + (err.message || "lỗi không rõ") + ".";
-      }
-    } else if (image && isAnalyze) {
-      reply.note = (reply.note ? reply.note + "\n" : "") + "AI không trả số liệu để vẽ lên ảnh lần này.";
-    }
-    waiting.remove();
-    history.push(reply);
-    addToLog(messageEl(reply));
-    saveChat();
-  } catch (e) {
-    waiting.remove();
-    bubble.remove();
-    history.pop();
-    // Trả lại nội dung và ảnh để bấm gửi lại
-    $("msg").value = note;
-    growComposer();
-    if (image) setAttach(image);
-    addToLog(errorEl(e.message));
-  } finally {
-    setChatBusy(false);
-  }
-}
-
-// Nhận gói dữ liệu từ biểu đồ (nút 🤖 AI), gửi số liệu cho AI, vẽ kết quả lên ảnh biểu đồ đúng thang giá
-async function sendLive(snap, focus) {
-  if (chatBusy) { show("chat"); hint("AI đang trả lời câu trước, đợi xong rồi bấm lại."); return; }
-  // Xem riêng một lệnh: không lấy (và không xoá) chữ đang gõ dở trong ô chat
-  const note = focus ? "" : $("msg").value.trim();
-  const text = LIVE_PROMPT + (focus ? "\n\n" + focus.text : "") + (note ? "\n\nGhi chú của tôi: " + note : "") + "\n\nDỮ LIỆU:\n" + snap.text;
-  let thumb = "";
-  try { thumb = (await shrink(snap.image, 900, 0.8)).dataUrl; } catch (e) { thumb = ""; }
-  const label = focus ? focus.label + " · " + snap.tf : "📈 Phân tích dữ liệu live " + snap.tf + (note ? " · " + note : "");
-  const entry = { role: "user", text, display: label, thumb, full: snap.image, t: Date.now() };
-  history.push(entry);
-  const bubble = addToLog(messageEl(entry));
-  if (!focus) $("msg").value = "";
-  growComposer();
-  setChatBusy(true);
-  const waiting = addToLog(typingEl("AI đang đọc dữ liệu " + snap.tf + "…"));
-  let extra = "";
-  if ($("withJournal").checked) {
-    try { extra = await journalContext(); } catch (e) { extra = ""; }
-  }
-  const recent = history.slice(-12).map((h) => ({ role: h.role, text: h.text }));
-  while (recent.length && recent[0].role !== "user") recent.shift();
-  try {
-    const r = await api("chat", {
-      history: recent, imageB64: "", imageMime: "", analyze: true,
-      query: (focus && focus.query) || note || ANALYZE_QUERY, extraContext: extra
-    });
-    const ex = extractDraw(r.text);
-    const reply = { role: "model", text: ex.clean, model: r.model, rules: r.rules || [], note: r.note || "", t: Date.now() };
-    if (ex.data) {
-      // Chụp lại biểu đồ với thang giá đủ các mức AI đưa ra (nếu tab Biểu đồ còn mở)
-      const now0 = numOrNull(ex.data.now) || snap.now;
-      const lv = [now0].concat(numList(ex.data.resistance), numList(ex.data.support), numList(ex.data.tp),
-        [numOrNull(ex.data.entry), numOrNull(ex.data.sl)].filter((x) => x !== null)).filter((x) => Math.abs(x - now0) / now0 < 0.08);
-      const shot = (await reshoot(Math.min(...lv), Math.max(...lv))) || snap;
-      // Thang giá và vị trí nến cuối lấy từ biểu đồ, không cần AI đọc ảnh
-      const d = Object.assign({}, ex.data, { axis: shot.axis, last_x: shot.last_x, pane: shot.pane, callouts: [] });
-      if (!numOrNull(d.now)) d.now = snap.now;
-      try {
-        const out = await annotateChart(shot.image, d);
-        reply.ann = out.dataUrl;
-        reply.annThumb = (await shrink(out.dataUrl, 900, 0.8)).dataUrl;
-      } catch (err) {
-        reply.note = (reply.note ? reply.note + "\n" : "") + "Không vẽ được lên biểu đồ: " + (err.message || "lỗi không rõ") + ".";
-      }
-    } else {
-      reply.note = (reply.note ? reply.note + "\n" : "") + "AI không trả số liệu để vẽ lên biểu đồ lần này.";
-    }
-    waiting.remove();
-    history.push(reply);
-    addToLog(messageEl(reply));
-    saveChat();
-  } catch (e) {
-    waiting.remove();
-    bubble.remove();
-    history.pop();
-    if (!focus) $("msg").value = note;
-    growComposer();
-    addToLog(errorEl(e.message));
-  } finally {
-    setChatBusy(false);
-    $("actAI").disabled = false;
-    icBtn("actAI", "🤖", "AI");
-    show("chat");
-  }
-}
-
-// Nhờ khung biểu đồ chụp lại với thang giá [lo, hi]; trả null nếu tab Biểu đồ đã đóng hoặc quá 4 giây
-let shotSeq = 0;
-function reshoot(lo, hi) {
-  const f = $("xauFrame");
-  if (!f || !f.contentWindow || !Number.isFinite(lo) || !Number.isFinite(hi)) return Promise.resolve(null);
-  const id = "s" + ++shotSeq;
-  return new Promise((resolve) => {
-    const done = (v) => { window.removeEventListener("message", on); clearTimeout(timer); resolve(v); };
-    const on = (e) => {
-      if (e.source !== f.contentWindow || !e.data || e.data.type !== "xk-shot-done" || e.data.id !== id) return;
-      done(e.data.image && /^data:image\//.test(e.data.image) ? e.data : null);
-    };
-    const timer = setTimeout(() => done(null), 4000);
-    window.addEventListener("message", on);
-    f.contentWindow.postMessage({ type: "xk-shot", id, lo, hi }, "*");
-  });
-}
-
-window.addEventListener("message", (e) => {
-  const f = $("xauFrame");
-  if (!f || e.source !== f.contentWindow || !e.data || e.data.type !== "xk-analyze") return;
-  const d = e.data;
-  if (typeof d.text !== "string" || typeof d.image !== "string" || !/^data:image\//.test(d.image)) return;
-  sendLive(d);
-});
-
-function saveChat() {
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    const items = history.slice(-40).map((h) => ({
-      role: h.role,
-      text: h.text,
-      display: h.display || "",
-      thumb: h.thumb || "",
-      annThumb: h.annThumb || "",
-      model: h.model || "",
-      rules: h.rules || [],
-      note: h.note || "",
-      vps: h.vps || null,
-      t: h.t || 0
-    }));
-    api("save", { name: "chat", data: JSON.stringify({ v: 1, items }) }).catch(() => {});
-  }, 300);
-}
-
-let chatReady = false;
-let userNav = false;     // bạn đã tự bấm chuyển tab từ lúc mở app: kết quả AI mới không tự kéo sang tab Phân tích   // đã đọc lịch sử chat đã lưu (trước đó không thêm tin từ VPS, kẻo bị ghi đè)
-async function loadChat() {
-  try {
-    const raw = await api("load", { name: "chat" });
-    if (raw) {
-      const data = JSON.parse(raw);
-      if (data && Array.isArray(data.items)) history = data.items;
-    }
-  } catch (e) {
-    history = [];
-  }
-  chatReady = true;
-  renderLog();
-}
-
-function clearChat() {
-  history = [];
-  saveChat();
-  renderLog();
-}
-
-// Tóm tắt bảng gấp thếp ở tab Nhật Ký để AI nhận xét khi bạn bật ô "Nhật ký".
-// Dữ liệu cùng dạng với file index.html gốc: tierDays (1 thắng, -1 thua, 0 chưa ghi), tierDayAmt, tierDayDate.
-async function journalContext() {
-  const raw = await api("load", { name: "gapthep" });
-  if (!raw) return "";
-  const data = JSON.parse(raw);
-  const capital = Number(data.capital) || 1000;
-  const pct = Number(data.percent) || 5;
-  const tp = Number(data.tpPrices) || 10;
-  const days = Math.max(1, Math.round(Number(data.daysPerTier) || 20));
-  const currentTier = Math.min(10, Math.max(1, Number(data.currentTier) || 1));
-  const tierDays = data.tierDays || {};
-  const tierDayAmt = data.tierDayAmt || {};
-  const tierDayDate = data.tierDayDate || {};
-  const usd = (n) => Math.round(n).toLocaleString("vi-VN");
-  const signed = (n) => (n >= 0 ? "+$" : "-$") + usd(Math.abs(n));
-  const base = (t) => capital * Math.pow(2, t - 1);
-  const winDay = (t) => (base(t) * pct) / 100;
-  const lot = (t) => Math.max(0.01, Math.round((winDay(t) / (tp * 100)) * 100) / 100);
-
-  let sum = 0;
-  let wins = 0;
-  let losses = 0;
-  let maxLoss = 0;
-  const done = [];
-  for (let t = 1; t <= 10; t++) {
-    const list = Array.isArray(tierDays[t]) ? tierDays[t] : [];
-    list.forEach((v, i) => {
-      if (v !== 1 && v !== -1) return;
-      const amt = Number((tierDayAmt[t] || [])[i]) || 0;
-      sum += amt;
-      if (v === 1) wins++;
-      else losses++;
-      if (amt < maxLoss) maxLoss = amt;
-      done.push({ t, i, v, amt, date: (tierDayDate[t] || [])[i] || "" });
-    });
-  }
-
-  const lines = [
-    "NHẬT KÝ GẤP THẾP XIKE GOLD CỦA NGƯỜI DÙNG (1 pip = 0.1 giá, 10 giá = 100 pip, 1 lot = 100 oz):",
-    "Kế hoạch: vốn đầu $" + usd(capital) + ", mỗi lệnh " + pct + "% vốn của bậc, TP " + tp + " giá (" + tp * 10 +
-      " pip), " + days + " ngày mỗi bậc, qua mỗi bậc vốn gấp đôi, tổng 10 bậc."
-  ];
-  const curList = Array.isArray(tierDays[currentTier]) ? tierDays[currentTier] : [];
-  const pendingIdx = curList.findIndex((v) => v !== 1 && v !== -1);
-  const nextDay = pendingIdx === -1 ? (curList.length < days ? curList.length + 1 : days) : pendingIdx + 1;
-  let tierProfit = 0;
-  curList.forEach((v, i) => {
-    if (v === 1 || v === -1) tierProfit += Number((tierDayAmt[currentTier] || [])[i]) || 0;
-  });
-  lines.push(
-    "Đang ở Bậc " + currentTier + ", Ngày " + nextDay + "/" + days + ": vốn bậc $" + usd(base(currentTier)) + ", lô " +
-      lot(currentTier).toFixed(2) + ", mục tiêu " + signed(winDay(currentTier)) + " mỗi ngày. Vốn hiện tại của bậc $" +
-      usd(base(currentTier) + tierProfit) + "."
-  );
-  const rate = wins + losses ? Math.round((wins / (wins + losses)) * 100) + "%" : "chưa có";
-  lines.push(
-    "Đã ghi " + done.length + " ngày: thắng " + wins + ", thua " + losses + ", tỉ lệ thắng " + rate +
-      ". Lợi nhuận tích luỹ " + signed(sum) + ". Lỗ lớn nhất " + (maxLoss < 0 ? signed(maxLoss) : "chưa có") + "."
-  );
-  if (done.length) {
-    lines.push("Các ngày gần nhất:");
-    for (const d of done.slice(-15).reverse()) {
-      const date = /^\d{4}-\d{2}-\d{2}$/.test(d.date) ? " (" + d.date.split("-").reverse().join("/") + ")" : "";
-      lines.push("- Bậc " + d.t + " Ngày " + (d.i + 1) + date + ": " + (d.v === 1 ? "WIN " : "LOSS ") + signed(d.amt));
-    }
-  }
-  return lines.join("\n");
-}
-
-// ===== QUY TẮC =====
-let rulesLoaded = false;
-let rules = [];
-let editingId = "";
-let ruleImage = null;
-
-async function loadRules() {
-  $("ruleStats").textContent = "";
-  $("ruleList").innerHTML = '<p class="hint">Đang tải…</p>';
-  try {
-    const r = await api("listRules");
-    rules = r.rules || [];
-    rulesLoaded = true;
-    // Từ 6 quy tắc trở xuống app gửi hết; nhiều hơn thì chọn 5 quy tắc gần câu hỏi nhất
-    $("ruleStats").textContent = !rules.length
-      ? ""
-      : rules.length + " quy tắc, " + r.imageCount + " ảnh mẫu. " +
-        (rules.length <= 6 ? "AI dùng tất cả quy tắc mỗi lần phân tích." : "AI chọn 5 quy tắc hợp nhất cho mỗi câu hỏi.");
-    renderRules();
-  } catch (e) {
-    rulesLoaded = false;
-    $("ruleList").innerHTML = "";
-    const p = document.createElement("p");
-    p.className = "note err";
-    p.textContent = e.message;
-    $("ruleList").appendChild(p);
-    if (/Cài đặt/.test(e.message)) {
-      const b = document.createElement("button");
-      b.className = "link";
-      b.textContent = "Mở Cài đặt";
-      b.addEventListener("click", () => openSettings("keys"));
-      $("ruleList").appendChild(b);
-    }
-  }
-}
-
-function renderRules() {
-  const list = $("ruleList");
-  list.innerHTML = "";
-  if (!rules.length) {
-    const p = document.createElement("p");
-    p.className = "hint";
-    p.textContent = "Chưa có quy tắc nào. Viết quy tắc đầu tiên ở khung phía trên, ví dụ cách đọc chỉ báo EMA 34/80.";
-    list.appendChild(p);
-    return;
-  }
-  for (const rule of rules) {
-    const item = document.createElement("div");
-    item.className = "rule";
-    const head = document.createElement("div");
-    head.className = "rule-head";
-    const title = document.createElement("b");
-    title.textContent = rule.title;
-    const meta = document.createElement("span");
-    meta.className = "rule-meta";
-    meta.textContent = (rule.images ? "🖼 " + rule.images + "  " : "") + fmtDate(rule.createdAt);
-    head.appendChild(title);
-    head.appendChild(meta);
-    const body = document.createElement("div");
-    body.className = "rule-body";
-    body.textContent = rule.text.split("\n").slice(1).join("\n").trim() || rule.text;
-    const actions = document.createElement("div");
-    actions.className = "rule-actions";
-    const more = document.createElement("button");
-    more.className = "link";
-    more.textContent = "Xem đủ";
-    more.addEventListener("click", () => {
-      const open = body.classList.toggle("open");
-      more.textContent = open ? "Thu gọn" : "Xem đủ";
-    });
-    const edit = document.createElement("button");
-    edit.className = "link";
-    edit.textContent = "Sửa";
-    edit.addEventListener("click", () => startEdit(rule));
-    const del = document.createElement("button");
-    del.className = "link danger";
-    del.textContent = "Xoá";
-    del.addEventListener("click", () => confirmTap(del, () => deleteRule(rule, del), "Bấm lần nữa để xoá"));
-    // Chỉ hiện "Xem đủ" khi nội dung dài hơn 3 dòng
-    const bodyText = body.textContent;
-    if (bodyText.length > 120 || bodyText.split("\n").length > 3) actions.appendChild(more);
-    actions.appendChild(edit);
-    actions.appendChild(del);
-    item.appendChild(head);
-    item.appendChild(body);
-    item.appendChild(actions);
-    list.appendChild(item);
-  }
-}
-
-function startEdit(rule) {
-  editingId = rule.id;
-  $("ruleText").value = rule.text;
-  $("ruleFormTitle").textContent = "Sửa quy tắc";
-  $("ruleSave").textContent = "Lưu thay đổi";
-  $("ruleCancel").hidden = false;
-  $("ruleImgNote").textContent = rule.images ? "Chọn ảnh mới sẽ thay ảnh mẫu cũ" : "Không bắt buộc";
-  showNote("ruleMsg", "");
-  document.querySelector("#view-settings .scroll").scrollTop = 0;
-}
-
-function resetRuleForm() {
-  editingId = "";
-  ruleImage = null;
-  $("ruleText").value = "";
-  $("ruleFormTitle").textContent = "Dạy quy tắc mới";
-  $("ruleSave").textContent = "Lưu quy tắc";
-  $("ruleCancel").hidden = true;
-  $("ruleImgBox").hidden = true;
-  $("ruleImg").removeAttribute("src");
-  $("ruleImgNote").textContent = "Không bắt buộc";
-}
-
-async function saveRule() {
-  const text = $("ruleText").value.trim();
-  if (!text) {
-    showNote("ruleMsg", "Nhập nội dung quy tắc trước.", "err");
-    return;
-  }
-  const btn = $("ruleSave");
-  setBusy(btn, true, "Đang lưu…");
-  const wasEditing = !!editingId;
-  try {
-    const r = await api("saveRule", {
-      id: editingId,
-      text,
-      imageB64: ruleImage ? ruleImage.b64 : "",
-      imageMime: ruleImage ? ruleImage.mime : ""
-    });
-    setBusy(btn, false);
-    resetRuleForm();
-    if (r.warning) showNote("ruleMsg", r.warning, "warn");
-    else showNote("ruleMsg", wasEditing ? "Đã lưu thay đổi." : "Đã lưu quy tắc.", "ok");
-    loadRules();
-  } catch (e) {
-    setBusy(btn, false);
-    showNote("ruleMsg", e.message, "err");
-  }
-}
-
-async function deleteRule(rule, btn) {
-  btn.disabled = true;
-  btn.textContent = "Đang xoá…";
-  try {
-    await api("deleteRule", { id: rule.id });
-    if (editingId === rule.id) resetRuleForm();
-    loadRules();
-  } catch (e) {
-    btn.disabled = false;
-    btn.textContent = "Xoá";
-    showNote("ruleMsg", e.message, "err");
-  }
-}
-
-// ===== CÀI ĐẶT =====
-function applySettings(s) {
-  $("sUrl").value = s.supabaseUrl || "";
-  $("sKey").value = "";
-  $("sKey").placeholder = s.supabaseKeyHint ? "Đã lưu: " + s.supabaseKeyHint : "Dán khoá sb_secret_...";
-  $("gKey").value = "";
-  $("gKey").placeholder = s.geminiKeyHint ? "Đã lưu: " + s.geminiKeyHint : "Dán khoá Gemini";
-  $("mMain").value = s.model || "";
-  $("mFallback").value = s.fallbackModel || "";
-  $("mEmbed").value = s.embedModel || "";
-  $("cKey").value = "";
-  $("cKey").placeholder = s.claudeKeyHint ? "Đã lưu: " + s.claudeKeyHint : "Dán khoá sk-ant-...";
-  $("cModel").value = s.claudeModel || "";
-  $("provider").value = s.provider === "claude" ? "claude" : "gemini";
-}
-
-async function loadSettings() {
-  try {
-    const s = await api("getSettings");
-    applySettings(s);
-    if (!s.hasGemini && !s.hasClaude) {
-      showNote("setIntro", "Nhập khoá Gemini hoặc khoá Claude để bắt đầu. Khoá Supabase cần cho phần quy tắc.", "info");
-      openSettings("keys");
-    }
-  } catch (e) {
-    showNote("setMsg", e.message, "err");
-  }
-}
-
-async function saveSettings() {
-  const btn = $("setSave");
-  setBusy(btn, true, "Đang lưu…");
-  try {
-    const s = await api("saveSettings", {
-      supabaseUrl: $("sUrl").value.trim(),
-      supabaseKey: $("sKey").value.trim(),
-      geminiKey: $("gKey").value.trim(),
-      model: $("mMain").value.trim(),
-      fallbackModel: $("mFallback").value.trim(),
-      embedModel: $("mEmbed").value.trim(),
-      claudeKey: $("cKey").value.trim(),
-      claudeModel: $("cModel").value.trim(),
-      provider: $("provider").value
-    });
-    applySettings(s);
-    showNote("setIntro", "");
-    showNote("setMsg", "Đã lưu. Bấm Kiểm tra kết nối để thử.", "ok");
-    rulesLoaded = false;
-  } catch (e) {
-    showNote("setMsg", e.message, "err");
-  } finally {
-    setBusy(btn, false);
-  }
-}
-
-async function runDiagnose() {
-  const btn = $("setTest"), btn2 = $("setTest2");
-  setTab("check");                       // kết quả hiện ở mục 🔍 Kiểm tra
-  setBusy(btn, true, "Đang kiểm tra…");
-  setBusy(btn2, true, "Đang kiểm tra…");
-  showNote("chkMsg", "");
-  const list = $("diagList");
-  list.innerHTML = "";
-  try {
-    const r = await api("diagnose");
-    for (const item of r.items) {
-      const li = document.createElement("li");
-      const icon = document.createElement("span");
-      icon.className = item.ok ? "ok" : "bad";
-      icon.textContent = item.ok ? "✓" : "✗";
-      const text = document.createElement("div");
-      text.textContent = item.name;
-      const small = document.createElement("small");
-      small.textContent = item.detail;
-      text.appendChild(small);
-      li.appendChild(icon);
-      li.appendChild(text);
-      list.appendChild(li);
-    }
-    const allOk = r.items.every((i) => i.ok);
-    $("sqlCard").classList.toggle("attn", !!r.needSql);
-    if (r.needSql) {
-      showNote("chkMsg", "Supabase cần tạo bảng hoặc cấp quyền: xem mục 🗄️ SQL.", "warn");
-      showNote("sqlMsg", "Supabase cần tạo bảng hoặc cấp quyền. Bấm Sao chép SQL, dán vào SQL Editor của Supabase, bấm Run, rồi quay lại mục 🔍 Kiểm tra bấm Kiểm tra ngay.", "warn");
-      setTab("sql");
-    } else if (allOk) {
-      showNote("chkMsg", "Mọi thứ đã sẵn sàng.", "ok");
-      showNote("sqlMsg", "");
-    }
-  } catch (e) {
-    showNote("chkMsg", e.message, "err");
-  } finally {
-    setBusy(btn, false);
-    setBusy(btn2, false);
-  }
-}
-
-// ===== KHỞI ĐỘNG =====
-function bind() {
-  for (const v of VIEWS) $("nav-" + v).addEventListener("click", () => { userNav = true; show(v); });
-  $("actAI").addEventListener("click", runAI);
-  $("actInd").addEventListener("click", openIndicators);
-  $("sigClose").addEventListener("click", () => toggleSignals(false));
-  $("actOrd").addEventListener("click", toggleTrade);
-  for (const b of document.querySelectorAll("#colorSeg button")) b.addEventListener("click", () => applyColor(b.dataset.color, true));
-  $("qBuy").addEventListener("click", () => openTrade("BUY"));
-  $("qSell").addEventListener("click", () => openTrade("SELL"));
-  $("trClose").addEventListener("click", closeTrade);
-  $("trBack").addEventListener("click", closeTrade);
-  // Vị thế: tab Mở / Đang chờ / Lịch sử
-  for (const b of document.querySelectorAll("#posTabs button")) {
-    b.addEventListener("click", () => {
-      for (const x of document.querySelectorAll("#posTabs button")) x.classList.toggle("on", x === b);
-      for (const p of document.querySelectorAll("#view-pos .scroll > [data-pt]")) p.hidden = p.dataset.pt !== b.dataset.pt;
-      $("posEnable").closest("label").hidden = b.dataset.pt === "hist";   // lịch sử không cần ô cho phép sửa/đóng
-      if (b.dataset.pt === "hist") { try { fw().posHistLoad(true); } catch (e) { /* bỏ qua */ } }
-    });
-  }
-  for (const b of document.querySelectorAll("#view-settings .set-tabs button")) b.addEventListener("click", () => setTab(b.dataset.set));
-  let lastTab = "data";
-  try { lastTab = localStorage.getItem(SET_KEY) || "data"; } catch (e) { /* bỏ qua */ }
-  setTab(lastTab);
-  $("ordMt5").addEventListener("click", openMt5);
-  $("actDraw").addEventListener("click", toggleDrawBar);
-  syncDrawBtn();
-
-  $("pickChat").addEventListener("click", () => $("fileChat").click());
-  $("fileChat").addEventListener("change", async (ev) => {
-    try {
-      const img = await takeImage(ev.target, 2000, 0.85);
-      if (img) setAttach(img);
-    } catch (e) {
-      hint(e.message);
-    }
-  });
-  $("attachRemove").addEventListener("click", clearAttach);
-  $("attachImg").addEventListener("click", () => attached && openViewer(attached.dataUrl));
-  $("btnAnalyze").addEventListener("click", () => send(true));
-  $("btnSend").addEventListener("click", () => send(false));
-  $("msg").addEventListener("input", growComposer);
-
-  $("pickRule").addEventListener("click", () => $("fileRule").click());
-  $("fileRule").addEventListener("change", async (ev) => {
-    try {
-      const img = await takeImage(ev.target, 1280, 0.8);
-      if (!img) return;
-      ruleImage = img;
-      $("ruleImg").src = img.thumb;
-      $("ruleImgBox").hidden = false;
-    } catch (e) {
-      showNote("ruleMsg", e.message, "err");
-    }
-  });
-  $("ruleImg").addEventListener("click", () => ruleImage && openViewer(ruleImage.dataUrl));
-  $("ruleImgRemove").addEventListener("click", () => {
-    ruleImage = null;
-    $("ruleImgBox").hidden = true;
-  });
-  $("ruleSave").addEventListener("click", saveRule);
-  $("ruleCancel").addEventListener("click", () => {
-    resetRuleForm();
-    showNote("ruleMsg", "");
-  });
-  $("ruleReload").addEventListener("click", loadRules);
-
-  $("setSave").addEventListener("click", saveSettings);
-  $("setTest").addEventListener("click", runDiagnose);
-  $("setTest2").addEventListener("click", runDiagnose);
-  $("sqlBox").textContent = SQL;
-  $("sqlCopy").addEventListener("click", () => {
-    api("copy", { text: SQL })
-      .then(() => {
-        $("sqlCopy").textContent = "✓ Đã sao chép SQL";
-        setTimeout(() => { $("sqlCopy").textContent = "Sao chép SQL"; }, 2500);
-      })
-      .catch((e) => showNote("setMsg", e.message, "err"));
-  });
-
-  $("viewerClose").addEventListener("click", closeViewer);
-  $("viewerImg").addEventListener("click", toggleZoom);
-
-  // Bàn phím bật lên thì giữ tin nhắn mới nhất trong tầm nhìn
-  window.addEventListener("resize", () => {
-    if (current === "chat") scrollLogEnd();
-  });
-}
-
-bind();
-loadChat().then(loadSettings);
-</script>
-</body>
-</html>

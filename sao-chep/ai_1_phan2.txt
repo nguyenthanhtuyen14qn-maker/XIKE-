@@ -1,3 +1,420 @@
+/* ----- Danh mục chỉ báo. Mỗi mục khai báo cách hiển thị, tham số và hàm tính. ----- */
+const IND_ALL = [
+  {
+    id: &#x27;ema_zone&#x27;, name: &#x27;EMA 34/80 vùng xu hướng&#x27;, code: &#x27;EMA&#x27;, group: &#x27;trend&#x27;, pane: false, color: PAL.blue, dec: 2,
+    desc: &#x27;Hai EMA, vùng tô xanh khi EMA nhanh nằm trên EMA chậm, đỏ khi nằm dưới. Nhãn BUY / SELL khi EMA cắt nhau (lọc MACD), BUY P / SELL P khi giá hồi về vùng EMA.&#x27;,
+    keys: &#x27;ema zone vung xu huong ema34 ema80 34 80 buy sell&#x27;,
+    params: [
+      { k: &#x27;f&#x27;, label: &#x27;EMA nhanh&#x27;, def: 34, min: 2, max: 500 },
+      { k: &#x27;s&#x27;, label: &#x27;EMA chậm&#x27;, def: 80, min: 2, max: 500 },
+      { k: &#x27;mf&#x27;, label: &#x27;MACD nhanh (lọc)&#x27;, def: 12, min: 2, max: 500 },
+      { k: &#x27;ms&#x27;, label: &#x27;MACD chậm (lọc)&#x27;, def: 26, min: 2, max: 500 },
+      { k: &#x27;nb&#x27;, label: &#x27;Số nến hồi (BUY P / SELL P)&#x27;, def: 3, min: 2, max: 10 },
+      { k: &#x27;bt&#x27;, label: &#x27;Ngưỡng MACD cho BUY P (&gt;)&#x27;, def: 0.5, min: -100, max: 100, float: true },
+      { k: &#x27;st&#x27;, label: &#x27;Ngưỡng MACD cho SELL P (&lt;)&#x27;, def: 1, min: -100, max: 100, float: true }
+    ],
+    label: p =&gt; &#x27;EMA &#x27; + p.f + &#x27;/&#x27; + p.s,
+    calc: (bars, p) =&gt; {
+      const c = closesOf(bars), h = highsOf(bars), l = lowsOf(bars);
+      const e34 = ema(c, p.f), e80 = ema(c, p.s), mac = macdLineArr(c, p.mf, p.ms);
+      return {
+        lines: [
+          { name: &#x27;EMA&#x27; + p.f, v: e34, color: PAL.amber },
+          { name: &#x27;EMA&#x27; + p.s, v: e80, color: PAL.blue }
+        ],
+        band: { a: 0, b: 1, up: COL.zoneUp, dn: COL.zoneDn },
+        marks: zoneMarks(h, l, c, e34, e80, mac, p.nb, p.bt, p.st)
+      };
+    }
+  },
+  {
+    id: &#x27;sma&#x27;, name: &#x27;Đường trung bình đơn&#x27;, code: &#x27;SMA&#x27;, group: &#x27;trend&#x27;, pane: false, color: PAL.amber, dec: 2,
+    desc: &#x27;Trung bình cộng giá đóng cửa của n nến gần nhất.&#x27;,
+    keys: &#x27;sma moving average trung binh don ma&#x27;,
+    params: [{ k: &#x27;n&#x27;, label: &#x27;Chu kỳ&#x27;, def: 20, min: 1, max: 1000 }],
+    label: p =&gt; &#x27;SMA &#x27; + p.n,
+    calc: (bars, p) =&gt; ({ lines: [{ name: &#x27;SMA&#x27;, v: smaArr(closesOf(bars), p.n), color: PAL.amber }] })
+  },
+  {
+    id: &#x27;ema&#x27;, name: &#x27;Đường trung bình mũ&#x27;, code: &#x27;EMA&#x27;, group: &#x27;trend&#x27;, pane: false, color: PAL.violet, dec: 2,
+    desc: &#x27;Trung bình động có trọng số, nến mới được tính nhiều hơn.&#x27;,
+    keys: &#x27;ema exponential moving average trung binh mu&#x27;,
+    params: [{ k: &#x27;n&#x27;, label: &#x27;Chu kỳ&#x27;, def: 20, min: 1, max: 1000 }],
+    label: p =&gt; &#x27;EMA &#x27; + p.n,
+    calc: (bars, p) =&gt; ({ lines: [{ name: &#x27;EMA&#x27;, v: ema(closesOf(bars), p.n), color: PAL.violet }] })
+  },
+  {
+    id: &#x27;bb&#x27;, name: &#x27;Dải Bollinger&#x27;, code: &#x27;BB&#x27;, group: &#x27;trend&#x27;, pane: false, color: PAL.cyan, dec: 2,
+    desc: &#x27;Đường giữa là SMA; hai dải cách đường giữa k lần độ lệch chuẩn.&#x27;,
+    keys: &#x27;bollinger bb bands dai&#x27;,
+    params: [
+      { k: &#x27;n&#x27;, label: &#x27;Chu kỳ&#x27;, def: 20, min: 2, max: 1000 },
+      { k: &#x27;k&#x27;, label: &#x27;Độ lệch chuẩn&#x27;, def: 2, min: 0.1, max: 10, float: true }
+    ],
+    label: p =&gt; &#x27;BB &#x27; + p.n + &#x27; &#x27; + p.k,
+    calc: (bars, p) =&gt; {
+      const c = closesOf(bars), N = c.length;
+      const mid = smaArr(c, p.n), up = NAN_ARR(N), lo = NAN_ARR(N);
+      for (let i = p.n - 1; i &lt; N; i++) {
+        const m = mid[i];
+        if (!Number.isFinite(m)) continue;
+        let s2 = 0;
+        for (let j = i - p.n + 1; j &lt;= i; j++) { const d = c[j] - m; s2 += d * d; }
+        const sd = Math.sqrt(s2 / p.n);
+        up[i] = m + p.k * sd;
+        lo[i] = m - p.k * sd;
+      }
+      return {
+        lines: [
+          { name: &#x27;Trên&#x27;, v: up, color: PAL.cyan },
+          { name: &#x27;Giữa&#x27;, v: mid, color: PAL.cyan, thin: true },
+          { name: &#x27;Dưới&#x27;, v: lo, color: PAL.cyan }
+        ],
+        band: { a: 0, b: 2, up: &#x27;rgba(79,209,231,0.10)&#x27;, dn: &#x27;rgba(79,209,231,0.10)&#x27; }
+      };
+    }
+  },
+  {
+    id: &#x27;donchian&#x27;, name: &#x27;Kênh Donchian&#x27;, code: &#x27;DC&#x27;, group: &#x27;trend&#x27;, pane: false, color: PAL.slate, dec: 2,
+    desc: &#x27;Giá cao nhất và thấp nhất trong n nến gần nhất.&#x27;,
+    keys: &#x27;donchian kenh channel dinh day&#x27;,
+    params: [{ k: &#x27;n&#x27;, label: &#x27;Chu kỳ&#x27;, def: 20, min: 2, max: 1000 }],
+    label: p =&gt; &#x27;DC &#x27; + p.n,
+    calc: (bars, p) =&gt; ({
+      lines: [
+        { name: &#x27;Trên&#x27;, v: rollMax(highsOf(bars), p.n), color: PAL.slate },
+        { name: &#x27;Dưới&#x27;, v: rollMin(lowsOf(bars), p.n), color: PAL.slate }
+      ],
+      band: { a: 0, b: 1, up: &#x27;rgba(154,169,199,0.10)&#x27;, dn: &#x27;rgba(154,169,199,0.10)&#x27; }
+    })
+  },
+  {
+    id: &#x27;sq9&#x27;, name: &#x27;Sq9 (Gann)&#x27;, code: &#x27;SQ9&#x27;, group: &#x27;trend&#x27;, pane: false, color: PAL.violet, dec: 2,
+    desc: &#x27;Các mức Square of 9 quanh giá gốc, từ 45° đến 360°.&#x27;,
+    keys: &#x27;sq9 square of nine gann vuong 9&#x27;,
+    params: [{ k: &#x27;base&#x27;, label: &#x27;Giá gốc (0 = giá đóng gần nhất)&#x27;, def: 0, min: 0, max: 100000, float: true }],
+    label: () =&gt; &#x27;Sq9&#x27;,
+    calc: (bars, p) =&gt; {
+      const n = bars.length;
+      const base = p.base &gt; 0 ? p.base : (n ? bars[n - 1].c : 0);
+      if (!(base &gt; 0)) return { lines: [], levels: [], info: &#x27;&#x27; };
+      return {
+        lines: [],
+        levels: sq9Levels(base, SQ9_DEG).map(lv =&gt; ({ v: lv.price, text: (lv.up ? &#x27;+&#x27; : &#x27;−&#x27;) + lv.deg + &#x27;°&#x27;, color: PAL.violet })),
+        info: &#x27;gốc &#x27; + base.toFixed(2)
+      };
+    }
+  },
+  {
+    id: &#x27;gann_fan&#x27;, name: &#x27;Gann Fan + Sq9 tự động (TRIX)&#x27;, code: &#x27;GANN&#x27;, group: &#x27;trend&#x27;, pane: false, color: PAL.cyan, dec: 2,
+    desc: &#x27;Gann Fan theo TRIX, giống script Pine: TRIX cắt lên lấy đáy làm gốc, cắt xuống lấy đỉnh. Fan 1x1 xanh ngọc, 2x1 xanh dương nét đứt, 1x2 tím nét đứt. TP1–TP3 theo Sq9, SL và vùng entry theo ATR.&#x27;,
+    keys: &#x27;gann fan sq9 square of nine auto tu dong trix tp sl entry vung xu huong&#x27;,
+    params: [
+      { k: &#x27;tl&#x27;, label: &#x27;TRIX chu kỳ&#x27;, def: 25, min: 2, max: 300 },
+      { k: &#x27;ts&#x27;, label: &#x27;TRIX tín hiệu&#x27;, def: 15, min: 1, max: 300 },
+      { k: &#x27;ai&#x27;, label: &#x27;Hệ số Auto Sq9 (0 = dùng inc tay)&#x27;, def: 177, min: 0, max: 5000 },
+      { k: &#x27;sm&#x27;, label: &#x27;Inc Sq9 tay (phần nghìn)&#x27;, def: 125, min: 1, max: 5000 },
+      { k: &#x27;fs&#x27;, label: &#x27;Hệ số tốc độ fan (nhỏ = thoải)&#x27;, def: 0.2, min: 0.01, max: 10, float: true },
+      { k: &#x27;sb&#x27;, label: &#x27;Buffer SL (x ATR)&#x27;, def: 2, min: 0, max: 20, float: true },
+      { k: &#x27;ez&#x27;, label: &#x27;Vùng entry (x ATR)&#x27;, def: 1, min: 0, max: 10, float: true }
+    ],
+    label: p =&gt; &#x27;Gann Fan &#x27; + p.tl + &#x27;,&#x27; + p.ts,
+    calc: (bars, p) =&gt; gannAutoCalc(bars, p)
+  },
+  {
+    id: &#x27;volume&#x27;, name: &#x27;Khối lượng&#x27;, code: &#x27;VOL&#x27;, group: &#x27;vol&#x27;, pane: false, volume: true, color: PAL.green, dec: 0,
+    desc: &#x27;Cột khối lượng ở đáy vùng giá, xanh khi nến tăng, đỏ khi nến giảm.&#x27;,
+    keys: &#x27;volume vol khoi luong tickvol&#x27;,
+    params: [],
+    label: () =&gt; &#x27;Vol&#x27;,
+    calc: () =&gt; ({ lines: [] })
+  },
+  {
+    id: &#x27;obv&#x27;, name: &#x27;OBV (cân bằng khối lượng)&#x27;, code: &#x27;OBV&#x27;, group: &#x27;vol&#x27;, pane: true, color: PAL.cyan, dec: 0,
+    desc: &#x27;Cộng khối lượng khi giá tăng, trừ khi giá giảm, để theo dõi dòng tiền.&#x27;,
+    keys: &#x27;obv on balance volume can bang khoi luong dong tien&#x27;,
+    params: [],
+    label: () =&gt; &#x27;OBV&#x27;,
+    range: null, zero: false, levels: [],
+    calc: bars =&gt; {
+      const N = bars.length, out = new Float64Array(N);
+      for (let i = 1; i &lt; N; i++) {
+        const d = bars[i].c - bars[i - 1].c;
+        out[i] = out[i - 1] + (d &gt; 0 ? bars[i].v : d &lt; 0 ? -bars[i].v : 0);
+      }
+      return { lines: [{ name: &#x27;OBV&#x27;, v: out, color: PAL.cyan }] };
+    }
+  },
+  {
+    id: &#x27;rsi&#x27;, name: &#x27;RSI (sức mạnh tương đối)&#x27;, code: &#x27;RSI&#x27;, group: &#x27;osc&#x27;, pane: true, color: PAL.violet, dec: 2,
+    desc: &#x27;Dao động 0–100. Trên 70 thường là quá mua, dưới 30 là quá bán.&#x27;,
+    keys: &#x27;rsi relative strength index suc manh tuong doi&#x27;,
+    params: [{ k: &#x27;n&#x27;, label: &#x27;Chu kỳ&#x27;, def: 14, min: 2, max: 500 }],
+    label: p =&gt; &#x27;RSI &#x27; + p.n,
+    range: [0, 100], zero: false, levels: [{ v: 30 }, { v: 70 }],
+    calc: (bars, p) =&gt; ({ lines: [{ name: &#x27;RSI&#x27;, v: rsiArr(closesOf(bars), p.n), color: PAL.violet }] })
+  },
+  {
+    id: &#x27;macd&#x27;, name: &#x27;MACD&#x27;, code: &#x27;MACD&#x27;, group: &#x27;osc&#x27;, pane: true, color: PAL.blue, dec: 3,
+    desc: &#x27;Hiệu của hai EMA, đường tín hiệu và histogram.&#x27;,
+    keys: &#x27;macd moving average convergence divergence hoi tu phan ky&#x27;,
+    params: [
+      { k: &#x27;f&#x27;, label: &#x27;EMA nhanh&#x27;, def: 12, min: 2, max: 500 },
+      { k: &#x27;s&#x27;, label: &#x27;EMA chậm&#x27;, def: 26, min: 2, max: 500 },
+      { k: &#x27;g&#x27;, label: &#x27;Tín hiệu&#x27;, def: 9, min: 1, max: 500 }
+    ],
+    label: p =&gt; &#x27;MACD &#x27; + p.f + &#x27;,&#x27; + p.s + &#x27;,&#x27; + p.g,
+    range: null, zero: true, levels: [{ v: 0 }],
+    calc: (bars, p) =&gt; {
+      const c = closesOf(bars), N = c.length;
+      const m = macdLineArr(c, p.f, p.s);
+      const sg = ema(m, p.g), hist = NAN_ARR(N);
+      for (let i = 0; i &lt; N; i++) if (Number.isFinite(m[i]) &amp;&amp; Number.isFinite(sg[i])) hist[i] = m[i] - sg[i];
+      return {
+        lines: [
+          { name: &#x27;MACD&#x27;, v: m, color: PAL.blue },
+          { name: &#x27;Tín hiệu&#x27;, v: sg, color: PAL.orange },
+          { name: &#x27;Hist&#x27;, v: hist, type: &#x27;hist&#x27;, up: COL.histUp, dn: COL.histDn }
+        ]
+      };
+    }
+  },
+  {
+    id: &#x27;stoch_rsi&#x27;, name: &#x27;Stoch RSI PRO&#x27;, code: &#x27;SRSI&#x27;, group: &#x27;osc&#x27;, pane: true, color: PAL.blue, dec: 2,
+    desc: &#x27;Stochastic của RSI (bản Stoch RSI PRO). K là SMA của Stoch(RSI), D là SMA của K. Nhãn BUY khi K vượt lên trên mức quá bán, SELL khi K cắt xuống dưới mức quá mua.&#x27;,
+    keys: &#x27;stoch rsi stochastic rsi stochrsi pro qua mua qua ban buy sell&#x27;,
+    params: [
+      { k: &#x27;ks&#x27;, label: &#x27;K Smoothing&#x27;, def: 3, min: 1, max: 50 },
+      { k: &#x27;ds&#x27;, label: &#x27;D Smoothing&#x27;, def: 3, min: 1, max: 50 },
+      { k: &#x27;rl&#x27;, label: &#x27;RSI Length&#x27;, def: 14, min: 1, max: 500 },
+      { k: &#x27;sl&#x27;, label: &#x27;Stochastic Length&#x27;, def: 14, min: 1, max: 500 },
+      { k: &#x27;ob&#x27;, label: &#x27;Mức quá mua (Overbought)&#x27;, def: 80, min: 50, max: 100 },
+      { k: &#x27;os&#x27;, label: &#x27;Mức quá bán (Oversold)&#x27;, def: 20, min: 0, max: 50 },
+      { k: &#x27;sig&#x27;, label: &#x27;Nhãn BUY/SELL (1 = hiện, 0 = ẩn)&#x27;, def: 1, min: 0, max: 1 }
+    ],
+    label: p =&gt; &#x27;Stoch RSI &#x27; + p.ks + &#x27;,&#x27; + p.ds + &#x27;,&#x27; + p.rl + &#x27;,&#x27; + p.sl,
+    range: [0, 100], zero: false, levels: [{ v: 20 }, { v: 50 }, { v: 80 }],
+    calc: (bars, p) =&gt; {
+      const r = stochRsiCalc(closesOf(bars), p.rl, p.sl, p.ks, p.ds);
+      return {
+        lines: [{ name: &#x27;K&#x27;, v: r.k, color: PAL.blue }, { name: &#x27;D&#x27;, v: r.d, color: PAL.orange }],
+        marks: p.sig ? stochRsiMarks(r.k, p.ob, p.os) : []
+      };
+    }
+  },
+  {
+    id: &#x27;stoch&#x27;, name: &#x27;Stochastic&#x27;, code: &#x27;STOCH&#x27;, group: &#x27;osc&#x27;, pane: true, color: PAL.blue, dec: 2,
+    desc: &#x27;So giá đóng cửa với vùng giá của n nến. Trên 80 là quá mua, dưới 20 là quá bán.&#x27;,
+    keys: &#x27;stochastic stoch so sanh dao dong&#x27;,
+    params: [
+      { k: &#x27;k&#x27;, label: &#x27;Chu kỳ %K&#x27;, def: 14, min: 2, max: 500 },
+      { k: &#x27;sm&#x27;, label: &#x27;Làm mượt %K&#x27;, def: 3, min: 1, max: 50 },
+      { k: &#x27;d&#x27;, label: &#x27;Chu kỳ %D&#x27;, def: 3, min: 1, max: 50 }
+    ],
+    label: p =&gt; &#x27;Stoch &#x27; + p.k + &#x27;,&#x27; + p.sm + &#x27;,&#x27; + p.d,
+    range: [0, 100], zero: false, levels: [{ v: 20 }, { v: 80 }],
+    calc: (bars, p) =&gt; {
+      const N = bars.length, hh = rollMax(highsOf(bars), p.k), ll = rollMin(lowsOf(bars), p.k), raw = NAN_ARR(N);
+      for (let i = p.k - 1; i &lt; N; i++) {
+        const r = hh[i] - ll[i];
+        raw[i] = r &gt; 0 ? (bars[i].c - ll[i]) / r * 100 : 50;
+      }
+      const kk = smaArr(raw, p.sm), dd = smaArr(kk, p.d);
+      return { lines: [{ name: &#x27;%K&#x27;, v: kk, color: PAL.blue }, { name: &#x27;%D&#x27;, v: dd, color: PAL.amber }] };
+    }
+  },
+  {
+    id: &#x27;trix&#x27;, name: &#x27;TRIX&#x27;, code: &#x27;TRIX&#x27;, group: &#x27;osc&#x27;, pane: true, color: PAL.red, dec: 2,
+    desc: &#x27;Thay đổi tương đối của EMA ba lần (đơn vị phần vạn), đường tín hiệu là SMA của TRIX. Nhãn Buy / Sell khi hai đường cắt nhau.&#x27;,
+    keys: &#x27;trix triple ema ema ba lan buy sell&#x27;,
+    params: [
+      { k: &#x27;n&#x27;, label: &#x27;Chu kỳ&#x27;, def: 25, min: 2, max: 300 },
+      { k: &#x27;m&#x27;, label: &#x27;Tín hiệu&#x27;, def: 15, min: 1, max: 300 }
+    ],
+    label: p =&gt; &#x27;TRIX &#x27; + p.n + &#x27;,&#x27; + p.m,
+    range: null, zero: true, levels: [{ v: 0 }],
+    calc: (bars, p) =&gt; {
+      const r = trixCalc(closesOf(bars), p.n, p.m);
+      return {
+        lines: [{ name: &#x27;TRIX&#x27;, v: r.t, color: PAL.red }, { name: &#x27;Tín hiệu&#x27;, v: r.s, color: PAL.gold }],
+        marks: trixMarks(r.t, r.s)
+      };
+    }
+  },
+  {
+    id: &#x27;cci&#x27;, name: &#x27;CCI (chỉ số hàng hóa)&#x27;, code: &#x27;CCI&#x27;, group: &#x27;osc&#x27;, pane: true, color: PAL.cyan, dec: 1,
+    desc: &#x27;Độ lệch của giá điển hình so với trung bình, thường đọc quanh vùng ±100.&#x27;,
+    keys: &#x27;cci commodity channel index hang hoa&#x27;,
+    params: [{ k: &#x27;n&#x27;, label: &#x27;Chu kỳ&#x27;, def: 20, min: 2, max: 500 }],
+    label: p =&gt; &#x27;CCI &#x27; + p.n,
+    range: null, zero: false, levels: [{ v: 100 }, { v: -100 }],
+    calc: (bars, p) =&gt; {
+      const N = bars.length, tp = NAN_ARR(N), out = NAN_ARR(N);
+      for (let i = 0; i &lt; N; i++) tp[i] = (bars[i].h + bars[i].l + bars[i].c) / 3;
+      const ma = smaArr(tp, p.n);
+      for (let i = p.n - 1; i &lt; N; i++) {
+        let s = 0;
+        for (let j = i - p.n + 1; j &lt;= i; j++) s += Math.abs(tp[j] - ma[i]);
+        const md = s / p.n;
+        out[i] = md &gt; 0 ? (tp[i] - ma[i]) / (0.015 * md) : 0;
+      }
+      return { lines: [{ name: &#x27;CCI&#x27;, v: out, color: PAL.cyan }] };
+    }
+  },
+  {
+    id: &#x27;willr&#x27;, name: &#x27;Williams %R&#x27;, code: &#x27;%R&#x27;, group: &#x27;osc&#x27;, pane: true, color: PAL.violet, dec: 1,
+    desc: &#x27;Vị trí giá đóng cửa trong vùng giá n nến, từ -100 đến 0.&#x27;,
+    keys: &#x27;williams r willr %r williams percent&#x27;,
+    params: [{ k: &#x27;n&#x27;, label: &#x27;Chu kỳ&#x27;, def: 14, min: 2, max: 500 }],
+    label: p =&gt; &#x27;%R &#x27; + p.n,
+    range: [-100, 0], zero: false, levels: [{ v: -20 }, { v: -80 }],
+    calc: (bars, p) =&gt; {
+      const N = bars.length, hh = rollMax(highsOf(bars), p.n), ll = rollMin(lowsOf(bars), p.n), out = NAN_ARR(N);
+      for (let i = p.n - 1; i &lt; N; i++) {
+        const r = hh[i] - ll[i];
+        out[i] = r &gt; 0 ? (hh[i] - bars[i].c) / r * -100 : -50;
+      }
+      return { lines: [{ name: &#x27;%R&#x27;, v: out, color: PAL.violet }] };
+    }
+  },
+  {
+    id: &#x27;mom&#x27;, name: &#x27;Momentum&#x27;, code: &#x27;MOM&#x27;, group: &#x27;osc&#x27;, pane: true, color: PAL.orange, dec: 2,
+    desc: &#x27;Chênh lệch giá đóng cửa so với n nến trước. Trên 0 là đà tăng.&#x27;,
+    keys: &#x27;momentum mom dong luong da&#x27;,
+    params: [{ k: &#x27;n&#x27;, label: &#x27;Chu kỳ&#x27;, def: 10, min: 1, max: 500 }],
+    label: p =&gt; &#x27;MOM &#x27; + p.n,
+    range: null, zero: true, levels: [{ v: 0 }],
+    calc: (bars, p) =&gt; {
+      const c = closesOf(bars), N = c.length, out = NAN_ARR(N);
+      for (let i = p.n; i &lt; N; i++) out[i] = c[i] - c[i - p.n];
+      return { lines: [{ name: &#x27;MOM&#x27;, v: out, color: PAL.orange }] };
+    }
+  },
+  {
+    id: &#x27;atr&#x27;, name: &#x27;ATR (biên độ thực trung bình)&#x27;, code: &#x27;ATR&#x27;, group: &#x27;osc&#x27;, pane: true, color: PAL.gold, dec: 2,
+    desc: &#x27;Biên độ dao động thực trung bình của n nến.&#x27;,
+    keys: &#x27;atr average true range bien do thuc trung binh&#x27;,
+    params: [{ k: &#x27;n&#x27;, label: &#x27;Chu kỳ&#x27;, def: 14, min: 1, max: 500 }],
+    label: p =&gt; &#x27;ATR &#x27; + p.n,
+    range: null, zero: true, levels: [],
+    calc: (bars, p) =&gt; {
+      const N = bars.length, tr = NAN_ARR(N);
+      for (let i = 0; i &lt; N; i++) {
+        const b = bars[i];
+        tr[i] = i === 0 ? b.h - b.l : Math.max(b.h - b.l, Math.abs(b.h - bars[i - 1].c), Math.abs(b.l - bars[i - 1].c));
+      }
+      return { lines: [{ name: &#x27;ATR&#x27;, v: rma(tr, p.n), color: PAL.gold }] };
+    }
+  }
+];
+
+// Thư viện chỉ hiện các chỉ báo trong IND_ON, theo đúng thứ tự này. Mã của mọi chỉ báo vẫn nằm trong IND_ALL.
+// Muốn hiện lại một chỉ báo, thêm id của nó vào IND_ON.
+const IND_ON = [&#x27;ema_zone&#x27;, &#x27;trix&#x27;, &#x27;macd&#x27;, &#x27;stoch_rsi&#x27;, &#x27;gann_fan&#x27;];
+const IND_BY_ID = {};
+for (const d of IND_ALL) IND_BY_ID[d.id] = d;
+const IND_LIST = IND_ON.map(id =&gt; IND_BY_ID[id]).filter(Boolean);
+const IND_ENABLED = {};
+for (const d of IND_LIST) IND_ENABLED[d.id] = true;
+
+// Chuẩn hóa một tham số: trống hoặc sai thì lấy mặc định, ngoài khoảng thì kẹp lại.
+function cleanParam(f, v) {
+  const blank = v === null || v === undefined || (typeof v === &#x27;string&#x27; &amp;&amp; v.trim() === &#x27;&#x27;);
+  const x = blank ? NaN : Number(v);
+  const val = clamp(Number.isFinite(x) ? x : f.def, f.min, f.max);
+  return f.float ? r2(val) : Math.round(val);
+}
+
+// Đọc danh sách chỉ báo đã lưu: bỏ id lạ, chuẩn hóa tham số, cấp uid mới.
+function sanitizeInds(arr) {
+  const out = [];
+  for (const it of arr) {
+    if (out.length &gt;= MAX_INDS) break;
+    if (!it || typeof it !== &#x27;object&#x27; || !IND_ENABLED[it.id]) continue;
+    const def = IND_BY_ID[it.id];
+    const src = it.p &amp;&amp; typeof it.p === &#x27;object&#x27; ? it.p : {};
+    const p = {};
+    for (const f of def.params) p[f.k] = cleanParam(f, src[f.k]);
+    out.push({ uid: newUid(), id: def.id, p, on: it.on !== false });
+  }
+  return out;
+}
+
+function defaultInds() {
+  return sanitizeInds(IND_ON.map(id =&gt; ({ id })));
+}
+
+/* ----- Kết quả chỉ báo theo khung hiện tại, bố cục và khung nhìn ----- */
+function instResult(inst) {
+  const ser = series(S.tf);
+  const key = inst.id + &#x27;|&#x27; + JSON.stringify(inst.p);
+  if (!ser.ind[key]) ser.ind[key] = IND_BY_ID[inst.id].calc(ser.bars, inst.p);
+  return ser.ind[key];
+}
+
+function paneInsts() { return S.inds.filter(x =&gt; x.on &amp;&amp; IND_BY_ID[x.id].pane); }
+function overlayInsts() { return S.inds.filter(x =&gt; x.on &amp;&amp; !IND_BY_ID[x.id].pane &amp;&amp; !IND_BY_ID[x.id].volume); }
+function volumeOn() { return hasData &amp;&amp; S.inds.some(x =&gt; x.on &amp;&amp; IND_BY_ID[x.id].volume) &amp;&amp; series(S.tf).hasVol; }
+
+// Vùng giá chính ở trên, mỗi chỉ báo dao động có một ô riêng ở dưới, cuối cùng là trục thời gian.
+function layout() {
+  const w = view.w, h = view.h;
+  const axisR = 64, axisB = 22;
+  const plotW = Math.max(40, w - axisR);
+  const totalH = Math.max(120, h - axisB);
+  const nPanes = paneInsts().length;
+  let paneH = 0, mainH = totalH;
+  if (nPanes) {
+    paneH = clamp(Math.floor(totalH * 0.2), 56, 112);
+    mainH = totalH - nPanes * paneH;
+    if (mainH &lt; 130) {
+      mainH = 130;
+      paneH = Math.max(40, Math.floor((totalH - 130) / nPanes));
+    }
+  }
+  const volH = volumeOn() ? Math.round(mainH * 0.16) : 0;
+  return {
+    w, h, axisR, axisB, plotW, totalH, mainH, paneH, nPanes, volH,
+    candleTop: 8, candleBottom: mainH - volH - 6
+  };
+}
+
+const xOf = i =&gt; LAY.plotW - (S.anchor - i + 0.5) * S.barW;
+const idxAtX = x =&gt; S.anchor + 0.5 - (LAY.plotW - x) / S.barW;
+const yOf = p =&gt; LAY.candleTop + (VP.pMax - p) / (VP.pMax - VP.pMin) * (LAY.candleBottom - LAY.candleTop);
+const priceAtY = y =&gt; VP.pMax - (y - LAY.candleTop) / (LAY.candleBottom - LAY.candleTop) * (VP.pMax - VP.pMin);
+
+function clampAnchor() {
+  if (!hasData) return;
+  const n = series(S.tf).bars.length;
+  const lo = Math.min(5, n - 1);
+  const hi = Math.max(lo, n - 1 + (LAY.plotW * 0.3) / S.barW);
+  S.anchor = clamp(S.anchor, lo, hi);
+}
+
+function fitView() {
+  Y_LOCK = null;
+  LAY = layout();
+  const n = series(S.tf).bars.length;
+  S.barW = clamp(LAY.plotW / 72, 4, 16);
+  S.anchor = n - 1 + 4;
+  clampAnchor();
+}
+
+function zoomAt(x, factor) {
+  const iC = idxAtX(x);
+  S.barW = clamp(S.barW * factor, 1.5, 40);
+  S.anchor = iC - 0.5 + (LAY.plotW - x) / S.barW;
+  clampAnchor();
+}
+
+function snapshotState() {
+  const o = {};
+  for (const k of STATE_KEYS) o[k] = S[k];
+  o.inds = S.inds.map(x =&gt; ({ id: x.id, p: x.p, on: x.on }));
+  return o;
+}
+
 function applyState(st) {
   if (!st || typeof st !== &#x27;object&#x27;) return;
   if (TFS.some(t =&gt; t.id === st.tf)) S.tf = st.tf;
@@ -1463,789 +1880,5 @@ function onTap(x, y) {
     }
   }
   schedule();
-}
-
-function bindPointer() {
-  const pts = new Map();
-  let drag = null, pinch = null;
-  const rel = e =&gt; {
-    const r = cv.getBoundingClientRect();
-    return { x: e.clientX - r.left, y: e.clientY - r.top };
-  };
-
-  cv.addEventListener(&#x27;pointerdown&#x27;, e =&gt; {
-    e.preventDefault();
-    try { cv.setPointerCapture(e.pointerId); } catch (err) { /* không bắt được con trỏ */ }
-    const p = rel(e);
-    pts.set(e.pointerId, p);
-    if (pts.size === 1) {
-      drag = {
-        x0: p.x, y0: p.y, a0: S.anchor, moved: false,
-        // Kéo trong ô giá: dọc = dời thang giá; kéo trên cột giá bên phải = co giãn thang giá
-        inMain: p.y &lt; LAY.candleBottom + 6, onAxis: p.x &gt; LAY.plotW &amp;&amp; p.y &lt; LAY.candleBottom + 6,
-        vp0: { pMin: VP.pMin, pMax: VP.pMax }, vert: false
-      };
-      pinch = null;
-      S.cross = p;
-    } else {
-      // Hai ngón: không còn là một lần chạm. Co giãn ở chế độ vẽ chỉ bắt đầu khi hai ngón thật sự kéo đi.
-      drag = null;
-      if (pts.size === 2 &amp;&amp; hasData) {
-        const [p1, p2] = [...pts.values()];
-        pinch = {
-          d0: Math.hypot(p1.x - p2.x, p1.y - p2.y) || 1,
-          w0: S.barW,
-          iMid: idxAtX((p1.x + p2.x) / 2),
-          mx0: (p1.x + p2.x) / 2,
-          my0: (p1.y + p2.y) / 2,
-          armed: S.mode === &#x27;pan&#x27;
-        };
-      }
-    }
-    schedule();
-  });
-
-  cv.addEventListener(&#x27;pointermove&#x27;, e =&gt; {
-    const p = rel(e);
-    if (pts.has(e.pointerId)) pts.set(e.pointerId, p);
-    else if (e.pointerType !== &#x27;mouse&#x27;) return;
-    if (!hasData) return;
-    if (pinch &amp;&amp; pts.size &gt;= 2) {
-      const [p1, p2] = [...pts.values()];
-      const mx = (p1.x + p2.x) / 2, my = (p1.y + p2.y) / 2;
-      const d = Math.hypot(p1.x - p2.x, p1.y - p2.y) || 1;
-      if (!pinch.armed) {
-        // Chế độ vẽ: ngón thứ hai chạm nhẹ không được làm biểu đồ phóng to hay trôi đi
-        if (Math.abs(d - pinch.d0) &lt; 20 &amp;&amp; Math.hypot(mx - pinch.mx0, my - pinch.my0) &lt; 20) return;
-        pinch.armed = true;
-        pinch.d0 = d;
-        pinch.w0 = S.barW;
-        pinch.iMid = idxAtX(mx);
-      }
-      S.barW = clamp(pinch.w0 * d / pinch.d0, 1.5, 40);
-      S.anchor = pinch.iMid - 0.5 + (LAY.plotW - mx) / S.barW;
-      clampAnchor();
-      S.cross = null;
-    } else if (drag &amp;&amp; pts.size === 1) {
-      // Chế độ vẽ/Gann/đường ngang: một ngón chỉ để ngắm và đặt điểm, không kéo biểu đồ
-      const dx = p.x - drag.x0, dy = p.y - drag.y0;
-      if (!drag.moved &amp;&amp; Math.hypot(dx, dy) &gt; 6) drag.moved = true;
-      if (drag.moved &amp;&amp; S.mode === &#x27;pan&#x27;) {
-        const ppx = (drag.vp0.pMax - drag.vp0.pMin) / Math.max(1, LAY.candleBottom - LAY.candleTop);
-        if (drag.onAxis) {
-          // Cột giá: kéo lên = giãn nến (thu hẹp khoảng giá), kéo xuống = co lại
-          const k = Math.exp(dy * 0.006), mid = (drag.vp0.pMin + drag.vp0.pMax) / 2, half = (drag.vp0.pMax - drag.vp0.pMin) / 2 * k;
-          Y_LOCK = { pMin: mid - half, pMax: mid + half };
-        } else {
-          S.anchor = drag.a0 - dx / S.barW;
-          clampAnchor();
-          if (drag.inMain &amp;&amp; (drag.vert || Math.abs(dy) &gt; 6)) {
-            drag.vert = true;
-            Y_LOCK = { pMin: drag.vp0.pMin + dy * ppx, pMax: drag.vp0.pMax + dy * ppx };
-          }
-        }
-      }
-      S.cross = p;
-    } else if (e.pointerType === &#x27;mouse&#x27;) {
-      S.cross = p;
-    }
-    schedule();
-  });
-
-  const end = (e, cancelled) =&gt; {
-    pts.delete(e.pointerId);
-    if (drag &amp;&amp; pts.size === 0) {
-      // Chế độ vẽ: điểm đặt ở chỗ nhấc ngón; dấu thập đã theo ngón tay lúc đang giữ
-      if (!cancelled &amp;&amp; hasData &amp;&amp; (S.mode !== &#x27;pan&#x27; || !drag.moved)) {
-        const q = S.mode === &#x27;pan&#x27; ? { x: drag.x0, y: drag.y0 } : rel(e);
-        // Chạm vào cột giá khi đang chỉnh tay: trở lại tự co giãn
-        if (drag.onAxis &amp;&amp; Y_LOCK) yAuto();
-        else onTap(q.x, q.y);
-      }
-      drag = null;
-    }
-    if (pts.size &lt; 2) pinch = null;
-    if (pts.size === 0 &amp;&amp; e.pointerType !== &#x27;mouse&#x27;) S.cross = null;
-    schedule();
-  };
-  cv.addEventListener(&#x27;pointerup&#x27;, e =&gt; end(e, false));
-  cv.addEventListener(&#x27;pointercancel&#x27;, e =&gt; end(e, true));
-  cv.addEventListener(&#x27;pointerleave&#x27;, e =&gt; {
-    if (e.pointerType === &#x27;mouse&#x27; &amp;&amp; pts.size === 0) {
-      S.cross = null;
-      schedule();
-    }
-  });
-  cv.addEventListener(&#x27;wheel&#x27;, e =&gt; {
-    if (!hasData) return;
-    e.preventDefault();
-    const p = rel(e);
-    zoomAt(p.x, Math.exp(-e.deltaY * 0.0015));
-    S.cross = p;
-    schedule();
-  }, { passive: false });
-}
-
-function syncSettings() {
-  $(&#x27;iTz&#x27;).value = String(S.tz);
-  $(&#x27;vInds&#x27;).checked = VIEW.inds;
-  $(&#x27;vOhlc&#x27;).checked = VIEW.ohlc;
-  if ($(&#x27;bLegend&#x27;)) syncLegendBtn();
-}
-
-function applyTz() {
-  S.tz = clampInt($(&#x27;iTz&#x27;).value, -12, 14, 7);
-  syncSettings();
-  updateInfo();
-  legendKey = &#x27;&#x27;;
-  schedule();
-}
-
-function updateInfo() {
-  if (!hasData) {
-    $(&#x27;tfinfo&#x27;).textContent = &#x27;Chưa có dữ liệu&#x27;;
-    $(&#x27;info&#x27;).textContent = &#x27;Chưa có dữ liệu.&#x27;;
-    return;
-  }
-  const a = BASE[0], z = BASE[BASE.length - 1];
-  $(&#x27;tfinfo&#x27;).textContent = tfLabel(S.tf) + &#x27; · &#x27; + baseName;
-  $(&#x27;info&#x27;).textContent = baseName + &#x27;: &#x27; + BASE.length + &#x27; nến gốc &#x27; + Math.round(baseSec / 60) +
-    &#x27; phút, từ &#x27; + fmtTs(a.t, &#x27;full&#x27;) + &#x27; đến &#x27; + fmtTs(z.t, &#x27;full&#x27;) +
-    &#x27;. Đang hiển thị UTC&#x27; + (S.tz &gt;= 0 ? &#x27;+&#x27; : &#x27;&#x27;) + S.tz + &#x27;.&#x27;;
-}
-
-function updateTFButtons() {
-  for (const b of Array.from($(&#x27;tfs&#x27;).children)) {
-    const def = TFS.find(x =&gt; x.id === b.dataset.id);
-    b.disabled = !hasData || !def || (def.sec &lt; baseSec &amp;&amp; !vpsLive());   // VPS: khung nào cũng tải được nến thật
-    b.classList.toggle(&#x27;on&#x27;, hasData &amp;&amp; b.dataset.id === S.tf);
-  }
-}
-
-function buildTFButtons() {
-  const box = $(&#x27;tfs&#x27;);
-  box.textContent = &#x27;&#x27;;
-  for (const tf of TFS) {
-    const b = document.createElement(&#x27;button&#x27;);
-    b.type = &#x27;button&#x27;;
-    b.textContent = tfLabel(tf.id);
-    b.dataset.id = tf.id;
-    b.addEventListener(&#x27;click&#x27;, () =&gt; {
-      if (!hasData) return;
-      if (vpsLive() &amp;&amp; (tf.sec !== baseSec || tf.id !== S.tf)) { vpsSwitchTf(tf.id); return; }
-      if (tf.sec &lt; baseSec) return;
-      S.tf = tf.id;
-      fitView();
-      updateTFButtons();
-      updateInfo();
-      legendKey = &#x27;&#x27;;
-      schedule();
-    });
-    box.appendChild(b);
-  }
-  updateTFButtons();
-}
-
-function setBase(bars, name) {
-  const step = bars.length ? baseStep(bars) : 60;
-  const ok = TFS.filter(t =&gt; t.sec &gt;= step);
-  if (!bars.length || !ok.length) {
-    say(&#x27;Không đọc được nến nào. File cần cột time (hoặc date và time), open, high, low, close.&#x27;);
-    return;
-  }
-  BASE = bars;
-  baseName = name;
-  baseSec = step;
-  cache = {};
-  dataGen += 1;
-  baseGen += 1;
-  legendKey = &#x27;&#x27;;
-  hasData = true;
-  if (!ok.some(t =&gt; t.id === S.tf)) S.tf = (ok.find(t =&gt; t.id === &#x27;M15&#x27;) || ok[0]).id;
-  fitView();
-  updateTFButtons();
-  updateInfo();
-  say(&#x27;Đã nạp &#x27; + bars.length + &#x27; nến từ &#x27; + name + &#x27;, khung gốc &#x27; + Math.round(step / 60) + &#x27; phút.&#x27;);
-  xkSaveBars();
-  schedule();
-}
-
-function loadDemo() {
-  setBase(makeDemo(8000, 4000, 60, Math.floor(Date.now() / 60000) * 60), DEMO_LABEL);
-}
-
-function saveDrawings() {
-  try { localStorage.setItem(LS_KEY, JSON.stringify(S.drawings)); } catch (err) { /* không có bộ nhớ trình duyệt */ }
-}
-
-function loadDrawings() {
-  try {
-    const v = JSON.parse(localStorage.getItem(LS_KEY) || &#x27;[]&#x27;);
-    if (Array.isArray(v)) S.drawings = v;
-  } catch (err) { /* bỏ qua dữ liệu hỏng */ }
-}
-
-function resize() {
-  if (!wrapEl || !cv) return;
-  const r = wrapEl.getBoundingClientRect();
-  view.w = Math.max(160, Math.floor(r.width));
-  view.h = Math.max(160, Math.floor(r.height));
-  cv.width = Math.floor(view.w * DPR);
-  cv.height = Math.floor(view.h * DPR);
-  cv.style.width = view.w + &#x27;px&#x27;;
-  cv.style.height = view.h + &#x27;px&#x27;;
-  LAY = layout();
-  if (hasData) clampAnchor();
-  legendKey = &#x27;&#x27;;
-  schedule();
-}
-
-/* ===== Gắn sự kiện và khởi động ===== */
-function bindUI() {
-  $(&#x27;bFile&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; $(&#x27;picker&#x27;).click());
-  $(&#x27;picker&#x27;).addEventListener(&#x27;change&#x27;, () =&gt; {
-    const f = $(&#x27;picker&#x27;).files &amp;&amp; $(&#x27;picker&#x27;).files[0];
-    if (!f) return;
-    const rd = new FileReader();
-    rd.onload = () =&gt; {
-      try { setBase(parseCSV(String(rd.result)), f.name); }
-      catch (err) { say(&#x27;Lỗi đọc file: &#x27; + err.message); }
-      $(&#x27;picker&#x27;).value = &#x27;&#x27;;
-    };
-    rd.onerror = () =&gt; say(&#x27;Không đọc được file này.&#x27;);
-    rd.readAsText(f);
-  });
-  $(&#x27;bDemo&#x27;).addEventListener(&#x27;click&#x27;, loadDemo);
-  $(&#x27;bType&#x27;).addEventListener(&#x27;click&#x27;, toggleCtype);
-  $(&#x27;bCur&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; setMode(&#x27;pan&#x27;));
-  $(&#x27;bSig&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; { closeSheet(); try { window.parent.toggleSignals(true); } catch (err) { /* bỏ qua */ } });
-  $(&#x27;bFull&#x27;).addEventListener(&#x27;click&#x27;, toggleFull);
-  $(&#x27;bFan&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; setMode(S.mode === &#x27;fan&#x27; ? &#x27;pan&#x27; : &#x27;fan&#x27;));
-  $(&#x27;bHl&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; setMode(S.mode === &#x27;hline&#x27; ? &#x27;pan&#x27; : &#x27;hline&#x27;));
-  $(&#x27;bDraw&#x27;).addEventListener(&#x27;click&#x27;, drawSheetOpen);
-  bindDraw();
-  $(&#x27;bClr&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; {
-    if (S.drawings.length) { lastDel = { items: S.drawings.map((d, idx) =&gt; ({ d, idx })) }; showUndo(&#x27;Đã xóa toàn bộ hình vẽ.&#x27;); }
-    selDraw = null;
-    S.drawings = [];
-    S.pendingFan = null;
-    S.pendingDraw = [];
-    saveDrawings();
-    say(&#x27;Đã xóa toàn bộ hình vẽ.&#x27;);
-    schedule();
-  });
-  $(&#x27;bBlock&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; {
-    S.showBlock = !S.showBlock;
-    setOn(&#x27;bBlock&#x27;, S.showBlock);
-    legendKey = &#x27;&#x27;;
-    schedule();
-  });
-  $(&#x27;bSet&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; {
-    const panel = $(&#x27;settings&#x27;);
-    panel.hidden = !panel.hidden;
-    setOn(&#x27;bSet&#x27;, !panel.hidden);
-    resize();
-    acctPanelChanged(acctWanted());
-    updateInfo();
-  });
-  $(&#x27;bOrd&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; {
-    const panel = $(&#x27;trade&#x27;);
-    panel.hidden = !panel.hidden;
-    setOn(&#x27;bOrd&#x27;, !panel.hidden);
-    resize();
-    ordPrices();
-    acctPanelChanged(acctWanted());
-    if (!panel.hidden &amp;&amp; !mtVps()) ordSay(&#x27;Chưa kết nối VPS: vào Cài đặt, nhập địa chỉ VPS, token và đăng nhập MT5.&#x27;, &#x27;err&#x27;);
-  });
-  $(&#x27;ordLotDn&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; ordStep(-1));
-  if ($(&#x27;ordKind&#x27;)) {
-    $(&#x27;ordKind&#x27;).addEventListener(&#x27;change&#x27;, ordKindChange);
-    $(&#x27;ordPx&#x27;).addEventListener(&#x27;input&#x27;, () =&gt; { if (ordArm) { ordDisarm(); ordSay(&#x27;Đã đổi giá đặt: bấm lại BUY hoặc SELL.&#x27;); } });
-    $(&#x27;ordCalc&#x27;).addEventListener(&#x27;click&#x27;, ordCalcLot);
-  }
-  alBind();
-  lockBind();
-  trBind();
-  aiBind();
-  setInterval(watchPoll, WATCH_EVERY);
-  setTimeout(watchPoll, 3000);
-  document.addEventListener(&#x27;visibilitychange&#x27;, () =&gt; { if (!document.hidden) watchPoll(); });
-  $(&#x27;ordLotUp&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; ordStep(1));
-  $(&#x27;iTz&#x27;).addEventListener(&#x27;change&#x27;, applyTz);
-  for (const [id, k] of [[&#x27;vInds&#x27;, &#x27;inds&#x27;], [&#x27;vOhlc&#x27;, &#x27;ohlc&#x27;]]) {
-    $(id).addEventListener(&#x27;change&#x27;, () =&gt; { VIEW[k] = $(id).checked; saveView(); syncLegendBtn(); legendKey = &#x27;&#x27;; schedule(); });
-  }
-  $(&#x27;bLegend&#x27;).addEventListener(&#x27;click&#x27;, toggleLegendInds);
-  $(&#x27;bAuto&#x27;).addEventListener(&#x27;click&#x27;, yAuto);
-  $(&#x27;acctSave&#x27;).addEventListener(&#x27;click&#x27;, acctSaveClick);
-  $(&#x27;acctRefresh&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; acctRefresh());
-  $(&#x27;fdProv&#x27;).addEventListener(&#x27;change&#x27;, fdProvChange);
-  $(&#x27;tdLoad&#x27;).addEventListener(&#x27;click&#x27;, tdLoadClick);
-  for (const id of [&#x27;tdKey&#x27;, &#x27;oaKey&#x27;]) $(id).addEventListener(&#x27;keydown&#x27;, e =&gt; { if (e.key === &#x27;Enter&#x27;) { e.preventDefault(); tdLoadClick(); } });
-  $(&#x27;tdStop&#x27;).addEventListener(&#x27;click&#x27;, tdStopClick);
-  $(&#x27;bAI&#x27;).addEventListener(&#x27;click&#x27;, aiClick);
-  $(&#x27;mtLoginBtn&#x27;).addEventListener(&#x27;click&#x27;, mtLoginClick);
-  $(&#x27;mtLogoutBtn&#x27;).addEventListener(&#x27;click&#x27;, mtLogoutClick);
-  $(&#x27;mtPass&#x27;).addEventListener(&#x27;keydown&#x27;, e =&gt; { if (e.key === &#x27;Enter&#x27;) mtLoginClick(); });
-  $(&#x27;ordEnable&#x27;).addEventListener(&#x27;change&#x27;, () =&gt; {
-    ordSync();
-    if ($(&#x27;posEnable&#x27;)) $(&#x27;posEnable&#x27;).checked = $(&#x27;ordEnable&#x27;).checked;
-    if (acctLast.positions) acctRenderPos(acctLast.positions, (acctLast.account &amp;&amp; acctLast.account.currency) || &#x27;&#x27;);
-    ordersRefresh();
-  });
-  if ($(&#x27;histDays&#x27;)) {
-    const btns = XK_HOST ? XK_HOST.querySelectorAll(&#x27;#histDays button&#x27;) : document.querySelectorAll(&#x27;#histDays button&#x27;);
-    for (const b of btns) {
-      b.addEventListener(&#x27;click&#x27;, () =&gt; {
-        for (const x of btns) x.classList.toggle(&#x27;on&#x27;, x === b);
-        posHistDays = Number(b.dataset.days) || 30;
-        posHistData = null;
-        posHistLoad(true);
-      });
-    }
-    $(&#x27;hdBack&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; { $(&#x27;histDetail&#x27;).hidden = true; });
-  }
-  if ($(&#x27;posEnable&#x27;)) $(&#x27;posEnable&#x27;).addEventListener(&#x27;change&#x27;, () =&gt; { $(&#x27;ordEnable&#x27;).checked = $(&#x27;posEnable&#x27;).checked; $(&#x27;ordEnable&#x27;).dispatchEvent(new Event(&#x27;change&#x27;)); });
-  $(&#x27;ordBuy&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; ordClick(&#x27;BUY&#x27;));
-  $(&#x27;ordSell&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; ordClick(&#x27;SELL&#x27;));
-  if ($(&#x27;trBuy&#x27;)) {
-    $(&#x27;trBuy&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; ordSetSide(&#x27;BUY&#x27;));
-    $(&#x27;trSell&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; ordSetSide(&#x27;SELL&#x27;));
-    for (const b of XK_HOST ? XK_HOST.querySelectorAll(&#x27;#trKind button&#x27;) : document.querySelectorAll(&#x27;#trKind button&#x27;)) {
-      b.addEventListener(&#x27;click&#x27;, () =&gt; { $(&#x27;ordKind&#x27;).value = b.dataset.kind; $(&#x27;ordKind&#x27;).dispatchEvent(new Event(&#x27;change&#x27;)); });
-    }
-    for (const [id, f, d] of [[&#x27;ordPxDn&#x27;, &#x27;ordPx&#x27;, -1], [&#x27;ordPxUp&#x27;, &#x27;ordPx&#x27;, 1], [&#x27;ordSlDn&#x27;, &#x27;ordSl&#x27;, -1], [&#x27;ordSlUp&#x27;, &#x27;ordSl&#x27;, 1], [&#x27;ordTpDn&#x27;, &#x27;ordTp&#x27;, -1], [&#x27;ordTpUp&#x27;, &#x27;ordTp&#x27;, 1]]) {
-      $(id).addEventListener(&#x27;click&#x27;, () =&gt; ordNudge(f, d));
-    }
-    for (const id of [&#x27;ordVol&#x27;, &#x27;ordSl&#x27;, &#x27;ordTp&#x27;, &#x27;ordPx&#x27;, &#x27;ordSym&#x27;]) $(id).addEventListener(&#x27;input&#x27;, ordSummary);
-    $(&#x27;ordKind&#x27;).addEventListener(&#x27;change&#x27;, () =&gt; { ordKindSeg(); ordSummary(); });
-    $(&#x27;ordSym&#x27;).addEventListener(&#x27;input&#x27;, () =&gt; { if ($(&#x27;trTitle&#x27;)) $(&#x27;trTitle&#x27;).textContent = (ordSide === &#x27;BUY&#x27; ? &#x27;Mua &#x27; : &#x27;Bán &#x27;) + ($(&#x27;ordSym&#x27;).value.trim() || &#x27;XAUUSD&#x27;); });
-  }
-  for (const id of [&#x27;ordSym&#x27;, &#x27;ordVol&#x27;, &#x27;ordSl&#x27;, &#x27;ordTp&#x27;, &#x27;ordMax&#x27;, &#x27;ordNote&#x27;]) {
-    $(id).addEventListener(&#x27;input&#x27;, () =&gt; { if (ordArm) { ordDisarm(); ordSay(&#x27;Đã đổi số liệu: bấm lại BUY hoặc SELL.&#x27;); } });
-    $(id).addEventListener(&#x27;change&#x27;, ordStore);
-  }
-
-  // Bảng chỉ báo
-  $(&#x27;bInd&#x27;).addEventListener(&#x27;click&#x27;, openSheet);
-  $(&#x27;sheetClose&#x27;).addEventListener(&#x27;click&#x27;, closeSheet);
-  $(&#x27;scrim&#x27;).addEventListener(&#x27;click&#x27;, closeSheet);
-  $(&#x27;sheetBack&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; showSheetView(&#x27;lib&#x27;));
-  $(&#x27;indSearch&#x27;).addEventListener(&#x27;input&#x27;, e =&gt; { libQuery = e.target.value; renderLib(); });
-  $(&#x27;edSave&#x27;).addEventListener(&#x27;click&#x27;, saveEditor);
-  $(&#x27;edReset&#x27;).addEventListener(&#x27;click&#x27;, resetEditor);
-  $(&#x27;edRemove&#x27;).addEventListener(&#x27;click&#x27;, removeEditing);
-  $(&#x27;legend&#x27;).addEventListener(&#x27;click&#x27;, e =&gt; {
-    if (e.target.closest &amp;&amp; e.target.closest(&#x27;[data-tog]&#x27;)) { toggleLegendInds(); return; }
-    const row = e.target.closest ? e.target.closest(&#x27;[data-uid]&#x27;) : null;
-    if (row) openEditorSheet(Number(row.dataset.uid));
-  });
-  document.addEventListener(&#x27;keydown&#x27;, e =&gt; {
-    if (e.key === &#x27;Escape&#x27; &amp;&amp; !$(&#x27;sheet&#x27;).hidden) closeSheet();
-  });
-}
-
-/* ===== Kết nối tài khoản MT5 (chỉ xem), nằm trong phần Cài đặt ===== */
-const ACCT_KEY = &#x27;xau-chart-acct-v1&#x27;;   // địa chỉ VPS và token, lưu trong máy
-const ACCT_EVERY = 20000;               // làm mới mỗi 20 giây khi đang mở Cài đặt
-const ACCT_HIST_DAYS = 7;               // lịch sử lệnh đã đóng: 7 ngày gần nhất
-let acctTimer = 0, acctSeq = 0, acctMem = null;
-// Số liệu mới nhất từ VPS, giữ sẵn để các tính năng sau này dùng (null nếu cầu nối đó đang lỗi)
-const acctLast = { health: null, account: null, positions: null, history: null, at: 0 };
-
-function acctStored() {
-  if (acctMem) return acctMem;
-  try { const v = JSON.parse(localStorage.getItem(ACCT_KEY) || &#x27;null&#x27;); return v &amp;&amp; typeof v === &#x27;object&#x27; ? v : {}; }
-  catch (err) { return {}; }
-}
-function acctPutStored(url, token) {
-  acctMem = { url, token };
-  try { localStorage.setItem(ACCT_KEY, JSON.stringify(acctMem)); }
-  catch (err) { /* không lưu được vào máy: vẫn dùng trong phiên này */ }
-}
-// Chỉ nhận https. Chỉ cho http khi là máy trong (127.0.0.1 hoặc localhost).
-function acctBase(raw) {
-  const s = String(raw || &#x27;&#x27;).trim();
-  if (!s) return &#x27;&#x27;;
-  let u;
-  try { u = new URL(s); } catch (err) { return &#x27;&#x27;; }
-  const local = u.hostname === &#x27;127.0.0.1&#x27; || u.hostname === &#x27;localhost&#x27;;
-  if (u.protocol !== &#x27;https:&#x27; &amp;&amp; !(local &amp;&amp; u.protocol === &#x27;http:&#x27;)) return &#x27;&#x27;;
-  return u.origin + u.pathname.replace(/\/+$/, &#x27;&#x27;);
-}
-function acctFill() {
-  const v = acctStored();
-  $(&#x27;acctUrl&#x27;).value = v.url || &#x27;&#x27;;
-  $(&#x27;acctToken&#x27;).value = v.token || &#x27;&#x27;;
-}
-function acctMsg(text) { $(&#x27;acctMsgLine&#x27;).textContent = text; }
-function acctClock() {
-  const d = new Date(), p = n =&gt; String(n).padStart(2, &#x27;0&#x27;);
-  return p(d.getHours()) + &#x27;:&#x27; + p(d.getMinutes()) + &#x27;:&#x27; + p(d.getSeconds());
-}
-// Thời điểm lệnh đóng, ví dụ 20/11 14:05
-function acctWhen(sec) {
-  const d = new Date(Number(sec) * 1000), p = n =&gt; String(n).padStart(2, &#x27;0&#x27;);
-  return p(d.getDate()) + &#x27;/&#x27; + p(d.getMonth() + 1) + &#x27; &#x27; + p(d.getHours()) + &#x27;:&#x27; + p(d.getMinutes());
-}
-// Số có dấu phẩy hàng nghìn và hai số lẻ: 10250.5 → 10,250.50
-function acctNum(v, ccy) {
-  const n = Number(v);
-  if (!Number.isFinite(n)) return &#x27;—&#x27;;
-  const parts = Math.abs(n).toFixed(2).split(&#x27;.&#x27;);
-  let whole = parts[0], out = &#x27;&#x27;;
-  while (whole.length &gt; 3) { out = &#x27;,&#x27; + whole.slice(-3) + out; whole = whole.slice(0, -3); }
-  return (n &lt; 0 ? &#x27;-&#x27; : &#x27;&#x27;) + whole + out + &#x27;.&#x27; + parts[1] + (ccy ? &#x27; &#x27; + ccy : &#x27;&#x27;);
-}
-async function acctGet(base, token, path) {
-  const ctl = new AbortController();
-  const timer = setTimeout(() =&gt; ctl.abort(), 10000);
-  try {
-    const res = await fetch(base + path, { headers: { &#x27;X-Token&#x27;: token }, cache: &#x27;no-store&#x27;, signal: ctl.signal });
-    const data = await res.json().catch(() =&gt; ({}));
-    if (res.status === 401) throw new Error(&#x27;Sai token.&#x27;);
-    if (res.status === 503) {
-      const noi = String(data.error || &#x27;VPS chưa sẵn sàng&#x27;);
-      throw new Error(noi.charAt(0).toUpperCase() + noi.slice(1) + (data.detail ? &#x27; (&#x27; + data.detail + &#x27;)&#x27; : &#x27;&#x27;) + &#x27;.&#x27;);
-    }
-    if (!res.ok) throw new Error(&#x27;VPS trả lỗi &#x27; + res.status + &#x27;.&#x27;);
-    return data;
-  } catch (err) {
-    if (err.name === &#x27;AbortError&#x27;) throw new Error(&#x27;Hết thời gian chờ VPS.&#x27;);
-    if (err instanceof TypeError) throw new Error(&#x27;Không kết nối được VPS. Kiểm tra địa chỉ và mạng.&#x27;);
-    throw err;
-  } finally { clearTimeout(timer); }
-}
-function acctTile(label, value, color) {
-  const d = document.createElement(&#x27;div&#x27;), s = document.createElement(&#x27;span&#x27;), b = document.createElement(&#x27;b&#x27;);
-  s.textContent = label;
-  b.textContent = value;
-  if (color) b.style.color = color;
-  d.appendChild(s);
-  d.appendChild(b);
-  return d;
-}
-function acctEmpty(box, text) {
-  const p = document.createElement(&#x27;p&#x27;);
-  p.className = &#x27;note&#x27;;
-  p.textContent = text;
-  box.appendChild(p);
-}
-// Trạng thái một cầu nối: ok = true (đạt) hoặc false (lỗi)
-function acctBr(key, text, ok) {
-  const el = $(&#x27;br-&#x27; + key);
-  el.textContent = text;
-  el.style.color = ok ? &#x27;var(--ok)&#x27; : &#x27;var(--bad)&#x27;;
-}
-function acctRenderGrid(acc, nLenh, c) {
-  const grid = $(&#x27;acctGrid&#x27;);
-  grid.textContent = &#x27;&#x27;;
-  if (!acc) return;
-  grid.appendChild(acctTile(&#x27;Số dư&#x27;, acctNum(acc.balance, c)));
-  grid.appendChild(acctTile(&#x27;Vốn&#x27;, acctNum(acc.equity, c)));
-  grid.appendChild(acctTile(&#x27;Ký quỹ&#x27;, acctNum(acc.margin, c)));
-  grid.appendChild(acctTile(&#x27;Ký quỹ khả dụng&#x27;, acctNum(acc.margin_free, c)));
-  grid.appendChild(acctTile(&#x27;Lãi/lỗ đang mở&#x27;, acctNum(acc.profit, c), Number(acc.profit) &lt; 0 ? &#x27;var(--down)&#x27; : &#x27;var(--up)&#x27;));
-  grid.appendChild(acctTile(&#x27;Số lệnh mở&#x27;, nLenh === null ? &#x27;—&#x27; : String(nLenh)));
-}
-function acctRenderPos(list, c) {
-  acctRenderPosInto($(&#x27;acctPos&#x27;), list, c);
-  const tp = $(&#x27;tradePos&#x27;);
-  if (!tp) return;
-  // Đang gõ SL/TP hoặc nút đang chờ Xác nhận: giữ nguyên thẻ (trừ khi danh sách lệnh đã đổi)
-  if (list &amp;&amp; (tp.querySelector(&#x27;.pos-edit&#x27;) || (posArm.btn &amp;&amp; tp.contains(posArm.btn)))) {
-    const shown = Array.from(tp.querySelectorAll(&#x27;[data-tk]&#x27;), x =&gt; x.dataset.tk).sort().join(&#x27;,&#x27;);
-    if (shown === list.map(o =&gt; String(o.ticket)).sort().join(&#x27;,&#x27;)) return;
-  }
-  posCardsInto(tp, list, c);
-}
-// Màn hình Vị thế: mỗi lệnh một thẻ (mã, hướng, lô, lãi/lỗ chữ to, giá vào → hiện tại, SL/TP, phân tích VPS, nút)
-function posCardsInto(box, list, c) {
-  box.textContent = &#x27;&#x27;;
-  if ($(&#x27;posNOpen&#x27;)) $(&#x27;posNOpen&#x27;).textContent = list &amp;&amp; list.length ? String(list.length) : &#x27;&#x27;;
-  if (!list) { acctEmpty(box, vpsConn() ? &#x27;Chưa đọc được lệnh từ VPS.&#x27; : &#x27;Chưa kết nối VPS: vào ⚙️ Cài đặt → 🏦 Tài khoản.&#x27;); return; }
-  if (!list.length) { posEmpty(box, &#x27;Chưa có lệnh đang mở. Thị trường luôn thay đổi: vào tab Giao dịch để đặt lệnh.&#x27;); return; }
-  for (const o of list) {
-    const card = document.createElement(&#x27;div&#x27;);
-    card.className = &#x27;pcard&#x27;;
-    card.dataset.tk = String(o.ticket);
-    const buy = o.type === &#x27;BUY&#x27;, pl = Number(o.profit) || 0;
-    const top = document.createElement(&#x27;div&#x27;);
-    top.className = &#x27;pc-top&#x27;;
-    const el = (cls, t) =&gt; { const x = document.createElement(&#x27;span&#x27;); x.className = cls; x.textContent = t; return x; };
-    const plEl = document.createElement(&#x27;b&#x27;);
-    plEl.className = &#x27;pc-pl &#x27; + (pl &lt; 0 ? &#x27;down&#x27; : &#x27;up&#x27;);
-    plEl.textContent = (pl &gt; 0 ? &#x27;+&#x27; : &#x27;&#x27;) + acctNum(pl, c);
-    top.append(el(&#x27;pc-sym&#x27;, o.symbol), el(&#x27;pc-side &#x27; + (buy ? &#x27;buy&#x27; : &#x27;sell&#x27;), buy ? &#x27;Mua&#x27; : &#x27;Bán&#x27;), el(&#x27;pc-lot&#x27;, Number(o.volume).toFixed(2) + &#x27; lô&#x27;), plEl);
-    const mid = document.createElement(&#x27;div&#x27;);
-    mid.className = &#x27;pc-mid&#x27;;
-    mid.innerHTML = &#x27;Giá vào &lt;b&gt;&lt;/b&gt; → hiện tại &lt;b&gt;&lt;/b&gt;&#x27;;
-    const bs = mid.querySelectorAll(&#x27;b&#x27;);
-    bs[0].textContent = o.price_open;
-    bs[1].textContent = o.price_current || &#x27;—&#x27;;
-    const sltp = document.createElement(&#x27;div&#x27;);
-    sltp.className = &#x27;pc-sltp&#x27;;
-    sltp.innerHTML = &#x27;&lt;span&gt;SL &lt;b&gt;&lt;/b&gt;&lt;/span&gt;&lt;span&gt;TP &lt;b&gt;&lt;/b&gt;&lt;/span&gt;&lt;span&gt;&lt;/span&gt;&#x27;;
-    const sb = sltp.querySelectorAll(&#x27;b&#x27;);
-    sb[0].textContent = Number(o.sl) ? o.sl : &#x27;—&#x27;;
-    sb[1].textContent = Number(o.tp) ? o.tp : &#x27;—&#x27;;
-    sltp.lastChild.textContent = &#x27;#&#x27; + o.ticket + (o.time ? &#x27; · &#x27; + acctWhen(o.time) : &#x27;&#x27;);
-    card.append(top, mid, sltp);
-    const wl = posWatchEl(o);
-    if (wl) card.appendChild(wl);
-    const tk = Number(o.ticket);
-    if ($(&#x27;ordEnable&#x27;).checked &amp;&amp; Number.isInteger(tk) &amp;&amp; tk &gt; 0) posActions(card, o, tk);
-    box.appendChild(card);
-  }
-}
-// Tóm tắt tài khoản trên cùng màn hình Vị thế
-function posSumRender(acc, c) {
-  if (!$(&#x27;psEq&#x27;)) return;
-  const put = (id, v, tone) =&gt; { const e = $(id); if (e) { e.textContent = v; e.className = tone || &#x27;&#x27;; } };
-  if (!acc) { for (const id of [&#x27;psEq&#x27;, &#x27;psBal&#x27;, &#x27;psPl&#x27;, &#x27;psMg&#x27;, &#x27;psFree&#x27;, &#x27;psLvl&#x27;]) put(id, &#x27;—&#x27;); return; }
-  const pl = Number(acc.profit) || 0, mg = Number(acc.margin) || 0;
-  put(&#x27;psEq&#x27;, acctNum(acc.equity, c));
-  put(&#x27;psPl&#x27;, &#x27;Lãi/lỗ đang mở &#x27; + (pl &gt; 0 ? &#x27;+&#x27; : &#x27;&#x27;) + acctNum(pl, c), pl &lt; 0 ? &#x27;down&#x27; : pl &gt; 0 ? &#x27;up&#x27; : &#x27;&#x27;);
-  put(&#x27;psBal&#x27;, acctNum(acc.balance, c));
-  put(&#x27;psFree&#x27;, acctNum(acc.margin_free, c));
-  put(&#x27;psMg&#x27;, acctNum(mg, c));
-  put(&#x27;psLvl&#x27;, mg &gt; 0 ? (Number(acc.equity) / mg * 100).toFixed(0) + &#x27;%&#x27; : &#x27;—&#x27;);
-}
-// Màn trống (kiểu Mitrade): hình hộp, lời nhắc, nút sang tab Giao dịch
-function posEmpty(box, text) {
-  const d = document.createElement(&#x27;div&#x27;);
-  d.className = &#x27;pos-empty&#x27;;
-  d.innerHTML = &#x27;&lt;svg viewBox=&quot;0 0 64 64&quot; aria-hidden=&quot;true&quot;&gt;&lt;path d=&quot;M8 22 32 12l24 10-24 10z&quot; /&gt;&lt;path d=&quot;M8 22v22l24 10 24-10V22&quot; /&gt;&lt;path d=&quot;M32 32v22&quot; /&gt;&lt;/svg&gt;&lt;div&gt;&lt;/div&gt;&lt;button type=&quot;button&quot;&gt;Giao dịch&lt;/button&gt;&#x27;;
-  d.querySelector(&#x27;div&#x27;).textContent = text;
-  d.querySelector(&#x27;button&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; { try { window.parent.show(&#x27;chart&#x27;); } catch (err) { /* bỏ qua */ } });
-  box.appendChild(d);
-}
-// Lịch sử lệnh đã đóng (màn hình Vị thế): lọc 7 ngày / 30 ngày / 3 tháng, bấm thẻ để xem chi tiết
-const DEAL_REASON = { 0: &#x27;Đóng tay trên MT5 (máy tính)&#x27;, 1: &#x27;Đóng tay trên MT5 (điện thoại)&#x27;, 2: &#x27;Đóng tay trên web&#x27;, 3: &#x27;Đóng từ app XIKE / VPS&#x27;,
-  4: &#x27;Chạm Dừng lỗ (SL)&#x27;, 5: &#x27;Chạm Chốt lời (TP)&#x27;, 6: &#x27;Bị cắt lỗ do thiếu ký quỹ (stop out)&#x27;, 7: &#x27;Qua ngày (rollover)&#x27;, 8: &#x27;Điều chỉnh ký quỹ&#x27;, 9: &#x27;Tách mã (split)&#x27; };
-let posHistDays = 30, posHistData = null, posHistAt = 0, posHistBusy = false;
-function posHistShown() {
-  try { return posViewOn() &amp;&amp; !XK_HOST.getElementById(&#x27;posHistPane&#x27;).hidden; } catch (err) { return false; }
-}
-async function posHistLoad(force) {
-  const c = vpsConn(), box = $(&#x27;posHist&#x27;);
-  if (!box) return;
-  if (!c) { box.textContent = &#x27;&#x27;; acctEmpty(box, &#x27;Chưa kết nối VPS: vào ⚙️ Cài đặt → 🏦 Tài khoản.&#x27;); return; }
-  if (posHistBusy || (!force &amp;&amp; posHistData &amp;&amp; Date.now() - posHistAt &lt; 30000)) return;
-  posHistBusy = true;
-  try {
-    const days = posHistDays;
-    const h = await acctGet(c.base, c.token, &#x27;/history?days=&#x27; + days);
-    if (days !== posHistDays) return;                // đã đổi khoảng thời gian trong lúc chờ
-    posHistData = h;
-    posHistAt = Date.now();
-    posHistRender(h, (h &amp;&amp; h.currency) || (acctLast.account &amp;&amp; acctLast.account.currency) || &#x27;&#x27;);
-  } catch (err) {
-    box.textContent = &#x27;&#x27;;
-    acctEmpty(box, &#x27;Không đọc được lịch sử: &#x27; + (err.message || &#x27;lỗi không rõ&#x27;));
-  } finally { posHistBusy = false; }
-}
-function posHistRender(h, c) {
-  const box = $(&#x27;posHist&#x27;);
-  if (!box) return;
-  box.textContent = &#x27;&#x27;;
-  if (!h) return;
-  const list = Array.isArray(h.trades) ? h.trades : [];
-  if (!list.length) { posEmpty(box, &#x27;Không có lệnh đã đóng trong &#x27; + (posHistDays === 90 ? &#x27;3 tháng&#x27; : posHistDays + &#x27; ngày&#x27;) + &#x27;.&#x27;); return; }
-  const sum = document.createElement(&#x27;p&#x27;);
-  sum.className = &#x27;hist-sum&#x27;;
-  sum.innerHTML = &#x27;&lt;span&gt;&lt;/span&gt; · lãi/lỗ ròng &lt;b&gt;&lt;/b&gt;&#x27;;
-  sum.querySelector(&#x27;span&#x27;).textContent = h.count + &#x27; lệnh đã đóng&#x27;;
-  const nb = sum.querySelector(&#x27;b&#x27;);
-  nb.textContent = (Number(h.net) &gt; 0 ? &#x27;+&#x27; : &#x27;&#x27;) + acctNum(h.net, c);
-  nb.style.color = Number(h.net) &lt; 0 ? &#x27;var(--down)&#x27; : &#x27;var(--up)&#x27;;
-  box.appendChild(sum);
-  for (const t of list) {
-    const buy = t.side === &#x27;BUY&#x27;, net = Number(t.net) || 0;
-    const card = document.createElement(&#x27;button&#x27;);
-    card.type = &#x27;button&#x27;;
-    card.className = &#x27;hcard&#x27;;
-    card.innerHTML = &#x27;&lt;div class=&quot;hc-top&quot;&gt;&lt;span class=&quot;pc-side&quot;&gt;&lt;/span&gt;&lt;span class=&quot;hc-name&quot;&gt;&lt;/span&gt;&lt;span class=&quot;hc-go&quot;&gt;↗&lt;/span&gt;&lt;/div&gt;&#x27; +
-      &#x27;&lt;div class=&quot;hc-mid&quot;&gt;&lt;div&gt;&lt;span class=&quot;hc-lot&quot;&gt;&lt;/span&gt;&lt;small&gt;&lt;/small&gt;&lt;/div&gt;&lt;div class=&quot;hc-pl&quot;&gt;&lt;/div&gt;&lt;/div&gt;&#x27;;
-    const sd = card.querySelector(&#x27;.pc-side&#x27;);
-    sd.className = &#x27;pc-side &#x27; + (buy ? &#x27;buy&#x27; : &#x27;sell&#x27;);
-    sd.textContent = buy ? &#x27;Mua&#x27; : &#x27;Bán&#x27;;
-    card.querySelector(&#x27;.hc-name&#x27;).textContent = t.symbol;
-    card.querySelector(&#x27;.hc-lot&#x27;).textContent = Number(t.volume).toFixed(2) + &#x27; lô&#x27;;
-    card.querySelector(&#x27;.hc-mid small&#x27;).textContent = t.price_in + &#x27; → &#x27; + t.price_out;
-    const pe = card.querySelector(&#x27;.hc-pl&#x27;);
-    pe.className = &#x27;hc-pl &#x27; + (net &lt; 0 ? &#x27;down&#x27; : &#x27;up&#x27;);
-    pe.textContent = (net &gt; 0 ? &#x27;+&#x27; : &#x27;&#x27;) + acctNum(net, c);
-    const dt = document.createElement(&#x27;small&#x27;);
-    dt.textContent = acctWhen(t.time_out);
-    pe.appendChild(dt);
-    card.addEventListener(&#x27;click&#x27;, () =&gt; posHistOpen(t, c));
-    box.appendChild(card);
-  }
-  if (h.count &gt; list.length) acctEmpty(box, &#x27;Chỉ hiện &#x27; + list.length + &#x27; lệnh gần nhất.&#x27;);
-}
-// Trang chi tiết một lệnh đã đóng (kiểu Mitrade)
-function posHistOpen(t, c) {
-  const pane = $(&#x27;histDetail&#x27;), body = $(&#x27;hdBody&#x27;);
-  if (!pane || !body) return;
-  const buy = t.side === &#x27;BUY&#x27;, net = Number(t.net) || 0;
-  $(&#x27;hdTitle&#x27;).textContent = t.symbol + &#x27; · #&#x27; + t.ticket;
-  body.textContent = &#x27;&#x27;;
-  const sumEl = document.createElement(&#x27;div&#x27;);
-  sumEl.className = &#x27;hd-sum&#x27;;
-  sumEl.innerHTML = &#x27;&lt;div class=&quot;hd-top&quot;&gt;&lt;span class=&quot;pc-side&quot;&gt;&lt;/span&gt;&lt;b&gt;&lt;/b&gt;&lt;span&gt;&lt;/span&gt;&lt;/div&gt;&#x27; +
-    &#x27;&lt;div class=&quot;hd-grid&quot;&gt;&lt;div&gt;&lt;b&gt;&lt;/b&gt;&lt;span&gt;Lãi/lỗ ròng&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;b&gt;&lt;/b&gt;&lt;span&gt;Giá mở&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;b&gt;&lt;/b&gt;&lt;span&gt;Giá đóng&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;&#x27;;
-  const sd = sumEl.querySelector(&#x27;.pc-side&#x27;);
-  sd.className = &#x27;pc-side &#x27; + (buy ? &#x27;buy&#x27; : &#x27;sell&#x27;);
-  sd.textContent = buy ? &#x27;Mua&#x27; : &#x27;Bán&#x27;;
-  sumEl.querySelector(&#x27;.hd-top b&#x27;).textContent = t.symbol;
-  sumEl.querySelector(&#x27;.hd-top span:last-child&#x27;).textContent = Number(t.volume).toFixed(2) + &#x27; lô&#x27;;
-  const gb = sumEl.querySelectorAll(&#x27;.hd-grid b&#x27;);
-  gb[0].textContent = (net &gt; 0 ? &#x27;+&#x27; : &#x27;&#x27;) + acctNum(net, c);
-  gb[0].className = net &lt; 0 ? &#x27;down&#x27; : &#x27;up&#x27;;
-  gb[1].textContent = t.price_in || &#x27;—&#x27;;
-  gb[2].textContent = t.price_out || &#x27;—&#x27;;
-  body.appendChild(sumEl);
-  const rows = document.createElement(&#x27;div&#x27;);
-  rows.className = &#x27;hd-rows&#x27;;
-  const money = (v) =&gt; (v === undefined || v === null ? null : (Number(v) &gt; 0 ? &#x27;+&#x27; : &#x27;&#x27;) + acctNum(v, c));
-  const row = (k, v, tone) =&gt; {
-    const r = document.createElement(&#x27;div&#x27;);
-    r.className = &#x27;hd-row&#x27;;
-    const a = document.createElement(&#x27;span&#x27;), b = document.createElement(&#x27;b&#x27;);
-    a.textContent = k;
-    b.textContent = v === null || v === undefined || v === &#x27;&#x27; ? &#x27;Không có&#x27; : v;
-    if (v === null || v === undefined || v === &#x27;&#x27;) b.className = &#x27;na&#x27;;
-    else if (tone) b.className = tone;
-    r.append(a, b);
-    rows.appendChild(r);
-  };
-  const tone = (v) =&gt; (Number(v) &lt; 0 ? &#x27;down&#x27; : Number(v) &gt; 0 ? &#x27;up&#x27; : &#x27;&#x27;);
-  const dist = t.price_in &amp;&amp; t.price_out ? Math.abs(t.price_out - t.price_in) : null;
-  row(&#x27;Mã lệnh (ticket)&#x27;, &#x27;#&#x27; + t.ticket);
-  row(&#x27;Thời gian vào lệnh&#x27;, t.time_in ? acctWhen(t.time_in) : null);
-  row(&#x27;Thời gian đóng&#x27;, acctWhen(t.time_out));
-  if (t.time_in &amp;&amp; t.time_out &gt; t.time_in) {
-    const m = Math.round((t.time_out - t.time_in) / 60);
-    row(&#x27;Giữ lệnh&#x27;, m &lt; 60 ? m + &#x27; phút&#x27; : Math.floor(m / 60) + &#x27; giờ &#x27; + (m % 60) + &#x27; phút&#x27;);
-  }
-  row(&#x27;Lý do đóng&#x27;, t.reason !== undefined &amp;&amp; t.reason &gt;= 0 ? (DEAL_REASON[t.reason] || &#x27;Mã &#x27; + t.reason) : null);
-  row(&#x27;Dừng lỗ (SL) lúc vào lệnh&#x27;, Number(t.sl) ? String(t.sl) : (t.sl === undefined ? null : &#x27;Không đặt&#x27;));
-  row(&#x27;Chốt lời (TP) lúc vào lệnh&#x27;, Number(t.tp) ? String(t.tp) : (t.tp === undefined ? null : &#x27;Không đặt&#x27;));
-  row(&#x27;Quãng giá&#x27;, dist !== null ? dist.toFixed(2) + &#x27; giá ≈ &#x27; + Math.round(dist * 10) + &#x27; pip&#x27; : null);
-  row(&#x27;Lãi/lỗ theo giá&#x27;, t.profit !== undefined ? money(t.profit) : null, tone(t.profit));
-  row(&#x27;Phí qua đêm (swap)&#x27;, t.swap !== undefined ? money(t.swap) : null, tone(t.swap));
-  row(&#x27;Phí giao dịch&#x27;, t.commission !== undefined ? money(t.commission) : null, tone(t.commission));
-  row(&#x27;Lãi/lỗ ròng đã nhận&#x27;, money(net), tone(net));
-  if (t.comment) row(&#x27;Ghi chú&#x27;, t.comment);
-  body.appendChild(rows);
-  if (t.reason === undefined) acctEmpty(body, &#x27;Cập nhật cầu nối VPS (chạy lại cai_dat.ps1) để xem giờ vào lệnh, lý do đóng, SL/TP và phí.&#x27;);
-  pane.hidden = false;
-  body.scrollTop = 0;
-}
-function acctRenderPosInto(box, list, c) {
-  // Đang gõ SL/TP hoặc nút đang chờ bấm Xác nhận: giữ nguyên các dòng (trừ khi danh sách lệnh đã đổi)
-  if (list &amp;&amp; (box.querySelector(&#x27;.pos-edit&#x27;) || (posArm.btn &amp;&amp; box.contains(posArm.btn)))) {
-    const shown = Array.from(box.querySelectorAll(&#x27;[data-tk]&#x27;), x =&gt; x.dataset.tk).sort().join(&#x27;,&#x27;);
-    if (shown === list.map(o =&gt; String(o.ticket)).sort().join(&#x27;,&#x27;)) return;
-  }
-  box.textContent = &#x27;&#x27;;
-  if (!list) return;
-  if (!list.length) { acctEmpty(box, &#x27;Không có lệnh đang mở.&#x27;); return; }
-  for (const o of list) {
-    const r = document.createElement(&#x27;div&#x27;);
-    r.className = &#x27;acct-pos-row&#x27;;
-    r.style.color = Number(o.profit) &lt; 0 ? &#x27;var(--down)&#x27; : &#x27;var(--up)&#x27;;
-    r.textContent = [o.symbol, o.type, Number(o.volume).toFixed(2) + &#x27; lot&#x27;, &#x27;vào &#x27; + o.price_open,
-      &#x27;SL &#x27; + (Number(o.sl) ? o.sl : &#x27;—&#x27;), &#x27;TP &#x27; + (Number(o.tp) ? o.tp : &#x27;—&#x27;), &#x27;L/L &#x27; + acctNum(o.profit, c)].join(&#x27; · &#x27;);
-    const tk = Number(o.ticket);
-    r.dataset.tk = String(o.ticket);
-    const wl = posWatchEl(o);
-    if (wl) r.appendChild(wl);
-    if ($(&#x27;ordEnable&#x27;).checked &amp;&amp; Number.isInteger(tk) &amp;&amp; tk &gt; 0) posActions(r, o, tk);
-    box.appendChild(r);
-  }
-}
-function acctRenderHist(h, c) {
-  const sum = $(&#x27;acctHistSum&#x27;), box = $(&#x27;acctHist&#x27;);
-  sum.textContent = &#x27;&#x27;;
-  box.textContent = &#x27;&#x27;;
-  if (!h) return;
-  const list = Array.isArray(h.trades) ? h.trades : [];
-  sum.textContent = h.count + &#x27; lệnh đã đóng · lãi/lỗ ròng &#x27; + acctNum(h.net, c);
-  if (!list.length) { acctEmpty(box, &#x27;Không có lệnh đã đóng trong &#x27; + ACCT_HIST_DAYS + &#x27; ngày.&#x27;); return; }
-  for (const t of list) {
-    const r = document.createElement(&#x27;div&#x27;);
-    r.className = &#x27;acct-pos-row&#x27;;
-    r.style.color = Number(t.net) &lt; 0 ? &#x27;var(--down)&#x27; : &#x27;var(--up)&#x27;;
-    r.textContent = [t.symbol, t.side, Number(t.volume).toFixed(2) + &#x27; lot&#x27;, &#x27;vào &#x27; + t.price_in + &#x27; → &#x27; + t.price_out,
-      &#x27;ròng &#x27; + acctNum(t.net, c), acctWhen(t.time_out)].join(&#x27; · &#x27;);
-    box.appendChild(r);
-  }
-  if (h.count &gt; list.length) acctEmpty(box, &#x27;Chỉ hiện &#x27; + list.length + &#x27; lệnh gần nhất.&#x27;);
-}
-async function acctRefresh() {
-  const cfg = acctStored();
-  const base = acctBase(cfg.url), token = String(cfg.token || &#x27;&#x27;);
-  if (!base || !token) { acctMsg(&#x27;Nhập địa chỉ VPS và token, rồi bấm Lưu và kết nối.&#x27;); return; }
-  const lan = ++acctSeq;
-  acctMsg(&#x27;Đang lấy số liệu...&#x27;);
-  const cau = [[&#x27;health&#x27;, &#x27;/health&#x27;], [&#x27;account&#x27;, &#x27;/account&#x27;], [&#x27;positions&#x27;, &#x27;/positions&#x27;],
-    [&#x27;history&#x27;, &#x27;/history?days=&#x27; + ACCT_HIST_DAYS]];
-  const kq = {};
-  await Promise.all(cau.map(async ([key, path]) =&gt; {
-    try { kq[key] = { ok: true, v: await acctGet(base, token, path) }; }
-    catch (err) { kq[key] = { ok: false, msg: err.message || &#x27;Lỗi không rõ.&#x27; }; }
-  }));
-  if (lan !== acctSeq) return;   // đã có lần làm mới mới hơn: bỏ kết quả cũ
-  const val = key =&gt; (kq[key].ok ? kq[key].v : null);
-  const hong = cau.map(([key]) =&gt; key).filter(key =&gt; !kq[key].ok);
-  const suc = val(&#x27;health&#x27;), acc = val(&#x27;account&#x27;), list = val(&#x27;positions&#x27;), hist = val(&#x27;history&#x27;);
-  const c = (acc &amp;&amp; acc.currency) || (hist &amp;&amp; hist.currency) || &#x27;&#x27;;
-  // Trạng thái từng cầu nối
-  acctBr(&#x27;health&#x27;, suc ? (suc.login ? &#x27;TK &#x27; + suc.login + &#x27; · &#x27; + (suc.server || &#x27;&#x27;) + (suc.connected === false ? &#x27; · mất kết nối broker&#x27; : &#x27;&#x27;) + (suc.trade_allowed === false ? &#x27; · Algo Trading tắt&#x27; : &#x27;&#x27;)
-    : &#x27;MT5 chạy, chưa đăng nhập&#x27;) + &#x27; · build &#x27; + suc.build : kq.health.msg, !!(suc &amp;&amp; suc.login !== 0));
-  mtShowState(suc);
-  acctBr(&#x27;account&#x27;, acc ? &#x27;Đã đọc · tài khoản &#x27; + acc.login : kq.account.msg, !!acc);
-  acctBr(&#x27;positions&#x27;, list ? &#x27;Đã đọc · &#x27; + list.length + &#x27; lệnh&#x27; : kq.positions.msg, !!list);
-  acctBr(&#x27;history&#x27;, hist ? &#x27;Đã đọc · &#x27; + hist.count + &#x27; lệnh đã đóng&#x27; : kq.history.msg, !!hist);
-  // Cầu nối nào lỗi thì khối đó bị xóa, không để số liệu cũ lẫn vào
-  acctRenderGrid(acc, list ? list.length : null, c);
-  acctRenderPos(list, c);
-  acctRenderHist(hist, c);
-  posSumRender(acc, c);
-  if (posHistShown()) posHistLoad(false);
-  Object.assign(acctLast, { health: suc, account: acc, positions: list, history: hist, at: Date.now() });
-  if (!hong.length) acctMsg(&#x27;Đã kết nối · cập nhật &#x27; + acctClock());
-  else acctMsg(kq[hong[0]].msg + &#x27; (&#x27; + hong.length + &#x27; cầu nối lỗi)&#x27;);
-  if (suc) {
-    ordersRefresh();
-    alLoad(false);
-    aiLoad();
-  } else if (await vpsAddrRecover()) {
-    acctRefresh();             // đã có địa chỉ mới: thử lại ngay
-  }
-}
-// Làm mới tài khoản khi Cài đặt hoặc khung Đặt lệnh đang mở
-function acctWanted() {
-  let appSettings = false;
-  try { appSettings = !!(XK_HOST &amp;&amp; XK_HOST.getElementById(&#x27;view-settings&#x27;).classList.contains(&#x27;on&#x27;)); } catch (err) { appSettings = false; }
-  return appSettings || posViewOn() || !$(&#x27;settings&#x27;).hidden || !$(&#x27;trade&#x27;).hidden;
-}
-function acctPanelChanged(open) {
-  clearInterval(acctTimer);
-  acctTimer = 0;
-  if (!open) return;
-  acctRefresh();
-  acctTimer = setInterval(acctRefresh, ACCT_EVERY);
-}
-function acctSaveClick() {
-  const base = acctBase($(&#x27;acctUrl&#x27;).value);
-  const token = $(&#x27;acctToken&#x27;).value.trim();
-  if (!base) { acctMsg(&#x27;Địa chỉ VPS phải bắt đầu bằng https://&#x27;); return; }
-  if (!token) { acctMsg(&#x27;Nhập token của VPS.&#x27;); return; }
-  acctPutStored(base, token);
-  $(&#x27;acctUrl&#x27;).value = base;
-  acctPanelChanged(true);
 }
 
