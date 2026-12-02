@@ -1072,6 +1072,24 @@ function zoneMarks(h, l, c, e34, e80, mac, nb, bt, st) {
 }
 
 // Nhãn Buy / Sell của TRIX: TRIX cắt lên đường tín hiệu (Buy, nằm đáy ô) hoặc cắt xuống (Sell, nằm đỉnh ô).
+// Tín hiệu chung: a cắt lên b → BUY, a cắt xuống b → SELL (b là mảng hoặc một số)
+function crossMarks(a, b) {
+  const out = [], at = (x, i) =&gt; (typeof x === &#x27;number&#x27; ? x : x[i]);
+  for (let i = 1; i &lt; a.length; i++) {
+    const x0 = a[i - 1], x1 = a[i], y0 = at(b, i - 1), y1 = at(b, i);
+    if (!(Number.isFinite(x0) &amp;&amp; Number.isFinite(x1) &amp;&amp; Number.isFinite(y0) &amp;&amp; Number.isFinite(y1))) continue;
+    if (x1 &gt; y1 &amp;&amp; x0 &lt;= y0) out.push({ i, text: &#x27;BUY&#x27;, up: true });
+    else if (x1 &lt; y1 &amp;&amp; x0 &gt;= y0) out.push({ i, text: &#x27;SELL&#x27;, up: false });
+  }
+  return out;
+}
+// Thoát vùng: cắt lên mức dưới lo → BUY, cắt xuống mức trên hi → SELL (RSI, Stochastic, CCI, %R)
+function exitMarks(a, lo, hi) {
+  return crossMarks(a, lo).filter(m =&gt; m.up).concat(crossMarks(a, hi).filter(m =&gt; !m.up)).sort((x, y) =&gt; x.i - y.i);
+}
+function shiftArr(a, k) { const out = NAN_ARR(a.length); for (let i = k; i &lt; a.length; i++) out[i] = a[i - k]; return out; }
+const sigOn = p =&gt; Number(p &amp;&amp; p.sig) === 1;
+
 function trixMarks(t, s) {
   const out = [];
   for (let i = 1; i &lt; t.length; i++) {
@@ -1307,6 +1325,7 @@ function gannAutoCalc(bars, p) {
   const atr = rma(tr, 14);
   const tx = trixCalc(c, p.tl, p.ts), T = tx.t, SG = tx.s;
   let runHigh = NaN, runHighBar = NaN, runLow = NaN, runLowBar = NaN, anchor = NaN, anchorBar = NaN;
+  const gmarks = [];   // điểm gốc mỗi quạt: đáy (BUY) khi TRIX cắt lên, đỉnh (SELL) khi cắt xuống
   for (let i = 0; i &lt; N; i++) {
     const t = T[i], s = SG[i], pt = i &gt; 0 ? T[i - 1] : NaN, ps = i &gt; 0 ? SG[i - 1] : NaN;
     const bull = t &gt; s &amp;&amp; pt &lt;= ps, bear = t &lt; s &amp;&amp; pt &gt;= ps, up = t &gt; s;
@@ -1314,8 +1333,8 @@ function gannAutoCalc(bars, p) {
     const hPrev = Number.isNaN(runHigh) ? hi : runHigh, lPrev = Number.isNaN(runLow) ? lo : runLow;
     const newHigh = Math.max(hPrev, hi), newHighBar = hi &gt;= hPrev ? i : runHighBar;
     const newLow = Math.min(lPrev, lo), newLowBar = lo &lt;= lPrev ? i : runLowBar;
-    if (bull) { anchor = runLow; anchorBar = runLowBar; }
-    else if (bear) { anchor = runHigh; anchorBar = runHighBar; }
+    if (bull) { anchor = runLow; anchorBar = runLowBar; if (Number.isFinite(runLowBar)) gmarks.push({ i: runLowBar, text: &#x27;BUY&#x27;, up: true }); }
+    else if (bear) { anchor = runHigh; anchorBar = runHighBar; if (Number.isFinite(runHighBar)) gmarks.push({ i: runHighBar, text: &#x27;SELL&#x27;, up: false }); }
     if (bull) { runHigh = hi; runHighBar = i; }
     else if (up) { runHigh = newHigh; runHighBar = newHighBar; }
     else { runHigh = NaN; runHighBar = NaN; }
@@ -1339,6 +1358,7 @@ function gannAutoCalc(bars, p) {
   const sl = up ? anchor - a * p.sb : anchor + a * p.sb;
   const edge = up ? anchor + a * p.ez : anchor - a * p.ez;
   return {
+    marks: gmarks,
     lines: [fan(unit, PAL.cyan, 2, []), fan(unit * 2, PAL.blue, 1, [5, 4]), fan(unit * 0.5, PAL.violet, 1, [5, 4])],
     levels: [
       { v: tp(1), text: &#x27;TP1&#x27;, color: PAL.orange, right: true },
@@ -1352,4 +1372,3 @@ function gannAutoCalc(bars, p) {
     fit: true
   };
 }
-
