@@ -780,6 +780,7 @@ body.drawing #legend [data-uid] { pointer-events: none; cursor: default; }
     &lt;button type=&quot;button&quot; id=&quot;bAuto&quot; title=&quot;Trở lại tự co giãn thang giá&quot; hidden&gt;↕ Tự động&lt;/button&gt;
     &lt;span class=&quot;sep&quot;&gt;&lt;/span&gt;
     &lt;button type=&quot;button&quot; id=&quot;bBlock&quot; class=&quot;on&quot; aria-pressed=&quot;true&quot;&gt;Giờ cấm&lt;/button&gt;
+    &lt;button type=&quot;button&quot; id=&quot;bEmaSig&quot; aria-pressed=&quot;false&quot; title=&quot;Bật/tắt nhãn BUY / SELL, BUY P / SELL P của EMA 34/80&quot;&gt;BUY/SELL&lt;/button&gt;
     &lt;button type=&quot;button&quot; id=&quot;bFile&quot;&gt;Nạp file&lt;/button&gt;
     &lt;button type=&quot;button&quot; id=&quot;bDemo&quot;&gt;Demo&lt;/button&gt;
     &lt;button type=&quot;button&quot; id=&quot;bAI&quot; title=&quot;AI phân tích dữ liệu nến đang xem&quot;&gt;🤖 AI&lt;/button&gt;
@@ -1353,7 +1354,7 @@ function gannAutoCalc(bars, p) {
 const IND_ALL = [
   {
     id: &#x27;ema_zone&#x27;, name: &#x27;EMA 34/80 vùng xu hướng&#x27;, code: &#x27;EMA&#x27;, group: &#x27;trend&#x27;, pane: false, color: PAL.blue, dec: 2,
-    desc: &#x27;Hai EMA, vùng tô xanh khi EMA nhanh nằm trên EMA chậm, đỏ khi nằm dưới. Nhãn BUY / SELL khi EMA cắt nhau (lọc MACD), BUY P / SELL P khi giá hồi về vùng EMA.&#x27;,
+    desc: &#x27;Hai EMA, vùng tô xanh khi EMA nhanh nằm trên EMA chậm, đỏ khi nằm dưới. Mặc định không hiện nhãn tín hiệu; bật ở 2 tham số cuối: BUY / SELL khi EMA cắt nhau (lọc MACD), BUY P / SELL P khi giá hồi về vùng EMA.&#x27;,
     keys: &#x27;ema zone vung xu huong ema34 ema80 34 80 buy sell&#x27;,
     params: [
       { k: &#x27;f&#x27;, label: &#x27;EMA nhanh&#x27;, def: 34, min: 2, max: 500 },
@@ -1362,7 +1363,9 @@ const IND_ALL = [
       { k: &#x27;ms&#x27;, label: &#x27;MACD chậm (lọc)&#x27;, def: 26, min: 2, max: 500 },
       { k: &#x27;nb&#x27;, label: &#x27;Số nến hồi (BUY P / SELL P)&#x27;, def: 3, min: 2, max: 10 },
       { k: &#x27;bt&#x27;, label: &#x27;Ngưỡng MACD cho BUY P (&gt;)&#x27;, def: 0.5, min: -100, max: 100, float: true },
-      { k: &#x27;st&#x27;, label: &#x27;Ngưỡng MACD cho SELL P (&lt;)&#x27;, def: 1, min: -100, max: 100, float: true }
+      { k: &#x27;st&#x27;, label: &#x27;Ngưỡng MACD cho SELL P (&lt;)&#x27;, def: 1, min: -100, max: 100, float: true },
+      { k: &#x27;cross&#x27;, label: &#x27;Hiện BUY / SELL khi EMA cắt nhau (1 = hiện, 0 = ẩn)&#x27;, def: 0, min: 0, max: 1 },
+      { k: &#x27;pull&#x27;, label: &#x27;Hiện BUY P / SELL P khi giá hồi (1 = hiện, 0 = ẩn)&#x27;, def: 0, min: 0, max: 1 }
     ],
     label: p =&gt; &#x27;EMA &#x27; + p.f + &#x27;/&#x27; + p.s,
     calc: (bars, p) =&gt; {
@@ -1374,7 +1377,9 @@ const IND_ALL = [
           { name: &#x27;EMA&#x27; + p.s, v: e80, color: PAL.blue }
         ],
         band: { a: 0, b: 1, up: COL.zoneUp, dn: COL.zoneDn },
-        marks: zoneMarks(h, l, c, e34, e80, mac, p.nb, p.bt, p.st)
+        // Mặc định không hiện nhãn nào trên đường EMA; bật lại bằng tham số cross (BUY / SELL) và pull (BUY P / SELL P).
+        // AI vẫn nhận đủ tín hiệu trong dữ liệu phân tích (tính riêng, không phụ thuộc nhãn trên biểu đồ).
+        marks: zoneMarks(h, l, c, e34, e80, mac, p.nb, p.bt, p.st).filter(m =&gt; (/ P$/.test(m.text) ? Number(p.pull) === 1 : Number(p.cross) === 1))
       };
     }
   },
@@ -2502,9 +2507,30 @@ function loadInds() {
   S.inds = defaultInds();
 }
 
+// Nút BUY/SELL trên thanh công cụ: bật/tắt nhãn tín hiệu của EMA 34/80 (cả BUY/SELL và BUY P/SELL P)
+function emaSigOn() {
+  return S.inds.some(x =&gt; x.id === &#x27;ema_zone&#x27; &amp;&amp; x.p &amp;&amp; (Number(x.p.cross) === 1 || Number(x.p.pull) === 1));
+}
+function syncSigBtn() { if ($(&#x27;bEmaSig&#x27;)) setOn(&#x27;bEmaSig&#x27;, emaSigOn()); }
+function toggleEmaSig() {
+  const on = !emaSigOn();
+  let n = 0;
+  for (const x of S.inds) {
+    if (x.id !== &#x27;ema_zone&#x27; || !x.p) continue;
+    x.p.cross = on ? 1 : 0;
+    x.p.pull = on ? 1 : 0;
+    n += 1;
+  }
+  if (!n) { say(&#x27;Chưa có chỉ báo EMA 34/80 trên biểu đồ: thêm ở ƒx Chỉ báo.&#x27;); return; }
+  touchInds();
+  legendKey = &#x27;&#x27;;
+  schedule();
+  say(on ? &#x27;Đã bật nhãn BUY / SELL, BUY P / SELL P của EMA 34/80.&#x27; : &#x27;Đã tắt nhãn BUY / SELL của EMA 34/80.&#x27;, 3000);
+}
 function touchInds() {
   indsVer += 1;
   saveInds();
+  syncSigBtn();
   LAY = layout();
   updateIndBadge();
   if (!$(&#x27;libView&#x27;).hidden) renderActive();
@@ -3506,6 +3532,7 @@ function bindUI() {
     say(&#x27;Đã xóa toàn bộ hình vẽ.&#x27;);
     schedule();
   });
+  $(&#x27;bEmaSig&#x27;).addEventListener(&#x27;click&#x27;, toggleEmaSig);
   $(&#x27;bBlock&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; {
     S.showBlock = !S.showBlock;
     setOn(&#x27;bBlock&#x27;, S.showBlock);
@@ -5732,6 +5759,7 @@ function start(st) {
   buildChips();
   buildTFButtons();
   setOn(&#x27;bBlock&#x27;, S.showBlock);
+  syncSigBtn();
   syncSettings();
   acctFill();
   mtFill();
