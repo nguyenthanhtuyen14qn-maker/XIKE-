@@ -233,7 +233,8 @@ const IND_ALL = [
     keys: &#x27;trix triple ema ema ba lan buy sell&#x27;,
     params: [
       { k: &#x27;n&#x27;, label: &#x27;Chu kỳ&#x27;, def: 25, min: 2, max: 300 },
-      { k: &#x27;m&#x27;, label: &#x27;Tín hiệu&#x27;, def: 15, min: 1, max: 300 }
+      { k: &#x27;m&#x27;, label: &#x27;Tín hiệu&#x27;, def: 15, min: 1, max: 300 },
+      { k: &#x27;sig&#x27;, label: &#x27;Nhãn Buy/Sell (1 = hiện, 0 = ẩn)&#x27;, def: 1, min: 0, max: 1 }
     ],
     label: p =&gt; &#x27;TRIX &#x27; + p.n + &#x27;,&#x27; + p.m,
     range: null, zero: true, levels: [{ v: 0 }],
@@ -241,7 +242,7 @@ const IND_ALL = [
       const r = trixCalc(closesOf(bars), p.n, p.m);
       return {
         lines: [{ name: &#x27;TRIX&#x27;, v: r.t, color: PAL.red }, { name: &#x27;Tín hiệu&#x27;, v: r.s, color: PAL.gold }],
-        marks: trixMarks(r.t, r.s)
+        marks: Number(p.sig) === 0 ? [] : trixMarks(r.t, r.s)
       };
     }
   },
@@ -1155,26 +1156,17 @@ function loadInds() {
   S.inds = defaultInds();
 }
 
-// Nút BUY/SELL trên thanh công cụ: bật/tắt nhãn tín hiệu của EMA 34/80 (cả BUY/SELL và BUY P/SELL P)
-function emaSigOn() {
-  return S.inds.some(x =&gt; x.id === &#x27;ema_zone&#x27; &amp;&amp; x.p &amp;&amp; (Number(x.p.cross) === 1 || Number(x.p.pull) === 1));
+// Nút BUY/SELL trên thanh công cụ: mở bảng công tắc nhãn tín hiệu, mỗi chỉ báo bật / tắt riêng
+const SIG_TOGGLES = {
+  ema_zone: [{ k: &#x27;cross&#x27;, name: &#x27;BUY / SELL khi EMA cắt nhau&#x27; }, { k: &#x27;pull&#x27;, name: &#x27;BUY P / SELL P khi giá hồi về EMA&#x27; }],
+  trix: [{ k: &#x27;sig&#x27;, name: &#x27;Buy / Sell khi TRIX cắt đường tín hiệu&#x27; }],
+  stoch_rsi: [{ k: &#x27;sig&#x27;, name: &#x27;BUY / SELL khi rời vùng quá mua / quá bán&#x27; }]
+};
+// Nhãn của một chỉ báo đang bật không (EMA 34/80: BUY/SELL hoặc BUY P/SELL P)
+function sigInstOn(inst) {
+  return !!inst.p &amp;&amp; (SIG_TOGGLES[inst.id] || []).some(t =&gt; Number(inst.p[t.k]) === 1);
 }
-function syncSigBtn() { if ($(&#x27;bEmaSig&#x27;)) setOn(&#x27;bEmaSig&#x27;, emaSigOn()); }
-function toggleEmaSig() {
-  const on = !emaSigOn();
-  let n = 0;
-  for (const x of S.inds) {
-    if (x.id !== &#x27;ema_zone&#x27; || !x.p) continue;
-    x.p.cross = on ? 1 : 0;
-    x.p.pull = on ? 1 : 0;
-    n += 1;
-  }
-  if (!n) { say(&#x27;Chưa có chỉ báo EMA 34/80 trên biểu đồ: thêm ở ƒx Chỉ báo.&#x27;); return; }
-  touchInds();
-  legendKey = &#x27;&#x27;;
-  schedule();
-  say(on ? &#x27;Đã bật nhãn BUY / SELL, BUY P / SELL P của EMA 34/80.&#x27; : &#x27;Đã tắt nhãn BUY / SELL của EMA 34/80.&#x27;, 3000);
-}
+function syncSigBtn() { /* nút BUY/SELL nằm trong danh sách Đang dùng (renderActive) */ }
 function touchInds() {
   indsVer += 1;
   saveInds();
@@ -1307,6 +1299,24 @@ function renderActive() {
     ed.addEventListener(&#x27;click&#x27;, () =&gt; openEditor(inst.uid));
     const rm = iconBtn(&#x27;x&#x27;, &#x27;Xóa khỏi biểu đồ&#x27;);
     rm.addEventListener(&#x27;click&#x27;, () =&gt; removeInd(inst.uid));
+    // Chỉ báo có nhãn tín hiệu: nút BUY/SELL bật / tắt nhãn của riêng chỉ báo này
+    if (SIG_TOGGLES[inst.id] &amp;&amp; inst.p) {
+      const on = sigInstOn(inst);
+      const sg = document.createElement(&#x27;button&#x27;);
+      sg.type = &#x27;button&#x27;;
+      sg.className = &#x27;icon-btn sig-tag&#x27; + (on ? &#x27; on&#x27; : &#x27;&#x27;);
+      sg.textContent = &#x27;BUY/SELL&#x27;;
+      sg.title = on ? &#x27;Ẩn nhãn BUY / SELL của chỉ báo này&#x27; : &#x27;Hiện nhãn BUY / SELL của chỉ báo này&#x27;;
+      sg.setAttribute(&#x27;aria-pressed&#x27;, on ? &#x27;true&#x27; : &#x27;false&#x27;);
+      sg.addEventListener(&#x27;click&#x27;, () =&gt; {
+        const turnOn = !sigInstOn(inst);
+        for (const t of SIG_TOGGLES[inst.id]) inst.p[t.k] = turnOn ? 1 : 0;
+        legendKey = &#x27;&#x27;;
+        touchInds();
+        renderActive();
+      });
+      acts.append(sg);
+    }
     acts.append(eye, ed, rm);
     li.append(sw, body, acts);
     list.appendChild(li);
