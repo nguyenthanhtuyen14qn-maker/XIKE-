@@ -1859,6 +1859,9 @@ function smallFont() { return &#x27;12px &#x27; + FONT.num; }
 // Vẽ sắc nét: đường mảnh đúng 1 điểm ảnh CSS, đặt trùng lưới điểm ảnh thật của màn hình
 function hair() { return Math.max(1, Math.round(DPR)) / DPR; }
 function crisp(v) { const w = Math.max(1, Math.round(DPR)); return (Math.round(v * DPR) + (w % 2 ? 0.5 : 0)) / DPR; }
+// Nét mảnh như sợi chỉ: đúng 1 điểm ảnh thật của màn hình, nằm giữa một hàng điểm ảnh nên sắc
+function thinW() { return 1 / DPR; }
+function thinY(v) { return (Math.floor(v * DPR) + 0.5) / DPR; }
 const TF_LABEL = { M1: &#x27;1m&#x27;, M5: &#x27;5m&#x27;, M15: &#x27;15m&#x27;, M30: &#x27;30m&#x27;, H1: &#x27;1h&#x27;, H4: &#x27;4h&#x27;, D1: &#x27;D&#x27; };
 function tfLabel(id) { return TF_LABEL[id] || id; }
 // Kiểu nến: &#x27;candles&#x27; (nến thường) hoặc &#x27;vol&#x27; (nến khối lượng: thân rộng theo khối lượng, như TradingView)
@@ -2184,8 +2187,9 @@ function render() {
     }
     for (const lv of o.r.levels || []) {
       if (lv.v &lt; VP.pMin || lv.v &gt; VP.pMax) continue;
-      const y = crisp(yOf(lv.v));
-      cx.setLineDash([5, 4]); cx.strokeStyle = lv.color; cx.lineWidth = hair();
+      const y = thinY(yOf(lv.v));
+      // Entry, Biên entry, TP, SL: nét mảnh 1 điểm ảnh, gạch ngắn
+      cx.setLineDash([4, 3]); cx.strokeStyle = lv.color; cx.lineWidth = thinW();
       cx.beginPath(); cx.moveTo(0, y); cx.lineTo(L.plotW, y); cx.stroke();
       cx.setLineDash([]);
       cx.fillStyle = lv.color; cx.textAlign = &#x27;right&#x27;;
