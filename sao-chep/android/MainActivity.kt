@@ -96,7 +96,7 @@ class MainActivity : Activity() {
         content.addView(journalView, FrameLayout.LayoutParams(-1, -1))
         content.addView(aiView, FrameLayout.LayoutParams(-1, -1))
 
-        root.addView(tabBar, LinearLayout.LayoutParams(-1, dp(48)))
+        root.addView(tabBar, LinearLayout.LayoutParams(-1, dp(24)))   // thanh tab gọn: bằng 1/2 bản cũ (48dp)
         root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
 
@@ -131,7 +131,9 @@ class MainActivity : Activity() {
         val tab = TextView(this)
         tab.text = label
         tab.gravity = Gravity.CENTER
-        tab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        tab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        tab.includeFontPadding = false          // bỏ khoảng đệm trên/dưới để chữ nằm giữa thanh thấp
+        tab.setPadding(0, 0, 0, 0)
         tab.typeface = Typeface.DEFAULT_BOLD
         tab.isClickable = true
         return tab
@@ -142,7 +144,7 @@ class MainActivity : Activity() {
         val line = ColorDrawable(Color.parseColor(if (active) GOLD else SURFACE))
         val layer = LayerDrawable(arrayOf<Drawable>(fill, line))
         layer.setLayerGravity(1, Gravity.BOTTOM or Gravity.FILL_HORIZONTAL)
-        layer.setLayerHeight(1, dp(3))
+        layer.setLayerHeight(1, dp(2))
         tab.background = layer
         tab.setTextColor(Color.parseColor(if (active) GOLD else MUTED))
     }
