@@ -1,3 +1,56 @@
+/* ===== Phóng to: khung biểu đồ lấp kín màn hình (chỉ trong app). Trang app ẩn thanh chọn, nút nằm ở góc phải thanh trên. ===== */
+let XK_FULL = false;
+function setFullBtn() {
+  const bt = $(&#x27;bFull&#x27;);
+  if (!bt) return;
+  setIcon(bt, XK_FULL ? &#x27;shrink&#x27; : &#x27;expand&#x27;);
+  const label = XK_FULL ? &#x27;Thu nhỏ biểu đồ&#x27; : &#x27;Phóng to biểu đồ&#x27;;
+  bt.title = label;
+  bt.setAttribute(&#x27;aria-label&#x27;, label);
+}
+function toggleFull() {
+  if (!XK_APP || window.parent === window) return;
+  window.parent.postMessage({ type: &#x27;xk-full&#x27;, on: !XK_FULL }, &#x27;*&#x27;);
+}
+window.addEventListener(&#x27;message&#x27;, e =&gt; {
+  if (e.source !== window.parent || !e.data || e.data.type !== &#x27;xk-full&#x27;) return;
+  XK_FULL = !!e.data.on;
+  setFullBtn();
+});
+
+/* ===== Cầu nối live: app Android nạp nến qua WebView (XauChartActivity.kt) ===== */
+const XK_APP = !!window.XiKeLive;                 // true khi trang chạy trong app; bản artifact thì false
+const XK_STORE = &#x27;xau-chart-bars-v1&#x27;;             // nến đã nhận, lưu trong máy để mở app vẫn có biểu đồ
+const XK_KEEP = 6000;                             // số nến tối đa giữ lại
+
+function xkBarFrom(o) {
+  if (!o || typeof o !== &#x27;object&#x27;) return null;
+  const b = { t: Math.floor(Number(o.t)), o: Number(o.o), h: Number(o.h), l: Number(o.l), c: Number(o.c), v: Number(o.v) || 0 };
+  if (![b.t, b.o, b.h, b.l, b.c].every(Number.isFinite)) return null;
+  b.h = Math.max(b.h, b.o, b.c);
+  b.l = Math.min(b.l, b.o, b.c);
+  return b;
+}
+
+let XK_SAVE_LAZY = false, xkSavedAt = 0;
+function xkSaveBars() {
+  if (!XK_APP) return;
+  if (XK_SAVE_LAZY &amp;&amp; Date.now() - xkSavedAt &lt; 30000) return;
+  xkSavedAt = Date.now();
+  try { localStorage.setItem(XK_STORE, JSON.stringify({ sec: baseSec, name: baseName, bars: BASE.slice(-XK_KEEP) })); }
+  catch (err) { /* hết bộ nhớ: biểu đồ vẫn chạy, chỉ không lưu được */ }
+}
+
+function xkLoadBars() {
+  try {
+    const v = JSON.parse(localStorage.getItem(XK_STORE) || &#x27;null&#x27;);
+    const bars = v &amp;&amp; Array.isArray(v.bars) ? v.bars.map(xkBarFrom).filter(Boolean) : [];
+    if (!bars.length) return false;
+    setBase(bars, v.name || &#x27;Live XAUUSD&#x27;);
+    return hasData;
+  } catch (err) { return false; }
+}
+
 // Nhận một nến đã đóng từ app: cùng thời điểm thì thay nến cuối, mới hơn thì thêm vào cuối.
 function xkUpsertBar(o) {
   const b = xkBarFrom(o);
@@ -18,7 +71,7 @@ function xkUpsertBar(o) {
   if (first) fitView();
   else { if (follow) S.anchor = BASE.length - 1 + margin; clampAnchor(); }
   xkSaveBars();
-  if (!$(&#x27;trade&#x27;).hidden) ordPrices();
+  ordPrices();
   updateTFButtons();
   updateInfo();
   say(&#x27;Live · &#x27; + BASE.length + &#x27; nến · nến mới nhất &#x27; + fmtTs(b.t, &#x27;dhm&#x27;));
@@ -35,43 +88,49 @@ else xkBoot();
 &lt;/html&gt;
 "></iframe>
   </div>
-  <div id="trade" class="trade" hidden>
-    <div class="tr-row">
-      <input id="ordSym" class="tr-sym" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" value="XAUUSD" aria-label="Mã (Exness Standard: XAUUSDm)" placeholder="XAUUSD hoặc XAUUSDm">
-      <div class="tr-lot" role="group" aria-label="Khối lượng">
-        <button type="button" id="ordLotDn" aria-label="Giảm lot">−</button>
-        <input id="ordVol" type="text" inputmode="decimal" value="0.01" aria-label="Khối lượng (lot)">
-        <button type="button" id="ordLotUp" aria-label="Tăng lot">+</button>
-      </div>
-      <label class="tr-on"><input type="checkbox" id="ordEnable"> Bật</label>
+  <div id="trBack" class="tr-back" hidden></div>
+  <div id="trade" class="trade sheet" hidden role="dialog" aria-label="Đặt lệnh">
+    <div class="sheet-head">
+      <span class="grab"></span>
+      <b id="trTitle">Đặt lệnh</b>
+      <label class="tr-on"><input type="checkbox" id="ordEnable"> Cho phép đặt lệnh</label>
+      <button type="button" id="trClose" class="mini" aria-label="Đóng">✕</button>
     </div>
-    <div class="tr-row">
-      <label class="tr-f">SL<input id="ordSl" type="text" inputmode="decimal" placeholder="bắt buộc"></label>
-      <label class="tr-f">TP<input id="ordTp" type="text" inputmode="decimal" placeholder="có thể trống"></label>
+    <div class="seg2" role="tablist" aria-label="Hướng lệnh">
+      <button type="button" id="trSell" class="sell">Bán<small id="trSellPx">—</small></button>
+      <button type="button" id="trBuy" class="buy on">Mua<small id="trBuyPx">—</small></button>
     </div>
-    <div class="tr-row">
-      <label class="tr-f">Loại lệnh<select id="ordKind">
-        <option value="market">Thị trường</option>
-        <option value="limit">Limit (chờ giá tốt hơn)</option>
-        <option value="stop">Stop (chờ phá vỡ)</option>
-      </select></label>
-      <label class="tr-f" id="ordPxWrap" hidden>Giá đặt<input id="ordPx" type="text" inputmode="decimal" placeholder="giá chờ"></label>
+    <div class="seg3" id="trKind" role="tablist" aria-label="Loại lệnh">
+      <button type="button" data-kind="market" class="on">Thị trường</button>
+      <button type="button" data-kind="limit">Limit</button>
+      <button type="button" data-kind="stop">Stop</button>
     </div>
-    <div class="tr-row">
-      <label class="tr-f">Rủi ro % số dư<input id="ordRisk" type="text" inputmode="decimal" value="1"></label>
-      <button type="button" id="ordCalc" class="tr-calc">🧮 Tính lot theo SL</button>
+    <select id="ordKind" hidden>
+      <option value="market">Thị trường</option>
+      <option value="limit">Limit (chờ giá tốt hơn)</option>
+      <option value="stop">Stop (chờ phá vỡ)</option>
+    </select>
+    <label class="tr-field" id="ordPxWrap" hidden><span>Giá đặt lệnh chờ <em id="ordPxInfo"></em></span>
+      <div class="stepper"><button type="button" id="ordPxDn" aria-label="Giảm giá">−</button><input id="ordPx" type="text" inputmode="decimal" placeholder="giá chờ"><button type="button" id="ordPxUp" aria-label="Tăng giá">+</button></div>
+    </label>
+    <div class="tr-field"><span>Số lượng (lô) <em id="ordVolInfo"></em></span>
+      <div class="stepper tr-lot"><button type="button" id="ordLotDn" aria-label="Giảm lot">−</button><input id="ordVol" type="text" inputmode="decimal" value="0.01" aria-label="Khối lượng (lot)"><button type="button" id="ordLotUp" aria-label="Tăng lot">+</button></div>
+      <div class="tr-risk">Rủi ro<input id="ordRisk" type="text" inputmode="decimal" value="1">% số dư<button type="button" id="ordCalc" class="tr-calc">🧮 Tính lô theo SL</button></div>
     </div>
     <p class="note" id="ordCalcMsg" hidden></p>
-    <p class="note warn" id="ordNews" hidden></p>
-    <div class="tr-side">
-      <button type="button" id="ordSell" disabled><b>SELL</b><small id="ordSellPx">—</small></button>
-      <button type="button" id="ordBuy" disabled><b>BUY</b><small id="ordBuyPx">—</small></button>
+    <div class="tr-two">
+      <label class="tr-field"><span>Dừng lỗ (SL) <em id="ordSlInfo"></em></span>
+        <div class="stepper"><button type="button" id="ordSlDn" aria-label="Giảm SL">−</button><input id="ordSl" type="text" inputmode="decimal" placeholder="bắt buộc"><button type="button" id="ordSlUp" aria-label="Tăng SL">+</button></div>
+      </label>
+      <label class="tr-field"><span>Chốt lời (TP) <em id="ordTpInfo"></em></span>
+        <div class="stepper"><button type="button" id="ordTpDn" aria-label="Giảm TP">−</button><input id="ordTp" type="text" inputmode="decimal" placeholder="tuỳ chọn"><button type="button" id="ordTpUp" aria-label="Tăng TP">+</button></div>
+      </label>
     </div>
+    <p class="note warn" id="ordNews" hidden></p>
+    <p class="tr-sum-line" id="ordSum"></p>
+    <button type="button" id="ordBuy" class="tr-confirm" disabled><b>Mua</b><small id="ordBuyPx">—</small></button>
+    <button type="button" id="ordSell" class="tr-confirm" disabled hidden><b>Bán</b><small id="ordSellPx">—</small></button>
     <p class="note ord-msg" id="ordMsg">Đặt lệnh đang tắt.</p>
-    <button type="button" id="ordMt5" class="tr-mt5">📲 Mở MT5 đặt lệnh tay</button>
-    <div id="mt5Help" class="mt5-help" hidden></div>
-    <div class="acct-pos" id="tradePos"></div>
-    <div class="acct-pos" id="tradeOrders"></div>
     <details class="tr-more tr-trail" id="trBox">
       <summary>🛡️ Tự dời SL <span id="trSum" class="tr-sum">đang tắt</span></summary>
       <label class="tr-on"><input type="checkbox" id="trOn"> VPS tự dời SL cho mọi lệnh đang mở có SL và TP (chạy cả khi tắt app)</label>
@@ -93,18 +152,25 @@ else xkBoot();
     <details class="tr-more">
       <summary>Tuỳ chọn</summary>
       <div class="tr-row">
+        <label class="tr-f">Mã trên MT5<input id="ordSym" class="tr-sym" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" value="XAUUSD" aria-label="Mã (Exness Standard: XAUUSDm)" placeholder="XAUUSD hoặc XAUUSDm"></label>
+      </div>
+      <div class="tr-row">
         <label class="tr-f">Lot tối đa<input id="ordMax" type="text" inputmode="decimal" value="0.10"></label>
         <label class="tr-f">Ghi chú<input id="ordNote" type="text" autocomplete="off" maxlength="20" placeholder="XIKE"></label>
       </div>
       <label class="tr-on tr-lock"><input type="checkbox" id="ordLock" checked> 🔒 Quét vân tay trước khi gửi lệnh (muốn tắt cũng phải quét)</label>
-      <p class="note">Lệnh thị trường qua VPS trong Cài đặt. Bấm BUY/SELL một lần để xem lại, bấm lần nữa trong 6 giây mới gửi. Giá trên nút là giá đóng nến mới nhất của biểu đồ, giá khớp thật do MT5 quyết định.</p>
+      <button type="button" id="ordMt5" class="tr-mt5">📲 Mở MT5 đặt lệnh tay</button>
+      <div id="mt5Help" class="mt5-help" hidden></div>
+      <p class="note">Lệnh gửi qua VPS (Cài đặt → Tài khoản). Khung này là bước xem lại: kiểm tra rồi bấm nút xác nhận một lần (kèm quét vân tay nếu bật khoá). Giá trên nút Bán/Mua là giá bid/ask trực tiếp từ MT5 khi có, giá khớp thật do MT5 quyết định.</p>
     </details>
   </div>
-  <div class="chart-actions" role="toolbar" aria-label="Công cụ biểu đồ">
-    <button type="button" id="actAI">🤖 AI</button>
-    <button type="button" id="actInd">📊 Chỉ báo</button>
-    <button type="button" id="actOrd">💰 Đặt lệnh</button>
-    <button type="button" id="actDraw">✏️ Ẩn vẽ</button>
+  <div class="chart-actions trade-bar" role="toolbar" aria-label="Công cụ biểu đồ và đặt lệnh">
+    <button type="button" id="actAI" class="ic"><i>🤖</i>AI</button>
+    <button type="button" id="actInd" class="ic"><i>📊</i>Chỉ báo</button>
+    <button type="button" id="actDraw" class="ic"><i>✏️</i>Ẩn vẽ</button>
+    <button type="button" id="actOrd" hidden>💰 Đặt lệnh</button>
+    <button type="button" id="qSell" class="q sell"><b>Bán</b><small id="qSellPx">—</small></button>
+    <button type="button" id="qBuy" class="q buy"><b>Mua</b><small id="qBuyPx">—</small></button>
   </div>
   <!-- Bảng tín hiệu XIKE -->
   <div id="sigSheet" class="sig-sheet" hidden>
@@ -115,6 +181,31 @@ else xkBoot();
     </div>
     <div id="sigTfs" class="sig-tfs"></div>
     <div id="sigBody" class="sig-body"></div>
+  </div>
+</section>
+
+<!-- VỊ THẾ: lệnh đang mở, lệnh chờ, lịch sử -->
+<section id="view-pos" class="view">
+  <div class="pos-top">
+    <div class="pos-sum" id="posSum">
+      <div class="big"><span>Vốn (equity)</span><b id="psEq">—</b></div>
+      <div><span>Số dư</span><b id="psBal">—</b></div>
+      <div><span>Lãi/lỗ đang mở</span><b id="psPl">—</b></div>
+      <div><span>Ký quỹ</span><b id="psMg">—</b></div>
+      <div><span>Ký quỹ khả dụng</span><b id="psFree">—</b></div>
+    </div>
+    <div class="seg3 pos-tabs" id="posTabs" role="tablist" aria-label="Loại lệnh">
+      <button type="button" data-pt="open" class="on">Mở<span id="posNOpen"></span></button>
+      <button type="button" data-pt="pend">Đang chờ<span id="posNPend"></span></button>
+      <button type="button" data-pt="hist">Lịch sử</button>
+    </div>
+  </div>
+  <div class="scroll">
+    <label class="pos-en"><input type="checkbox" id="posEnable"> Cho phép sửa / đóng lệnh từ đây</label>
+    <p class="note" id="posMsg" hidden></p>
+    <div class="pos-list" id="tradePos" data-pt="open"></div>
+    <div class="pos-list" id="tradeOrders" data-pt="pend" hidden></div>
+    <div class="pos-list" id="posHist" data-pt="hist" hidden></div>
   </div>
 </section>
 
@@ -706,7 +797,7 @@ function toggleZoom(ev) {
 }
 
 // ===== CHUYỂN MỤC =====
-const VIEWS = ["chart", "chat", "rules", "settings"];
+const VIEWS = ["chart", "pos", "chat", "rules", "settings"];
 let current = "chat";
 
 // Tab Cài đặt chia 4 mục: Dữ liệu, Tài khoản, Cảnh báo, Khoá AI. Nhớ mục đang mở.
@@ -727,6 +818,7 @@ function openSettings(tab) {
 
 function show(name) {
   current = name;
+  if (name !== "chart" && !$("trade").hidden) closeTrade();
   if (name !== "chart" && document.body.classList.contains("chart-full")) setChartFull(false);
   for (const v of VIEWS) {
     $("view-" + v).classList.toggle("on", v === name);
@@ -761,7 +853,8 @@ function fw() { try { return $("xauFrame").contentWindow; } catch (e) { return n
 // ✏️ Ẩn / hiện thanh công cụ vẽ bên trái biểu đồ
 const DTB_KEY = "xk-dtb-hide";
 function dtbHidden() { try { return localStorage.getItem(DTB_KEY) === "1"; } catch (e) { return false; } }
-function syncDrawBtn() { $("actDraw").textContent = dtbHidden() ? "✏️ Hiện vẽ" : "✏️ Ẩn vẽ"; }
+function icBtn(id, icon, label) { const b = $(id); if (b) b.innerHTML = "<i>" + icon + "</i>" + label; }
+function syncDrawBtn() { icBtn("actDraw", "✏️", dtbHidden() ? "Hiện vẽ" : "Ẩn vẽ"); }
 function toggleDrawBar() {
   const hide = !dtbHidden();
   try { localStorage.setItem(DTB_KEY, hide ? "1" : "0"); } catch (e) { /* bỏ qua */ }
@@ -777,18 +870,29 @@ function openIndicators() {
 }
 
 // 💰 Đặt lệnh: khung đặt lệnh dưới biểu đồ (xử lý trong khung XIKE)
-function toggleTrade() {
-  const panel = $("trade");
-  panel.hidden = !panel.hidden;
-  $("actOrd").classList.toggle("on", !panel.hidden);
+// 💰 Khung đặt lệnh trượt từ dưới lên (kiểu Mitrade): bấm Bán / Mua dưới biểu đồ để mở đúng hướng
+function openTrade(side) {
+  $("trade").hidden = false;
+  $("trBack").hidden = false;
   const w = fw();
   try {
     if (w) {
+      if (side) w.ordSetSide(side);
       w.ordPrices();
       w.acctPanelChanged(w.acctWanted());
-      if (!panel.hidden && !w.mtVps()) w.ordSay("Chưa kết nối VPS: vào ⚙️ Cài đặt, nhập địa chỉ VPS, token và đăng nhập MT5.", "err");
+      if (!w.mtVps()) w.ordSay("Chưa kết nối VPS: vào ⚙️ Cài đặt → 🏦 Tài khoản, nhập địa chỉ VPS, token và đăng nhập MT5.", "err");
     }
   } catch (e) { /* khung chưa sẵn sàng */ }
+}
+function closeTrade() {
+  $("trade").hidden = true;
+  $("trBack").hidden = true;
+  const w = fw();
+  try { if (w) w.acctPanelChanged(w.acctWanted()); } catch (e) { /* bỏ qua */ }
+}
+function toggleTrade() {
+  if ($("trade").hidden) openTrade();
+  else closeTrade();
 }
 
 // 📲 Mở app MetaTrader 5 trên điện thoại để đặt lệnh tay.
@@ -904,7 +1008,8 @@ async function vpsAiAdd(items, open) {
   }
   if (!added) return 0;
   saveChat();
-  if (open && (current === "chart" || current === "chat")) show("chat");   // đang ở Cài đặt / Quy tắc thì không nhảy tab
+  // Chỉ tự mở tab Phân tích khi đang xem Biểu đồ (không mở khung đặt lệnh) hoặc Phân tích; đang làm việc khác thì chỉ nhắc
+  if (open && !userNav && ((current === "chart" && $("trade").hidden) || current === "chat")) show("chat");
   else if (current !== "chat") hint("🛰️ AI trên VPS vừa gửi " + added + " phân tích mới: mở tab 💬 Phân tích để xem và chốt.");
   return added;
 }
@@ -939,7 +1044,7 @@ async function runAI(focus) {
   const snap = w.aiSnapshot();
   if (snap.error) { if (!focus || !focus.auto) { openSettings("data"); showNote("tdMsg", snap.error, "warn"); } return false; }
   $("actAI").disabled = true;
-  $("actAI").textContent = "🤖 Đang…";
+  icBtn("actAI", "🤖", "Đang…");
   sendLive(Object.assign({ type: "xk-analyze" }, snap), focus);
   return true;
 }
@@ -1694,7 +1799,7 @@ async function sendLive(snap, focus) {
   } finally {
     setChatBusy(false);
     $("actAI").disabled = false;
-    $("actAI").textContent = "🤖 AI";
+    icBtn("actAI", "🤖", "AI");
     show("chat");
   }
 }
@@ -1744,7 +1849,8 @@ function saveChat() {
   }, 300);
 }
 
-let chatReady = false;   // đã đọc lịch sử chat đã lưu (trước đó không thêm tin từ VPS, kẻo bị ghi đè)
+let chatReady = false;
+let userNav = false;     // bạn đã tự bấm chuyển tab từ lúc mở app: kết quả AI mới không tự kéo sang tab Phân tích   // đã đọc lịch sử chat đã lưu (trước đó không thêm tin từ VPS, kẻo bị ghi đè)
 async function loadChat() {
   try {
     const raw = await api("load", { name: "chat" });
@@ -2088,11 +2194,22 @@ async function runDiagnose() {
 
 // ===== KHỞI ĐỘNG =====
 function bind() {
-  for (const v of VIEWS) $("nav-" + v).addEventListener("click", () => show(v));
+  for (const v of VIEWS) $("nav-" + v).addEventListener("click", () => { userNav = true; show(v); });
   $("actAI").addEventListener("click", runAI);
   $("actInd").addEventListener("click", openIndicators);
   $("sigClose").addEventListener("click", () => toggleSignals(false));
   $("actOrd").addEventListener("click", toggleTrade);
+  $("qBuy").addEventListener("click", () => openTrade("BUY"));
+  $("qSell").addEventListener("click", () => openTrade("SELL"));
+  $("trClose").addEventListener("click", closeTrade);
+  $("trBack").addEventListener("click", closeTrade);
+  // Vị thế: tab Mở / Đang chờ / Lịch sử
+  for (const b of document.querySelectorAll("#posTabs button")) {
+    b.addEventListener("click", () => {
+      for (const x of document.querySelectorAll("#posTabs button")) x.classList.toggle("on", x === b);
+      for (const p of document.querySelectorAll("#view-pos .pos-list")) p.hidden = p.dataset.pt !== b.dataset.pt;
+    });
+  }
   for (const b of document.querySelectorAll("#view-settings .set-tabs button")) b.addEventListener("click", () => setTab(b.dataset.set));
   let lastTab = "data";
   try { lastTab = localStorage.getItem(SET_KEY) || "data"; } catch (e) { /* bỏ qua */ }

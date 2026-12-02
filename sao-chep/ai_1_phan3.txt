@@ -238,6 +238,7 @@ function tdStopClick() {
 // Cầu nối giữ một kết nối mở (GET /stream) và đẩy về mỗi tick mới: data: {&quot;t&quot;: mili giây, &quot;b&quot;: bid, &quot;a&quot;: ask}.
 // Gom tick 100 ms một lần để máy không nặng; nến lịch sử vẫn đối chiếu với /candles mỗi 15 giây.
 let tkCtl = null, tkNext = 0, tkFail = 0, tkLast = 0, tkPend = null, tkTimer = 0, tkUnsup = false, tdFullAt = 0, tkCount = 0;
+let tkBid = 0, tkAsk = 0, tkQuoteAt = 0;   // giá bid / ask mới nhất từ MT5 (cho nút Bán / Mua)
 // Đang xem tab Biểu đồ của app? (khung bị ẩn vẫn giữ kích thước nên không dựa vào innerWidth được)
 function chartShown() {
   try { if (XK_HOST) { const v = XK_HOST.getElementById(&#x27;view-chart&#x27;); if (v) return v.classList.contains(&#x27;on&#x27;); } } catch (err) { /* bỏ qua */ }
@@ -304,6 +305,7 @@ function tickFlush() {
   const p = tkPend;
   tkPend = null;
   const px = Number(p &amp;&amp; p.b);
+  if (px &gt; 0) { tkBid = px; tkAsk = Number(p.a) &gt; 0 ? Number(p.a) : px; tkQuoteAt = Date.now(); }
   if (!hasData || !(px &gt; 0) || !Number.isFinite(Number(p.t))) return;
   const sec = baseSec, t = Math.floor(Number(p.t) / 1000 / sec) * sec, last = BASE[BASE.length - 1];
   let bar;
@@ -557,11 +559,77 @@ function ordStep(dir) {
   ordStore();
 }
 // Giá tham khảo trên nút BUY/SELL (giá đóng nến mới nhất của biểu đồ live)
-function ordPrices() {
+// Giá trên nút Bán / Mua: bid / ask trực tiếp từ MT5 (tick dưới 15 giây), không có thì giá đóng nến mới nhất
+function ordQuote() {
   const px = ordChartPrice();
-  const t = px === null ? &#x27;chưa có giá live&#x27; : String(px);
-  $(&#x27;ordBuyPx&#x27;).textContent = t;
-  $(&#x27;ordSellPx&#x27;).textContent = t;
+  if (tkBid &gt; 0 &amp;&amp; Date.now() - tkQuoteAt &lt; 15000) return { bid: tkBid, ask: tkAsk &gt; 0 ? tkAsk : tkBid, live: true };
+  return px === null ? null : { bid: px, ask: px, live: false };
+}
+function ordPrices() {
+  const q = ordQuote();
+  const f = v =&gt; (Number.isFinite(v) ? (Math.round(v * 100) / 100).toFixed(2) : &#x27;—&#x27;);
+  const bid = q ? f(q.bid) : &#x27;—&#x27;, ask = q ? f(q.ask) : &#x27;—&#x27;;
+  for (const [id, t] of [[&#x27;qSellPx&#x27;, bid], [&#x27;qBuyPx&#x27;, ask], [&#x27;trSellPx&#x27;, bid], [&#x27;trBuyPx&#x27;, ask]]) { const el = $(id); if (el) el.textContent = t; }
+  if ($(&#x27;trade&#x27;) &amp;&amp; !$(&#x27;trade&#x27;).hidden) ordSummary();
+}
+/* ===== Khung đặt lệnh kiểu Mitrade: hướng Bán/Mua, loại lệnh, nút −/+, tóm tắt rủi ro ===== */
+let ordSide = &#x27;BUY&#x27;;
+function ordSetSide(side) {
+  ordSide = side === &#x27;SELL&#x27; ? &#x27;SELL&#x27; : &#x27;BUY&#x27;;
+  const buy = ordSide === &#x27;BUY&#x27;;
+  if ($(&#x27;trBuy&#x27;)) { $(&#x27;trBuy&#x27;).classList.toggle(&#x27;on&#x27;, buy); $(&#x27;trSell&#x27;).classList.toggle(&#x27;on&#x27;, !buy); }
+  $(&#x27;ordBuy&#x27;).hidden = !buy;
+  $(&#x27;ordSell&#x27;).hidden = buy;
+  const sym = $(&#x27;ordSym&#x27;).value.trim() || &#x27;XAUUSD&#x27;;
+  if ($(&#x27;trTitle&#x27;)) $(&#x27;trTitle&#x27;).textContent = (buy ? &#x27;Mua &#x27; : &#x27;Bán &#x27;) + sym;
+  ordDisarm();
+  ordSync();
+  ordSummary();
+}
+function ordKindSeg() {
+  for (const b of document.querySelectorAll(&#x27;#trKind button&#x27;)) b.classList.toggle(&#x27;on&#x27;, b.dataset.kind === ordKind());
+  if (XK_HOST) for (const b of XK_HOST.querySelectorAll(&#x27;#trKind button&#x27;)) b.classList.toggle(&#x27;on&#x27;, b.dataset.kind === ordKind());
+}
+// Nút −/+ cho giá đặt, SL, TP: mỗi bước 1 giá (10 pip với vàng). Ô trống thì lấy mốc từ giá hiện tại.
+function ordNudge(id, dir) {
+  const q = ordQuote();
+  const ref = ordKind() === &#x27;market&#x27; ? (q ? (ordSide === &#x27;BUY&#x27; ? q.ask : q.bid) : null) : ordNum(&#x27;ordPx&#x27;);
+  let v = ordNum(id);
+  if (!(v &gt; 0)) {
+    const base = id === &#x27;ordPx&#x27; ? (q ? (ordSide === &#x27;BUY&#x27; ? q.ask : q.bid) : null) : ref;
+    if (!(base &gt; 0)) { ordSay(&#x27;Chưa có giá: mở biểu đồ với nguồn VPS trước.&#x27;, &#x27;err&#x27;); return; }
+    const away = id === &#x27;ordSl&#x27; ? -10 : id === &#x27;ordTp&#x27; ? 20 : 0;    // SL mặc định cách 10 giá, TP 20 giá
+    v = base + (ordSide === &#x27;BUY&#x27; ? away : -away);
+  } else {
+    v += dir;
+  }
+  $(id).value = (Math.round(v * 100) / 100).toFixed(2);
+  $(id).dispatchEvent(new Event(&#x27;input&#x27;));
+}
+function ordSummary() {
+  if (!$(&#x27;ordSum&#x27;)) return;
+  const buy = ordSide === &#x27;BUY&#x27;, q = ordQuote();
+  const kind = ordKind(), vol = ordNum(&#x27;ordVol&#x27;), sl = ordNum(&#x27;ordSl&#x27;), tp = ordNum(&#x27;ordTp&#x27;);
+  const entry = kind === &#x27;market&#x27; ? (q ? (buy ? q.ask : q.bid) : null) : ordNum(&#x27;ordPx&#x27;);
+  const pip = d =&gt; Math.round(Math.abs(d) * 10) + &#x27; pip&#x27;;
+  const okSide = (lvl, above) =&gt; (above ? lvl &gt; entry : lvl &lt; entry);
+  $(&#x27;ordSlInfo&#x27;).textContent = sl &gt; 0 &amp;&amp; entry &gt; 0 ? (okSide(sl, !buy) ? pip(entry - sl) : &#x27;sai phía&#x27;) : &#x27;&#x27;;
+  $(&#x27;ordTpInfo&#x27;).textContent = tp &gt; 0 &amp;&amp; entry &gt; 0 ? (okSide(tp, buy) ? pip(tp - entry) : &#x27;sai phía&#x27;) : &#x27;&#x27;;
+  if ($(&#x27;ordPxInfo&#x27;)) $(&#x27;ordPxInfo&#x27;).textContent = kind !== &#x27;market&#x27; &amp;&amp; entry &gt; 0 &amp;&amp; q ? (entry &gt; (buy ? q.ask : q.bid) ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; giá hiện tại &#x27; + pip(entry - (buy ? q.ask : q.bid)) : &#x27;&#x27;;
+  // Tiền mất nếu chạm SL: theo thông số mã trên VPS nếu đã có, không thì ước 100 oz mỗi lô (vàng)
+  let risk = &#x27;&#x27;;
+  if (sl &gt; 0 &amp;&amp; entry &gt; 0 &amp;&amp; vol &gt; 0 &amp;&amp; okSide(sl, !buy)) {
+    const dist = Math.abs(entry - sl);
+    const per = symSpec &amp;&amp; symSpec.tick_size &gt; 0 ? dist / symSpec.tick_size * (symSpec.tick_value_loss || symSpec.tick_value) : dist * 100;
+    const ccy = (symSpec &amp;&amp; symSpec.currency) || (acctLast.account &amp;&amp; acctLast.account.currency) || &#x27;USD&#x27;;
+    const bal = (symSpec &amp;&amp; symSpec.balance) || (acctLast.account &amp;&amp; acctLast.account.balance) || 0;
+    risk = &#x27; · chạm SL mất &#x27; + (symSpec ? &#x27;&#x27; : &#x27;≈ &#x27;) + (vol * per).toFixed(2) + &#x27; &#x27; + ccy + (bal &gt; 0 ? &#x27; (&#x27; + (vol * per / bal * 100).toFixed(1) + &#x27;% số dư)&#x27; : &#x27;&#x27;);
+  }
+  const kindTxt = kind === &#x27;market&#x27; ? &#x27;thị trường&#x27; : kind.toUpperCase() + &#x27; @ &#x27; + (entry &gt; 0 ? entry : &#x27;—&#x27;);
+  $(&#x27;ordSum&#x27;).textContent = (buy ? &#x27;Mua &#x27; : &#x27;Bán &#x27;) + kindTxt + &#x27; · &#x27; + (vol &gt; 0 ? vol.toFixed(2) : &#x27;—&#x27;) + &#x27; lô&#x27; +
+    (entry &gt; 0 ? &#x27; · giá vào ≈ &#x27; + entry.toFixed(2) : &#x27;&#x27;) + (sl &gt; 0 ? &#x27; · SL &#x27; + sl : &#x27; · chưa có SL&#x27;) + (tp &gt; 0 ? &#x27; · TP &#x27; + tp : &#x27;&#x27;) + risk;
+  const conf = $(buy ? &#x27;ordBuyPx&#x27; : &#x27;ordSellPx&#x27;);
+  if (conf) conf.textContent = (vol &gt; 0 ? vol.toFixed(2) : &#x27;—&#x27;) + &#x27; lô · &#x27; + (kind === &#x27;market&#x27; ? &#x27;giá thị trường&#x27; : kindTxt);
 }
 function ordStore() {
   const v = { sym: $(&#x27;ordSym&#x27;).value.trim(), vol: $(&#x27;ordVol&#x27;).value, max: $(&#x27;ordMax&#x27;).value, note: $(&#x27;ordNote&#x27;).value.trim() };
@@ -571,6 +639,11 @@ function ordSay(text, kind) {
   const el = $(&#x27;ordMsg&#x27;);
   el.textContent = text;
   el.className = &#x27;note ord-msg&#x27; + (kind ? &#x27; &#x27; + kind : &#x27;&#x27;);
+  const pm = $(&#x27;posMsg&#x27;);
+  if (pm &amp;&amp; posViewOn()) { pm.hidden = false; pm.textContent = text; pm.className = &#x27;note&#x27; + (kind ? &#x27; &#x27; + kind : &#x27;&#x27;); }
+}
+function posViewOn() {
+  try { return !!(XK_HOST &amp;&amp; XK_HOST.getElementById(&#x27;view-pos&#x27;).classList.contains(&#x27;on&#x27;)); } catch (err) { return false; }
 }
 function ordDisarm() {
   clearTimeout(ordArmTimer);
@@ -578,16 +651,16 @@ function ordDisarm() {
   ordArm = null;
   $(&#x27;ordBuy&#x27;).classList.remove(&#x27;arm&#x27;);
   $(&#x27;ordSell&#x27;).classList.remove(&#x27;arm&#x27;);
-  $(&#x27;ordBuy&#x27;).querySelector(&#x27;b&#x27;).textContent = &#x27;BUY&#x27;;
-  $(&#x27;ordSell&#x27;).querySelector(&#x27;b&#x27;).textContent = &#x27;SELL&#x27;;
+  $(&#x27;ordBuy&#x27;).querySelector(&#x27;b&#x27;).textContent = &#x27;Mua&#x27;;
+  $(&#x27;ordSell&#x27;).querySelector(&#x27;b&#x27;).textContent = &#x27;Bán&#x27;;
 }
 function ordSync() {
   const on = $(&#x27;ordEnable&#x27;).checked &amp;&amp; !ordBusy;
   $(&#x27;ordBuy&#x27;).disabled = !on;
   $(&#x27;ordSell&#x27;).disabled = !on;
   if (!on) ordDisarm();
-  if (!$(&#x27;ordEnable&#x27;).checked &amp;&amp; !ordBusy) ordSay(&#x27;Đặt lệnh đang tắt.&#x27;);
-  else if (on &amp;&amp; !ordArm) ordSay(&#x27;Nhập lot và SL, rồi bấm BUY hoặc SELL.&#x27;);
+  if (!$(&#x27;ordEnable&#x27;).checked &amp;&amp; !ordBusy) ordSay(&#x27;Đặt lệnh đang tắt: tích ô &quot;Cho phép đặt lệnh&quot; ở trên cùng khung này.&#x27;);
+  else if (on &amp;&amp; !ordArm) ordSay(&#x27;Nhập số lô và SL, rồi bấm nút &#x27; + (ordSide === &#x27;BUY&#x27; ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + &#x27; bên dưới để gửi.&#x27;);
 }
 // Giá cuối trên biểu đồ, chỉ dùng khi đang nhận nến live (nến demo/file có thể lệch xa giá thật)
 function ordChartPrice() {
@@ -675,25 +748,13 @@ function ordId() {
   return &#x27;xk&#x27; + a[0].toString(36) + a[1].toString(36);
 }
 async function ordClick(side) {
-  if (ordBusy || !$(&#x27;ordEnable&#x27;).checked) return;
+  if (ordBusy) return;
+  if (!$(&#x27;ordEnable&#x27;).checked) { ordSay(&#x27;Tích ô &quot;Cho phép đặt lệnh&quot; ở trên cùng khung này trước.&#x27;, &#x27;err&#x27;); return; }
   const r = ordRead(side);
   if (r.error) { ordDisarm(); ordSay(r.error, &#x27;err&#x27;); return; }
   const o = r.order;
-  const sig = JSON.stringify(o);
-  // Bấm lần đầu: hiện lại lệnh và chờ xác nhận
-  if (!ordArm || ordArm.side !== side || ordArm.sig !== sig) {
-    ordDisarm();
-    ordArm = { side, sig, id: ordId() };
-    const bt = $(side === &#x27;BUY&#x27; ? &#x27;ordBuy&#x27; : &#x27;ordSell&#x27;);
-    bt.classList.add(&#x27;arm&#x27;);
-    bt.querySelector(&#x27;b&#x27;).textContent = &#x27;Xác nhận &#x27; + side;
-    const dist = r.px !== null ? &#x27; · SL cách &#x27; + Math.round(Math.abs(r.px - o.sl) * 10) + &#x27; pip&#x27; : &#x27;&#x27;;
-    const kindTxt = o.kind === &#x27;market&#x27; ? &#x27;&#x27; : &#x27; &#x27; + o.kind.toUpperCase() + &#x27; @ &#x27; + o.price;
-    const nw = newsWarn();
-    ordSay((nw ? nw + &#x27; &#x27; : &#x27;&#x27;) + &#x27;Bấm lần nữa để gửi: &#x27; + side + kindTxt + &#x27; &#x27; + o.volume.toFixed(2) + &#x27; lot &#x27; + o.symbol + &#x27; · SL &#x27; + o.sl + &#x27; · TP &#x27; + (o.tp || &#x27;—&#x27;) + dist, nw ? &#x27;err&#x27; : &#x27;&#x27;);
-    ordArmTimer = setTimeout(() =&gt; { ordDisarm(); ordSay(&#x27;Đã huỷ xác nhận (quá 6 giây).&#x27;); }, ORD_ARM_MS);
-    return;
-  }
+  // Khung đặt lệnh là bước xem lại: bấm nút xác nhận một lần là gửi (kèm quét vân tay nếu bật khoá)
+  ordArm = { side, sig: JSON.stringify(o), id: ordId() };
   // Bấm lần hai: quét vân tay rồi gửi đúng một lần
   const id = ordArm.id;
   ordDisarm();
@@ -701,11 +762,12 @@ async function ordClick(side) {
   if ((await lockCheck(side + kindTxt2 + &#x27; &#x27; + o.volume.toFixed(2) + &#x27; lot &#x27; + o.symbol + &#x27; · SL &#x27; + o.sl)) !== true) return;
   ordBusy = true;
   ordSync();
-  ordSay(&#x27;Đang gửi &#x27; + side + &#x27; &#x27; + o.volume.toFixed(2) + &#x27; lot...&#x27;);
+  ordSay(&#x27;Đang gửi lệnh &#x27; + (side === &#x27;BUY&#x27; ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + &#x27; &#x27; + o.volume.toFixed(2) + &#x27; lô...&#x27;);
   try {
     const d = await ordPost(r.base, r.token, &#x27;/order&#x27;, Object.assign({ client_id: id }, o));
-    if (o.kind !== &#x27;market&#x27;) ordSay(&#x27;Đã đặt lệnh chờ &#x27; + side + &#x27; &#x27; + o.kind.toUpperCase() + &#x27; &#x27; + o.volume.toFixed(2) + &#x27; lot @ &#x27; + o.price + (d.ticket ? &#x27; · ticket &#x27; + d.ticket : &#x27;&#x27;) + &#x27;.&#x27;, &#x27;ok&#x27;);
-    else ordSay(&#x27;Đã khớp &#x27; + side + &#x27; &#x27; + o.volume.toFixed(2) + &#x27; lot&#x27; + (d.price ? &#x27; giá &#x27; + d.price : &#x27;&#x27;) + (d.ticket ? &#x27; · ticket &#x27; + d.ticket : &#x27;&#x27;) + &#x27;.&#x27;, &#x27;ok&#x27;);
+    const vn = side === &#x27;BUY&#x27; ? &#x27;Mua&#x27; : &#x27;Bán&#x27;;
+    if (o.kind !== &#x27;market&#x27;) ordSay(&#x27;Đã đặt lệnh chờ &#x27; + vn + &#x27; &#x27; + o.kind.toUpperCase() + &#x27; &#x27; + o.volume.toFixed(2) + &#x27; lô @ &#x27; + o.price + (d.ticket ? &#x27; · #&#x27; + d.ticket : &#x27;&#x27;) + &#x27;. Xem ở 💼 Vị thế → Đang chờ.&#x27;, &#x27;ok&#x27;);
+    else ordSay(&#x27;Đã khớp &#x27; + vn + &#x27; &#x27; + o.volume.toFixed(2) + &#x27; lô&#x27; + (d.price ? &#x27; giá &#x27; + d.price : &#x27;&#x27;) + (d.ticket ? &#x27; · #&#x27; + d.ticket : &#x27;&#x27;) + &#x27;. Xem ở 💼 Vị thế.&#x27;, &#x27;ok&#x27;);
     $(&#x27;ordSl&#x27;).value = &#x27;&#x27;;
     $(&#x27;ordTp&#x27;).value = &#x27;&#x27;;
     say(&#x27;Đã đặt lệnh &#x27; + side + (d.ticket ? &#x27; #&#x27; + d.ticket : &#x27;&#x27;));
@@ -951,17 +1013,23 @@ function ordersRender(list) {
   const box = $(&#x27;tradeOrders&#x27;);
   if (!box) return;
   box.textContent = &#x27;&#x27;;
-  if (!list || !list.length) return;
-  const h = document.createElement(&#x27;p&#x27;);
-  h.className = &#x27;note&#x27;;
-  h.textContent = &#x27;Lệnh chờ (&#x27; + list.length + &#x27;)&#x27;;
-  box.appendChild(h);
+  if ($(&#x27;posNPend&#x27;)) $(&#x27;posNPend&#x27;).textContent = list &amp;&amp; list.length ? String(list.length) : &#x27;&#x27;;
+  if (!list || !list.length) { acctEmpty(box, list ? &#x27;Không có lệnh chờ.&#x27; : &#x27;Chưa đọc được lệnh chờ từ VPS.&#x27;); return; }
   for (const o of list) {
-    const r = document.createElement(&#x27;div&#x27;);
-    r.className = &#x27;acct-pos-row&#x27;;
-    r.style.color = &#x27;var(--gold)&#x27;;
-    r.textContent = [o.symbol, o.type + &#x27; &#x27; + o.kind, Number(o.volume).toFixed(2) + &#x27; lot&#x27;, &#x27;@ &#x27; + o.price,
-      &#x27;SL &#x27; + (Number(o.sl) ? o.sl : &#x27;—&#x27;), &#x27;TP &#x27; + (Number(o.tp) ? o.tp : &#x27;—&#x27;), &#x27;#&#x27; + o.ticket].join(&#x27; · &#x27;);
+    const card = document.createElement(&#x27;div&#x27;);
+    card.className = &#x27;pcard pend&#x27;;
+    card.dataset.tk = String(o.ticket);
+    const buy = /BUY/.test(o.type);
+    card.innerHTML = &#x27;&lt;div class=&quot;pc-top&quot;&gt;&lt;span class=&quot;pc-sym&quot;&gt;&lt;/span&gt;&lt;span class=&quot;pc-side&quot;&gt;&lt;/span&gt;&lt;span class=&quot;pc-lot&quot;&gt;&lt;/span&gt;&lt;/div&gt;&#x27; +
+      &#x27;&lt;div class=&quot;pc-mid&quot;&gt;Chờ khớp ở &lt;b&gt;&lt;/b&gt;&lt;/div&gt;&lt;div class=&quot;pc-sltp&quot;&gt;&lt;span&gt;SL &lt;b&gt;&lt;/b&gt;&lt;/span&gt;&lt;span&gt;TP &lt;b&gt;&lt;/b&gt;&lt;/span&gt;&lt;span&gt;&lt;/span&gt;&lt;/div&gt;&#x27;;
+    card.querySelector(&#x27;.pc-sym&#x27;).textContent = o.symbol;
+    card.querySelector(&#x27;.pc-side&#x27;).textContent = (buy ? &#x27;Mua &#x27; : &#x27;Bán &#x27;) + String(o.kind || &#x27;&#x27;).toUpperCase();
+    card.querySelector(&#x27;.pc-lot&#x27;).textContent = Number(o.volume).toFixed(2) + &#x27; lô&#x27;;
+    card.querySelector(&#x27;.pc-mid b&#x27;).textContent = o.price;
+    const sb = card.querySelectorAll(&#x27;.pc-sltp b&#x27;);
+    sb[0].textContent = Number(o.sl) ? o.sl : &#x27;—&#x27;;
+    sb[1].textContent = Number(o.tp) ? o.tp : &#x27;—&#x27;;
+    card.querySelector(&#x27;.pc-sltp span:last-child&#x27;).textContent = &#x27;#&#x27; + o.ticket;
     const tk = Number(o.ticket);
     if ($(&#x27;ordEnable&#x27;).checked &amp;&amp; tk &gt; 0) {
       const acts = document.createElement(&#x27;div&#x27;);
@@ -975,9 +1043,9 @@ function ordersRender(list) {
         posPost(&#x27;/cancel&#x27;, { ticket: tk }, () =&gt; &#x27;Đã huỷ lệnh chờ #&#x27; + tk + &#x27;.&#x27;);
       });
       acts.appendChild(b);
-      r.appendChild(acts);
+      card.appendChild(acts);
     }
-    box.appendChild(r);
+    box.appendChild(card);
   }
 }
 async function ordersRefresh() {
@@ -1294,6 +1362,7 @@ async function aiAskPos(o, auto) {
     let v = &#x27;&#x27;;
     try { v = (XK_HOST.querySelector(&#x27;.view.on&#x27;) || {}).id || &#x27;&#x27;; } catch (err) { v = &#x27;&#x27;; }
     if (v !== &#x27;view-chart&#x27; &amp;&amp; v !== &#x27;view-chat&#x27;) return false;
+    try { if (!XK_HOST.getElementById(&#x27;trade&#x27;).hidden) return false; } catch (err) { /* bỏ qua */ }   // đang đặt lệnh: để sau
   }
   const w = o.watch || {}, warn = w.warn;
   const desc = &#x27;#&#x27; + o.ticket + &#x27; &#x27; + o.type + &#x27; &#x27; + Number(o.volume).toFixed(2) + &#x27; lot &#x27; + o.symbol + &#x27; vào &#x27; + o.price_open +
@@ -1448,6 +1517,7 @@ async function aiFeedPoll(startup) {
 // 📋 Điền kế hoạch AI vào khung Đặt lệnh: hướng, loại lệnh (thị trường / chờ), giá, SL, TP1
 function ordFillFromAI(plan, now) {
   const side = String(plan.bias || &#x27;&#x27;).toUpperCase(), entry = Number(plan.entry), sl = Number(plan.sl);
+  ordSetSide(side);
   const tp = (Array.isArray(plan.tp) ? plan.tp : [plan.tp]).map(Number).find(x =&gt; x &gt; 0) || 0;
   const px = ordChartPrice() || Number(now) || entry;
   let kind = &#x27;market&#x27;;
@@ -1458,8 +1528,8 @@ function ordFillFromAI(plan, now) {
   $(&#x27;ordSl&#x27;).value = String(sl);
   $(&#x27;ordTp&#x27;).value = tp ? String(tp) : &#x27;&#x27;;
   for (const id of [&#x27;ordSl&#x27;, &#x27;ordTp&#x27;, &#x27;ordPx&#x27;]) $(id).dispatchEvent(new Event(&#x27;input&#x27;));
-  ordSay(&#x27;Đã điền theo AI: &#x27; + side + (kind === &#x27;market&#x27; ? &#x27; thị trường&#x27; : &#x27; &#x27; + kind.toUpperCase() + &#x27; &#x27; + entry) + &#x27; · SL &#x27; + sl + &#x27; · TP &#x27; + (tp || &#x27;—&#x27;) +
-    &#x27;. Kiểm tra lot (🧮 Tính lot theo SL), rồi bấm &#x27; + side + &#x27; hai lần để gửi.&#x27;, &#x27;ok&#x27;);
+  ordSay(&#x27;Đã điền theo AI: &#x27; + (side === &#x27;BUY&#x27; ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + (kind === &#x27;market&#x27; ? &#x27; thị trường&#x27; : &#x27; &#x27; + kind.toUpperCase() + &#x27; &#x27; + entry) + &#x27; · SL &#x27; + sl + &#x27; · TP &#x27; + (tp || &#x27;—&#x27;) +
+    &#x27;. Kiểm tra số lô (🧮 Tính lô theo SL), rồi bấm nút &#x27; + (side === &#x27;BUY&#x27; ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + &#x27; bên dưới để gửi.&#x27;, &#x27;ok&#x27;);
   try { $(side === &#x27;BUY&#x27; ? &#x27;ordBuy&#x27; : &#x27;ordSell&#x27;).scrollIntoView({ block: &#x27;nearest&#x27; }); } catch (err) { /* bỏ qua */ }
 }
 
@@ -1592,58 +1662,5 @@ function start(st) {
   if (!XK_APP) loadDemo();                       // bản artifact: dữ liệu mô phỏng
   else if (!xkLoadBars()) { updateInfo(); say(&#x27;Chưa có nến. Bấm Nạp file để nạp CSV, hoặc Demo.&#x27;); }
   tdAutoStart();                                  // đã có khoá Twelve Data: tự tải nến thật
-}
-
-/* ===== Phóng to: khung biểu đồ lấp kín màn hình (chỉ trong app). Trang app ẩn thanh chọn, nút nằm ở góc phải thanh trên. ===== */
-let XK_FULL = false;
-function setFullBtn() {
-  const bt = $(&#x27;bFull&#x27;);
-  if (!bt) return;
-  setIcon(bt, XK_FULL ? &#x27;shrink&#x27; : &#x27;expand&#x27;);
-  const label = XK_FULL ? &#x27;Thu nhỏ biểu đồ&#x27; : &#x27;Phóng to biểu đồ&#x27;;
-  bt.title = label;
-  bt.setAttribute(&#x27;aria-label&#x27;, label);
-}
-function toggleFull() {
-  if (!XK_APP || window.parent === window) return;
-  window.parent.postMessage({ type: &#x27;xk-full&#x27;, on: !XK_FULL }, &#x27;*&#x27;);
-}
-window.addEventListener(&#x27;message&#x27;, e =&gt; {
-  if (e.source !== window.parent || !e.data || e.data.type !== &#x27;xk-full&#x27;) return;
-  XK_FULL = !!e.data.on;
-  setFullBtn();
-});
-
-/* ===== Cầu nối live: app Android nạp nến qua WebView (XauChartActivity.kt) ===== */
-const XK_APP = !!window.XiKeLive;                 // true khi trang chạy trong app; bản artifact thì false
-const XK_STORE = &#x27;xau-chart-bars-v1&#x27;;             // nến đã nhận, lưu trong máy để mở app vẫn có biểu đồ
-const XK_KEEP = 6000;                             // số nến tối đa giữ lại
-
-function xkBarFrom(o) {
-  if (!o || typeof o !== &#x27;object&#x27;) return null;
-  const b = { t: Math.floor(Number(o.t)), o: Number(o.o), h: Number(o.h), l: Number(o.l), c: Number(o.c), v: Number(o.v) || 0 };
-  if (![b.t, b.o, b.h, b.l, b.c].every(Number.isFinite)) return null;
-  b.h = Math.max(b.h, b.o, b.c);
-  b.l = Math.min(b.l, b.o, b.c);
-  return b;
-}
-
-let XK_SAVE_LAZY = false, xkSavedAt = 0;
-function xkSaveBars() {
-  if (!XK_APP) return;
-  if (XK_SAVE_LAZY &amp;&amp; Date.now() - xkSavedAt &lt; 30000) return;
-  xkSavedAt = Date.now();
-  try { localStorage.setItem(XK_STORE, JSON.stringify({ sec: baseSec, name: baseName, bars: BASE.slice(-XK_KEEP) })); }
-  catch (err) { /* hết bộ nhớ: biểu đồ vẫn chạy, chỉ không lưu được */ }
-}
-
-function xkLoadBars() {
-  try {
-    const v = JSON.parse(localStorage.getItem(XK_STORE) || &#x27;null&#x27;);
-    const bars = v &amp;&amp; Array.isArray(v.bars) ? v.bars.map(xkBarFrom).filter(Boolean) : [];
-    if (!bars.length) return false;
-    setBase(bars, v.name || &#x27;Live XAUUSD&#x27;);
-    return hasData;
-  } catch (err) { return false; }
 }
 

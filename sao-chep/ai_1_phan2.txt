@@ -1,3 +1,68 @@
+function applyState(st) {
+  if (!st || typeof st !== &#x27;object&#x27;) return;
+  if (TFS.some(t =&gt; t.id === st.tf)) S.tf = st.tf;
+  if (typeof st.showBlock === &#x27;boolean&#x27;) S.showBlock = st.showBlock;
+  S.tz = clampInt(st.tz, -12, 14, S.tz);
+  if (Array.isArray(st.drawings)) S.drawings = st.drawings;
+  if (Array.isArray(st.inds)) S.inds = sanitizeInds(st.inds);
+}
+&lt;/script&gt;
+&lt;script id=&quot;app-js&quot;&gt;
+/* ===== Giao diện, vẽ và sự kiện ===== */
+// Các ô kết nối (nguồn dữ liệu, tài khoản MT5) nằm ở tab Cài đặt của trang app: tìm thêm ở trang cha
+const XK_HOST = (() =&gt; { try { return window.parent !== window &amp;&amp; window.parent.document ? window.parent.document : null; } catch (err) { return null; } })();
+const $ = id =&gt; document.getElementById(id) || (XK_HOST ? XK_HOST.getElementById(id) : null);
+const DEMO_LABEL = &#x27;Demo (mô phỏng, không phải giá thật)&#x27;;
+const LS_KEY = &#x27;xau-chart-drawings-v1&#x27;;
+const IND_KEY = &#x27;xau-chart-indicators-v2&#x27;;
+const COL = {
+  bg: &#x27;#0f1115&#x27;, panel: &#x27;#0f1115&#x27;, line: &#x27;#1c2027&#x27;, text: &#x27;#d1d4dc&#x27;, muted: &#x27;#787b86&#x27;,
+  accent: &#x27;#2962ff&#x27;, up: &#x27;#089981&#x27;, down: &#x27;#f23645&#x27;,
+  fan: &#x27;#9598a1&#x27;, hline: &#x27;#2962ff&#x27;, levels: &#x27;#7e57c2&#x27;,
+  zoneUp: &#x27;rgba(8,153,129,0.14)&#x27;, zoneDn: &#x27;rgba(242,54,69,0.14)&#x27;,
+  volUp: &#x27;rgba(8,153,129,0.45)&#x27;, volDn: &#x27;rgba(242,54,69,0.45)&#x27;,
+  grid: &#x27;rgba(120,123,134,0.45)&#x27;, cross: &#x27;#9598a1&#x27;, box: &#x27;#363a45&#x27;,
+  axis: &#x27;#b2b5be&#x27;, border: &#x27;#2a2e39&#x27;
+};
+const FONT = {
+  num: &#x27;-apple-system, BlinkMacSystemFont, &quot;Trebuchet MS&quot;, Roboto, Ubuntu, sans-serif&#x27;,
+  ui: &#x27;-apple-system, BlinkMacSystemFont, &quot;Trebuchet MS&quot;, Roboto, Ubuntu, sans-serif&#x27;
+};
+const GROUPS = [[&#x27;all&#x27;, &#x27;Tất cả&#x27;], [&#x27;trend&#x27;, &#x27;Trên giá&#x27;], [&#x27;osc&#x27;, &#x27;Dao động&#x27;]];
+const ICONS = {
+  plus: &#x27;&lt;path d=&quot;M12 5v14M5 12h14&quot;/&gt;&#x27;,
+  eye: &#x27;&lt;path d=&quot;M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z&quot;/&gt;&lt;circle cx=&quot;12&quot; cy=&quot;12&quot; r=&quot;3&quot;/&gt;&#x27;,
+  eyeO: &#x27;&lt;path d=&quot;M3 3l18 18&quot;/&gt;&lt;path d=&quot;M10.6 6.1A9.8 9.8 0 0 1 12 6c6.5 0 10 6 10 6a17 17 0 0 1-3.2 3.9&quot;/&gt;&lt;path d=&quot;M6.6 6.6A17 17 0 0 0 2 12s3.5 6 10 6a9.8 9.8 0 0 0 5.4-1.6&quot;/&gt;&#x27;,
+  sliders: &#x27;&lt;path d=&quot;M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1&quot;/&gt;&lt;circle cx=&quot;15&quot; cy=&quot;6&quot; r=&quot;2&quot;/&gt;&lt;circle cx=&quot;9&quot; cy=&quot;12&quot; r=&quot;2&quot;/&gt;&lt;circle cx=&quot;17&quot; cy=&quot;18&quot; r=&quot;2&quot;/&gt;&#x27;,
+  x: &#x27;&lt;path d=&quot;M6 6l12 12M18 6L6 18&quot;/&gt;&#x27;,
+  back: &#x27;&lt;path d=&quot;M15 6l-6 6 6 6&quot;/&gt;&#x27;,
+  close: &#x27;&lt;path d=&quot;M6 6l12 12M18 6L6 18&quot;/&gt;&#x27;,
+  expand: &#x27;&lt;path d=&quot;M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5&quot;/&gt;&#x27;,
+  shrink: &#x27;&lt;path d=&quot;M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5&quot;/&gt;&#x27;,
+  candle: &#x27;&lt;path d=&quot;M7 3v18M17 3v18&quot;/&gt;&lt;rect x=&quot;5&quot; y=&quot;7&quot; width=&quot;4&quot; height=&quot;9&quot; fill=&quot;currentColor&quot;/&gt;&lt;rect x=&quot;15&quot; y=&quot;9&quot; width=&quot;4&quot; height=&quot;7&quot;/&gt;&#x27;,
+  vcandle: &#x27;&lt;path d=&quot;M6 3v18M16 3v18&quot;/&gt;&lt;rect x=&quot;4.8&quot; y=&quot;7&quot; width=&quot;2.4&quot; height=&quot;9&quot; fill=&quot;currentColor&quot;/&gt;&lt;rect x=&quot;12&quot; y=&quot;9&quot; width=&quot;8&quot; height=&quot;7&quot;/&gt;&#x27;,
+  cursor: &#x27;&lt;path d=&quot;M6 3l12 9-5.5 1.2L15 20l-2.4 1-2.6-6.6L6 18z&quot;/&gt;&#x27;,
+  trend: &#x27;&lt;path d=&quot;M5 19L19 5&quot;/&gt;&lt;circle cx=&quot;5&quot; cy=&quot;19&quot; r=&quot;1.8&quot;/&gt;&lt;circle cx=&quot;19&quot; cy=&quot;5&quot; r=&quot;1.8&quot;/&gt;&#x27;,
+  hline: &#x27;&lt;path d=&quot;M2 12H22&quot;/&gt;&lt;circle cx=&quot;12&quot; cy=&quot;12&quot; r=&quot;2&quot;/&gt;&#x27;,
+  fan: &#x27;&lt;path d=&quot;M4 20L20 4M4 20L20 11M4 20L20 17M4 20L13 4&quot;/&gt;&lt;circle cx=&quot;4&quot; cy=&quot;20&quot; r=&quot;1.6&quot;/&gt;&#x27;,
+  trash: &#x27;&lt;path d=&quot;M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6&quot;/&gt;&#x27;
+};
+function setIcon(el, name) {
+  el.innerHTML = &#x27;&lt;svg viewBox=&quot;0 0 24 24&quot; width=&quot;18&quot; height=&quot;18&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;2&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot; aria-hidden=&quot;true&quot;&gt;&#x27; + ICONS[name] + &#x27;&lt;/svg&gt;&#x27;;
+}
+function iconBtn(name, label) {
+  const bt = document.createElement(&#x27;button&#x27;);
+  bt.type = &#x27;button&#x27;;
+  bt.className = &#x27;icon-btn&#x27;;
+  bt.title = label;
+  bt.setAttribute(&#x27;aria-label&#x27;, label);
+  setIcon(bt, name);
+  return bt;
+}
+
+let cv = null, cx = null, wrapEl = null, statusEl = null, DPR = 1, raf = 0, blockPat = null;
+let libGroup = &#x27;all&#x27;, libQuery = &#x27;&#x27;, editUid = null, legendKey = &#x27;&#x27;, indsVer = 0;
+
 let sayHold = 0;   // giữ thông báo quan trọng vài giây, dòng giá tick không đè lên
 function say(msg, holdMs) {
   if (!statusEl) return;
@@ -1705,9 +1770,28 @@ function bindUI() {
   $(&#x27;mtLoginBtn&#x27;).addEventListener(&#x27;click&#x27;, mtLoginClick);
   $(&#x27;mtLogoutBtn&#x27;).addEventListener(&#x27;click&#x27;, mtLogoutClick);
   $(&#x27;mtPass&#x27;).addEventListener(&#x27;keydown&#x27;, e =&gt; { if (e.key === &#x27;Enter&#x27;) mtLoginClick(); });
-  $(&#x27;ordEnable&#x27;).addEventListener(&#x27;change&#x27;, () =&gt; { ordSync(); if (acctLast.positions) acctRenderPos(acctLast.positions, (acctLast.account &amp;&amp; acctLast.account.currency) || &#x27;&#x27;); });
+  $(&#x27;ordEnable&#x27;).addEventListener(&#x27;change&#x27;, () =&gt; {
+    ordSync();
+    if ($(&#x27;posEnable&#x27;)) $(&#x27;posEnable&#x27;).checked = $(&#x27;ordEnable&#x27;).checked;
+    if (acctLast.positions) acctRenderPos(acctLast.positions, (acctLast.account &amp;&amp; acctLast.account.currency) || &#x27;&#x27;);
+    ordersRefresh();
+  });
+  if ($(&#x27;posEnable&#x27;)) $(&#x27;posEnable&#x27;).addEventListener(&#x27;change&#x27;, () =&gt; { $(&#x27;ordEnable&#x27;).checked = $(&#x27;posEnable&#x27;).checked; $(&#x27;ordEnable&#x27;).dispatchEvent(new Event(&#x27;change&#x27;)); });
   $(&#x27;ordBuy&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; ordClick(&#x27;BUY&#x27;));
   $(&#x27;ordSell&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; ordClick(&#x27;SELL&#x27;));
+  if ($(&#x27;trBuy&#x27;)) {
+    $(&#x27;trBuy&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; ordSetSide(&#x27;BUY&#x27;));
+    $(&#x27;trSell&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; ordSetSide(&#x27;SELL&#x27;));
+    for (const b of XK_HOST ? XK_HOST.querySelectorAll(&#x27;#trKind button&#x27;) : document.querySelectorAll(&#x27;#trKind button&#x27;)) {
+      b.addEventListener(&#x27;click&#x27;, () =&gt; { $(&#x27;ordKind&#x27;).value = b.dataset.kind; $(&#x27;ordKind&#x27;).dispatchEvent(new Event(&#x27;change&#x27;)); });
+    }
+    for (const [id, f, d] of [[&#x27;ordPxDn&#x27;, &#x27;ordPx&#x27;, -1], [&#x27;ordPxUp&#x27;, &#x27;ordPx&#x27;, 1], [&#x27;ordSlDn&#x27;, &#x27;ordSl&#x27;, -1], [&#x27;ordSlUp&#x27;, &#x27;ordSl&#x27;, 1], [&#x27;ordTpDn&#x27;, &#x27;ordTp&#x27;, -1], [&#x27;ordTpUp&#x27;, &#x27;ordTp&#x27;, 1]]) {
+      $(id).addEventListener(&#x27;click&#x27;, () =&gt; ordNudge(f, d));
+    }
+    for (const id of [&#x27;ordVol&#x27;, &#x27;ordSl&#x27;, &#x27;ordTp&#x27;, &#x27;ordPx&#x27;, &#x27;ordSym&#x27;]) $(id).addEventListener(&#x27;input&#x27;, ordSummary);
+    $(&#x27;ordKind&#x27;).addEventListener(&#x27;change&#x27;, () =&gt; { ordKindSeg(); ordSummary(); });
+    $(&#x27;ordSym&#x27;).addEventListener(&#x27;input&#x27;, () =&gt; { if ($(&#x27;trTitle&#x27;)) $(&#x27;trTitle&#x27;).textContent = (ordSide === &#x27;BUY&#x27; ? &#x27;Mua &#x27; : &#x27;Bán &#x27;) + ($(&#x27;ordSym&#x27;).value.trim() || &#x27;XAUUSD&#x27;); });
+  }
   for (const id of [&#x27;ordSym&#x27;, &#x27;ordVol&#x27;, &#x27;ordSl&#x27;, &#x27;ordTp&#x27;, &#x27;ordMax&#x27;, &#x27;ordNote&#x27;]) {
     $(id).addEventListener(&#x27;input&#x27;, () =&gt; { if (ordArm) { ordDisarm(); ordSay(&#x27;Đã đổi số liệu: bấm lại BUY hoặc SELL.&#x27;); } });
     $(id).addEventListener(&#x27;change&#x27;, ordStore);
@@ -1837,7 +1921,98 @@ function acctRenderGrid(acc, nLenh, c) {
 }
 function acctRenderPos(list, c) {
   acctRenderPosInto($(&#x27;acctPos&#x27;), list, c);
-  acctRenderPosInto($(&#x27;tradePos&#x27;), list, c);
+  const tp = $(&#x27;tradePos&#x27;);
+  if (!tp) return;
+  // Đang gõ SL/TP hoặc nút đang chờ Xác nhận: giữ nguyên thẻ (trừ khi danh sách lệnh đã đổi)
+  if (list &amp;&amp; (tp.querySelector(&#x27;.pos-edit&#x27;) || (posArm.btn &amp;&amp; tp.contains(posArm.btn)))) {
+    const shown = Array.from(tp.querySelectorAll(&#x27;[data-tk]&#x27;), x =&gt; x.dataset.tk).sort().join(&#x27;,&#x27;);
+    if (shown === list.map(o =&gt; String(o.ticket)).sort().join(&#x27;,&#x27;)) return;
+  }
+  posCardsInto(tp, list, c);
+}
+// Màn hình Vị thế: mỗi lệnh một thẻ (mã, hướng, lô, lãi/lỗ chữ to, giá vào → hiện tại, SL/TP, phân tích VPS, nút)
+function posCardsInto(box, list, c) {
+  box.textContent = &#x27;&#x27;;
+  if ($(&#x27;posNOpen&#x27;)) $(&#x27;posNOpen&#x27;).textContent = list &amp;&amp; list.length ? String(list.length) : &#x27;&#x27;;
+  if (!list) { acctEmpty(box, vpsConn() ? &#x27;Chưa đọc được lệnh từ VPS.&#x27; : &#x27;Chưa kết nối VPS: vào ⚙️ Cài đặt → 🏦 Tài khoản.&#x27;); return; }
+  if (!list.length) { acctEmpty(box, &#x27;Không có lệnh đang mở.&#x27;); return; }
+  for (const o of list) {
+    const card = document.createElement(&#x27;div&#x27;);
+    card.className = &#x27;pcard&#x27;;
+    card.dataset.tk = String(o.ticket);
+    const buy = o.type === &#x27;BUY&#x27;, pl = Number(o.profit) || 0;
+    const top = document.createElement(&#x27;div&#x27;);
+    top.className = &#x27;pc-top&#x27;;
+    const el = (cls, t) =&gt; { const x = document.createElement(&#x27;span&#x27;); x.className = cls; x.textContent = t; return x; };
+    const plEl = document.createElement(&#x27;b&#x27;);
+    plEl.className = &#x27;pc-pl &#x27; + (pl &lt; 0 ? &#x27;down&#x27; : &#x27;up&#x27;);
+    plEl.textContent = (pl &gt; 0 ? &#x27;+&#x27; : &#x27;&#x27;) + acctNum(pl, c);
+    top.append(el(&#x27;pc-sym&#x27;, o.symbol), el(&#x27;pc-side &#x27; + (buy ? &#x27;buy&#x27; : &#x27;sell&#x27;), buy ? &#x27;Mua&#x27; : &#x27;Bán&#x27;), el(&#x27;pc-lot&#x27;, Number(o.volume).toFixed(2) + &#x27; lô&#x27;), plEl);
+    const mid = document.createElement(&#x27;div&#x27;);
+    mid.className = &#x27;pc-mid&#x27;;
+    mid.innerHTML = &#x27;Giá vào &lt;b&gt;&lt;/b&gt; → hiện tại &lt;b&gt;&lt;/b&gt;&#x27;;
+    const bs = mid.querySelectorAll(&#x27;b&#x27;);
+    bs[0].textContent = o.price_open;
+    bs[1].textContent = o.price_current || &#x27;—&#x27;;
+    const sltp = document.createElement(&#x27;div&#x27;);
+    sltp.className = &#x27;pc-sltp&#x27;;
+    sltp.innerHTML = &#x27;&lt;span&gt;SL &lt;b&gt;&lt;/b&gt;&lt;/span&gt;&lt;span&gt;TP &lt;b&gt;&lt;/b&gt;&lt;/span&gt;&lt;span&gt;&lt;/span&gt;&#x27;;
+    const sb = sltp.querySelectorAll(&#x27;b&#x27;);
+    sb[0].textContent = Number(o.sl) ? o.sl : &#x27;—&#x27;;
+    sb[1].textContent = Number(o.tp) ? o.tp : &#x27;—&#x27;;
+    sltp.lastChild.textContent = &#x27;#&#x27; + o.ticket + (o.time ? &#x27; · &#x27; + acctWhen(o.time) : &#x27;&#x27;);
+    card.append(top, mid, sltp);
+    const wl = posWatchEl(o);
+    if (wl) card.appendChild(wl);
+    const tk = Number(o.ticket);
+    if ($(&#x27;ordEnable&#x27;).checked &amp;&amp; Number.isInteger(tk) &amp;&amp; tk &gt; 0) posActions(card, o, tk);
+    box.appendChild(card);
+  }
+}
+// Tóm tắt tài khoản trên cùng màn hình Vị thế
+function posSumRender(acc, c) {
+  if (!$(&#x27;psEq&#x27;)) return;
+  const put = (id, v, tone) =&gt; { const e = $(id); e.textContent = v; e.className = tone || &#x27;&#x27;; };
+  if (!acc) { for (const id of [&#x27;psEq&#x27;, &#x27;psBal&#x27;, &#x27;psPl&#x27;, &#x27;psMg&#x27;, &#x27;psFree&#x27;]) put(id, &#x27;—&#x27;); return; }
+  const pl = Number(acc.profit) || 0;
+  put(&#x27;psEq&#x27;, acctNum(acc.equity, c));
+  put(&#x27;psBal&#x27;, acctNum(acc.balance, c));
+  put(&#x27;psPl&#x27;, (pl &gt; 0 ? &#x27;+&#x27; : &#x27;&#x27;) + acctNum(pl, c), pl &lt; 0 ? &#x27;down&#x27; : pl &gt; 0 ? &#x27;up&#x27; : &#x27;&#x27;);
+  put(&#x27;psMg&#x27;, acctNum(acc.margin, c));
+  put(&#x27;psFree&#x27;, acctNum(acc.margin_free, c));
+}
+// Lịch sử lệnh đã đóng (màn hình Vị thế)
+function posHistRender(h, c) {
+  const box = $(&#x27;posHist&#x27;);
+  if (!box) return;
+  box.textContent = &#x27;&#x27;;
+  if (!h) return;
+  const list = Array.isArray(h.trades) ? h.trades : [];
+  const sum = document.createElement(&#x27;p&#x27;);
+  sum.className = &#x27;note&#x27; + (Number(h.net) &lt; 0 ? &#x27; err&#x27; : &#x27; ok&#x27;);
+  sum.textContent = h.count + &#x27; lệnh đã đóng trong &#x27; + ACCT_HIST_DAYS + &#x27; ngày · lãi/lỗ ròng &#x27; + acctNum(h.net, c);
+  box.appendChild(sum);
+  for (const t of list) {
+    const card = document.createElement(&#x27;div&#x27;);
+    card.className = &#x27;pcard&#x27;;
+    const buy = t.side === &#x27;BUY&#x27;, net = Number(t.net) || 0;
+    card.innerHTML = &#x27;&lt;div class=&quot;pc-top&quot;&gt;&lt;span class=&quot;pc-sym&quot;&gt;&lt;/span&gt;&lt;span class=&quot;pc-side&quot;&gt;&lt;/span&gt;&lt;span class=&quot;pc-lot&quot;&gt;&lt;/span&gt;&lt;b class=&quot;pc-pl&quot;&gt;&lt;/b&gt;&lt;/div&gt;&#x27; +
+      &#x27;&lt;div class=&quot;pc-mid&quot;&gt;Giá vào &lt;b&gt;&lt;/b&gt; → giá đóng &lt;b&gt;&lt;/b&gt;&lt;/div&gt;&lt;div class=&quot;pc-sltp&quot;&gt;&lt;span&gt;&lt;/span&gt;&lt;/div&gt;&#x27;;
+    card.querySelector(&#x27;.pc-sym&#x27;).textContent = t.symbol;
+    const sd = card.querySelector(&#x27;.pc-side&#x27;);
+    sd.className = &#x27;pc-side &#x27; + (buy ? &#x27;buy&#x27; : &#x27;sell&#x27;);
+    sd.textContent = buy ? &#x27;Mua&#x27; : &#x27;Bán&#x27;;
+    card.querySelector(&#x27;.pc-lot&#x27;).textContent = Number(t.volume).toFixed(2) + &#x27; lô&#x27;;
+    const pe = card.querySelector(&#x27;.pc-pl&#x27;);
+    pe.className = &#x27;pc-pl &#x27; + (net &lt; 0 ? &#x27;down&#x27; : &#x27;up&#x27;);
+    pe.textContent = (net &gt; 0 ? &#x27;+&#x27; : &#x27;&#x27;) + acctNum(net, c);
+    const bs = card.querySelectorAll(&#x27;.pc-mid b&#x27;);
+    bs[0].textContent = t.price_in;
+    bs[1].textContent = t.price_out;
+    card.querySelector(&#x27;.pc-sltp span&#x27;).textContent = &#x27;Đóng &#x27; + acctWhen(t.time_out);
+    box.appendChild(card);
+  }
+  if (!list.length) acctEmpty(box, &#x27;Không có lệnh đã đóng trong &#x27; + ACCT_HIST_DAYS + &#x27; ngày.&#x27;);
 }
 function acctRenderPosInto(box, list, c) {
   // Đang gõ SL/TP hoặc nút đang chờ bấm Xác nhận: giữ nguyên các dòng (trừ khi danh sách lệnh đã đổi)
@@ -1909,6 +2084,8 @@ async function acctRefresh() {
   acctRenderGrid(acc, list ? list.length : null, c);
   acctRenderPos(list, c);
   acctRenderHist(hist, c);
+  posSumRender(acc, c);
+  posHistRender(hist, c);
   Object.assign(acctLast, { health: suc, account: acc, positions: list, history: hist, at: Date.now() });
   if (!hong.length) acctMsg(&#x27;Đã kết nối · cập nhật &#x27; + acctClock());
   else acctMsg(kq[hong[0]].msg + &#x27; (&#x27; + hong.length + &#x27; cầu nối lỗi)&#x27;);
@@ -1924,7 +2101,7 @@ async function acctRefresh() {
 function acctWanted() {
   let appSettings = false;
   try { appSettings = !!(XK_HOST &amp;&amp; XK_HOST.getElementById(&#x27;view-settings&#x27;).classList.contains(&#x27;on&#x27;)); } catch (err) { appSettings = false; }
-  return appSettings || !$(&#x27;settings&#x27;).hidden || !$(&#x27;trade&#x27;).hidden;
+  return appSettings || posViewOn() || !$(&#x27;settings&#x27;).hidden || !$(&#x27;trade&#x27;).hidden;
 }
 function acctPanelChanged(open) {
   clearInterval(acctTimer);
