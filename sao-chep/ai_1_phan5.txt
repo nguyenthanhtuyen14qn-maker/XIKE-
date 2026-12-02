@@ -689,6 +689,16 @@ function closeTrade() {
   const w = fw();
   try { if (w) w.acctPanelChanged(w.acctWanted()); } catch (e) { /* bỏ qua */ }
 }
+// 🛡️ Mở mục Tự dời SL ở màn Vị thế (từ khung đặt lệnh, hoặc bấm dòng 🛡️ trên thẻ lệnh)
+function openTrail() {
+  if (!$("trade").hidden) closeTrade();
+  show("pos");
+  const open = document.querySelector('#posTabs button[data-pt="open"]');
+  if (open && !open.classList.contains("on")) open.click();
+  const box = $("trBox");
+  box.open = true;
+  setTimeout(() => box.scrollIntoView({ block: "start", behavior: "smooth" }), 60);
+}
 function toggleTrade() {
   if ($("trade").hidden) openTrade();
   else closeTrade();
@@ -2002,6 +2012,7 @@ function bind() {
   $("qBuy").addEventListener("click", () => openTrade("BUY"));
   $("qSell").addEventListener("click", () => openTrade("SELL"));
   $("trClose").addEventListener("click", closeTrade);
+  $("trLink").addEventListener("click", openTrail);
   $("trBack").addEventListener("click", closeTrade);
   // Vị thế: tab Mở / Đang chờ / Lịch sử
   for (const b of document.querySelectorAll("#posTabs button")) {
@@ -2009,6 +2020,7 @@ function bind() {
       for (const x of document.querySelectorAll("#posTabs button")) x.classList.toggle("on", x === b);
       for (const p of document.querySelectorAll("#view-pos .scroll > [data-pt]")) p.hidden = p.dataset.pt !== b.dataset.pt;
       $("posEnable").closest("label").hidden = b.dataset.pt === "hist";   // lịch sử không cần ô cho phép sửa/đóng
+      $("trBox").hidden = b.dataset.pt !== "open";
       if (b.dataset.pt === "hist") { try { fw().posHistLoad(true); } catch (e) { /* bỏ qua */ } }
     });
   }

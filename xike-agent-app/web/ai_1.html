@@ -505,6 +505,21 @@ input, textarea, select { background: var(--raised); border-color: var(--line); 
 #view-news .vchk { display: flex; align-items: center; gap: 10px; color: var(--text); font-size: 14px; }
 #view-news .vchk input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--accent); }
 .news-set .note { margin-top: 10px; }
+
+/* Tự dời SL ở màn Vị thế */
+.pos-trail { margin-bottom: 10px; padding: 0 14px 12px; border-radius: 14px; background: var(--card); }
+.pos-trail summary { padding: 13px 0 9px; color: var(--text); font-size: 14.5px; font-weight: 700; }
+.pos-trail[open] summary { margin-bottom: 2px; }
+.pos-trail .tr-on { margin: 8px 0 4px; }
+.pos-trail .tr-row { display: flex; gap: 8px; align-items: flex-end; margin-bottom: 4px; }
+.pos-trail .tr-f { font-size: 11.5px; }
+.pos-trail input { margin-top: 4px; padding: 9px 10px; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pos-trail .tr-calc { flex: 1 1 auto; min-height: 42px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font-size: 14px; font-weight: 700; }
+.pos-trail .note { margin: 8px 0 0; }
+.tr-link { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--raised); color: var(--text); font-size: 13.5px; font-weight: 600; text-align: left; }
+.tr-link span { color: var(--accent); }
+.tr-link i { margin-left: auto; color: var(--muted); font-style: normal; font-size: 13px; }
+.pos-watch .tr-line { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
 </style>
 </head>
 <body>
@@ -3966,6 +3981,7 @@ async function acctRefresh() {
   acctRenderHist(hist, c);
   posSumRender(acc, c);
   if (posHistShown()) posHistLoad(false);
+  trPreview();
   Object.assign(acctLast, { health: suc, account: acc, positions: list, history: hist, at: Date.now() });
   if (!hong.length) acctMsg(&#x27;Đã kết nối · cập nhật &#x27; + acctClock());
   else acctMsg(kq[hong[0]].msg + &#x27; (&#x27; + hong.length + &#x27; cầu nối lỗi)&#x27;);
@@ -4669,8 +4685,9 @@ function ordSync() {
   $(&#x27;ordBuy&#x27;).disabled = !on;
   $(&#x27;ordSell&#x27;).disabled = !on;
   if (!on) ordDisarm();
-  if (!$(&#x27;ordEnable&#x27;).checked &amp;&amp; !ordBusy) ordSay(&#x27;Đặt lệnh đang tắt: tích ô &quot;Cho phép đặt lệnh&quot; ở trên cùng khung này.&#x27;);
-  else if (on &amp;&amp; !ordArm) ordSay(&#x27;Nhập số lô và SL, rồi bấm nút &#x27; + (ordSide === &#x27;BUY&#x27; ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + &#x27; bên dưới để gửi.&#x27;);
+  const hint = (t) =&gt; { const el = $(&#x27;ordMsg&#x27;); el.textContent = t; el.className = &#x27;note ord-msg&#x27;; };   // chỉ trong khung đặt lệnh
+  if (!$(&#x27;ordEnable&#x27;).checked &amp;&amp; !ordBusy) hint(&#x27;Đặt lệnh đang tắt: tích ô &quot;Cho phép đặt lệnh&quot; ở trên cùng khung này.&#x27;);
+  else if (on &amp;&amp; !ordArm) hint(&#x27;Nhập số lô và SL, rồi bấm nút &#x27; + (ordSide === &#x27;BUY&#x27; ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + &#x27; bên dưới để gửi.&#x27;);
 }
 // Giá cuối trên biểu đồ, chỉ dùng khi đang nhận nến live (nến demo/file có thể lệch xa giá thật)
 function ordChartPrice() {
@@ -5387,7 +5404,10 @@ function posWatchEl(o) {
   }
   const tr = w.trail &amp;&amp; Array.isArray(w.trail.steps) ? w.trail.steps : [];
   if (tr.length) {
-    add(&#x27;🛡️ Tự dời SL: &#x27;, tr.map(st =&gt; (st.done ? &#x27;✓ &#x27; : &#x27;&#x27;) + &#x27;giá tới &#x27; + st.at + &#x27; → SL &#x27; + st.sl).join(&#x27; · &#x27;) + &#x27;.&#x27;);
+    add(&#x27;🛡️ Tự dời SL: &#x27;, tr.map(st =&gt; (st.done ? &#x27;✓ &#x27; : &#x27;&#x27;) + &#x27;giá tới &#x27; + st.at + &#x27; → SL &#x27; + st.sl).join(&#x27; · &#x27;) + &#x27;. Chỉnh ›&#x27;);
+    const ln = d.lastChild;
+    ln.classList.add(&#x27;tr-line&#x27;);
+    ln.addEventListener(&#x27;click&#x27;, (e) =&gt; { e.stopPropagation(); try { window.parent.openTrail(); } catch (err) { /* bỏ qua */ } });
   }
   if (Number.isFinite(w.tp_pct)) {
     if (!w.warn &amp;&amp; w.tp_pct &gt;= 70) d.classList.add(&#x27;tp&#x27;);
@@ -5617,9 +5637,22 @@ function trPreview() {
   const el = $(&#x27;trPreview&#x27;);
   if (!el) return;
   const t = trFromInputs();
+  // Có lệnh đang mở có SL và TP: xem trước đúng lệnh đó (SL ban đầu do VPS lưu)
+  const pos = (acctLast.positions || []).find(p =&gt; Number(p.sl) &amp;&amp; Number(p.tp));
+  if (pos) {
+    const entry = Number(pos.price_open), tp = Number(pos.tp);
+    const sl0 = Number(pos.watch &amp;&amp; pos.watch.trail &amp;&amp; pos.watch.trail.sl0) || Number(pos.sl);
+    const plan = trPlan(pos.type, entry, tp, sl0, t);
+    const pip = x =&gt; Math.abs(x).toFixed(2) + &#x27; giá ≈ &#x27; + Math.round(Math.abs(x) * 10) + &#x27; pip&#x27;;
+    el.textContent = &#x27;Xem trước cho lệnh #&#x27; + pos.ticket + &#x27; &#x27; + (pos.type === &#x27;BUY&#x27; ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + &#x27; &#x27; + Number(pos.volume).toFixed(2) + &#x27; lô vào &#x27; + entry +
+      &#x27; (SL ban đầu &#x27; + sl0 + &#x27; · TP &#x27; + tp + &#x27;): &#x27; + (plan.length ? plan.map(st =&gt; &#x27;giá tới &#x27; + st.at + &#x27; → SL &#x27; + st.sl +
+      (st.n === 1 ? &#x27; (rủi ro còn &#x27; + pip(entry - st.sl) + &#x27;)&#x27; : &#x27; (khoá lãi &#x27; + pip(st.sl - entry) + &#x27;)&#x27;)).join(&#x27;; &#x27;) : &#x27;không có bước nào áp dụng được&#x27;) +
+      (t.on ? &#x27;.&#x27; : &#x27;. (Chưa bật: tích ô ở trên rồi bấm Lưu.)&#x27;);
+    return;
+  }
   const sl = ordNum(&#x27;ordSl&#x27;), tp = ordNum(&#x27;ordTp&#x27;);
   const entry = $(&#x27;ordKind&#x27;).value === &#x27;market&#x27; ? ordChartPrice() : ordNum(&#x27;ordPx&#x27;);
-  if (!(sl &gt; 0) || !(tp &gt; 0) || !(entry &gt; 0)) { el.textContent = &#x27;Nhập SL và TP ở trên để xem trước các mức dời SL.&#x27;; return; }
+  if (!(sl &gt; 0) || !(tp &gt; 0) || !(entry &gt; 0)) { el.textContent = &#x27;Chưa có lệnh đang mở có SL và TP. Có lệnh thì phần này tự tính trước các mức dời SL của lệnh đó.&#x27;; return; }
   const side = sl &lt; entry ? &#x27;BUY&#x27; : &#x27;SELL&#x27;;
   const plan = trPlan(side, entry, tp, sl, t);
   if (!plan.length) { el.textContent = &#x27;SL/TP đang nhập chưa đúng phía của lệnh &#x27; + side + &#x27; (giá vào khoảng &#x27; + entry + &#x27;).&#x27;; return; }
@@ -5631,6 +5664,7 @@ function trRender() {
   if (!$(&#x27;trOn&#x27;) || !alCfg || !alCfg.trail) return;
   const t = alCfg.trail;
   $(&#x27;trSum&#x27;).textContent = trSummary(t);
+  if ($(&#x27;trSum2&#x27;)) $(&#x27;trSum2&#x27;).textContent = trSummary(t);
   if (trDirty) return;                    // đang sửa dở: không ghi đè chữ đang gõ
   $(&#x27;trOn&#x27;).checked = !!t.on;
   $(&#x27;trS1&#x27;).checked = !t.s1 || t.s1.on !== false;
@@ -5847,24 +5881,7 @@ else xkBoot();
     <button type="button" id="ordBuy" class="tr-confirm" disabled><b>Mua</b><small id="ordBuyPx">—</small></button>
     <button type="button" id="ordSell" class="tr-confirm" disabled hidden><b>Bán</b><small id="ordSellPx">—</small></button>
     <p class="note ord-msg" id="ordMsg">Đặt lệnh đang tắt.</p>
-    <details class="tr-more tr-trail" id="trBox">
-      <summary>🛡️ Tự dời SL <span id="trSum" class="tr-sum">đang tắt</span></summary>
-      <label class="tr-on"><input type="checkbox" id="trOn"> VPS tự dời SL cho mọi lệnh đang mở có SL và TP (chạy cả khi tắt app)</label>
-      <label class="tr-on"><input type="checkbox" id="trS1" checked> Bước 1: giảm rủi ro</label>
-      <div class="tr-row">
-        <label class="tr-f">Khi giá đi được (% quãng tới TP)<input id="trS1At" type="text" inputmode="decimal" value="50"></label>
-        <label class="tr-f">SL còn (% khoảng SL ban đầu, 0 = hoà vốn)<input id="trS1Sl" type="text" inputmode="decimal" value="50"></label>
-      </div>
-      <label class="tr-on"><input type="checkbox" id="trS2" checked> Bước 2: khoá lãi</label>
-      <div class="tr-row">
-        <label class="tr-f">Khi giá đi được (% quãng tới TP)<input id="trS2At" type="text" inputmode="decimal" value="66.7"></label>
-        <label class="tr-f">SL lên khoá lãi (% quãng tới TP)<input id="trS2Lock" type="text" inputmode="decimal" value="33.3"></label>
-      </div>
-      <div class="tr-row"><button type="button" id="trSave" class="tr-calc">💾 Lưu lên VPS</button></div>
-      <p class="note" id="trPreview"></p>
-      <p class="note" id="trMsg" hidden></p>
-      <p class="note">Mặc định: giá đi 1/2 quãng tới TP thì SL còn 1/2 khoảng ban đầu; đi 2/3 quãng thì SL lên khoá lãi 1/3 TP. SL chỉ được dời về phía an toàn, không bao giờ nới ra xa. Áp dụng cho cả lệnh đặt tay trên MT5.</p>
-    </details>
+    <button type="button" id="trLink" class="tr-link">🛡️ Tự dời SL <span id="trSum2">đang tắt</span><i>Chỉnh ›</i></button>
     <details class="tr-more">
       <summary>Tuỳ chọn</summary>
       <div class="tr-row">
@@ -5919,6 +5936,24 @@ else xkBoot();
   <div class="scroll">
     <label class="pos-en"><input type="checkbox" id="posEnable"> Cho phép sửa / đóng lệnh từ đây</label>
     <p class="note" id="posMsg" hidden></p>
+    <details class="tr-more tr-trail pos-trail" id="trBox">
+      <summary>🛡️ Tự dời SL <span id="trSum" class="tr-sum">đang tắt</span></summary>
+      <label class="tr-on"><input type="checkbox" id="trOn"> VPS tự dời SL cho mọi lệnh đang mở có SL và TP (chạy cả khi tắt app)</label>
+      <label class="tr-on"><input type="checkbox" id="trS1" checked> Bước 1: giảm rủi ro</label>
+      <div class="tr-row">
+        <label class="tr-f">Khi giá đi được (% quãng tới TP)<input id="trS1At" type="text" inputmode="decimal" value="50"></label>
+        <label class="tr-f">SL còn (% khoảng SL ban đầu, 0 = hoà vốn)<input id="trS1Sl" type="text" inputmode="decimal" value="50"></label>
+      </div>
+      <label class="tr-on"><input type="checkbox" id="trS2" checked> Bước 2: khoá lãi</label>
+      <div class="tr-row">
+        <label class="tr-f">Khi giá đi được (% quãng tới TP)<input id="trS2At" type="text" inputmode="decimal" value="66.7"></label>
+        <label class="tr-f">SL lên khoá lãi (% quãng tới TP)<input id="trS2Lock" type="text" inputmode="decimal" value="33.3"></label>
+      </div>
+      <div class="tr-row"><button type="button" id="trSave" class="tr-calc">💾 Lưu lên VPS</button></div>
+      <p class="note" id="trPreview"></p>
+      <p class="note" id="trMsg" hidden></p>
+      <p class="note">Mặc định: giá đi 1/2 quãng tới TP thì SL còn 1/2 khoảng ban đầu; đi 2/3 quãng thì SL lên khoá lãi 1/3 TP. SL chỉ được dời về phía an toàn, không bao giờ nới ra xa. Áp dụng cho mọi lệnh đang mở có SL và TP, kể cả lệnh đặt tay trên MT5. VPS làm cả khi tắt app.</p>
+    </details>
     <div class="pos-list" id="tradePos" data-pt="open"></div>
     <div class="pos-list" id="tradeOrders" data-pt="pend" hidden></div>
     <div class="pos-list" id="posHistPane" data-pt="hist" hidden>
@@ -6649,6 +6684,16 @@ function closeTrade() {
   $("trBack").hidden = true;
   const w = fw();
   try { if (w) w.acctPanelChanged(w.acctWanted()); } catch (e) { /* bỏ qua */ }
+}
+// 🛡️ Mở mục Tự dời SL ở màn Vị thế (từ khung đặt lệnh, hoặc bấm dòng 🛡️ trên thẻ lệnh)
+function openTrail() {
+  if (!$("trade").hidden) closeTrade();
+  show("pos");
+  const open = document.querySelector('#posTabs button[data-pt="open"]');
+  if (open && !open.classList.contains("on")) open.click();
+  const box = $("trBox");
+  box.open = true;
+  setTimeout(() => box.scrollIntoView({ block: "start", behavior: "smooth" }), 60);
 }
 function toggleTrade() {
   if ($("trade").hidden) openTrade();
@@ -7963,6 +8008,7 @@ function bind() {
   $("qBuy").addEventListener("click", () => openTrade("BUY"));
   $("qSell").addEventListener("click", () => openTrade("SELL"));
   $("trClose").addEventListener("click", closeTrade);
+  $("trLink").addEventListener("click", openTrail);
   $("trBack").addEventListener("click", closeTrade);
   // Vị thế: tab Mở / Đang chờ / Lịch sử
   for (const b of document.querySelectorAll("#posTabs button")) {
@@ -7970,6 +8016,7 @@ function bind() {
       for (const x of document.querySelectorAll("#posTabs button")) x.classList.toggle("on", x === b);
       for (const p of document.querySelectorAll("#view-pos .scroll > [data-pt]")) p.hidden = p.dataset.pt !== b.dataset.pt;
       $("posEnable").closest("label").hidden = b.dataset.pt === "hist";   // lịch sử không cần ô cho phép sửa/đóng
+      $("trBox").hidden = b.dataset.pt !== "open";
       if (b.dataset.pt === "hist") { try { fw().posHistLoad(true); } catch (e) { /* bỏ qua */ } }
     });
   }
