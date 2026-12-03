@@ -2,6 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
+<meta name="xike-build" content="2026-12-03T09:44:02Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <style>
@@ -60,6 +61,17 @@ button { cursor: pointer; }
   background: transparent; color: var(--muted); font-weight: 600; font-size: 14px;
 }
 .nav button.on { background: var(--surface); color: var(--gold); box-shadow: inset 0 0 0 1px var(--line); }
+
+/* Cập nhật app: chấm đỏ ở Cài đặt khi có bản mới */
+#nav-settings { position: relative; }
+#nav-settings.has-upd::after { content: ""; position: absolute; top: 6px; left: calc(50% + 9px); width: 8px; height: 8px; border-radius: 50%; background: var(--bad); }
+#view-settings .set-tabs button.has-upd::after { content: " ●"; color: var(--bad); font-size: 10px; }
+.upd-list { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 8px; }
+.upd-list li { background: var(--raised); border-radius: 12px; padding: 10px 12px; font-size: 14px; }
+.upd-list .sub { display: block; margin-top: 3px; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.upd-list .sub.new { color: var(--gold); }
+#updCard .btn.block { margin-top: 10px; }
+#updCard .hint.tail { margin: 12px 0 0; }
 
 .view { display: none; flex: 1; min-height: 0; flex-direction: column; }
 .view.on { display: flex; }
@@ -6370,6 +6382,19 @@ else xkBoot();
     </div>
     </div>
 
+    <div class="set-pane" data-pane="update" hidden>
+    <div id="updCard" class="card">
+      <h2>Cập nhật app</h2>
+      <p class="hint">Tải bản mới của AI Cloud và Nhật Ký thẳng từ GitHub, không cần chép code hay build lại APK. Nhật ký, cài đặt, khoá và lịch sử chat giữ nguyên.</p>
+      <ul id="updList" class="upd-list"></ul>
+      <button id="updCheck" type="button" class="btn block">🔍 Kiểm tra bản mới</button>
+      <button id="updApply" type="button" class="btn gold block" hidden>⬇️ Cập nhật ngay</button>
+      <p id="updMsg" class="note" hidden></p>
+      <p class="hint tail">Bản mới bị lỗi, không vào được trang này: nhấn giữ chữ 🧠 AI Cloud ở thanh trên cùng → Quay về bản cài sẵn.</p>
+      <button id="updReset" type="button" class="btn block" hidden>↩️ Quay về bản cài sẵn trong APK</button>
+    </div>
+    </div>
+
     <div class="set-pane" data-pane="sql" hidden>
     <div id="sqlCard" class="card">
       <h2>SQL tạo bảng Supabase</h2>
@@ -6388,6 +6413,7 @@ else xkBoot();
     <button type="button" data-set="keys">🔑 Khoá AI</button>
     <button type="button" data-set="check">🔍 Kiểm tra</button>
     <button type="button" data-set="sql">🗄️ SQL</button>
+    <button type="button" data-set="update">⬇️ Cập nhật</button>
   </div>
 </section>
 
@@ -6676,7 +6702,7 @@ const VIEWS = ["chart", "pos", "chat", "news", "settings"];
 let current = "chat";
 
 // Tab Cài đặt chia 4 mục: Dữ liệu, Tài khoản, Cảnh báo, Khoá AI. Nhớ mục đang mở.
-const SET_TABS = ["data", "acct", "alert", "rules", "keys", "check", "sql"], SET_KEY = "xike-set-tab";
+const SET_TABS = ["data", "acct", "alert", "rules", "keys", "check", "sql", "update"], SET_KEY = "xike-set-tab";
 function setTab(name) {
   if (!SET_TABS.includes(name)) name = "data";
   for (const p of document.querySelectorAll("#view-settings .set-pane")) p.hidden = p.dataset.pane !== name;
@@ -6686,6 +6712,9 @@ function setTab(name) {
   if (sc) sc.scrollTop = 0;
   if (name === "alert") { try { const f = fw(); if (f && typeof f.aiLoad === "function") f.aiLoad(); } catch (e) { /* bỏ qua */ } }
   if (name === "rules" && !rulesLoaded) loadRules();
+  if (name === "update") updOpen();
+  const chip = document.querySelector('#view-settings .set-tabs button[data-set="' + name + '"]');
+  if (chip && chip.scrollIntoView) chip.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 function openSettings(tab) {
   if (tab) setTab(tab);
@@ -6868,6 +6897,133 @@ function xkAuth(reason) {
     try { location.href = "aixike://auth?id=" + id + "&reason=" + encodeURIComponent(String(reason || "").slice(0, 80)); }
     catch (e) { finish("nosupport"); }
   });
+}
+
+// ⬇️ Cập nhật app từ GitHub: MainActivity.kt bắt link aixike://update?do=...&id=..., chạy ở luồng nền
+// rồi trả lời qua window.__xkUpd({ id, state: started | done | error, pages, updated, err }).
+// App bản cũ không bắt link này: không ai trả lời "started" trong 2,5 giây → báo cần build lại APK một lần.
+const UPD_KEY = "xike-upd-last", UPD_EVERY = 6 * 3600e3;
+const UPD_NOSUP = "App này chưa có chức năng tự cập nhật. Chép MainActivity.kt mới vào project rồi build lại APK một lần; từ đó về sau chỉ cần bấm Cập nhật.";
+const updWait = {};
+let updLast = null, updBusy = false, updResetArm = 0;
+window.__xkUpd = function (r) {
+  const w = r && updWait[r.id];
+  if (w) w(r);
+};
+function xkUpdate(act) {
+  return new Promise((resolve) => {
+    const id = "u" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    let started = false, t1 = 0, t2 = 0;
+    const finish = (r) => { clearTimeout(t1); clearTimeout(t2); delete updWait[id]; resolve(r); };
+    updWait[id] = (r) => { if (r.state === "started") started = true; else finish(r); };
+    t1 = setTimeout(() => { if (!started) finish({ state: "nosupport" }); }, 2500);
+    t2 = setTimeout(() => finish({ state: "error", err: "Quá lâu không có phản hồi, thử lại" }), 120000);
+    const url = "aixike://update?do=" + act + "&id=" + id;
+    try { (window.__xkNav || ((u) => { location.href = u; }))(url); } catch (e) { finish({ state: "nosupport" }); }
+  });
+}
+function updBuild() {
+  const m = document.querySelector('meta[name="xike-build"]');
+  return m ? m.content : "";
+}
+function updTime(iso) {
+  const d = new Date(iso || "");
+  if (!iso || isNaN(d)) return "";
+  const z = (n) => String(n).padStart(2, "0");
+  return z(d.getDate()) + "/" + z(d.getMonth() + 1) + " " + z(d.getHours()) + ":" + z(d.getMinutes());
+}
+function updSay(text, kind) {
+  const m = $("updMsg");
+  m.hidden = !text;
+  m.textContent = text || "";
+  m.className = "note" + (kind ? " " + kind : "");
+}
+function updBadge(on) {
+  $("nav-settings").classList.toggle("has-upd", !!on);
+  const chip = document.querySelector('#view-settings .set-tabs button[data-set="update"]');
+  if (chip) chip.classList.toggle("has-upd", !!on);
+}
+// pages: [{ label, src: github | apk, build, sha, new, latest: { sha, date, msg, build } }]
+function updRender(pages) {
+  const ul = $("updList");
+  ul.textContent = "";
+  let anyNew = false, anyGh = false;
+  for (const p of pages) {
+    const li = document.createElement("li");
+    const b = document.createElement("b");
+    b.textContent = p.label;
+    const cur = document.createElement("span");
+    cur.className = "sub";
+    cur.textContent = (p.src === "github" ? "Đang chạy bản tải về" + (p.sha ? " " + String(p.sha).slice(0, 7) : "")
+      : p.src === "apk" ? "Đang chạy bản cài sẵn trong APK" : "Đang chạy") + (p.build ? " · build " + updTime(p.build) : "");
+    li.append(b, cur);
+    if (p.src === "github") anyGh = true;
+    if (p.latest) {
+      const nx = document.createElement("span");
+      nx.className = "sub" + (p.new ? " new" : "");
+      nx.textContent = p.new ? "Có bản mới " + String(p.latest.sha || "").slice(0, 7) + " · " + updTime(p.latest.date) + ": " + (p.latest.msg || "")
+        : "Đã là bản mới nhất";
+      li.appendChild(nx);
+      if (p.new) anyNew = true;
+    }
+    ul.appendChild(li);
+  }
+  $("updApply").hidden = !anyNew;
+  $("updReset").hidden = !anyGh;
+  updBadge(anyNew);
+}
+async function updOpen() {
+  if (updLast) { updRender(updLast); return; }
+  const r = await xkUpdate("info");
+  if (r.state === "done") { updRender(r.pages || []); return; }
+  updRender([{ label: "AI Cloud", src: "", build: updBuild() }]);
+  if (r.state === "nosupport") updSay(UPD_NOSUP, "err");
+}
+async function updCheck(silent) {
+  if (updBusy) return;
+  updBusy = true;
+  if (!silent) { updSay("Đang kiểm tra trên GitHub…"); $("updCheck").disabled = true; }
+  const r = await xkUpdate("check");
+  updBusy = false;
+  $("updCheck").disabled = false;
+  if (r.state === "nosupport") { if (!silent) updSay(UPD_NOSUP, "err"); return; }
+  if (r.state !== "done") { if (!silent) updSay(r.err || "Không kiểm tra được, thử lại", "err"); return; }
+  try { localStorage.setItem(UPD_KEY, String(Date.now())); } catch (e) { /* bỏ qua */ }
+  updLast = r.pages || [];
+  updRender(updLast);
+  const n = updLast.filter((p) => p.new).length;
+  if (!silent) updSay(n ? "Có bản mới. Bấm ⬇️ Cập nhật ngay." : "Bạn đang dùng bản mới nhất.", n ? "" : "ok");
+}
+async function updApply() {
+  if (updBusy) return;
+  updBusy = true;
+  $("updApply").disabled = true;
+  $("updCheck").disabled = true;
+  updSay("Đang tải bản mới từ GitHub (khoảng 0,5 MB)…");
+  const r = await xkUpdate("apply");
+  updBusy = false;
+  $("updApply").disabled = false;
+  $("updCheck").disabled = false;
+  if (r.state === "nosupport") { updSay(UPD_NOSUP, "err"); return; }
+  if (r.state !== "done") { updSay(r.err || "Không tải được, thử lại", "err"); return; }
+  updLast = null;
+  updRender(r.pages || []);
+  const done = r.updated || [];
+  updSay(done.length ? "Đã cập nhật " + done.join(", ") + ". Trang tự mở lại bản mới sau 1 giây…" : "Bạn đang dùng bản mới nhất.", "ok");
+}
+async function updReset() {
+  if (Date.now() - updResetArm > 4000) {
+    updResetArm = Date.now();
+    $("updReset").textContent = "Bấm lần nữa để quay về bản cài sẵn";
+    setTimeout(() => { $("updReset").textContent = "↩️ Quay về bản cài sẵn trong APK"; }, 4000);
+    return;
+  }
+  updResetArm = 0;
+  const r = await xkUpdate("reset");
+  if (r.state !== "done") { updSay(r.err || "Không quay về được", "err"); return; }
+  updLast = null;
+  updRender(r.pages || []);
+  updSay("Đã xoá bản tải về. Trang tự mở lại bản cài sẵn trong APK…", "ok");
 }
 
 // 📲 Bật/tắt thông báo hệ thống của app (AlertService.kt trong app Android).
@@ -8117,6 +8273,16 @@ function bind() {
   let lastTab = "data";
   try { lastTab = localStorage.getItem(SET_KEY) || "data"; } catch (e) { /* bỏ qua */ }
   setTab(lastTab);
+  $("updCheck").addEventListener("click", () => updCheck(false));
+  $("updApply").addEventListener("click", updApply);
+  $("updReset").addEventListener("click", updReset);
+  // Tự kiểm tra bản mới (tối đa 6 giờ một lần) khi chạy trong app: có bản mới thì hiện chấm đỏ ở Cài đặt
+  setTimeout(() => {
+    if (!window.AndroidBridge) return;
+    let last = 0;
+    try { last = Number(localStorage.getItem(UPD_KEY)) || 0; } catch (e) { /* bỏ qua */ }
+    if (Date.now() - last > UPD_EVERY) updCheck(true);
+  }, 6000);
   $("ordMt5").addEventListener("click", openMt5);
   $("actDraw").addEventListener("click", toggleDrawBar);
   syncDrawBtn();

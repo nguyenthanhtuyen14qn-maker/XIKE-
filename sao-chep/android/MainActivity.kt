@@ -1,6 +1,7 @@
 package com.example.aixike
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -28,12 +29,23 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.FileInputStream
+import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
+import java.net.URI
+import java.net.URLEncoder
+import java.net.UnknownHostException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 // Màu dùng chung với giao diện HTML
 private const val BG = "#0F172A"
@@ -54,6 +66,149 @@ private class PendingPick {
     var uri: Uri? = null
 }
 
+// ===== Tự cập nhật trang web =====
+// Tải bản mới của ai.html (AI Cloud) và index.html (Nhật Ký) từ GitHub (repo công khai của bạn),
+// chỉ khi người dùng bấm "Cập nhật". Bản tải về lưu trong bộ nhớ riêng của app, không cần build lại APK.
+private const val GH_REPO = "nguyenthanhtuyen14qn-maker/XIKE-"
+private const val GH_BRANCH = "claude/new-session-seevus"
+
+class WebPage(val name: String, val path: String, val label: String, val minBytes: Int)
+
+val WEB_PAGES = listOf(
+    WebPage("ai.html", "xike-agent-app/web/ai_1.html", "AI Cloud", 100_000),
+    WebPage("index.html", "xike-agent-app/web/nhat_ky.html", "Nhật Ký", 20_000)
+)
+
+// Bản mới nhất trên GitHub của một trang
+class Remote(val sha: String, val date: String, val msg: String, val build: String?)
+
+class WebUpdater(private val dir: File, private val asset: (String) -> String?) {
+    private val buildRe = Regex("""<meta name="xike-build" content="([0-9TZ:.-]{10,30})">""")
+    private val stateFile = File(dir, "phien_ban.json")
+
+    fun file(name: String) = File(dir, name)
+
+    fun stampOf(html: String?): String? = if (html == null) null else buildRe.find(html.take(4096))?.groupValues?.get(1)
+
+    private fun downloaded(name: String): String? {
+        val f = file(name)
+        if (!f.isFile || f.length() < 1000) return null
+        return try { f.readText(Charsets.UTF_8) } catch (e: Exception) { null }
+    }
+
+    // Chọn bản để chạy: bản tải về nếu mới bằng hoặc hơn bản cài sẵn trong APK (so dấu xike-build trong trang)
+    fun pick(name: String): Pair<String?, Boolean> {
+        val dl = downloaded(name) ?: return Pair(asset(name), false)
+        val a = asset(name) ?: return Pair(dl, true)
+        val sa = stampOf(a)
+        val sd = stampOf(dl)
+        return if (sa == null || (sd != null && sd >= sa)) Pair(dl, true) else Pair(a, false)
+    }
+
+    private fun state(): JSONObject = try { JSONObject(stateFile.readText(Charsets.UTF_8)) } catch (e: Exception) { JSONObject() }
+
+    fun info(p: WebPage): JSONObject {
+        val (html, fromGithub) = pick(p.name)
+        val o = JSONObject().put("name", p.name).put("label", p.label)
+            .put("src", if (fromGithub) "github" else "apk").put("build", stampOf(html) ?: "")
+        if (fromGithub) {
+            val st = state().optJSONObject(p.name) ?: JSONObject()
+            o.put("sha", st.optString("sha")).put("date", st.optString("date")).put("msg", st.optString("msg"))
+        }
+        return o
+    }
+
+    fun infoAll(): JSONArray {
+        val arr = JSONArray()
+        for (p in WEB_PAGES) arr.put(info(p))
+        return arr
+    }
+
+    private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+
+    private fun rawUrl(sha: String, path: String) = "https://raw.githubusercontent.com/$GH_REPO/$sha/$path"
+
+    // Tải một địa chỉ; range > 0 thì chỉ lấy ngần ấy byte đầu (đủ để đọc dấu xike-build)
+    private fun get(url: String, range: Int = 0): ByteArray {
+        val c = URI(url).toURL().openConnection() as HttpURLConnection
+        try {
+            c.connectTimeout = 15000
+            c.readTimeout = 30000
+            c.setRequestProperty("User-Agent", "AI-XIKE-app")
+            if (url.startsWith("https://api.github.com/")) c.setRequestProperty("Accept", "application/vnd.github+json")
+            if (range > 0) c.setRequestProperty("Range", "bytes=0-" + (range - 1))
+            val code = c.responseCode
+            if (code == 403 || code == 429) throw Exception("GitHub tạm giới hạn lượt kiểm tra, thử lại sau ít phút")
+            if (code == 404) throw Exception("Không thấy file trên GitHub")
+            if (code != 200 && code != 206) throw Exception("GitHub trả lỗi $code")
+            val out = ByteArrayOutputStream()
+            c.inputStream.use { inp ->
+                val buf = ByteArray(16384)
+                while (true) {
+                    val n = inp.read(buf)
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                    if (out.size() > 8_000_000) throw Exception("File quá lớn")
+                    if (range > 0 && out.size() >= range) break
+                }
+            }
+            return out.toByteArray()
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    fun latest(p: WebPage): Remote {
+        val api = "https://api.github.com/repos/$GH_REPO/commits?sha=" + enc(GH_BRANCH) + "&path=" + enc(p.path) + "&per_page=1"
+        val arr = JSONArray(String(get(api), Charsets.UTF_8))
+        if (arr.length() == 0) throw Exception("Không thấy " + p.label + " trên GitHub")
+        val c = arr.getJSONObject(0)
+        val sha = c.getString("sha")
+        if (!Regex("^[0-9a-f]{40}$").matches(sha)) throw Exception("Mã bản trên GitHub không hợp lệ")
+        val commit = c.getJSONObject("commit")
+        val msg = commit.optString("message").lineSequence().firstOrNull().orEmpty().take(160)
+        val date = commit.optJSONObject("committer")?.optString("date").orEmpty()
+        val head = String(get(rawUrl(sha, p.path), 4096), Charsets.UTF_8)
+        return Remote(sha, date, msg, stampOf(head))
+    }
+
+    fun isNewer(p: WebPage, r: Remote): Boolean {
+        val (html, fromGithub) = pick(p.name)
+        if (fromGithub && state().optJSONObject(p.name)?.optString("sha") == r.sha) return false
+        val cur = stampOf(html)
+        if (cur != null && r.build != null) return r.build > cur
+        return true
+    }
+
+    fun remoteJson(r: Remote): JSONObject =
+        JSONObject().put("sha", r.sha).put("date", r.date).put("msg", r.msg).put("build", r.build ?: "")
+
+    // Tải trọn trang, kiểm tra đủ và đúng rồi mới thay bản cũ (ghi file tạm rồi đổi tên)
+    fun apply(p: WebPage, r: Remote) {
+        val bytes = get(rawUrl(r.sha, p.path))
+        val html = String(bytes, Charsets.UTF_8)
+        if (bytes.size < p.minBytes || !html.contains("<html") || !html.trimEnd().endsWith("</html>"))
+            throw Exception(p.label + ": file tải về chưa đủ, thử lại")
+        dir.mkdirs()
+        val tmp = File(dir, p.name + ".tmp")
+        tmp.writeBytes(bytes)
+        val dst = file(p.name)
+        if (!tmp.renameTo(dst)) {
+            dst.delete()
+            if (!tmp.renameTo(dst)) throw Exception("Không lưu được " + p.label)
+        }
+        val st = state()
+        st.put(p.name, remoteJson(r))
+        stateFile.writeText(st.toString(), Charsets.UTF_8)
+    }
+
+    fun hasDownloaded(): Boolean = WEB_PAGES.any { file(it.name).isFile }
+
+    fun clear() {
+        dir.listFiles()?.forEach { it.delete() }
+    }
+}
+
 // Dùng Activity gốc của Android, không cần thư viện AndroidX, nên build được với mọi mẫu project
 class MainActivity : Activity() {
 
@@ -66,6 +221,13 @@ class MainActivity : Activity() {
 
     // Chỉ đọc và ghi trên luồng giao diện
     private var pendingPick: PendingPick? = null
+
+    private val updBusy = AtomicBoolean(false)
+    private val updater by lazy {
+        WebUpdater(File(filesDir, "web")) { name ->
+            try { assets.open(name).bufferedReader(Charsets.UTF_8).use { it.readText() } } catch (e: Exception) { null }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -117,6 +279,9 @@ class MainActivity : Activity() {
 
         tabJournal.setOnClickListener { showTab(false) }
         tabAi.setOnClickListener { showTab(true) }
+        // Nhấn giữ thanh tab: xem phiên bản trang, quay về bản cài sẵn nếu bản tải về bị lỗi
+        tabJournal.setOnLongClickListener { showVersionDialog(); true }
+        tabAi.setOnLongClickListener { showVersionDialog(); true }
         showTab(savedInstanceState?.getBoolean("showingAi") ?: false)
 
         if (Build.VERSION.SDK_INT >= 33) {
@@ -177,6 +342,11 @@ class MainActivity : Activity() {
                 // Khoá vân tay trước khi gửi lệnh: aixike://auth?id=...&reason=...
                 if (url.scheme == "aixike" && url.host == "auth") {
                     askBiometric(view, url.getQueryParameter("id") ?: "", url.getQueryParameter("reason") ?: "")
+                    return true
+                }
+                // Cập nhật trang từ GitHub: aixike://update?do=info|check|apply|reset&id=...
+                if (url.scheme == "aixike" && url.host == "update") {
+                    handleUpdate(view, url.getQueryParameter("do") ?: "", url.getQueryParameter("id") ?: "")
                     return true
                 }
                 // Ô "Hiện thông báo ngay trong app XIKE": aixike://alerts?on=1&topic=...&server=...
@@ -316,15 +486,135 @@ class MainActivity : Activity() {
         return pick.uri
     }
 
-    // Đọc trang HTML trong assets rồi nạp với địa chỉ https giả để trang chạy ổn định
+    // Nạp trang với địa chỉ https giả để trang chạy ổn định: bản tải từ GitHub nếu mới hơn, không thì bản trong assets
     private fun loadPage(view: WebView, name: String) {
-        val html = try {
-            assets.open(name).bufferedReader(Charsets.UTF_8).use { it.readText() }
-        } catch (e: Exception) {
-            "<html><body style='background:#0f172a;color:#fca5a5;font-family:sans-serif;padding:20px'>" +
-                "Thiếu file assets/$name. Hãy tạo file này trong thư mục app/src/main/assets/.</body></html>"
-        }
+        val html = updater.pick(name).first
+            ?: ("<html><body style='background:#0f172a;color:#fca5a5;font-family:sans-serif;padding:20px'>" +
+                "Thiếu file assets/$name. Hãy tạo file này trong thư mục app/src/main/assets/.</body></html>")
         view.loadDataWithBaseURL("https://aixike.local/", html, "text/html", "UTF-8", null)
+    }
+
+    private fun reloadPages(names: Collection<String>) {
+        if ("index.html" in names) loadPage(journalView, "index.html")
+        if ("ai.html" in names) loadPage(aiView, "ai.html")
+    }
+
+    // Trang hỏi qua link aixike://update; app trả lời bằng window.__xkUpd({ id, state, ... }).
+    // state: started (đang làm), done, error. Mạng chạy ở luồng nền.
+    private fun handleUpdate(view: WebView?, act: String, id: String) {
+        val safeId = id.replace(Regex("[^A-Za-z0-9_-]"), "").take(40)
+        val target = view ?: aiView
+        fun reply(o: JSONObject) {
+            o.put("id", safeId)
+            val json = o.toString().replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+            runOnUiThread { target.evaluateJavascript("window.__xkUpd && window.__xkUpd($json)", null) }
+        }
+        if (act == "info") {
+            reply(JSONObject().put("state", "done").put("pages", updater.infoAll()))
+            return
+        }
+        if (act != "check" && act != "apply" && act != "reset") return
+        if (!updBusy.compareAndSet(false, true)) {
+            reply(JSONObject().put("state", "error").put("err", "Đang cập nhật, chờ một chút"))
+            return
+        }
+        reply(JSONObject().put("state", "started"))
+        Thread {
+            try {
+                when (act) {
+                    "check" -> {
+                        val arr = JSONArray()
+                        for (p in WEB_PAGES) {
+                            val r = updater.latest(p)
+                            arr.put(updater.info(p).put("new", updater.isNewer(p, r)).put("latest", updater.remoteJson(r)))
+                        }
+                        reply(JSONObject().put("state", "done").put("pages", arr))
+                    }
+                    "apply" -> {
+                        val done = applyAll()
+                        reply(JSONObject().put("state", "done").put("updated", JSONArray(done.map { it.label }))
+                            .put("pages", updater.infoAll()))
+                        if (done.isNotEmpty()) runOnUiThread { aiView.postDelayed({ reloadPages(done.map { it.name }) }, 1500) }
+                    }
+                    "reset" -> {
+                        updater.clear()
+                        reply(JSONObject().put("state", "done").put("pages", updater.infoAll()))
+                        runOnUiThread { aiView.postDelayed({ reloadPages(WEB_PAGES.map { it.name }) }, 1200) }
+                    }
+                }
+            } catch (e: Exception) {
+                reply(JSONObject().put("state", "error").put("err", errText(e)))
+            } finally {
+                updBusy.set(false)
+            }
+        }.start()
+    }
+
+    // Tải mọi trang có bản mới hơn trên GitHub (chạy ở luồng nền); trả về các trang đã thay
+    private fun applyAll(): List<WebPage> {
+        val done = ArrayList<WebPage>()
+        for (p in WEB_PAGES) {
+            val r = updater.latest(p)
+            if (updater.isNewer(p, r)) {
+                updater.apply(p, r)
+                done.add(p)
+            }
+        }
+        return done
+    }
+
+    private fun errText(e: Exception): String = when (e) {
+        is UnknownHostException, is SocketTimeoutException -> "Không vào được GitHub, kiểm tra mạng rồi thử lại"
+        is org.json.JSONException -> "GitHub trả dữ liệu lạ, thử lại sau"
+        else -> e.message ?: "Lỗi mạng"
+    }.take(200)
+
+    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+
+    // Nút "Cập nhật từ GitHub" trong bảng phiên bản: không cần trang web, dùng được cả khi trang đang lỗi
+    private fun nativeUpdate() {
+        if (!updBusy.compareAndSet(false, true)) {
+            toast("Đang cập nhật, chờ một chút")
+            return
+        }
+        toast("Đang tải bản mới từ GitHub…")
+        Thread {
+            try {
+                val done = applyAll()
+                runOnUiThread {
+                    if (done.isEmpty()) {
+                        toast("Bạn đang dùng bản mới nhất")
+                    } else {
+                        toast("Đã cập nhật " + done.joinToString(", ") { it.label })
+                        reloadPages(done.map { it.name })
+                    }
+                }
+            } catch (e: Exception) {
+                val msg = errText(e)
+                runOnUiThread { toast(msg) }
+            } finally {
+                updBusy.set(false)
+            }
+        }.start()
+    }
+
+    // Nhấn giữ thanh tab: bảng phiên bản, kèm nút quay về bản cài sẵn trong APK (khi bản tải về bị lỗi)
+    private fun showVersionDialog() {
+        val text = WEB_PAGES.joinToString("\n\n") { p ->
+            val i = updater.info(p)
+            val build = i.optString("build").replace('T', ' ').removeSuffix("Z").take(16)
+            p.label + ": " + (if (i.optString("src") == "github") "bản tải từ GitHub " + i.optString("sha").take(7) else "bản cài sẵn trong APK") +
+                (if (build.isNotEmpty()) "\nbuild $build UTC" else "")
+        }
+        val b = AlertDialog.Builder(this).setTitle("Phiên bản trang XIKE").setMessage(text).setNegativeButton("Đóng", null)
+            .setNeutralButton("Cập nhật từ GitHub") { _, _ -> nativeUpdate() }
+        if (updater.hasDownloaded()) {
+            b.setPositiveButton("Quay về bản cài sẵn") { _, _ ->
+                updater.clear()
+                reloadPages(WEB_PAGES.map { it.name })
+            }
+        }
+        b.show()
     }
 
     // Nút quay lại: đóng ảnh phóng to hoặc hộp nhập trước, sau đó mới thu nhỏ app
