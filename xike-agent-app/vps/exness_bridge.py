@@ -389,7 +389,9 @@ def _route(b, route, args, body, allowed_by_key, max_lot, seen):
                            "price_in": _num(o.get("price")) if o else 0, "price_out": _num(dl.get("price")),
                            "net": round(net, 2), "time_out": int(_parse_time(dl.get("create_time")).timestamp())})
         trades.sort(key=lambda t: t["time_out"], reverse=True)
-        return 200, {"count": len(trades), "net": round(net_all, 2), "currency": st.get("currency", ""), "trades": trades[:50]}
+        limit = max(1, min(2000, int(_num(args.get("limit"), 50))))
+        return 200, {"count": len(trades), "net": round(net_all, 2), "currency": st.get("currency", ""),
+                     "trades": trades[:limit], "srv_offset": 0}
     if route == "candles":
         asked = str(args.get("symbol", "")).strip()
         sym = allowed_by_key.get(asked.lower(), "") if asked else next(iter(allowed_by_key.values()), "")

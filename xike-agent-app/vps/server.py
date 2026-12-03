@@ -6,7 +6,7 @@ Cổng (mọi cổng cần header X-Token, trừ OPTIONS):
   POST /logout            ngắt MT5
   GET  /account           số dư, vốn, ký quỹ
   GET  /positions         lệnh đang mở
-  GET  /history?days=7    lệnh đã đóng
+  GET  /history?days=7&limit=100   lệnh đã đóng (srv_offset: giờ server lệch UTC, giây)
   POST /order             đặt lệnh thị trường
   POST /close             đóng lệnh theo ticket
 
@@ -232,6 +232,36 @@ def positions():
     } for p in ps])
 
 
+OFF_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "gio_server.json")
+
+
+def srv_offset():
+    """Giờ MT5 trả về là giờ của server broker. Đo độ lệch so với UTC (giây) từ tick mới nhất.
+    Chỉ đo được khi thị trường đang chạy (tick trong 2 phút); lúc nghỉ dùng số đo lần trước."""
+    now = time.time()
+    for sym in sorted(ALLOWED):
+        try:
+            tk = mt5.symbol_info_tick(sym)
+        except Exception:
+            tk = None
+        if not tk or not tk.time:
+            continue
+        d = tk.time - now
+        off = int(round(d / 1800.0) * 1800)
+        if abs(off) <= 14 * 3600 and abs(d - off) < 120:
+            try:
+                with open(OFF_FILE, "w", encoding="utf-8") as f:
+                    json.dump({"offset": off, "at": int(now)}, f)
+            except OSError:
+                pass
+            return off
+    try:
+        with open(OFF_FILE, encoding="utf-8") as f:
+            return int(json.load(f)["offset"])
+    except Exception:
+        return None
+
+
 @app.get("/history")
 def history():
     if EXN:
@@ -240,10 +270,15 @@ def history():
         days = max(1, min(90, int(request.args.get("days", "7"))))
     except ValueError:
         days = 7
+    try:   # app cần đủ lệnh để làm thống kê; mặc định vẫn 100 lệnh gần nhất
+        limit = max(1, min(2000, int(request.args.get("limit", str(HIST_LIMIT)))))
+    except ValueError:
+        limit = HIST_LIMIT
     with LOCK:
         bad, a = need_account()
         if bad:
             return bad
+        off = srv_offset()
         end = datetime.now(timezone.utc) + timedelta(days=1)
         deals = mt5.history_deals_get(end - timedelta(days=days + 1), end) or ()
         # Lệnh (order) mở vị thế: lấy SL/TP lúc vào lệnh
@@ -285,7 +320,10 @@ def history():
             "sl": float(getattr(fo, "sl", 0) or 0), "tp": float(getattr(fo, "tp", 0) or 0),
         })
     trades.sort(key=lambda t: t["time_out"], reverse=True)
-    return ok({"count": len(trades), "net": round(net_all, 2), "currency": a.currency, "trades": trades[:HIST_LIMIT]})
+    out = {"count": len(trades), "net": round(net_all, 2), "currency": a.currency, "trades": trades[:limit]}
+    if off is not None:
+        out["srv_offset"] = off      # giờ trong trades = giờ UTC thật + srv_offset
+    return ok(out)
 
 
 TF_MT5 = {"M1": "TIMEFRAME_M1", "M5": "TIMEFRAME_M5", "M15": "TIMEFRAME_M15", "M30": "TIMEFRAME_M30",
