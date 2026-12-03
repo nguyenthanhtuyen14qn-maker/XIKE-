@@ -553,6 +553,10 @@ def order():
             return err(f"SL sai phía giá vào {price}")
         if tp and ((buy and tp <= price) or (not buy and tp >= price)):
             return err(f"TP sai phía giá vào {price}")
+        if GUARD is not None:                     # 🛡️ luật bảo vệ tài khoản (lỗ ngày, thua liên tiếp, rủi ro mỗi lệnh)
+            why = GUARD.check_order_locked(sym, buy, vol, price, sl, info)
+            if why:
+                return err(why, 403, guard=True)
         if kind == "market":
             req = {
                 "action": mt5.TRADE_ACTION_DEAL, "symbol": sym, "volume": vol,
@@ -661,6 +665,10 @@ def modify():
             return err(f"SL sai phía giá hiện tại {now}")
         if tp and ((is_buy and tp <= now) or (not is_buy and tp >= now)):
             return err(f"TP sai phía giá hiện tại {now}")
+        if GUARD is not None:
+            why = GUARD.check_modify_locked(p, sl, info)
+            if why:
+                return err(why, 403, guard=True)
         r = mt5.order_send({"action": mt5.TRADE_ACTION_SLTP, "symbol": p.symbol, "position": p.ticket,
                             "sl": round(sl, info.digits), "tp": round(tp, info.digits), "magic": MAGIC})
     if r is None or r.retcode != mt5.TRADE_RETCODE_DONE:
@@ -729,6 +737,39 @@ def alerts():
         return err(str(e) or "Dữ liệu cảnh báo không hợp lệ")
 
 
+GUARD = None                     # bao_ve.Guard: luật bảo vệ tài khoản (chế độ MT5)
+_OFF = [None, 0.0]
+
+
+def srv_offset_cached():
+    """Giờ server lệch UTC, đo lại mỗi 10 phút (người gọi đang giữ LOCK)."""
+    if _OFF[0] is None or time.time() - _OFF[1] > 600:
+        v = srv_offset()
+        if v is not None:
+            _OFF[0] = v
+        _OFF[1] = time.time()
+    return _OFF[0] or 0
+
+
+@app.route("/guard", methods=["GET", "POST"])
+def guard():
+    """🛡️ Bảo vệ tài khoản. GET: luật + tình hình hôm nay. POST: on, day_pct, streak, risk_pct, block (0 = tắt mức đó).
+    Siết luật có hiệu lực ngay; nới luật khi hôm nay đã thua / đang lỗ thì chờ tới ngày giao dịch sau."""
+    if GUARD is None:
+        return err("Bảo vệ tài khoản chỉ có ở chế độ MT5", 501)
+    with LOCK:
+        bad, _ = need_account()
+    if bad:
+        return bad
+    if request.method == "GET":
+        return ok(GUARD.status())
+    try:
+        st, msg = GUARD.update(body())
+    except (TypeError, ValueError) as e:
+        return err(str(e) or "Dữ liệu không hợp lệ")
+    return ok(dict(st, msg=msg))
+
+
 AI = None                        # ai_vps.VpsAI: AI tự phân tích trên VPS (chế độ MT5)
 
 
@@ -764,7 +805,7 @@ def ai_img(item_id):
 
 
 def main():
-    global EXN, ALERTS, AI
+    global EXN, ALERTS, AI, GUARD
     if len(TOKEN) < 24:
         raise SystemExit("Đặt biến XIKE_TOKEN dài ít nhất 24 ký tự trước khi chạy.")
     if MODE == "exness":
@@ -783,6 +824,12 @@ def main():
         ALERTS = canh_bao.Alerts(mt5, LOCK, sorted(ALLOWED), os.path.join(os.path.dirname(os.path.abspath(__file__)), "canh_bao.json"))
         ALERTS.start()
         print("Cảnh báo ntfy: kênh", ALERTS.cfg["topic"])
+        import bao_ve
+        GUARD = bao_ve.Guard(mt5, LOCK, os.path.join(os.path.dirname(os.path.abspath(__file__)), "bao_ve.json"),
+                             push=ALERTS.push, offset=srv_offset_cached)
+        GUARD.start()
+        g = GUARD.cfg
+        print("Bảo vệ tài khoản:", ("đang bật · lỗ ngày tối đa %g%% · thua liên tiếp %d · rủi ro mỗi lệnh %g%%" % (g["day_pct"], g["streak"], g["risk_pct"])) if g["on"] else "đang tắt")
         import ai_vps
         AI = ai_vps.VpsAI(mt5, LOCK, sorted(ALLOWED), os.path.dirname(os.path.abspath(__file__)), ALERTS)
         AI.start()

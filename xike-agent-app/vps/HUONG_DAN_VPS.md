@@ -137,6 +137,25 @@ VPS theo dõi mọi lệnh đang mở (kể cả lệnh đặt tay trên MT5), c
 
   Các mức % chỉnh được. SL chỉ được dời về phía an toàn, không bao giờ nới ra xa. SL ban đầu của từng lệnh lưu ở `tu_doi_sl.json`, nên VPS khởi động lại cũng không dời nhầm. MT5 từ chối (thị trường đóng, tắt Algo Trading) thì app báo một lần và VPS tự thử lại sau mỗi 30 giây.
 
+## 🛡️ Bảo vệ tài khoản: VPS từ chối lệnh vượt luật
+Chỉnh trong app: 💼 Vị thế → 🛡️ **Bảo vệ tài khoản** (hoặc dòng 🛡️ trong khung Đặt lệnh). Mặc định đang bật với các mức sau:
+- **Lỗ tối đa trong ngày 5%** số dư đầu ngày. Tính cả phần có thể mất:
+  - lệnh đã đóng hôm nay;
+  - lệnh đang mở và lệnh chờ, nếu chạm SL;
+  - lệnh mới, nếu chạm SL.
+
+  Vì vậy dù mọi lệnh cùng chạm SL, tổng lỗ cũng không vượt 5%. Lệnh làm vượt mức bị từ chối, kèm lot tối đa còn vào được.
+- **Rủi ro mỗi lệnh tối đa 2%** số dư (lệnh nếu chạm SL).
+- **Thua 3 lệnh liên tiếp** trong ngày thì nghỉ hết ngày. Lệnh lỗ rất nhỏ (dưới 0.1% số dư) coi như hoà vốn, không tính.
+- Tuỳ chọn: **không mở lệnh mới trong giờ cấm 18h–22h** giờ VN (mặc định tắt).
+
+Cách VPS áp dụng luật:
+- **Ngày giao dịch** tính từ 5h sáng tới 5h sáng hôm sau (giờ VN). Lỗ đã đóng chạm 5%, hoặc thua đủ số lệnh liên tiếp, thì VPS không nhận lệnh mới tới 5h sáng hôm sau và báo về điện thoại. Lỗ đã đóng quá 70% mức ngày thì VPS báo trước một lần.
+- **Nới SL ra xa** cũng bị kiểm tra như lệnh mới. Kéo SL về phía an toàn, đóng lệnh, đóng một phần thì luôn được.
+- **Đổi luật:** siết luật có hiệu lực ngay. Nới luật (tắt, tăng %, tăng số lệnh) chỉ có hiệu lực ngay khi hôm nay chưa thua lệnh nào và không có lệnh đang lỗ. Nếu không, phải chờ tới 5h sáng hôm sau. Đặt lại như cũ để huỷ việc nới. Đặt 0 để tắt từng mức.
+
+Luật lưu ở `bao_ve.json`. VPS chỉ chặn được lệnh gửi qua VPS (từ app, từ nút điền lệnh của AI). Lệnh đặt tay trong app MT5 thì không chặn được, nhưng vẫn được tính vào lỗ trong ngày.
+
 ## 🤖 AI trên VPS: tự chụp biểu đồ và phân tích, báo về điện thoại
 VPS tự làm, kể cả khi tắt app. Mỗi khi một nến của khung đã chọn (mặc định M15) đóng mà:
 - giá **vừa chạm EMA 34** hoặc **EMA 80** (nến trước chưa chạm), hoặc

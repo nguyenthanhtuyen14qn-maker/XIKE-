@@ -1,58 +1,3 @@
-<!-- VỊ THẾ: lệnh đang mở, lệnh chờ, lịch sử (kiểu Mitrade) -->
-<section id="view-pos" class="view">
-  <div class="pos-top">
-    <div class="pos-sum" id="posSum">
-      <div class="big"><span>Vốn (equity)</span><b id="psEq">—</b><em id="psPl"></em></div>
-      <div><span>Số dư</span><b id="psBal">—</b></div>
-      <div><span>Số dư khả dụng</span><b id="psFree">—</b></div>
-      <div><span>Ký quỹ</span><b id="psMg">—</b></div>
-      <div><span>Tỷ lệ ký quỹ</span><b id="psLvl">—</b></div>
-    </div>
-    <div class="ul-tabs pos-tabs" id="posTabs" role="tablist" aria-label="Loại lệnh">
-      <button type="button" data-pt="open" class="on">Mở<span id="posNOpen"></span></button>
-      <button type="button" data-pt="pend">Đang chờ xử lý<span id="posNPend"></span></button>
-      <button type="button" data-pt="hist">Lịch sử</button>
-    </div>
-  </div>
-  <div class="scroll">
-    <label class="pos-en"><input type="checkbox" id="posEnable"> Cho phép sửa / đóng lệnh từ đây</label>
-    <p class="note" id="posMsg" hidden></p>
-    <details class="tr-more tr-trail pos-trail" id="trBox">
-      <summary>🛡️ Tự dời SL <span id="trSum" class="tr-sum">đang tắt</span></summary>
-      <label class="tr-on"><input type="checkbox" id="trOn"> VPS tự dời SL cho mọi lệnh đang mở có SL và TP (chạy cả khi tắt app)</label>
-      <label class="tr-on"><input type="checkbox" id="trS1" checked> Bước 1: giảm rủi ro</label>
-      <div class="tr-row">
-        <label class="tr-f">Khi giá đi được (% quãng tới TP)<input id="trS1At" type="text" inputmode="decimal" value="50"></label>
-        <label class="tr-f">SL còn (% khoảng SL ban đầu, 0 = hoà vốn)<input id="trS1Sl" type="text" inputmode="decimal" value="50"></label>
-      </div>
-      <label class="tr-on"><input type="checkbox" id="trS2" checked> Bước 2: khoá lãi</label>
-      <div class="tr-row">
-        <label class="tr-f">Khi giá đi được (% quãng tới TP)<input id="trS2At" type="text" inputmode="decimal" value="66.7"></label>
-        <label class="tr-f">SL lên khoá lãi (% quãng tới TP)<input id="trS2Lock" type="text" inputmode="decimal" value="33.3"></label>
-      </div>
-      <div class="tr-row"><button type="button" id="trSave" class="tr-calc">💾 Lưu lên VPS</button></div>
-      <p class="note" id="trPreview"></p>
-      <p class="note" id="trMsg" hidden></p>
-      <p class="note">Mặc định: giá đi 1/2 quãng tới TP thì SL còn 1/2 khoảng ban đầu; đi 2/3 quãng thì SL lên khoá lãi 1/3 TP. SL chỉ được dời về phía an toàn, không bao giờ nới ra xa. Áp dụng cho mọi lệnh đang mở có SL và TP, kể cả lệnh đặt tay trên MT5. VPS làm cả khi tắt app.</p>
-    </details>
-    <div class="pos-list" id="tradePos" data-pt="open"></div>
-    <div class="pos-list" id="tradeOrders" data-pt="pend" hidden></div>
-    <div class="pos-list" id="posHistPane" data-pt="hist" hidden>
-      <div class="hist-filter" id="histDays" role="tablist" aria-label="Khoảng thời gian">
-        <button type="button" data-days="7">7 ngày</button>
-        <button type="button" data-days="30" class="on">30 ngày</button>
-        <button type="button" data-days="90">3 tháng</button>
-      </div>
-      <div class="pos-list" id="posHist"></div>
-    </div>
-  </div>
-  <!-- Chi tiết một lệnh đã đóng -->
-  <div class="hist-detail" id="histDetail" hidden>
-    <div class="hd-head"><button type="button" id="hdBack" class="hd-back" aria-label="Quay lại">‹</button><b id="hdTitle">Chi tiết lệnh</b></div>
-    <div class="scroll" id="hdBody"></div>
-  </div>
-</section>
-
 <!-- TIN TỨC KINH TẾ: lịch tin mạnh, đếm ngược, báo trước khi tin ra -->
 <section id="view-news" class="view">
   <div class="scroll">
@@ -773,6 +718,7 @@ function openTrade(side) {
       if (side) w.ordSetSide(side);
       w.ordPrices();
       w.acctPanelChanged(w.acctWanted());
+      if (w.gdLoad) w.gdLoad(true);
       if (!w.mtVps()) w.ordSay("Chưa kết nối VPS: vào ⚙️ Cài đặt → 🏦 Tài khoản, nhập địa chỉ VPS, token và đăng nhập MT5.", "err");
     }
   } catch (e) { /* khung chưa sẵn sàng */ }
@@ -790,6 +736,16 @@ function openTrail() {
   const open = document.querySelector('#posTabs button[data-pt="open"]');
   if (open && !open.classList.contains("on")) open.click();
   const box = $("trBox");
+  box.open = true;
+  setTimeout(() => box.scrollIntoView({ block: "start", behavior: "smooth" }), 60);
+}
+// 🛡️ Mở mục Bảo vệ tài khoản ở màn Vị thế
+function openGuard() {
+  if (!$("trade").hidden) closeTrade();
+  show("pos");
+  const open = document.querySelector('#posTabs button[data-pt="open"]');
+  if (open && !open.classList.contains("on")) open.click();
+  const box = $("gdBox");
   box.open = true;
   setTimeout(() => box.scrollIntoView({ block: "start", behavior: "smooth" }), 60);
 }
@@ -1214,8 +1170,113 @@ function verdictCard(v) {
     btn.addEventListener("click", () => { toggleSignals(false); fillOrderFromAI({ bias: p.bias, entry: p.entry, sl: p.sl, tp: [p.tp], by: 'Kết quả chỉ báo' }, p.entry); });
     card.appendChild(btn);
   }
+  card.appendChild(btSection(v.tf));
   card.appendChild(el("p", "vd-foot", "Tổng hợp tự động từ chỉ báo trên nến đã đóng, không chắc thắng. Bạn vẫn tự quyết, tự chọn lot và bấm gửi."));
   return card;
+}
+
+// 🧪 Kiểm tra Kết quả trên dữ liệu cũ. Khối kết quả giữ nguyên qua các lần làm mới bảng (20 giây một lần).
+let vdBt = { tf: "", busy: false, node: null };
+function btRerender() {
+  if ($("sigSheet").hidden) return;
+  const sh = $("sigSheet"), y = sh.scrollTop;
+  renderSignals();
+  sh.scrollTop = y;
+}
+function btSection(tf) {
+  if (vdBt.node && vdBt.tf === tf) return vdBt.node;
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  const box = el("div", "bt");
+  box.appendChild(el("b", "bt-title", "🧪 Kiểm tra trên dữ liệu cũ"));
+  box.appendChild(el("p", "bt-lead", "Nếu lần nào cũng làm theo Kết quả trên khung " + tf + " thì trên các nến đã qua thắng bao nhiêu, lời lỗ ra sao, so với vài cách làm khác."));
+  const b = el("button", "bt-run", "▶️ Chạy kiểm tra khung " + tf);
+  b.type = "button";
+  b.addEventListener("click", () => btRun(tf));
+  box.appendChild(b);
+  return box;
+}
+async function btRun(tf) {
+  if (vdBt.busy) return;
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  const wait = el("div", "bt");
+  wait.append(el("b", "bt-title", "🧪 Kiểm tra trên dữ liệu cũ"), el("p", "bt-lead", "Đang tải nến và tính lại Kết quả trên từng nến khung " + tf + "..."));
+  vdBt = { tf, busy: true, node: wait };
+  btRerender();
+  let node;
+  try {
+    const r = await fw().xkBacktest();
+    node = btResult(r);
+  } catch (e) {
+    node = el("div", "bt");
+    node.append(el("b", "bt-title", "🧪 Kiểm tra trên dữ liệu cũ"), el("p", "note err", (e && e.message) || "Lỗi không rõ."));
+    const again = el("button", "bt-run", "▶️ Thử lại");
+    again.type = "button";
+    again.addEventListener("click", () => { vdBt = { tf: "", busy: false, node: null }; btRun(tf); });
+    node.appendChild(again);
+  }
+  vdBt = { tf, busy: false, node };
+  btRerender();
+}
+function btResult(r) {
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  const m = r.main, R = (v) => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(1) + "R";
+  const box = el("div", "bt");
+  const head = el("div", "bt-head");
+  head.appendChild(el("b", "bt-title", "🧪 Kiểm tra trên dữ liệu cũ · " + r.label));
+  const re = el("button", "bt-re", "↻ Chạy lại");
+  re.type = "button";
+  re.addEventListener("click", () => { vdBt.busy = false; btRun(r.tf); });
+  head.appendChild(re);
+  box.appendChild(head);
+  box.appendChild(el("small", "bt-range", r.nBars.toLocaleString("vi-VN") + " nến · " + r.fromTxt + " → " + r.toTxt + " (≈ " + Math.round(r.weeks) + " tuần)" +
+    (r.htf ? " · lọc khung lớn " + r.htf : " · không lọc khung lớn") + " · spread " + r.spread.toFixed(2)));
+  if (r.htfMissing) box.appendChild(el("p", "note warn", "Chưa tải được nến khung lớn: phần này tính như đang tắt lọc khung lớn."));
+  const be = Math.round(100 / (1 + r.rr));
+  const kpi = el("div", "bt-kpi");
+  const tile = (k, v, s, tone) => { const d = el("div"); d.append(el("span", "", k), el("b", tone || "", v), el("small", "", s)); kpi.appendChild(d); };
+  tile("Số lệnh", String(m.n), "≈ " + (m.n / r.weeks).toFixed(1) + " lệnh / tuần");
+  tile("Thắng", m.pct === null ? "—" : m.pct + "%", "cần trên " + be + "% mới có lời", m.pct === null ? "" : m.pct > be ? "up" : "down");
+  tile("Tổng lời / lỗ", R(m.total), m.n ? "trung bình " + (m.avg >= 0 ? "+" : "−") + Math.abs(m.avg).toFixed(2) + "R / lệnh" : "", m.total > 0 ? "up" : m.total < 0 ? "down" : "");
+  tile("Sụt giảm lớn nhất", m.dd ? "−" + m.dd.toFixed(1) + "R" : "0R", "thua liên tiếp dài nhất " + m.ls + " lệnh");
+  box.appendChild(kpi);
+  let say, tone;
+  if (m.n < 20) { say = "Mới có " + m.n + " lệnh: quá ít để kết luận. Thử khung nhỏ hơn, hoặc dùng nguồn Exness/MT5 qua VPS để có nhiều nến hơn."; tone = "warn"; }
+  else if (m.total > 0 && (m.pf || 0) >= 1.15) { say = "Có lời trên dữ liệu cũ: làm theo Kết quả máy móc được " + R(m.total) + " sau " + m.n + " lệnh (hệ số lời / lỗ " + m.pf.toFixed(2) + "). Quá khứ có lời không chắc tương lai lặp lại."; tone = "ok"; }
+  else if (m.total > 0) { say = "Lời mỏng: " + R(m.total) + " sau " + m.n + " lệnh (hệ số lời / lỗ " + (m.pf || 0).toFixed(2) + ", gần hoà vốn). Đừng tin tuyệt đối, đánh lot nhỏ."; tone = "warn"; }
+  else { say = "Lỗ trên dữ liệu cũ: làm theo Kết quả máy móc trên khung " + r.label + " được " + R(m.total) + " sau " + m.n + " lệnh. Chỉ nên dùng Kết quả làm tham khảo, kết hợp quy tắc của bạn; xem thêm bảng so sánh bên dưới."; tone = "err"; }
+  box.appendChild(el("p", "note " + tone, say));
+  if (m.trades.length) {
+    const cv = el("canvas", "bt-cv"), tip = el("p", "bt-tip", "Lời / lỗ cộng dồn theo từng lệnh (R = số lần quãng SL). Chạm vào đường để xem từng lệnh.");
+    box.append(cv, tip);
+    requestAnimationFrame(() => { try { fw().btLine(cv, tip, m.trades); } catch (e) { /* bỏ qua */ } });
+  }
+  const hrs = (m.hold * r.sec) / 3600;
+  const ul = el("ul", "bt-more");
+  const side = (n, s) => n + ": " + s.n + " lệnh" + (s.n ? ", thắng " + Math.round((s.w / s.n) * 100) + "%, " + R(s.R) : "");
+  ul.appendChild(el("li", "", side("Mua", m.buy) + " · " + side("Bán", m.sell)));
+  if (m.n) ul.appendChild(el("li", "", "Giữ lệnh trung bình " + m.hold.toFixed(0) + " nến (≈ " + (hrs >= 24 ? (hrs / 24).toFixed(1) + " ngày" : hrs.toFixed(1) + " giờ") + ")."));
+  if (m.n) ul.appendChild(el("li", "", "Quy ra tài khoản (cộng đơn, không lãi kép): mỗi lệnh rủi ro 1% thì tổng ≈ " + (m.total >= 0 ? "+" : "−") + Math.abs(m.total).toFixed(1) +
+    "%, lúc tệ nhất ≈ −" + m.dd.toFixed(1) + "% từ đỉnh; rủi ro 2% thì gấp đôi (≈ " + (m.total >= 0 ? "+" : "−") + Math.abs(2 * m.total).toFixed(1) + "%, tệ nhất ≈ −" + (2 * m.dd).toFixed(1) + "%)."));
+  if (m.open) ul.appendChild(el("li", "", "Lệnh cuối (" + (m.open.dir > 0 ? "Mua" : "Bán") + " vào " + m.open.e.toFixed(2) + ") chưa chạm SL / TP: chưa tính."));
+  box.appendChild(ul);
+  // So sánh vài cách làm khác trên cùng dữ liệu
+  const best = r.vars.filter((x) => x.n >= 20).reduce((a, x) => (!a || x.total > a.total ? x : a), null);
+  const tb = el("div", "bt-var");
+  const hr = el("div", "bt-tr head");
+  for (const t of ["Cách làm", "Lệnh", "Thắng", "Tổng", "Sụt giảm"]) hr.appendChild(el("span", "", t));
+  tb.appendChild(hr);
+  for (const x of r.vars) {
+    const tr = el("div", "bt-tr" + (x.cur ? " cur" : ""));
+    tr.append(el("span", "", (x === best ? "★ " : "") + x.name), el("span", "", String(x.n)), el("span", "", x.pct === null ? "—" : x.pct + "%"),
+      el("span", x.total > 0 ? "up" : x.total < 0 ? "down" : "", R(x.total)), el("span", "", x.dd ? "−" + x.dd.toFixed(1) + "R" : "0R"));
+    tb.appendChild(tr);
+  }
+  box.appendChild(el("b", "bt-sub", "So sánh trên cùng dữ liệu"));
+  box.appendChild(tb);
+  if (best && !best.cur) box.appendChild(el("small", "bt-range", "★ = tổng lời cao nhất trong bảng (từ 20 lệnh trở lên). Chỉ là quá khứ, có thể do may: thử thêm khung khác trước khi đổi cách làm."));
+  box.appendChild(el("p", "vd-foot", "Cách tính: tính lại Kết quả trên từng nến đã đóng, như bảng trên (EMA 34/80, MACD, TRIX, Stoch RSI, khung lớn, giờ cấm). Kết quả vừa đổi sang MUA/BÁN thì vào lệnh ở giá mở nến sau, " +
+    "SL 1.5 ATR, TP " + r.rr + " lần quãng SL, mỗi lúc một lệnh, giữ tối đa 100 nến. Một nến chạm cả SL lẫn TP thì tính chạm SL. Đã trừ spread; chưa tính tin tức, phí qua đêm và SL / TP theo Gann Fan."));
+  return box;
 }
 function toggleSignals(open) {
   const sh = $("sigSheet");
@@ -2321,6 +2382,7 @@ function bind() {
   $("qSell").addEventListener("click", () => openTrade("SELL"));
   $("trClose").addEventListener("click", closeTrade);
   $("trLink").addEventListener("click", openTrail);
+  $("gdLink").addEventListener("click", openGuard);
   $("trBack").addEventListener("click", closeTrade);
   // Vị thế: tab Mở / Đang chờ / Lịch sử
   for (const b of document.querySelectorAll("#posTabs button")) {
