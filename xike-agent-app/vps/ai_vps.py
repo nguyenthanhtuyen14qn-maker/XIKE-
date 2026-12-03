@@ -185,8 +185,8 @@ class VpsAI:
             self._save_cfg()
         if "key" in body:
             k = str(body["key"]).strip()
-            if k and not re.fullmatch(r"[A-Za-z0-9_-]{20,200}", k):
-                raise ValueError("Khoá Gemini không đúng dạng (thường bắt đầu bằng AIza...)")
+            if k and not re.fullmatch(r"[A-Za-z0-9._-]{20,300}", k):      # dạng cũ AIza..., dạng mới AQ.Ab8...
+                raise ValueError("Khoá Gemini không đúng dạng (bắt đầu bằng AIza... hoặc AQ.)")
             self.key = k
             self._write(self.key_path, {"gemini": k})
         if body.get("run"):
