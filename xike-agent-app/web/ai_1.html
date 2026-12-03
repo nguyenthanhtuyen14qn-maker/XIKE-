@@ -1980,6 +1980,16 @@ function drawMark(x, y0, text, color) {
   cx.textAlign = &#x27;left&#x27;;
 }
 
+// Mũi tên tín hiệu: up = ▲ đáy nằm ở yEdge (mép dưới ô), ngược lại ▼ đáy ở mép trên
+function drawArrow(x, yEdge, up, color) {
+  const hw = 4.5, h = 8, xr = Math.round(x) + 0.5;
+  cx.fillStyle = color;
+  cx.beginPath();
+  if (up) { cx.moveTo(xr - hw, yEdge); cx.lineTo(xr + hw, yEdge); cx.lineTo(xr, yEdge - h); }
+  else { cx.moveTo(xr - hw, yEdge); cx.lineTo(xr + hw, yEdge); cx.lineTo(xr, yEdge + h); }
+  cx.closePath(); cx.fill();
+}
+
 function drawFan(d, bars) {
   const i1 = nearestIndex(bars, d.p1.t), i2 = nearestIndex(bars, d.p2.t);
   if (i1 === i2) return;
@@ -2339,7 +2349,9 @@ function render() {
       lo2 -= pd;
       hi2 += pd;
     }
-    const yP = v =&gt; top + 6 + (hi2 - v) / (hi2 - lo2) * (L.paneH - 12);
+    // Ô có nhãn tín hiệu: chừa dải trên / dưới cho mũi tên, đường chỉ báo nằm giữa nên không bị che
+    const hasMk = !!(r.marks &amp;&amp; r.marks.length), padT = hasMk ? 13 : 6, padB = hasMk ? 13 : 6;
+    const yP = v =&gt; top + padT + (hi2 - v) / (hi2 - lo2) * (L.paneH - padT - padB);
 
     cx.strokeStyle = COL.line; cx.lineWidth = hair();
     cx.beginPath(); cx.moveTo(0, crisp(top)); cx.lineTo(L.w, crisp(top)); cx.stroke();
@@ -2366,17 +2378,21 @@ function render() {
         polyline(ln.v, Math.max(0, iL - 1), iR, yP, ln.color, ln.thin ? 1 : 1.4);
       }
     }
-    // Nhãn Buy / Sell của TRIX: Buy nằm sát đáy ô, Sell nằm sát đỉnh ô
+    // Tín hiệu trong ô chỉ báo: mũi tên nhỏ ▲ BUY ở dải đáy, ▼ SELL ở dải đỉnh, không đè lên đường
+    const lastX = { u: -1e9, d: -1e9 };
     for (const mk of r.marks || []) {
       if (mk.i &lt; iL || mk.i &gt; iR) continue;
-      drawMark(xOf(mk.i), mk.up ? bot - 18 : top + 22, mk.text, mk.up ? COL.up : COL.down);
+      const x = xOf(mk.i), side = mk.up ? &#x27;u&#x27; : &#x27;d&#x27;;
+      if (x - lastX[side] &lt; 7) continue;           // hai tín hiệu quá sát nhau: giữ cái đầu
+      lastX[side] = x;
+      drawArrow(x, mk.up ? bot - 2 : top + 2, mk.up, mk.up ? COL.up : COL.down);
     }
     if (crInPlot &amp;&amp; cr.y &gt;= top &amp;&amp; cr.y &lt; bot) {
       const yc = crisp(cr.y);
       cx.strokeStyle = COL.cross; cx.lineWidth = hair(); cx.setLineDash([3, 3]);
       cx.beginPath(); cx.moveTo(0, yc); cx.lineTo(L.plotW, yc); cx.stroke();
       cx.setLineDash([]);
-      const vv = hi2 - (cr.y - top - 6) / (L.paneH - 12) * (hi2 - lo2);
+      const vv = hi2 - (cr.y - top - padT) / (L.paneH - padT - padB) * (hi2 - lo2);
       tags.push({ y: cr.y, text: fmtVal(vv, def.dec), bg: COL.box, fg: COL.text });
     }
     cx.restore();
