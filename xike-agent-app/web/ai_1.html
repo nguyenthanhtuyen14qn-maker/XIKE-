@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-03T10:29:33Z">
+<meta name="xike-build" content="2026-12-03T11:01:26Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <style>
@@ -322,6 +322,37 @@ body.chart-full .chart-actions { display: none; }
 .sig-row b { text-align: right; font: 600 13px/1.4 ui-monospace, "Roboto Mono", monospace; overflow-wrap: anywhere; }
 .sig-row b.up { color: var(--up); }
 .sig-row b.down { color: var(--down); }
+/* Phần KẾT QUẢ (MUA / BÁN / ĐỨNG NGOÀI) ở đầu bảng Chỉ báo XIKE */
+.vd { margin: 2px 0 10px; padding: 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--muted); }
+.vd.buy { border-left-color: var(--buy); }
+.vd.sell { border-left-color: var(--sell); }
+.vd.wait { border-left-color: var(--gold); }
+.vd-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; color: var(--muted); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.vd-top small { font-weight: 500; text-transform: none; letter-spacing: 0; }
+.vd-act { margin-top: 2px; font-size: 30px; font-weight: 800; line-height: 1.15; }
+.vd.buy .vd-act { color: var(--buy); }
+.vd.sell .vd-act { color: var(--sell); }
+.vd.wait .vd-act { color: var(--gold); }
+.vd-sub { color: var(--muted); font-size: 13px; }
+.vd ul { margin: 8px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.5; }
+.vd-why li { color: var(--text); }
+.vd-notes li { color: #ffb020; }
+.vd-votes { margin-top: 8px; }
+.vd-vote { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); }
+.vd-vote .nm { font-size: 13.5px; font-weight: 600; min-width: 0; }
+.vd-vote small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
+.vd-vote b { flex: none; min-width: 46px; padding: 4px 8px; border-radius: 6px; text-align: center; font-size: 13px; background: var(--raised); color: var(--muted); }
+.vd-vote b.up { color: var(--buy); background: var(--up-t); }
+.vd-vote b.down { color: var(--sell); background: var(--down-t); }
+.vd-plan { margin-top: 10px; padding: 10px; border-radius: 10px; background: var(--raised); font-size: 13px; }
+.vd-plan > small { display: block; margin-top: 6px; color: var(--muted); }
+.vd-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.vd-grid div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.vd-grid span { color: var(--muted); font-size: 11.5px; }
+.vd-grid b { font-size: 15px; font-variant-numeric: tabular-nums; }
+.vd-grid small { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.vd-fill { width: 100%; min-height: 42px; margin-top: 10px; border: 0; border-radius: 10px; background: var(--gold); color: var(--gold-ink); font-size: 14px; font-weight: 700; }
+.vd-foot { margin: 8px 0 0; color: var(--muted); font-size: 11.5px; line-height: 1.45; }
 .sig-sub { margin: 10px 0 4px; font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .sig-chip { display: inline-block; margin: 3px 4px 0 0; padding: 4px 8px; border-radius: 6px; font: 600 12px/1.3 ui-monospace, "Roboto Mono", monospace; }
 .sig-chip.up { background: var(--up-t); color: var(--up); }
@@ -5498,6 +5529,103 @@ function xkSetTf(id) {
   schedule();
   return true;
 }
+/* ===== Kết quả: gộp các chỉ báo thành MUA / BÁN / ĐỨNG NGOÀI =====
+   Tính trên nến đã đóng gần nhất (không nhảy qua lại theo từng tick). Mỗi chỉ báo một phiếu:
+   EMA 34/80, MACD, TRIX, Stoch RSI (quá mua / quá bán thì không bỏ phiếu) và xu hướng EMA 34/80 ở khung lớn hơn.
+   Từ 3 phiếu cùng phía trở lên mới ra MUA / BÁN. Giờ cấm hoặc sắp có tin mạnh thì ĐỨNG NGOÀI. */
+const HTF_OF = { M1: &#x27;M15&#x27;, M5: &#x27;H1&#x27;, M15: &#x27;H1&#x27;, M30: &#x27;H4&#x27;, H1: &#x27;H4&#x27;, H4: &#x27;D1&#x27; };
+function xkHtfBars(id) {
+  const def = TFS.find(t =&gt; t.id === id);
+  if (!def) return null;
+  const hit = VPS_TF_CACHE[id];
+  if (vpsLive() &amp;&amp; hit &amp;&amp; Date.now() - hit.at &lt; 30 * 60000 &amp;&amp; hit.bars.length &gt;= 100) return hit.bars;
+  return def.sec &gt;= baseSec ? series(id).bars : null;
+}
+function xkNewsHard() {
+  const list = (alCfg &amp;&amp; alCfg.news_list) || [], now = Date.now() / 1000;
+  const e = list.filter(x =&gt; x.impact === &#x27;High&#x27; &amp;&amp; x.t &gt;= now - 900 &amp;&amp; x.t &lt;= now + 1800).sort((a, b) =&gt; a.t - b.t)[0];
+  if (!e) return &#x27;&#x27;;
+  const m = Math.round(Math.abs(e.t - now) / 60);
+  return (e.t &gt; now ? &#x27;Tin mạnh sau &#x27; + m + &#x27; phút&#x27; : &#x27;Tin mạnh vừa ra &#x27; + m + &#x27; phút trước&#x27;) + &#x27;: &#x27; + newsName(e) + &#x27; (&#x27; + fmtTs(e.t, &#x27;hm&#x27;) + &#x27;).&#x27;;
+}
+function xkVerdict(bars, gann) {
+  const N = bars.length, i = N - 2;
+  if (N &lt; 100) return null;
+  const c = closesOf(bars), px = c[N - 1];
+  const e34 = ema(c, 34), e80 = ema(c, 80), mac = macdLineArr(c, 12, 26), sg = ema(mac, 9);
+  const tr = trixCalc(c, 25, 15), sr = stochRsiCalc(c, 14, 14, 3, 3), atr = scAtr(bars), A = atr[i];
+  let sc = null;
+  try { sc = scNow(); } catch (err) { sc = null; }
+  const scoreOf = id =&gt; {
+    if (!sc) return null;
+    const r = sc.rows.find(x =&gt; x.id === id &amp;&amp; (id !== &#x27;ema_zone&#x27; || /:cross$/.test(x.key)));
+    return r ? sc.res[r.key] : null;
+  };
+  const votes = [];
+  const add = (name, v, why, id) =&gt; {
+    const s = id ? scoreOf(id) : null;
+    votes.push({ name, v, why, pct: s ? scPct(s) : null, cnt: s ? scDone(s) : 0 });
+  };
+  const f2 = x =&gt; (Number.isFinite(x) ? x.toFixed(2) : &#x27;—&#x27;);
+  add(&#x27;EMA 34/80&#x27;, e34[i] &gt; e80[i] ? 1 : -1, &#x27;EMA 34 &#x27; + (e34[i] &gt; e80[i] ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; EMA 80 (&#x27; + f2(e34[i]) + &#x27; / &#x27; + f2(e80[i]) + &#x27;)&#x27;, &#x27;ema_zone&#x27;);
+  const hist = mac[i] - sg[i];
+  add(&#x27;MACD&#x27;, hist &gt; 0 ? 1 : -1, &#x27;MACD &#x27; + (hist &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; đường tín hiệu (hist &#x27; + hist.toFixed(2) + &#x27;)&#x27;, &#x27;macd&#x27;);
+  add(&#x27;TRIX&#x27;, tr.t[i] &gt; tr.s[i] ? 1 : -1, &#x27;TRIX &#x27; + (tr.t[i] &gt; tr.s[i] ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; đường tín hiệu&#x27;, &#x27;trix&#x27;);
+  const k = sr.k[i], d = sr.d[i];
+  if (k &gt;= 80) add(&#x27;Stoch RSI&#x27;, 0, &#x27;Quá mua (K &#x27; + k.toFixed(0) + &#x27;): không bỏ phiếu, dễ hồi xuống&#x27;, &#x27;stoch_rsi&#x27;);
+  else if (k &lt;= 20) add(&#x27;Stoch RSI&#x27;, 0, &#x27;Quá bán (K &#x27; + k.toFixed(0) + &#x27;): không bỏ phiếu, dễ hồi lên&#x27;, &#x27;stoch_rsi&#x27;);
+  else add(&#x27;Stoch RSI&#x27;, k &gt; d ? 1 : -1, &#x27;K &#x27; + (k &gt; d ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; D (&#x27; + k.toFixed(0) + &#x27; / &#x27; + d.toFixed(0) + &#x27;)&#x27;, &#x27;stoch_rsi&#x27;);
+  const htf = HTF_OF[S.tf];
+  if (htf) {
+    const hb = xkHtfBars(htf);
+    if (hb &amp;&amp; hb.length &gt;= 100) {
+      const hc = closesOf(hb), j = hb.length - 2, a = ema(hc, 34), b = ema(hc, 80);
+      add(&#x27;Khung &#x27; + tfLabel(htf), a[j] &gt; b[j] ? 1 : -1, &#x27;Khung lớn: EMA 34 &#x27; + (a[j] &gt; b[j] ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; EMA 80&#x27;);
+    }
+  }
+  const up = votes.filter(x =&gt; x.v &gt; 0).length, dn = votes.filter(x =&gt; x.v &lt; 0).length, sum = up - dn;
+  const lean = up &gt;= 3 &amp;&amp; sum &gt;= 2 ? &#x27;BUY&#x27; : dn &gt;= 3 &amp;&amp; sum &lt;= -2 ? &#x27;SELL&#x27; : &#x27;&#x27;;
+  const stand = [];
+  const vnNow = Math.floor(Date.now() / 1000);
+  if (inBlock(vnNow)) stand.push(&#x27;Đang trong giờ cấm &#x27; + BLOCK_FROM + &#x27;h–&#x27; + BLOCK_TO + &#x27;h (giờ VN) theo luật của bạn.&#x27;);
+  let nh = &#x27;&#x27;;
+  try { nh = xkNewsHard(); } catch (err) { nh = &#x27;&#x27;; }
+  if (nh) stand.push(nh);
+  if (!lean) stand.push(&#x27;Chỉ báo chưa đồng thuận: &#x27; + up + &#x27; nghiêng Mua, &#x27; + dn + &#x27; nghiêng Bán (cần ít nhất 3 cùng phía).&#x27;);
+  const final = stand.length ? &#x27;WAIT&#x27; : lean;
+  // Lưu ý thêm (không đổi kết quả)
+  const notes = [];
+  const g = lean === &#x27;BUY&#x27; ? 1 : lean === &#x27;SELL&#x27; ? -1 : 0;
+  if (g &gt; 0 &amp;&amp; k &gt;= 80) notes.push(&#x27;Stoch RSI đang quá mua: đừng đuổi giá, chờ hồi về gần EMA 34 (&#x27; + f2(e34[N - 1]) + &#x27;) rồi vào.&#x27;);
+  if (g &lt; 0 &amp;&amp; k &lt;= 20) notes.push(&#x27;Stoch RSI đang quá bán: đừng đuổi giá, chờ hồi lên gần EMA 34 (&#x27; + f2(e34[N - 1]) + &#x27;) rồi vào.&#x27;);
+  if (g &amp;&amp; A &gt; 0 &amp;&amp; Math.abs(px - e34[N - 1]) &gt; 2 * A) notes.push(&#x27;Giá đang cách EMA 34 hơn 2 ATR (&#x27; + f2(Math.abs(px - e34[N - 1])) + &#x27;): dễ hồi, cân nhắc chờ.&#x27;);
+  const agree = votes.filter(x =&gt; g &amp;&amp; x.v === g &amp;&amp; x.pct !== null &amp;&amp; x.cnt &gt;= SC_MIN_SIG);
+  if (agree.length) {
+    const avg = Math.round(agree.reduce((s, x) =&gt; s + x.pct, 0) / agree.length);
+    notes.push(&#x27;Chấm điểm trên &#x27; + tfLabel(S.tf) + &#x27;: các chỉ báo đồng thuận đúng hướng trung bình &#x27; + avg + &#x27;%&#x27; +
+      (avg &lt; 52 ? &#x27; (gần tung đồng xu): đừng vào lot lớn.&#x27; : avg &gt;= 55 ? &#x27; (khá).&#x27; : &#x27;.&#x27;));
+  }
+  let soft = &#x27;&#x27;;
+  try { soft = nh ? &#x27;&#x27; : newsWarn(); } catch (err) { soft = &#x27;&#x27;; }
+  if (soft) notes.push(soft.replace(/^⚠️ /, &#x27;&#x27;));
+  // Gợi ý vào lệnh: SL / TP theo Gann Fan nếu cùng hướng và hợp lý, không thì theo ATR (SL 1.5 ATR, TP 1.5 lần quãng SL)
+  let plan = null;
+  if (lean &amp;&amp; A &gt; 0) {
+    const buy = lean === &#x27;BUY&#x27;, lv = name =&gt; { const x = gann &amp;&amp; gann.levels &amp;&amp; gann.levels.find(z =&gt; z.text === name); return x ? Number(x.v) : NaN; };
+    const gDir = gann &amp;&amp; /^TĂNG/.test(gann.info || &#x27;&#x27;) ? &#x27;BUY&#x27; : gann &amp;&amp; /^GIẢM/.test(gann.info || &#x27;&#x27;) ? &#x27;SELL&#x27; : &#x27;&#x27;;
+    let sl = NaN, tp = NaN, src = &#x27;ATR&#x27;;
+    if (gDir === lean) {
+      const gs = lv(&#x27;SL&#x27;), gt = lv(&#x27;TP1&#x27;);
+      if (Number.isFinite(gs) &amp;&amp; (buy ? gs &lt; px : gs &gt; px) &amp;&amp; Math.abs(px - gs) &gt;= 0.5 * A &amp;&amp; Math.abs(px - gs) &lt;= 4 * A) { sl = gs; src = &#x27;Gann Fan&#x27;; }
+      if (Number.isFinite(sl) &amp;&amp; Number.isFinite(gt) &amp;&amp; (buy ? gt &gt; px : gt &lt; px) &amp;&amp; Math.abs(gt - px) &gt;= 0.5 * Math.abs(px - sl)) tp = gt;
+    }
+    if (!Number.isFinite(sl)) sl = buy ? px - 1.5 * A : px + 1.5 * A;
+    if (!Number.isFinite(tp)) tp = buy ? px + 1.5 * Math.abs(px - sl) : px - 1.5 * Math.abs(px - sl);
+    const r2 = x =&gt; Math.round(x * 100) / 100;
+    plan = { bias: lean, entry: r2(px), sl: r2(sl), tp: r2(tp), rr: (Math.abs(tp - px) / Math.abs(px - sl)).toFixed(1), src };
+  }
+  return { tf: S.tf, at: fmtTs(bars[i].t, &#x27;dhm&#x27;), final, lean, up, dn, n: votes.length, strong: Math.abs(sum) &gt;= 4, votes, stand, notes, plan };
+}
 function xikeReadout() {
   if (!hasData) return { error: &#x27;Chưa có nến. Kết nối nguồn dữ liệu (Twelve Data hoặc OANDA) ở tab Cài đặt.&#x27; };
   const bars = series(S.tf).bars, N = bars.length;
@@ -5522,15 +5650,18 @@ function xikeReadout() {
     for (const m of stochRsiMarks(sr.k, 80, 20)) if (m.i &gt;= N - 80) marks.push({ i: m.i, t: &#x27;Stoch RSI &#x27; + m.text, up: m.up });
   } catch (err) { /* bỏ qua phần tín hiệu */ }
   marks.sort((a, b) =&gt; b.i - a.i);
-  let gann = null;
+  let gann = null, graw = null;
   try {
     const inst = S.inds.find(x =&gt; x.id === &#x27;gann_fan&#x27;) || sanitizeInds([{ id: &#x27;gann_fan&#x27; }])[0];
     const g = gannAutoCalc(bars, inst.p);
+    graw = g;
     if (g &amp;&amp; g.levels &amp;&amp; g.levels.length) gann = { info: g.info, levels: g.levels.map(lv =&gt; ({ t: lv.text, v: f(lv.v, 2) })) };
     else if (g &amp;&amp; g.info) gann = { info: g.info, levels: [] };
   } catch (err) { gann = null; }
+  let verdict = null;
+  try { verdict = xkVerdict(bars, graw); } catch (err) { verdict = null; }
   return {
-    tf: S.tf, src: baseName, rows,
+    tf: S.tf, src: baseName, rows, verdict,
     marks: marks.slice(0, 6).map(m =&gt; ({ t: m.t, up: m.up, when: fmtTs(bars[m.i].t, &#x27;dhm&#x27;), ago: N - 1 - m.i })),
     gann, tfs: TFS.filter(t =&gt; t.sec &gt;= baseSec).map(t =&gt; t.id)
   };
@@ -6649,7 +6780,7 @@ function ordFillFromAI(plan, now) {
   $(&#x27;ordSl&#x27;).value = String(sl);
   $(&#x27;ordTp&#x27;).value = tp ? String(tp) : &#x27;&#x27;;
   for (const id of [&#x27;ordSl&#x27;, &#x27;ordTp&#x27;, &#x27;ordPx&#x27;]) $(id).dispatchEvent(new Event(&#x27;input&#x27;));
-  ordSay(&#x27;Đã điền theo AI: &#x27; + (side === &#x27;BUY&#x27; ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + (kind === &#x27;market&#x27; ? &#x27; thị trường&#x27; : &#x27; &#x27; + kind.toUpperCase() + &#x27; &#x27; + entry) + &#x27; · SL &#x27; + sl + &#x27; · TP &#x27; + (tp || &#x27;—&#x27;) +
+  ordSay(&#x27;Đã điền theo &#x27; + (plan.by || &#x27;AI&#x27;) + &#x27;: &#x27; + (side === &#x27;BUY&#x27; ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + (kind === &#x27;market&#x27; ? &#x27; thị trường&#x27; : &#x27; &#x27; + kind.toUpperCase() + &#x27; &#x27; + entry) + &#x27; · SL &#x27; + sl + &#x27; · TP &#x27; + (tp || &#x27;—&#x27;) +
     &#x27;. Kiểm tra số lô (🧮 Tính lô theo SL), rồi bấm nút &#x27; + (side === &#x27;BUY&#x27; ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + &#x27; bên dưới để gửi.&#x27;, &#x27;ok&#x27;);
   try { $(side === &#x27;BUY&#x27; ? &#x27;ordBuy&#x27; : &#x27;ordSell&#x27;).scrollIntoView({ block: &#x27;nearest&#x27; }); } catch (err) { /* bỏ qua */ }
 }
@@ -8090,6 +8221,7 @@ function renderSignals() {
     body.appendChild(d);
   };
   const sub = (t) => { const h = document.createElement("div"); h.className = "sig-sub"; h.textContent = t; body.appendChild(h); };
+  if (r.verdict) body.appendChild(verdictCard(r.verdict));
   for (const x of r.rows) row(x.k, x.v, x.tone, x.note);
   // Chấm điểm tín hiệu khung đang xem (bảng đủ các khung: ƒx Chỉ báo → 🎯 Chấm điểm tín hiệu)
   let sc = null;
@@ -8111,6 +8243,60 @@ function renderSignals() {
     for (const lv of r.gann.levels) row(lv.t, lv.v);
   }
 }
+// Phần KẾT QUẢ ở đầu bảng Chỉ báo XIKE: MUA / BÁN / ĐỨNG NGOÀI, lý do từng chỉ báo, gợi ý SL / TP
+function verdictCard(v) {
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  const kind = v.final === "BUY" ? "buy" : v.final === "SELL" ? "sell" : "wait";
+  const card = el("div", "vd " + kind);
+  const top = el("div", "vd-top");
+  top.append(el("span", "", "Kết quả " + v.tf), el("small", "", "nến đóng " + v.at));
+  card.appendChild(top);
+  card.appendChild(el("div", "vd-act", kind === "buy" ? "MUA" : kind === "sell" ? "BÁN" : "ĐỨNG NGOÀI"));
+  const lean = v.lean === "BUY" ? "Mua" : v.lean === "SELL" ? "Bán" : "";
+  card.appendChild(el("div", "vd-sub", v.up + "/" + v.n + " chỉ báo nghiêng Mua · " + v.dn + "/" + v.n + " nghiêng Bán" +
+    (kind !== "wait" ? (v.strong ? " · đồng thuận mạnh" : " · đồng thuận vừa") : lean ? " · chỉ báo nghiêng " + lean : "")));
+  if (v.stand.length) {
+    const ul = el("ul", "vd-why");
+    for (const t of v.stand) ul.appendChild(el("li", "", t));
+    card.appendChild(ul);
+  }
+  const vt = el("div", "vd-votes");
+  for (const x of v.votes) {
+    const r = el("div", "vd-vote");
+    const tag = el("b", x.v > 0 ? "up" : x.v < 0 ? "down" : "", x.v > 0 ? "Mua" : x.v < 0 ? "Bán" : "—");
+    const name = el("span", "nm", x.name);
+    const why = el("small", "", x.why + (x.pct !== null && x.cnt ? " · chấm điểm " + x.pct + "% đúng (" + x.cnt + ")" : ""));
+    name.appendChild(why);
+    r.append(name, tag);
+    vt.appendChild(r);
+  }
+  card.appendChild(vt);
+  if (v.notes.length) {
+    const ul = el("ul", "vd-notes");
+    for (const t of v.notes) ul.appendChild(el("li", "", t));
+    card.appendChild(ul);
+  }
+  if (v.plan && kind !== "wait") {
+    const p = v.plan, d = (a, b) => (a - b >= 0 ? "+" : "−") + Math.abs(a - b).toFixed(2);
+    const pl = el("div", "vd-plan");
+    pl.append(el("b", "", "Gợi ý vào lệnh (" + (p.src === "ATR" ? "SL 1.5 ATR, TP 1.5 lần quãng SL" : "SL / TP theo Gann Fan") + ")"));
+    const g = el("div", "vd-grid");
+    for (const [k2, val, sub2] of [["Vào", p.entry.toFixed(2), "giá hiện tại"], ["SL", p.sl.toFixed(2), d(p.sl, p.entry)], ["TP", p.tp.toFixed(2), d(p.tp, p.entry)]]) {
+      const c = el("div");
+      c.append(el("span", "", k2), el("b", "", val), el("small", "", sub2));
+      g.appendChild(c);
+    }
+    pl.appendChild(g);
+    pl.appendChild(el("small", "", "Lời / lỗ ≈ 1 : " + p.rr));
+    card.appendChild(pl);
+    const btn = el("button", "vd-fill", "📋 Điền vào khung Đặt lệnh");
+    btn.type = "button";
+    btn.addEventListener("click", () => { toggleSignals(false); fillOrderFromAI({ bias: p.bias, entry: p.entry, sl: p.sl, tp: [p.tp], by: 'Kết quả chỉ báo' }, p.entry); });
+    card.appendChild(btn);
+  }
+  card.appendChild(el("p", "vd-foot", "Tổng hợp tự động từ chỉ báo trên nến đã đóng, không chắc thắng. Bạn vẫn tự quyết, tự chọn lot và bấm gửi."));
+  return card;
+}
 function toggleSignals(open) {
   const sh = $("sigSheet");
   const on = open === undefined ? sh.hidden : open;
@@ -8118,6 +8304,8 @@ function toggleSignals(open) {
   $("actInd").classList.toggle("on", on);
   if (on) renderSignals();
 }
+// Bảng đang mở: làm mới mỗi 20 giây (nến mới đóng thì kết quả đổi theo)
+setInterval(() => { try { if (!$("sigSheet").hidden && !document.hidden) { const sh = $("sigSheet"), y = sh.scrollTop; renderSignals(); sh.scrollTop = y; } } catch (e) { /* bỏ qua */ } }, 20000);
 
 function setChartFull(on) {
   document.body.classList.toggle("chart-full", !!on);

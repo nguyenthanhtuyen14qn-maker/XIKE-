@@ -2110,3 +2110,21 @@ function drawPending(bars) {
   cx.restore();
 }
 
+/* ===== Chế độ vẽ, cảm ứng, nạp dữ liệu, thay đổi kích thước ===== */
+function setMode(m) {
+  S.mode = m;
+  selDraw = null;
+  S.pendingFan = null;
+  S.pendingDraw = [];
+  setOn(&#x27;bFan&#x27;, m === &#x27;fan&#x27;);
+  setOn(&#x27;bHl&#x27;, m === &#x27;hline&#x27;);
+  setOn(&#x27;bDraw&#x27;, m === &#x27;draw&#x27;);
+  setOn(&#x27;bCur&#x27;, m === &#x27;pan&#x27;);
+  document.body.classList.toggle(&#x27;drawing&#x27;, m !== &#x27;pan&#x27;);
+  if (m === &#x27;fan&#x27;) say(&#x27;Gann Fan: chạm điểm gốc, rồi chạm điểm thứ hai để định nghĩa 1x1.&#x27;);
+  else if (m === &#x27;hline&#x27;) say(&#x27;Đường ngang: chạm mức giá muốn ghim.&#x27;);
+  else if (m === &#x27;draw&#x27;) say(DRAW_BY_ID[S.tool].hint);
+  else say(&#x27;Kéo để xem biểu đồ. Chạm nút vẽ để bắt đầu vẽ.&#x27;);
+  schedule();
+}
+

@@ -1,21 +1,3 @@
-/* ===== Chế độ vẽ, cảm ứng, nạp dữ liệu, thay đổi kích thước ===== */
-function setMode(m) {
-  S.mode = m;
-  selDraw = null;
-  S.pendingFan = null;
-  S.pendingDraw = [];
-  setOn(&#x27;bFan&#x27;, m === &#x27;fan&#x27;);
-  setOn(&#x27;bHl&#x27;, m === &#x27;hline&#x27;);
-  setOn(&#x27;bDraw&#x27;, m === &#x27;draw&#x27;);
-  setOn(&#x27;bCur&#x27;, m === &#x27;pan&#x27;);
-  document.body.classList.toggle(&#x27;drawing&#x27;, m !== &#x27;pan&#x27;);
-  if (m === &#x27;fan&#x27;) say(&#x27;Gann Fan: chạm điểm gốc, rồi chạm điểm thứ hai để định nghĩa 1x1.&#x27;);
-  else if (m === &#x27;hline&#x27;) say(&#x27;Đường ngang: chạm mức giá muốn ghim.&#x27;);
-  else if (m === &#x27;draw&#x27;) say(DRAW_BY_ID[S.tool].hint);
-  else say(&#x27;Kéo để xem biểu đồ. Chạm nút vẽ để bắt đầu vẽ.&#x27;);
-  schedule();
-}
-
 /* ===== Chọn bản vẽ rồi bấm Xóa (chế độ xem) ===== */
 let selDraw = null, selAt = null;
 function selValid() { return !!selDraw &amp;&amp; S.drawings.indexOf(selDraw) &gt;= 0; }
@@ -1818,5 +1800,51 @@ function tickFlush() {
 function tickWatch() {
   if (!tickWanted()) { tickStop(); return; }
   if (!tkCtl &amp;&amp; Date.now() &gt;= tkNext) tickStart();
+}
+
+function tdAutoStart() {
+  const cfg = tdStored();
+  if (fdReady(Object.assign({ prov: &#x27;twelve&#x27; }, cfg)) &amp;&amp; TD_IV[cfg.tf]) setTimeout(tdLoadClick, 300);
+}
+
+/* ===== Gói dữ liệu cho AI: nến + EMA 34/80 + MACD + TRIX tính từ dữ liệu thật, kèm ảnh biểu đồ đang xem ===== */
+function aiSnapshot() {
+  if (!hasData) return { error: &#x27;Chưa có nến. Kết nối nguồn dữ liệu (Twelve Data hoặc OANDA) trong Cài đặt, hoặc bấm Demo.&#x27; };
+  const ser = series(S.tf), bars = ser.bars, N = bars.length;
+  if (N &lt; 100) return { error: &#x27;Cần ít nhất 100 nến &#x27; + S.tf + &#x27; (đang có &#x27; + N + &#x27;). Chọn khung nhỏ hơn hoặc tải thêm nến.&#x27; };
+  const c = closesOf(bars), h = highsOf(bars), l = lowsOf(bars);
+  const e34 = ema(c, 34), e80 = ema(c, 80), mac = macdLineArr(c, 12, 26), sig = ema(mac, 9), tr = trixCalc(c, 25, 15);
+  const sr = stochRsiCalc(c, 14, 14, 3, 3);
+  const f = (v, d) =&gt; Number.isFinite(v) ? v.toFixed(d) : &#x27;-&#x27;;
+  const rows = [];
+  for (let i = Math.max(0, N - 40); i &lt; N; i++) {
+    rows.push([fmtTs(bars[i].t, &#x27;dhm&#x27;), f(bars[i].o, 2), f(bars[i].h, 2), f(bars[i].l, 2), f(bars[i].c, 2),
+      f(e34[i], 2), f(e80[i], 2), f(mac[i], 3), f(sig[i], 3), f(mac[i] - sig[i], 3), f(tr.t[i], 3), f(tr.s[i], 3), f(sr.k[i], 1), f(sr.d[i], 1)].join(&#x27; | &#x27;));
+  }
+  // Tín hiệu gần đây theo vùng EMA (BUY/SELL, BUY P/SELL P) và TRIX (Buy/Sell)
+  const marks = [];
+  try {
+    for (const m of zoneMarks(h, l, c, e34, e80, mac, 3, 0.5, 1)) if (m.i &gt;= N - 60) marks.push({ i: m.i, t: m.text });
+    for (const m of trixMarks(tr.t, tr.s)) if (m.i &gt;= N - 60) marks.push({ i: m.i, t: &#x27;TRIX &#x27; + m.text });
+    for (const m of stochRsiMarks(sr.k, 80, 20)) if (m.i &gt;= N - 60) marks.push({ i: m.i, t: &#x27;Stoch RSI &#x27; + m.text });
+  } catch (err) { /* thiếu hàm đánh dấu: bỏ qua phần tín hiệu */ }
+  marks.sort((a, b) =&gt; a.i - b.i);
+  let hi = -Infinity, lo = Infinity;
+  for (let i = Math.max(0, N - 100); i &lt; N; i++) { hi = Math.max(hi, h[i]); lo = Math.min(lo, l[i]); }
+  const last = bars[N - 1];
+  const text = [
+    &#x27;Mã: &#x27; + (baseName.replace(/^Live (Twelve Data|OANDA|Exness\/MT5 qua VPS) /, &#x27;&#x27;) || &#x27;XAUUSD&#x27;) + &#x27; · khung &#x27; + S.tf + &#x27; · giờ VN (UTC&#x27; + (S.tz &gt;= 0 ? &#x27;+&#x27; : &#x27;&#x27;) + S.tz + &#x27;) · nguồn: &#x27; + baseName,
+    &#x27;Giá hiện tại (đóng nến cuối, nến cuối có thể chưa đóng): &#x27; + f(last.c, 2) + &#x27; lúc &#x27; + fmtTs(last.t, &#x27;dhm&#x27;),
+    &#x27;Đỉnh/đáy 100 nến gần nhất: &#x27; + f(hi, 2) + &#x27; / &#x27; + f(lo, 2),
+    &#x27;Tín hiệu trong 60 nến gần nhất: &#x27; + (marks.length ? marks.map(m =&gt; m.t + &#x27; lúc &#x27; + fmtTs(bars[m.i].t, &#x27;dhm&#x27;)).join(&#x27;; &#x27;) : &#x27;không có&#x27;),
+    aiPosText(),
+    &#x27;40 nến gần nhất (cũ → mới):&#x27;,
+    &#x27;Giờ | Mở | Cao | Thấp | Đóng | EMA34 | EMA80 | MACD | Signal | Hist | TRIX | TRIX signal | StochRSI K | StochRSI D&#x27;,
+    rows.join(&#x27;\n&#x27;)
+  ].join(&#x27;\n&#x27;);
+
+  const shot = takeShot(null);
+  if (!shot) return { error: &#x27;Mở tab Biểu đồ để AI chụp biểu đồ.&#x27; };
+  return Object.assign({ tf: S.tf, now: last.c, text }, shot);
 }
 

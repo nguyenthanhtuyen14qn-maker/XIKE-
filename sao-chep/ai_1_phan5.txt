@@ -1118,6 +1118,7 @@ function renderSignals() {
     body.appendChild(d);
   };
   const sub = (t) => { const h = document.createElement("div"); h.className = "sig-sub"; h.textContent = t; body.appendChild(h); };
+  if (r.verdict) body.appendChild(verdictCard(r.verdict));
   for (const x of r.rows) row(x.k, x.v, x.tone, x.note);
   // Chấm điểm tín hiệu khung đang xem (bảng đủ các khung: ƒx Chỉ báo → 🎯 Chấm điểm tín hiệu)
   let sc = null;
@@ -1139,6 +1140,60 @@ function renderSignals() {
     for (const lv of r.gann.levels) row(lv.t, lv.v);
   }
 }
+// Phần KẾT QUẢ ở đầu bảng Chỉ báo XIKE: MUA / BÁN / ĐỨNG NGOÀI, lý do từng chỉ báo, gợi ý SL / TP
+function verdictCard(v) {
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  const kind = v.final === "BUY" ? "buy" : v.final === "SELL" ? "sell" : "wait";
+  const card = el("div", "vd " + kind);
+  const top = el("div", "vd-top");
+  top.append(el("span", "", "Kết quả " + v.tf), el("small", "", "nến đóng " + v.at));
+  card.appendChild(top);
+  card.appendChild(el("div", "vd-act", kind === "buy" ? "MUA" : kind === "sell" ? "BÁN" : "ĐỨNG NGOÀI"));
+  const lean = v.lean === "BUY" ? "Mua" : v.lean === "SELL" ? "Bán" : "";
+  card.appendChild(el("div", "vd-sub", v.up + "/" + v.n + " chỉ báo nghiêng Mua · " + v.dn + "/" + v.n + " nghiêng Bán" +
+    (kind !== "wait" ? (v.strong ? " · đồng thuận mạnh" : " · đồng thuận vừa") : lean ? " · chỉ báo nghiêng " + lean : "")));
+  if (v.stand.length) {
+    const ul = el("ul", "vd-why");
+    for (const t of v.stand) ul.appendChild(el("li", "", t));
+    card.appendChild(ul);
+  }
+  const vt = el("div", "vd-votes");
+  for (const x of v.votes) {
+    const r = el("div", "vd-vote");
+    const tag = el("b", x.v > 0 ? "up" : x.v < 0 ? "down" : "", x.v > 0 ? "Mua" : x.v < 0 ? "Bán" : "—");
+    const name = el("span", "nm", x.name);
+    const why = el("small", "", x.why + (x.pct !== null && x.cnt ? " · chấm điểm " + x.pct + "% đúng (" + x.cnt + ")" : ""));
+    name.appendChild(why);
+    r.append(name, tag);
+    vt.appendChild(r);
+  }
+  card.appendChild(vt);
+  if (v.notes.length) {
+    const ul = el("ul", "vd-notes");
+    for (const t of v.notes) ul.appendChild(el("li", "", t));
+    card.appendChild(ul);
+  }
+  if (v.plan && kind !== "wait") {
+    const p = v.plan, d = (a, b) => (a - b >= 0 ? "+" : "−") + Math.abs(a - b).toFixed(2);
+    const pl = el("div", "vd-plan");
+    pl.append(el("b", "", "Gợi ý vào lệnh (" + (p.src === "ATR" ? "SL 1.5 ATR, TP 1.5 lần quãng SL" : "SL / TP theo Gann Fan") + ")"));
+    const g = el("div", "vd-grid");
+    for (const [k2, val, sub2] of [["Vào", p.entry.toFixed(2), "giá hiện tại"], ["SL", p.sl.toFixed(2), d(p.sl, p.entry)], ["TP", p.tp.toFixed(2), d(p.tp, p.entry)]]) {
+      const c = el("div");
+      c.append(el("span", "", k2), el("b", "", val), el("small", "", sub2));
+      g.appendChild(c);
+    }
+    pl.appendChild(g);
+    pl.appendChild(el("small", "", "Lời / lỗ ≈ 1 : " + p.rr));
+    card.appendChild(pl);
+    const btn = el("button", "vd-fill", "📋 Điền vào khung Đặt lệnh");
+    btn.type = "button";
+    btn.addEventListener("click", () => { toggleSignals(false); fillOrderFromAI({ bias: p.bias, entry: p.entry, sl: p.sl, tp: [p.tp], by: 'Kết quả chỉ báo' }, p.entry); });
+    card.appendChild(btn);
+  }
+  card.appendChild(el("p", "vd-foot", "Tổng hợp tự động từ chỉ báo trên nến đã đóng, không chắc thắng. Bạn vẫn tự quyết, tự chọn lot và bấm gửi."));
+  return card;
+}
 function toggleSignals(open) {
   const sh = $("sigSheet");
   const on = open === undefined ? sh.hidden : open;
@@ -1146,6 +1201,8 @@ function toggleSignals(open) {
   $("actInd").classList.toggle("on", on);
   if (on) renderSignals();
 }
+// Bảng đang mở: làm mới mỗi 20 giây (nến mới đóng thì kết quả đổi theo)
+setInterval(() => { try { if (!$("sigSheet").hidden && !document.hidden) { const sh = $("sigSheet"), y = sh.scrollTop; renderSignals(); sh.scrollTop = y; } } catch (e) { /* bỏ qua */ } }, 20000);
 
 function setChartFull(on) {
   document.body.classList.toggle("chart-full", !!on);
