@@ -23,7 +23,9 @@ from datetime import datetime, timezone
 VN = 7 * 3600
 DAY_HOUR = 5                      # ngày giao dịch bắt đầu lúc 5h sáng giờ VN
 BLOCK_FROM, BLOCK_TO = 18, 22     # giờ cấm (giờ VN), giống app
-DEFAULT = {"on": True, "day_pct": 5.0, "streak": 3, "risk_pct": 2.0, "block": False}
+DEFAULT = {"on": True, "day_pct": 10.0, "streak": 3, "risk_pct": 5.0, "block": False}
+OLD_DEFAULT = {"day_pct": 5.0, "risk_pct": 2.0}   # mặc định của bản đầu: file cũ còn giữ thì đổi sang mặc định mới
+VER = 2
 LIMITS = {"day_pct": (0.5, 30.0), "risk_pct": (0.1, 10.0), "streak": (1, 20)}
 
 
@@ -78,6 +80,10 @@ class Guard:
             with open(path, encoding="utf-8") as f:
                 d = json.load(f)
             self.cfg.update({k: d["cfg"][k] for k in DEFAULT if k in d.get("cfg", {})})
+            if d.get("ver", 1) < VER:       # file của bản đầu: tự lưu cả mức mặc định cũ, đổi sang mặc định mới
+                for k, v in OLD_DEFAULT.items():
+                    if self.cfg.get(k) == v:
+                        self.cfg[k] = DEFAULT[k]
             self.pending = d.get("pending") or None
             self.state = d.get("state") or {}
         except (OSError, ValueError, KeyError, TypeError):
@@ -88,7 +94,7 @@ class Guard:
         tmp = self.path + ".tmp"
         try:
             with open(tmp, "w", encoding="utf-8") as f:
-                json.dump({"cfg": self.cfg, "pending": self.pending, "state": self.state}, f, ensure_ascii=False)
+                json.dump({"ver": VER, "cfg": self.cfg, "pending": self.pending, "state": self.state}, f, ensure_ascii=False)
             os.replace(tmp, self.path)
         except OSError as e:
             self.last_error = "không lưu được bao_ve.json: " + str(e)[:120]
