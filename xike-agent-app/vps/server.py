@@ -46,7 +46,7 @@ TOKEN = os.environ.get("XIKE_TOKEN", "").strip()
 MT5_PATH = os.environ.get("MT5_PATH", "").strip()            # đường dẫn terminal64.exe, để trống = tự tìm
 PORT = int(os.environ.get("XIKE_PORT", "8787"))
 HOST = os.environ.get("XIKE_HOST", "127.0.0.1")               # 127.0.0.1 khi dùng Cloudflare Tunnel / Caddy
-MAX_LOT = float(os.environ.get("XIKE_MAX_LOT", "0.10"))
+MAX_LOT = float(os.environ.get("XIKE_MAX_LOT", "0") or 0)    # 0 = không giới hạn lot (Bảo vệ tài khoản đã chặn theo % rủi ro)
 # Giữ đúng chữ hoa/thường như trong MT5 (Exness Standard: XAUUSDm). So khớp không phân biệt hoa/thường.
 ALLOWED = {s.strip() for s in os.environ.get("XIKE_SYMBOLS", "XAUUSD").split(",") if s.strip()}
 ALLOWED_BY_KEY = {s.lower(): s for s in ALLOWED}
@@ -484,7 +484,7 @@ def symbol_spec():
         "contract_size": i.trade_contract_size, "tick_size": i.trade_tick_size,
         "tick_value": i.trade_tick_value, "tick_value_loss": getattr(i, "trade_tick_value_loss", i.trade_tick_value),
         "volume_min": i.volume_min, "volume_step": i.volume_step, "volume_max": i.volume_max,
-        "stops_level": i.trade_stops_level, "max_lot": MAX_LOT,
+        "stops_level": i.trade_stops_level, "max_lot": MAX_LOT or None,
         "bid": tk.bid if tk else 0, "ask": tk.ask if tk else 0,
         "balance": a.balance, "equity": a.equity, "currency": a.currency,
     })
@@ -511,8 +511,10 @@ def order():
         return err("Mã " + asked + " không được phép trên VPS (XIKE_SYMBOLS: " + ", ".join(sorted(ALLOWED)) + ")")
     if side not in ("BUY", "SELL"):
         return err("Hướng lệnh phải là BUY hoặc SELL")
-    if not (0 < vol <= MAX_LOT):
-        return err(f"Lot phải trong khoảng 0.01 – {MAX_LOT} (giới hạn VPS)")
+    if vol <= 0:
+        return err("Lot phải lớn hơn 0")
+    if MAX_LOT > 0 and vol > MAX_LOT:
+        return err(f"Lot phải trong khoảng 0.01 – {MAX_LOT:g} (giới hạn VPS, XIKE_MAX_LOT trong chay.bat)")
     if sl <= 0:
         return err("Thiếu SL")
     kind = str(b.get("kind", "market")).lower()
@@ -834,7 +836,7 @@ def main():
         AI = ai_vps.VpsAI(mt5, LOCK, sorted(ALLOWED), os.path.dirname(os.path.abspath(__file__)), ALERTS)
         AI.start()
         print("AI trên VPS:", "đang bật" if AI.cfg["on"] else "đang tắt (bật trong app)", "· khoá Gemini:", "có" if AI.key else "chưa có")
-    print(f"XIKE Bridge ({MODE}) chạy ở http://{HOST}:{PORT}  (mã cho phép: {', '.join(sorted(ALLOWED))}, lot tối đa {MAX_LOT})")
+    print(f"XIKE Bridge ({MODE}) chạy ở http://{HOST}:{PORT}  (mã cho phép: {', '.join(sorted(ALLOWED))}, {('lot tối đa %g' % MAX_LOT) if MAX_LOT > 0 else 'không giới hạn lot'})")
     from waitress import serve
     serve(app, host=HOST, port=PORT, threads=8, send_bytes=1)
 

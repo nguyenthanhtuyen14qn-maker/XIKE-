@@ -412,8 +412,10 @@ def _route(b, route, args, body, allowed_by_key, max_lot, seen):
             return _err("Mã " + asked + " không được phép trên VPS (XIKE_SYMBOLS)")
         if side not in ("BUY", "SELL"):
             return _err("Hướng lệnh phải là BUY hoặc SELL")
-        if not (0 < vol <= max_lot):
-            return _err("Lot phải trong khoảng 0.01 – %s (giới hạn VPS)" % max_lot)
+        if vol <= 0:
+            return _err("Lot phải lớn hơn 0")
+        if max_lot > 0 and vol > max_lot:
+            return _err("Lot phải trong khoảng 0.01 – %g (giới hạn VPS, XIKE_MAX_LOT)" % max_lot)
         if sl <= 0:
             return _err("Thiếu SL")
         bid, ask = b.quote(sym)

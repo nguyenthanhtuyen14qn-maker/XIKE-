@@ -19,7 +19,7 @@ App không nối thẳng vào MT5 được. `server.py` chạy trên VPS, cạnh
    ```
 3. Tạo token: một chuỗi ngẫu nhiên dài ≥ 24 ký tự, ví dụ chạy
    `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
-4. Mở `chay.bat` bằng Notepad, thay `DOI-CHUOI-NAY-...` bằng token. Sửa `XIKE_SYMBOLS` nếu broker đặt tên khác (vd `XAUUSDm`), sửa `XIKE_MAX_LOT` nếu cần.
+4. Mở `chay.bat` bằng Notepad, thay `DOI-CHUOI-NAY-...` bằng token. Sửa `XIKE_SYMBOLS` nếu broker đặt tên khác (vd `XAUUSDm`), `XIKE_MAX_LOT=0` là không giới hạn lot (VPS vẫn chặn theo % rủi ro ở 🛡️ Bảo vệ tài khoản); muốn chặn cứng thì đặt số, vd `0.5`.
 5. Bấm đúp `chay.bat`. Thấy dòng `XIKE MT5 Bridge chạy ở http://127.0.0.1:8787` là được.
 
 Muốn tự chạy khi VPS khởi động lại: đặt lối tắt của MT5 và `chay.bat` vào thư mục `shell:startup`, và bật tự đăng nhập Windows.
@@ -193,5 +193,5 @@ Chrome trên VPS dùng để chụp biểu đồ. VPS chưa có Chrome thì `cai
 
 ## An toàn
 - Ai có địa chỉ + token là xem và đặt lệnh được: không chia sẻ, đổi token nếu lộ.
-- VPS chặn thêm: chỉ mã trong `XIKE_SYMBOLS`, lot ≤ `XIKE_MAX_LOT`, bắt buộc SL đúng phía giá, chặn gửi trùng.
+- VPS chặn thêm: chỉ mã trong `XIKE_SYMBOLS`, lot ≤ `XIKE_MAX_LOT` (nếu đặt > 0), rủi ro theo 🛡️ Bảo vệ tài khoản, bắt buộc SL đúng phía giá, chặn gửi trùng.
 - Thử bằng tài khoản **demo** trước.

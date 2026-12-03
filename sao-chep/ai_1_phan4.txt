@@ -126,7 +126,6 @@ function ordLoad() {
   try { v = JSON.parse(localStorage.getItem(ORD_KEY) || &#x27;null&#x27;) || {}; } catch (err) { v = {}; }
   if (v.sym) $(&#x27;ordSym&#x27;).value = v.sym;
   if (v.vol) $(&#x27;ordVol&#x27;).value = v.vol;
-  if (v.max) $(&#x27;ordMax&#x27;).value = v.max;
   if (v.note) $(&#x27;ordNote&#x27;).value = v.note;
   $(&#x27;ordEnable&#x27;).checked = false;
   ordSync();
@@ -216,7 +215,7 @@ function ordSummary() {
   gdOrdLine(riskMoney, riskPer);
 }
 function ordStore() {
-  const v = { sym: $(&#x27;ordSym&#x27;).value.trim(), vol: $(&#x27;ordVol&#x27;).value, max: $(&#x27;ordMax&#x27;).value, note: $(&#x27;ordNote&#x27;).value.trim() };
+  const v = { sym: $(&#x27;ordSym&#x27;).value.trim(), vol: $(&#x27;ordVol&#x27;).value, note: $(&#x27;ordNote&#x27;).value.trim() };
   try { localStorage.setItem(ORD_KEY, JSON.stringify(v)); } catch (err) { /* không lưu được: vẫn dùng trong phiên */ }
 }
 function ordSay(text, kind) {
@@ -266,11 +265,9 @@ function ordRead(side) {
   if (!base || !token) return { error: &#x27;Chưa kết nối VPS. Nhập địa chỉ và token ở trên trước.&#x27; };
   const symbol = $(&#x27;ordSym&#x27;).value.trim();   // giữ hoa/thường: Exness Standard dùng XAUUSDm
   if (!/^[A-Za-z0-9._#-]{3,20}$/.test(symbol)) return { error: &#x27;Mã không hợp lệ.&#x27; };
-  const vol = ordNum(&#x27;ordVol&#x27;), max = ordNum(&#x27;ordMax&#x27;), sl = ordNum(&#x27;ordSl&#x27;), tp = ordNum(&#x27;ordTp&#x27;);
+  const vol = ordNum(&#x27;ordVol&#x27;), sl = ordNum(&#x27;ordSl&#x27;), tp = ordNum(&#x27;ordTp&#x27;);
   if (!(vol &gt; 0)) return { error: &#x27;Khối lượng phải lớn hơn 0.&#x27; };
   if (Math.abs(vol * 100 - Math.round(vol * 100)) &gt; 1e-6) return { error: &#x27;Khối lượng chỉ lấy 2 số lẻ (bước 0.01).&#x27; };
-  if (!(max &gt; 0)) return { error: &#x27;Lot tối đa phải lớn hơn 0.&#x27; };
-  if (vol &gt; max + 1e-9) return { error: &#x27;Khối lượng &#x27; + vol + &#x27; vượt lot tối đa &#x27; + max + &#x27;.&#x27; };
   if (sl === null) return { error: &#x27;Phải có SL.&#x27; };
   if (!(sl &gt; 0)) return { error: &#x27;SL không hợp lệ.&#x27; };
   if (tp !== null &amp;&amp; !(tp &gt; 0)) return { error: &#x27;TP không hợp lệ.&#x27; };
@@ -453,8 +450,6 @@ async function ordCalcLot() {
     gnote = &#x27; · đã giảm theo 🛡️ Bảo vệ tài khoản: lệnh này chỉ được rủi ro tối đa &#x27; + riskMoney.toFixed(2) + &#x27; &#x27; + ccy;
   }
   let lot = Math.floor(riskMoney / lossPerLot / step + 1e-9) * step;
-  const maxUser = ordNum(&#x27;ordMax&#x27;);
-  if (maxUser &gt; 0) vmax = Math.min(vmax, maxUser);
   if (lot &lt; vmin) {
     const r1 = vmin * lossPerLot;
     if (gnote) { show(&#x27;🛡️ Theo luật bảo vệ tài khoản, lệnh này chỉ được rủi ro tối đa &#x27; + riskMoney.toFixed(2) + &#x27; &#x27; + ccy + &#x27;. Lot nhỏ nhất &#x27; + vmin + &#x27; với SL cách &#x27; + dist.toFixed(2) + &#x27; sẽ mất &#x27; + r1.toFixed(2) + &#x27; &#x27; + ccy + &#x27;: VPS sẽ từ chối. Đặt SL gần hơn, hoặc nghỉ.&#x27; + note, &#x27;err&#x27;); return; }
@@ -1601,7 +1596,6 @@ else xkBoot();
         <label class="tr-f">Mã trên MT5<input id="ordSym" class="tr-sym" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" value="XAUUSD" aria-label="Mã (Exness Standard: XAUUSDm)" placeholder="XAUUSD hoặc XAUUSDm"></label>
       </div>
       <div class="tr-row">
-        <label class="tr-f">Lot tối đa<input id="ordMax" type="text" inputmode="decimal" value="0.10"></label>
         <label class="tr-f">Ghi chú<input id="ordNote" type="text" autocomplete="off" maxlength="20" placeholder="XIKE"></label>
       </div>
       <label class="tr-on tr-lock"><input type="checkbox" id="ordLock" checked> 🔒 Quét vân tay trước khi gửi lệnh (muốn tắt cũng phải quét)</label>
