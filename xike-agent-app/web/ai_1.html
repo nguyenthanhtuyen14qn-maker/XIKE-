@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-03T13:48:46Z">
+<meta name="xike-build" content="2026-12-03T13:59:16Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <style>
@@ -628,6 +628,31 @@ input, textarea, select { background: var(--raised); border-color: var(--line); 
 .tr-link span { flex: 1 1 auto; min-width: 0; color: var(--accent); font-size: 12.5px; line-height: 1.35; }
 .tr-link i { flex: none; margin-left: auto; color: var(--muted); font-style: normal; font-size: 13px; white-space: nowrap; }
 /* 🛡️ Bảo vệ tài khoản */
+/* 📊 Tỉ lệ thắng theo thống kê (khung Đặt lệnh) */
+.wr { margin: 8px 0; padding: 10px 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); --wr: var(--gold); }
+.wr.good { --wr: var(--ok); }
+.wr.bad { --wr: var(--bad); }
+.wr.few, .wr.flat { --wr: var(--muted); }
+.wr-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.wr-lbl { color: var(--muted); font-size: 12.5px; min-width: 0; }
+.wr-pct { color: var(--wr); font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wr-pct small { margin-left: 6px; font-size: 12px; font-weight: 600; }
+.wr-bar { position: relative; height: 8px; margin: 8px 0 24px; border-radius: 4px; background: var(--raised); }
+.wr-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--wr); }
+.wr-be { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--text); }
+.wr-be em { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); color: var(--muted); font-size: 10.5px; font-style: normal; white-space: nowrap; }
+.wr p { margin: 4px 0; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.wr p b { color: var(--text); font-weight: 600; }
+.wr .wr-warn { color: #fde68a; }
+.wr .wr-warn b { color: #fde68a; }
+.wr .wr-sub { font-size: 11.5px; }
+.wr details { margin-top: 4px; }
+.wr summary { color: var(--gold); font-size: 12.5px; cursor: pointer; padding: 4px 0; }
+.wr-cmp { display: grid; grid-template-columns: minmax(0, 1fr) 44px 64px; gap: 5px 8px; margin: 6px 0; font-size: 12.5px; align-items: baseline; }
+.wr-cmp span { color: var(--muted); min-width: 0; }
+.wr-cmp b { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.wr-cmp em { text-align: right; color: var(--muted); font-style: normal; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.wr-cmp .cur { color: var(--text); font-weight: 700; }
 .gd-stat { margin: 2px 0 6px; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
 .gd-stat b { color: var(--text); font-weight: 600; }
 .gd-stat p { margin: 3px 0; }
@@ -5847,14 +5872,7 @@ async function xkBacktest() {
   const bars = all.slice(0, -1);                                       // bỏ nến đang chạy
   if (bars.length &lt; 400) throw new Error(&#x27;Cần ít nhất 400 nến khung &#x27; + tfLabel(tf) + &#x27; (đang có &#x27; + bars.length + &#x27;).&#x27; + (vpsLive() ? &#x27;&#x27; : &#x27; Dùng nguồn Exness/MT5 qua VPS để có nhiều nến hơn.&#x27;));
   const hs = htfFor(tf);
-  const loadH = async id =&gt; {
-    const d = TFS.find(t =&gt; t.id === id);
-    if (!d) return null;
-    let hb = null;
-    try { hb = await scBarsFor(id); } catch (err) { hb = null; }
-    if (!hb || hb.length &lt; 100) hb = d.sec &gt;= baseSec ? series(id).bars : null;
-    return hb &amp;&amp; hb.length &gt;= 100 ? { bars: hb.slice(0, -1), sec: d.sec, id } : null;
-  };
+  const loadH = btHtfBars;
   const hMain = hs.id ? await loadH(hs.id) : null;
   const hAuto = !hs.id &amp;&amp; HTF_OF[tf] ? await loadH(HTF_OF[tf]) : null;   // để so sánh khi bạn đang tắt khung lớn
   const q = ordQuote();
@@ -5934,6 +5952,152 @@ function btLine(cv, tip, trades) {
   return draw;
 }
 
+/* ===== 📊 Tỉ lệ thắng của lệnh đang nhập (khung Đặt lệnh), theo thống kê nến cũ của khung đang xem =====
+   Mỗi nến đã đóng là một lần thử: vào cùng hướng ở giá mở nến sau, SL / TP cùng tỉ lệ ATR như lệnh đang nhập.
+   Tách theo Kết quả XIKE lúc đó (cùng hướng / đứng ngoài / ngược) để thấy chỉ báo giúp được bao nhiêu.
+   Thắng = chạm TP trước SL. Một nến chạm cả hai tính thua. Quá 100 nến chưa chạm thì không tính. Có tính spread. */
+let wrBase = null, wrTimer = 0, wrSeq = 0, wrKey = &#x27;&#x27;;
+const WR_KEEP = 60000;                 // dùng lại nến và Kết quả XIKE đã tính trong 60 giây
+const WR_NAME = { 1: &#x27;MUA&#x27;, &#x27;-1&#x27;: &#x27;BÁN&#x27;, 0: &#x27;ĐỨNG NGOÀI&#x27; };
+async function btHtfBars(id) {
+  const d = TFS.find(t =&gt; t.id === id);
+  if (!d) return null;
+  let hb = null;
+  try { hb = await scBarsFor(id); } catch (err) { hb = null; }
+  if (!hb || hb.length &lt; 100) hb = d.sec &gt;= baseSec ? series(id).bars : null;
+  return hb &amp;&amp; hb.length &gt;= 100 ? { bars: hb.slice(0, -1), sec: d.sec, id } : null;
+}
+async function wrLoad() {
+  const tf = S.tf, def = TFS.find(t =&gt; t.id === tf), sec = def ? def.sec : baseSec, hs = htfFor(tf);
+  if (wrBase &amp;&amp; wrBase.tf === tf &amp;&amp; wrBase.htfPick === (hs.id || &#x27;&#x27;) &amp;&amp; Date.now() - wrBase.at &lt; WR_KEEP) return wrBase;
+  let all = null;
+  try { all = await scBarsFor(tf); } catch (err) { all = null; }
+  if (!all || all.length &lt; 300) all = series(tf).bars;
+  const bars = all.slice(0, -1);                                       // bỏ nến đang chạy
+  const B = { tf, label: tfLabel(tf), sec, at: Date.now(), htfPick: hs.id || &#x27;&#x27;, n: bars.length };
+  if (bars.length &lt; 400) { B.short = true; return (wrBase = B); }
+  const h = hs.id ? await btHtfBars(hs.id) : null;
+  B.bars = bars;
+  B.atr = scAtr(bars);
+  B.dirs = btDirs(bars, sec, h ? h.bars : null, h ? h.sec : 0, { block: false });   // giống thẻ Kết quả trên biểu đồ
+  B.htf = h ? h.id : null;
+  B.from = bars[BT_WARM].t;
+  B.to = bars[bars.length - 1].t;
+  return (wrBase = B);
+}
+// dir: 1 mua / -1 bán. kSl, kTp: quãng SL / TP tính theo ATR. sp: spread (giá).
+function wrSim(B, dir, kSl, kTp, sp) {
+  const { bars, atr, dirs } = B, N = bars.length;
+  const g = { 1: { w: 0, l: 0, t: 0 }, 0: { w: 0, l: 0, t: 0 }, &#x27;-1&#x27;: { w: 0, l: 0, t: 0 } };
+  for (let i = BT_WARM; i &lt; N - 1; i++) {
+    const A = atr[i];
+    if (!(A &gt; 0)) continue;
+    const o = bars[i + 1].o, slD = kSl * A, tpD = kTp * A;
+    // Nến là giá Bid. Mua vào ở Ask = Bid + spread, SL / TP khớp theo Bid. Bán vào ở Bid, SL / TP khớp theo Ask.
+    const slL = dir &gt; 0 ? o + sp - slD : o + slD - sp, tpL = dir &gt; 0 ? o + sp + tpD : o - tpD - sp;
+    let res = 0, k;
+    for (k = i + 1; k &lt; N &amp;&amp; k - i &lt;= BT_HOLD; k++) {
+      const b = bars[k];
+      if (k &gt; i + 1) {                                                  // mở cửa nhảy qua SL / TP
+        if (dir &gt; 0 ? b.o &lt;= slL : b.o &gt;= slL) { res = -1; break; }
+        if (dir &gt; 0 ? b.o &gt;= tpL : b.o &lt;= tpL) { res = 1; break; }
+      }
+      if (dir &gt; 0 ? b.l &lt;= slL : b.h &gt;= slL) { res = -1; break; }      // cùng nến chạm cả hai: tính thua
+      if (dir &gt; 0 ? b.h &gt;= tpL : b.l &lt;= tpL) { res = 1; break; }
+    }
+    if (!res &amp;&amp; k &gt;= N) continue;                                       // chưa đủ nến để biết kết quả
+    const s = g[String(dirs[i] * dir || 0)];
+    if (res &gt; 0) s.w++; else if (res &lt; 0) s.l++; else s.t++;
+  }
+  const all = { w: 0, l: 0, t: 0 };
+  for (const k of [&#x27;1&#x27;, &#x27;0&#x27;, &#x27;-1&#x27;]) for (const f of [&#x27;w&#x27;, &#x27;l&#x27;, &#x27;t&#x27;]) all[f] += g[k][f];
+  g.all = all;
+  for (const s of Object.values(g)) { s.n = s.w + s.l; s.p = s.n ? s.w / s.n : null; }
+  return g;
+}
+function wrSchedule() {                     // giá live gọi rất dày: gom lại, tối đa 4 lần mỗi giây
+  if (wrTimer) return;
+  wrTimer = setTimeout(() =&gt; { wrTimer = 0; wrRender().catch(err =&gt; { const b = $(&#x27;ordWin&#x27;); if (b) { b.hidden = false; b.className = &#x27;wr&#x27;; b.textContent = &#x27;&#x27;; const e = document.createElement(&#x27;p&#x27;); e.textContent = &#x27;Chưa tính được tỉ lệ thắng: &#x27; + String(err &amp;&amp; err.message || err); b.appendChild(e); wrKey = &#x27;&#x27;; } }); }, 250);
+}
+async function wrRender() {
+  const box = $(&#x27;ordWin&#x27;);
+  if (!box) return;
+  if (!$(&#x27;trade&#x27;) || $(&#x27;trade&#x27;).hidden) return;                       // chỉ tính khi khung đặt lệnh đang mở
+  if (!hasData) { box.hidden = true; wrKey = &#x27;&#x27;; return; }
+  const seq = ++wrSeq;
+  const B = await wrLoad();
+  if (seq !== wrSeq) return;
+  const say = (html, key) =&gt; { if (wrKey === key) return; wrKey = key; box.hidden = false; box.className = &#x27;wr&#x27;; box.innerHTML = html; };
+  if (B.short) { say(&#x27;&lt;p&gt;📊 Tỉ lệ thắng: cần ít nhất 400 nến khung &#x27; + B.label + &#x27; (đang có &#x27; + B.n + &#x27;).&#x27; + (vpsLive() ? &#x27;&#x27; : &#x27; Dùng nguồn Exness/MT5 qua VPS để có nhiều nến hơn.&#x27;) + &#x27;&lt;/p&gt;&#x27;, &#x27;short&#x27; + B.tf + B.n); return; }
+  const dir = ordSide === &#x27;BUY&#x27; ? 1 : -1, q = ordQuote(), kind = ordKind();
+  const N = B.bars.length, atrNow = B.atr[N - 1], last = B.bars[N - 1].c;
+  let entry = kind === &#x27;market&#x27; ? (q ? (dir &gt; 0 ? q.ask : q.bid) : null) : ordNum(&#x27;ordPx&#x27;);
+  if (!(entry &gt; 0)) entry = last;
+  if (!(atrNow &gt; 0)) { box.hidden = true; return; }
+  const sl = ordNum(&#x27;ordSl&#x27;), tp = ordNum(&#x27;ordTp&#x27;), notes = [];
+  let kSl, kTp;
+  if (sl &gt; 0) {
+    if (dir &gt; 0 ? sl &gt;= entry : sl &lt;= entry) { say(&#x27;&lt;p&gt;📊 Tỉ lệ thắng: SL đang sai phía, sửa SL để xem.&lt;/p&gt;&#x27;, &#x27;slside&#x27;); return; }
+    kSl = Math.abs(entry - sl) / atrNow;
+  } else { kSl = 1.5; notes.push(&#x27;chưa có SL: tính với SL 1.5 ATR (cách &#x27; + (1.5 * atrNow).toFixed(2) + &#x27;)&#x27;); }
+  if (tp &gt; 0) {
+    if (dir &gt; 0 ? tp &lt;= entry : tp &gt;= entry) { say(&#x27;&lt;p&gt;📊 Tỉ lệ thắng: TP đang sai phía, sửa TP để xem.&lt;/p&gt;&#x27;, &#x27;tpside&#x27;); return; }
+    kTp = Math.abs(tp - entry) / atrNow;
+  } else { kTp = 1.5 * kSl; notes.push(&#x27;chưa có TP: tính với TP gấp 1.5 lần SL&#x27;); }
+  if (kind !== &#x27;market&#x27;) notes.push(&#x27;lệnh chờ: tính như vào ngay ở giá đặt&#x27;);
+  const spread = q &amp;&amp; q.live &amp;&amp; q.ask &gt; q.bid &amp;&amp; q.ask - q.bid &lt; 2 ? q.ask - q.bid : 0.3;
+  const riskMoney = ordRiskMoney(entry, sl &gt; 0 ? sl : entry - dir * kSl * atrNow);
+  const key = [B.tf, B.at, dir, kSl.toFixed(2), kTp.toFixed(2), spread.toFixed(2), Math.round(riskMoney * 100), notes.length, kind].join(&#x27;|&#x27;);
+  if (key === wrKey) return;
+  const g = wrSim(B, dir, kSl, kTp, spread);
+  const cur = B.dirs[N - 1], rel = String(cur * dir || 0), s = g[rel];
+  const rr = kTp / kSl, be = 1 / (1 + rr);
+  const pct = p =&gt; (p === null ? &#x27;—&#x27; : Math.round(p * 100) + &#x27;%&#x27;);
+  const ev = s.p === null ? null : s.p * (1 + rr) - 1;
+  // Lần thử liền nhau giống nhau nhiều: dưới 100 lần coi như ít mẫu. Kỳ vọng trong ±0.05R coi như hoà vốn.
+  const cls = s.n &lt; 100 ? &#x27;few&#x27; : ev &gt;= 0.1 ? &#x27;good&#x27; : ev &gt;= 0.02 ? &#x27;mid&#x27; : ev &gt; -0.05 ? &#x27;flat&#x27; : &#x27;bad&#x27;;
+  const verdict = { few: &#x27;Ít mẫu, chưa đủ tin&#x27;, good: &#x27;Có lợi thế&#x27;, mid: &#x27;Lợi thế mỏng&#x27;, flat: &#x27;Ngang hoà vốn&#x27;, bad: &#x27;Bất lợi&#x27; }[cls];
+  const side = dir &gt; 0 ? &#x27;Mua&#x27; : &#x27;Bán&#x27;, stName = WR_NAME[String(cur)];
+  const fp = s.p === null ? 0 : Math.max(0, Math.min(100, s.p * 100));
+  const ccy = (symSpec &amp;&amp; symSpec.currency) || (acctLast.account &amp;&amp; acctLast.account.currency) || &#x27;USD&#x27;;
+  const vol = ordNum(&#x27;ordVol&#x27;);
+  const h = [];
+  h.push(&#x27;&lt;div class=&quot;wr-top&quot;&gt;&lt;span class=&quot;wr-lbl&quot;&gt;📊 Tỉ lệ thắng theo thống kê &#x27; + B.label + &#x27;&lt;/span&gt;&lt;b class=&quot;wr-pct&quot;&gt;&#x27; + pct(s.p) + &#x27;&lt;small&gt;&#x27; + verdict + &#x27;&lt;/small&gt;&lt;/b&gt;&lt;/div&gt;&#x27;);
+  h.push(&#x27;&lt;div class=&quot;wr-bar&quot; role=&quot;img&quot; aria-label=&quot;Thắng &#x27; + pct(s.p) + &#x27;, cần &#x27; + pct(be) + &#x27; để hoà vốn&quot;&gt;&lt;i style=&quot;width:&#x27; + fp.toFixed(1) + &#x27;%&quot;&gt;&lt;/i&gt;&lt;span class=&quot;wr-be&quot; style=&quot;left:&#x27; + (be * 100).toFixed(1) + &#x27;%&quot;&gt;&lt;em&gt;hoà vốn &#x27; + pct(be) + &#x27;&lt;/em&gt;&lt;/span&gt;&lt;/div&gt;&#x27;);
+  const relTxt = rel === &#x27;1&#x27; ? &#x27;Kết quả XIKE đang &lt;b&gt;&#x27; + stName + &#x27;&lt;/b&gt;, cùng hướng lệnh.&#x27;
+    : rel === &#x27;-1&#x27; ? &#x27;&lt;span class=&quot;wr-warn&quot;&gt;⚠️ Lệnh &#x27; + side + &#x27; NGƯỢC Kết quả XIKE (đang &lt;b&gt;&#x27; + stName + &#x27;&lt;/b&gt;).&lt;/span&gt;&#x27;
+    : &#x27;Kết quả XIKE đang &lt;b&gt;ĐỨNG NGOÀI&lt;/b&gt;.&#x27;;
+  h.push(&#x27;&lt;p&gt;&#x27; + relTxt + &#x27; Những lúc như vậy trong quá khứ, lệnh &#x27; + side + &#x27; với SL &#x27; + kSl.toFixed(1) + &#x27; ATR, TP &#x27; + kTp.toFixed(1) + &#x27; ATR: thắng &lt;b&gt;&#x27; + s.w + &#x27;&lt;/b&gt;, thua &lt;b&gt;&#x27; + s.l + &#x27;&lt;/b&gt;.&lt;/p&gt;&#x27;);
+  if (ev !== null) {
+    const zero = Math.abs(ev) &lt; 0.005, sgn = ev &gt;= 0 ? &#x27;+&#x27; : &#x27;−&#x27;;
+    h.push(&#x27;&lt;p&gt;Cần &lt;b&gt;&#x27; + pct(be) + &#x27;&lt;/b&gt; để hoà vốn (TP gấp &#x27; + rr.toFixed(2).replace(/\.?0+$/, &#x27;&#x27;) + &#x27; lần SL). Kỳ vọng &lt;b&gt;&#x27; + (zero ? &#x27;≈ 0R&#x27; : sgn + Math.abs(ev).toFixed(2) + &#x27;R&#x27;) + &#x27;&lt;/b&gt; mỗi lệnh&#x27; +
+      (!zero &amp;&amp; riskMoney &gt; 0 &amp;&amp; vol &gt; 0 ? &#x27; ≈ &lt;b&gt;&#x27; + sgn + Math.abs(ev * riskMoney).toFixed(2) + &#x27; &#x27; + ccy + &#x27;&lt;/b&gt; với &#x27; + vol.toFixed(2) + &#x27; lô&#x27; : &#x27;&#x27;) + &#x27;.&lt;/p&gt;&#x27;);
+  }
+  if (notes.length) h.push(&#x27;&lt;p class=&quot;wr-sub&quot;&gt;&#x27; + notes.join(&#x27; · &#x27;) + &#x27;.&lt;/p&gt;&#x27;);
+  const row = (k, name) =&gt; {
+    const x = g[k], on = k === rel;
+    return &#x27;&lt;span class=&quot;&#x27; + (on ? &#x27;cur&#x27; : &#x27;&#x27;) + &#x27;&quot;&gt;&#x27; + name + (on ? &#x27; ◂ bây giờ&#x27; : &#x27;&#x27;) + &#x27;&lt;/span&gt;&lt;b class=&quot;&#x27; + (on ? &#x27;cur&#x27; : &#x27;&#x27;) + &#x27;&quot;&gt;&#x27; + pct(x.p) + &#x27;&lt;/b&gt;&lt;em&gt;&#x27; + x.n + &#x27; lần&lt;/em&gt;&#x27;;
+  };
+  const opp = WR_NAME[String(-dir)], same = WR_NAME[String(dir)];
+  const wasOpen = !!(box.querySelector(&#x27;details&#x27;) &amp;&amp; box.querySelector(&#x27;details&#x27;).open);
+  h.push(&#x27;&lt;details&#x27; + (wasOpen ? &#x27; open&#x27; : &#x27;&#x27;) + &#x27;&gt;&lt;summary&gt;So sánh và cách tính&lt;/summary&gt;&lt;div class=&quot;wr-cmp&quot;&gt;&#x27; +
+    row(&#x27;1&#x27;, &#x27;XIKE nói &#x27; + same + &#x27; (cùng hướng)&#x27;) + row(&#x27;0&#x27;, &#x27;XIKE đứng ngoài&#x27;) + row(&#x27;-1&#x27;, &#x27;XIKE nói &#x27; + opp + &#x27; (ngược)&#x27;) +
+    &#x27;&lt;span&gt;Mọi lúc, không xem chỉ báo&lt;/span&gt;&lt;b&gt;&#x27; + pct(g.all.p) + &#x27;&lt;/b&gt;&lt;em&gt;&#x27; + g.all.n + &#x27; lần&lt;/em&gt;&lt;/div&gt;&#x27; +
+    &#x27;&lt;p class=&quot;wr-sub&quot;&gt;Tính trên &#x27; + (N - BT_WARM) + &#x27; nến &#x27; + B.label + &#x27; (&#x27; + fmtTs(B.from).split(&#x27; &#x27;)[0] + &#x27; → &#x27; + fmtTs(B.to).split(&#x27; &#x27;)[0] + &#x27;)&#x27; + (B.htf ? &#x27;, Kết quả XIKE có lọc khung lớn &#x27; + B.htf : &#x27;&#x27;) +
+    &#x27;. Mỗi nến là một lần thử: vào &#x27; + side + &#x27; ở giá mở nến sau, SL và TP cùng tỉ lệ ATR như lệnh này, trừ spread &#x27; + (Math.round(spread * 100) / 100) +
+    &#x27;. Thắng là chạm TP trước SL; một nến chạm cả hai tính thua; quá &#x27; + BT_HOLD + &#x27; nến chưa chạm thì không tính (&#x27; + s.t + &#x27; lần). Các lần thử liền nhau giống nhau nhiều nên số mẫu thật ít hơn. Chưa tính tin tức. Quá khứ không đảm bảo tương lai.&lt;/p&gt;&lt;/details&gt;&#x27;);
+  wrKey = key;
+  box.hidden = false;
+  box.className = &#x27;wr &#x27; + cls;
+  box.innerHTML = h.join(&#x27;&#x27;);
+}
+// Tiền mất nếu chạm SL với lot đang nhập (theo thông số mã trên VPS nếu có, không thì vàng 100 oz/lô)
+function ordRiskMoney(entry, sl) {
+  const vol = ordNum(&#x27;ordVol&#x27;), dist = Math.abs(entry - sl);
+  if (!(vol &gt; 0 &amp;&amp; dist &gt; 0)) return 0;
+  const per = symSpec &amp;&amp; symSpec.tick_size &gt; 0 ? dist / symSpec.tick_size * (symSpec.tick_value_loss || symSpec.tick_value) : dist * 100;
+  return vol * per;
+}
 function xikeReadout() {
   if (!hasData) return { error: &#x27;Chưa có nến. Kết nối nguồn dữ liệu (Twelve Data hoặc OANDA) ở tab Cài đặt.&#x27; };
   const bars = series(S.tf).bars, N = bars.length;
@@ -6149,6 +6313,7 @@ function ordSummary() {
   const conf = $(buy ? &#x27;ordBuyPx&#x27; : &#x27;ordSellPx&#x27;);
   if (conf) conf.textContent = (vol &gt; 0 ? vol.toFixed(2) : &#x27;—&#x27;) + &#x27; lô · &#x27; + (kind === &#x27;market&#x27; ? &#x27;giá thị trường&#x27; : kindTxt);
   gdOrdLine(riskMoney, riskPer);
+  wrSchedule();
 }
 function ordStore() {
   const v = { sym: $(&#x27;ordSym&#x27;).value.trim(), vol: $(&#x27;ordVol&#x27;).value, note: $(&#x27;ordNote&#x27;).value.trim() };
@@ -7520,6 +7685,7 @@ else xkBoot();
     </div>
     <p class="note warn" id="ordNews" hidden></p>
     <p class="note" id="ordGuard" hidden></p>
+    <div class="wr" id="ordWin" hidden></div>
     <p class="tr-sum-line" id="ordSum"></p>
     <button type="button" id="ordBuy" class="tr-confirm" disabled><b>Mua</b><small id="ordBuyPx">—</small></button>
     <button type="button" id="ordSell" class="tr-confirm" disabled hidden><b>Bán</b><small id="ordSellPx">—</small></button>

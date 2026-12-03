@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-03T13:48:46Z">
+<meta name="xike-build" content="2026-12-03T13:59:16Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <style>
@@ -628,6 +628,31 @@ input, textarea, select { background: var(--raised); border-color: var(--line); 
 .tr-link span { flex: 1 1 auto; min-width: 0; color: var(--accent); font-size: 12.5px; line-height: 1.35; }
 .tr-link i { flex: none; margin-left: auto; color: var(--muted); font-style: normal; font-size: 13px; white-space: nowrap; }
 /* 🛡️ Bảo vệ tài khoản */
+/* 📊 Tỉ lệ thắng theo thống kê (khung Đặt lệnh) */
+.wr { margin: 8px 0; padding: 10px 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); --wr: var(--gold); }
+.wr.good { --wr: var(--ok); }
+.wr.bad { --wr: var(--bad); }
+.wr.few, .wr.flat { --wr: var(--muted); }
+.wr-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.wr-lbl { color: var(--muted); font-size: 12.5px; min-width: 0; }
+.wr-pct { color: var(--wr); font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wr-pct small { margin-left: 6px; font-size: 12px; font-weight: 600; }
+.wr-bar { position: relative; height: 8px; margin: 8px 0 24px; border-radius: 4px; background: var(--raised); }
+.wr-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--wr); }
+.wr-be { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--text); }
+.wr-be em { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); color: var(--muted); font-size: 10.5px; font-style: normal; white-space: nowrap; }
+.wr p { margin: 4px 0; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.wr p b { color: var(--text); font-weight: 600; }
+.wr .wr-warn { color: #fde68a; }
+.wr .wr-warn b { color: #fde68a; }
+.wr .wr-sub { font-size: 11.5px; }
+.wr details { margin-top: 4px; }
+.wr summary { color: var(--gold); font-size: 12.5px; cursor: pointer; padding: 4px 0; }
+.wr-cmp { display: grid; grid-template-columns: minmax(0, 1fr) 44px 64px; gap: 5px 8px; margin: 6px 0; font-size: 12.5px; align-items: baseline; }
+.wr-cmp span { color: var(--muted); min-width: 0; }
+.wr-cmp b { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.wr-cmp em { text-align: right; color: var(--muted); font-style: normal; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.wr-cmp .cur { color: var(--text); font-weight: 700; }
 .gd-stat { margin: 2px 0 6px; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
 .gd-stat b { color: var(--text); font-weight: 600; }
 .gd-stat p { margin: 3px 0; }
@@ -1541,4 +1566,329 @@ function gannAutoCalc(bars, p) {
     fit: true
   };
 }
+
+/* ----- Danh mục chỉ báo. Mỗi mục khai báo cách hiển thị, tham số và hàm tính. ----- */
+const IND_ALL = [
+  {
+    id: &#x27;ema_zone&#x27;, name: &#x27;EMA 34/80 vùng xu hướng&#x27;, code: &#x27;EMA&#x27;, group: &#x27;trend&#x27;, pane: false, color: PAL.blue, dec: 2,
+    desc: &#x27;Hai EMA, vùng tô xanh khi EMA nhanh nằm trên EMA chậm, đỏ khi nằm dưới. Nút BUY/SELL bật / tắt nhãn tín hiệu (hoặc chỉnh riêng ở 2 tham số cuối): BUY / SELL khi EMA cắt nhau (lọc MACD), BUY P / SELL P khi giá hồi về vùng EMA.&#x27;,
+    keys: &#x27;ema zone vung xu huong ema34 ema80 34 80 buy sell&#x27;,
+    params: [
+      { k: &#x27;f&#x27;, label: &#x27;EMA nhanh&#x27;, def: 34, min: 2, max: 500 },
+      { k: &#x27;s&#x27;, label: &#x27;EMA chậm&#x27;, def: 80, min: 2, max: 500 },
+      { k: &#x27;mf&#x27;, label: &#x27;MACD nhanh (lọc)&#x27;, def: 12, min: 2, max: 500 },
+      { k: &#x27;ms&#x27;, label: &#x27;MACD chậm (lọc)&#x27;, def: 26, min: 2, max: 500 },
+      { k: &#x27;nb&#x27;, label: &#x27;Số nến hồi (BUY P / SELL P)&#x27;, def: 3, min: 2, max: 10 },
+      { k: &#x27;bt&#x27;, label: &#x27;Ngưỡng MACD cho BUY P (&gt;)&#x27;, def: 0.5, min: -100, max: 100, float: true },
+      { k: &#x27;st&#x27;, label: &#x27;Ngưỡng MACD cho SELL P (&lt;)&#x27;, def: 1, min: -100, max: 100, float: true },
+      { k: &#x27;cross&#x27;, label: &#x27;Hiện BUY / SELL khi EMA cắt nhau (1 = hiện, 0 = ẩn)&#x27;, def: 0, min: 0, max: 1 },
+      { k: &#x27;pull&#x27;, label: &#x27;Hiện BUY P / SELL P khi giá hồi (1 = hiện, 0 = ẩn)&#x27;, def: 0, min: 0, max: 1 }
+    ],
+    label: p =&gt; &#x27;EMA &#x27; + p.f + &#x27;/&#x27; + p.s,
+    calc: (bars, p) =&gt; {
+      const c = closesOf(bars), h = highsOf(bars), l = lowsOf(bars);
+      const e34 = ema(c, p.f), e80 = ema(c, p.s), mac = macdLineArr(c, p.mf, p.ms);
+      return {
+        lines: [
+          { name: &#x27;EMA&#x27; + p.f, v: e34, color: PAL.amber },
+          { name: &#x27;EMA&#x27; + p.s, v: e80, color: PAL.blue }
+        ],
+        band: { a: 0, b: 1, up: COL.zoneUp, dn: COL.zoneDn },
+        // Mặc định không hiện nhãn nào trên đường EMA; bật lại bằng tham số cross (BUY / SELL) và pull (BUY P / SELL P).
+        // AI vẫn nhận đủ tín hiệu trong dữ liệu phân tích (tính riêng, không phụ thuộc nhãn trên biểu đồ).
+        marks: zoneMarks(h, l, c, e34, e80, mac, p.nb, p.bt, p.st).filter(m =&gt; (/ P$/.test(m.text) ? Number(p.pull) === 1 : Number(p.cross) === 1))
+      };
+    }
+  },
+  {
+    id: &#x27;sma&#x27;, name: &#x27;Đường trung bình đơn&#x27;, code: &#x27;SMA&#x27;, group: &#x27;trend&#x27;, pane: false, color: PAL.amber, dec: 2,
+    desc: &#x27;Trung bình cộng giá đóng cửa của n nến gần nhất.&#x27;,
+    keys: &#x27;sma moving average trung binh don ma&#x27;,
+    params: [{ k: &#x27;n&#x27;, label: &#x27;Chu kỳ&#x27;, def: 20, min: 1, max: 1000 }, { k: &#x27;sig&#x27;, label: &#x27;Nhãn BUY/SELL (1 = hiện, 0 = ẩn)&#x27;, def: 0, min: 0, max: 1 }],
+    label: p =&gt; &#x27;SMA &#x27; + p.n,
+    calc: (bars, p) =&gt; { const c = closesOf(bars), v = smaArr(c, p.n); return { lines: [{ name: &#x27;SMA&#x27;, v, color: PAL.amber }], marks: sigOn(p) ? crossMarks(c, v) : [] }; }
+  },
+  {
+    id: &#x27;ema&#x27;, name: &#x27;Đường trung bình mũ&#x27;, code: &#x27;EMA&#x27;, group: &#x27;trend&#x27;, pane: false, color: PAL.violet, dec: 2,
+    desc: &#x27;Trung bình động có trọng số, nến mới được tính nhiều hơn.&#x27;,
+    keys: &#x27;ema exponential moving average trung binh mu&#x27;,
+    params: [{ k: &#x27;n&#x27;, label: &#x27;Chu kỳ&#x27;, def: 20, min: 1, max: 1000 }, { k: &#x27;sig&#x27;, label: &#x27;Nhãn BUY/SELL (1 = hiện, 0 = ẩn)&#x27;, def: 0, min: 0, max: 1 }],
+    label: p =&gt; &#x27;EMA &#x27; + p.n,
+    calc: (bars, p) =&gt; { const c = closesOf(bars), v = ema(c, p.n); return { lines: [{ name: &#x27;EMA&#x27;, v, color: PAL.violet }], marks: sigOn(p) ? crossMarks(c, v) : [] }; }
+  },
+  {
+    id: &#x27;bb&#x27;, name: &#x27;Dải Bollinger&#x27;, code: &#x27;BB&#x27;, group: &#x27;trend&#x27;, pane: false, color: PAL.cyan, dec: 2,
+    desc: &#x27;Đường giữa là SMA; hai dải cách đường giữa k lần độ lệch chuẩn.&#x27;,
+    keys: &#x27;bollinger bb bands dai&#x27;,
+    params: [
+      { k: &#x27;n&#x27;, label: &#x27;Chu kỳ&#x27;, def: 20, min: 2, max: 1000 },
+      { k: &#x27;k&#x27;, label: &#x27;Độ lệch chuẩn&#x27;, def: 2, min: 0.1, max: 10, float: true },
+      { k: &#x27;sig&#x27;, label: &#x27;Nhãn BUY/SELL (1 = hiện, 0 = ẩn)&#x27;, def: 0, min: 0, max: 1 }
+    ],
+    label: p =&gt; &#x27;BB &#x27; + p.n + &#x27; &#x27; + p.k,
+    calc: (bars, p) =&gt; {
+      const c = closesOf(bars), N = c.length;
+      const mid = smaArr(c, p.n), up = NAN_ARR(N), lo = NAN_ARR(N);
+      for (let i = p.n - 1; i &lt; N; i++) {
+        const m = mid[i];
+        if (!Number.isFinite(m)) continue;
+        let s2 = 0;
+        for (let j = i - p.n + 1; j &lt;= i; j++) { const d = c[j] - m; s2 += d * d; }
+        const sd = Math.sqrt(s2 / p.n);
+        up[i] = m + p.k * sd;
+        lo[i] = m - p.k * sd;
+      }
+      return {
+        lines: [
+          { name: &#x27;Trên&#x27;, v: up, color: PAL.cyan },
+          { name: &#x27;Giữa&#x27;, v: mid, color: PAL.cyan, thin: true },
+          { name: &#x27;Dưới&#x27;, v: lo, color: PAL.cyan }
+        ],
+        band: { a: 0, b: 2, up: &#x27;rgba(79,209,231,0.10)&#x27;, dn: &#x27;rgba(79,209,231,0.10)&#x27; },
+        // BUY: giá đóng quay lại trên dải dưới; SELL: quay lại dưới dải trên
+        marks: sigOn(p) ? crossMarks(c, lo).filter(m =&gt; m.up).concat(crossMarks(c, up).filter(m =&gt; !m.up)).sort((x, y) =&gt; x.i - y.i) : []
+      };
+    }
+  },
+  {
+    id: &#x27;donchian&#x27;, name: &#x27;Kênh Donchian&#x27;, code: &#x27;DC&#x27;, group: &#x27;trend&#x27;, pane: false, color: PAL.slate, dec: 2,
+    desc: &#x27;Giá cao nhất và thấp nhất trong n nến gần nhất.&#x27;,
+    keys: &#x27;donchian kenh channel dinh day&#x27;,
+    params: [{ k: &#x27;n&#x27;, label: &#x27;Chu kỳ&#x27;, def: 20, min: 2, max: 1000 }, { k: &#x27;sig&#x27;, label: &#x27;Nhãn BUY/SELL (1 = hiện, 0 = ẩn)&#x27;, def: 0, min: 0, max: 1 }],
+    label: p =&gt; &#x27;DC &#x27; + p.n,
+    calc: (bars, p) =&gt; {
+      const hi = rollMax(highsOf(bars), p.n), lo = rollMin(lowsOf(bars), p.n), c = closesOf(bars);
+      return {
+        lines: [{ name: &#x27;Trên&#x27;, v: hi, color: PAL.slate }, { name: &#x27;Dưới&#x27;, v: lo, color: PAL.slate }],
+        band: { a: 0, b: 1, up: &#x27;rgba(154,169,199,0.10)&#x27;, dn: &#x27;rgba(154,169,199,0.10)&#x27; },
+        // BUY: giá đóng phá đỉnh kênh của nến trước; SELL: phá đáy kênh
+        marks: sigOn(p) ? crossMarks(c, shiftArr(hi, 1)).filter(m =&gt; m.up).concat(crossMarks(c, shiftArr(lo, 1)).filter(m =&gt; !m.up)).sort((x, y) =&gt; x.i - y.i) : []
+      };
+    }
+  },
+  {
+    id: &#x27;sq9&#x27;, name: &#x27;Sq9 (Gann)&#x27;, code: &#x27;SQ9&#x27;, group: &#x27;trend&#x27;, pane: false, color: PAL.violet, dec: 2,
+    desc: &#x27;Các mức Square of 9 quanh giá gốc, từ 45° đến 360°.&#x27;,
+    keys: &#x27;sq9 square of nine gann vuong 9&#x27;,
+    params: [{ k: &#x27;base&#x27;, label: &#x27;Giá gốc (0 = giá đóng gần nhất)&#x27;, def: 0, min: 0, max: 100000, float: true }],
+    label: () =&gt; &#x27;Sq9&#x27;,
+    calc: (bars, p) =&gt; {
+      const n = bars.length;
+      const base = p.base &gt; 0 ? p.base : (n ? bars[n - 1].c : 0);
+      if (!(base &gt; 0)) return { lines: [], levels: [], info: &#x27;&#x27; };
+      return {
+        lines: [],
+        levels: sq9Levels(base, SQ9_DEG).map(lv =&gt; ({ v: lv.price, text: (lv.up ? &#x27;+&#x27; : &#x27;−&#x27;) + lv.deg + &#x27;°&#x27;, color: PAL.violet })),
+        info: &#x27;gốc &#x27; + base.toFixed(2)
+      };
+    }
+  },
+  {
+    id: &#x27;gann_fan&#x27;, name: &#x27;Gann Fan + Sq9 tự động (TRIX)&#x27;, code: &#x27;GANN&#x27;, group: &#x27;trend&#x27;, pane: false, color: PAL.cyan, dec: 2,
+    desc: &#x27;Gann Fan theo TRIX, giống script Pine: TRIX cắt lên lấy đáy làm gốc, cắt xuống lấy đỉnh. Fan 1x1 xanh ngọc, 2x1 xanh dương nét đứt, 1x2 tím nét đứt. TP1–TP3 theo Sq9, SL và vùng entry theo ATR. Nút BUY/SELL: nhãn BUY ở đáy gốc quạt, SELL ở đỉnh gốc quạt.&#x27;,
+    keys: &#x27;gann fan sq9 square of nine auto tu dong trix tp sl entry vung xu huong&#x27;,
+    params: [
+      { k: &#x27;tl&#x27;, label: &#x27;TRIX chu kỳ&#x27;, def: 25, min: 2, max: 300 },
+      { k: &#x27;ts&#x27;, label: &#x27;TRIX tín hiệu&#x27;, def: 15, min: 1, max: 300 },
+      { k: &#x27;ai&#x27;, label: &#x27;Hệ số Auto Sq9 (0 = dùng inc tay)&#x27;, def: 177, min: 0, max: 5000 },
+      { k: &#x27;sm&#x27;, label: &#x27;Inc Sq9 tay (phần nghìn)&#x27;, def: 125, min: 1, max: 5000 },
+      { k: &#x27;fs&#x27;, label: &#x27;Hệ số tốc độ fan (nhỏ = thoải)&#x27;, def: 0.2, min: 0.01, max: 10, float: true },
+      { k: &#x27;sb&#x27;, label: &#x27;Buffer SL (x ATR)&#x27;, def: 2, min: 0, max: 20, float: true },
+      { k: &#x27;ez&#x27;, label: &#x27;Vùng entry (x ATR)&#x27;, def: 1, min: 0, max: 10, float: true },
+      { k: &#x27;sig&#x27;, label: &#x27;Nhãn BUY/SELL (1 = hiện, 0 = ẩn)&#x27;, def: 0, min: 0, max: 1 }
+    ],
+    label: p =&gt; &#x27;Gann Fan &#x27; + p.tl + &#x27;,&#x27; + p.ts,
+    calc: (bars, p) =&gt; { const r = gannAutoCalc(bars, p); return Object.assign({}, r, { marks: sigOn(p) ? (r.marks || []) : [] }); }
+  },
+  {
+    id: &#x27;volume&#x27;, name: &#x27;Khối lượng&#x27;, code: &#x27;VOL&#x27;, group: &#x27;vol&#x27;, pane: false, volume: true, color: PAL.green, dec: 0,
+    desc: &#x27;Cột khối lượng ở đáy vùng giá, xanh khi nến tăng, đỏ khi nến giảm.&#x27;,
+    keys: &#x27;volume vol khoi luong tickvol&#x27;,
+    params: [],
+    label: () =&gt; &#x27;Vol&#x27;,
+    calc: () =&gt; ({ lines: [] })
+  },
+  {
+    id: &#x27;obv&#x27;, name: &#x27;OBV (cân bằng khối lượng)&#x27;, code: &#x27;OBV&#x27;, group: &#x27;vol&#x27;, pane: true, color: PAL.cyan, dec: 0,
+    desc: &#x27;Cộng khối lượng khi giá tăng, trừ khi giá giảm, để theo dõi dòng tiền.&#x27;,
+    keys: &#x27;obv on balance volume can bang khoi luong dong tien&#x27;,
+    params: [{ k: &#x27;sig&#x27;, label: &#x27;Nhãn BUY/SELL (1 = hiện, 0 = ẩn)&#x27;, def: 0, min: 0, max: 1 }],
+    label: () =&gt; &#x27;OBV&#x27;,
+    range: null, zero: false, levels: [],
+    calc: (bars, p) =&gt; {
+      const N = bars.length, out = new Float64Array(N);
+      for (let i = 1; i &lt; N; i++) {
+        const d = bars[i].c - bars[i - 1].c;
+        out[i] = out[i - 1] + (d &gt; 0 ? bars[i].v : d &lt; 0 ? -bars[i].v : 0);
+      }
+      // BUY / SELL: OBV cắt lên / xuống trung bình 20 của chính nó
+      return { lines: [{ name: &#x27;OBV&#x27;, v: out, color: PAL.cyan }], marks: sigOn(p) ? crossMarks(out, smaArr(out, 20)) : [] };
+    }
+  },
+  {
+    id: &#x27;rsi&#x27;, name: &#x27;RSI (sức mạnh tương đối)&#x27;, code: &#x27;RSI&#x27;, group: &#x27;osc&#x27;, pane: true, color: PAL.violet, dec: 2,
+    desc: &#x27;Dao động 0–100. Trên 70 thường là quá mua, dưới 30 là quá bán.&#x27;,
+    keys: &#x27;rsi relative strength index suc manh tuong doi&#x27;,
+    params: [{ k: &#x27;n&#x27;, label: &#x27;Chu kỳ&#x27;, def: 14, min: 2, max: 500 }, { k: &#x27;sig&#x27;, label: &#x27;Nhãn BUY/SELL (1 = hiện, 0 = ẩn)&#x27;, def: 0, min: 0, max: 1 }],
+    label: p =&gt; &#x27;RSI &#x27; + p.n,
+    range: [0, 100], zero: false, levels: [{ v: 30 }, { v: 70 }],
+    calc: (bars, p) =&gt; { const v = rsiArr(closesOf(bars), p.n); return { lines: [{ name: &#x27;RSI&#x27;, v, color: PAL.violet }], marks: sigOn(p) ? exitMarks(v, 30, 70) : [] }; }
+  },
+  {
+    id: &#x27;macd&#x27;, name: &#x27;MACD&#x27;, code: &#x27;MACD&#x27;, group: &#x27;osc&#x27;, pane: true, color: PAL.blue, dec: 3,
+    desc: &#x27;Hiệu của hai EMA, đường tín hiệu và histogram. Nút BUY/SELL: nhãn khi MACD cắt lên / xuống đường tín hiệu.&#x27;,
+    keys: &#x27;macd moving average convergence divergence hoi tu phan ky&#x27;,
+    params: [
+      { k: &#x27;f&#x27;, label: &#x27;EMA nhanh&#x27;, def: 12, min: 2, max: 500 },
+      { k: &#x27;s&#x27;, label: &#x27;EMA chậm&#x27;, def: 26, min: 2, max: 500 },
+      { k: &#x27;g&#x27;, label: &#x27;Tín hiệu&#x27;, def: 9, min: 1, max: 500 },
+      { k: &#x27;sig&#x27;, label: &#x27;Nhãn BUY/SELL (1 = hiện, 0 = ẩn)&#x27;, def: 0, min: 0, max: 1 }
+    ],
+    label: p =&gt; &#x27;MACD &#x27; + p.f + &#x27;,&#x27; + p.s + &#x27;,&#x27; + p.g,
+    range: null, zero: true, levels: [{ v: 0 }],
+    calc: (bars, p) =&gt; {
+      const c = closesOf(bars), N = c.length;
+      const m = macdLineArr(c, p.f, p.s);
+      const sg = ema(m, p.g), hist = NAN_ARR(N);
+      for (let i = 0; i &lt; N; i++) if (Number.isFinite(m[i]) &amp;&amp; Number.isFinite(sg[i])) hist[i] = m[i] - sg[i];
+      return {
+        lines: [
+          { name: &#x27;MACD&#x27;, v: m, color: PAL.blue },
+          { name: &#x27;Tín hiệu&#x27;, v: sg, color: PAL.orange },
+          { name: &#x27;Hist&#x27;, v: hist, type: &#x27;hist&#x27;, up: COL.histUp, dn: COL.histDn }
+        ],
+        marks: sigOn(p) ? crossMarks(m, sg) : []   // MACD cắt lên / xuống đường tín hiệu
+      };
+    }
+  },
+  {
+    id: &#x27;stoch_rsi&#x27;, name: &#x27;Stoch RSI PRO&#x27;, code: &#x27;SRSI&#x27;, group: &#x27;osc&#x27;, pane: true, color: PAL.blue, dec: 2,
+    desc: &#x27;Stochastic của RSI (bản Stoch RSI PRO). K là SMA của Stoch(RSI), D là SMA của K. Nút BUY/SELL: nhãn BUY khi K vượt lên trên mức quá bán, SELL khi K cắt xuống dưới mức quá mua.&#x27;,
+    keys: &#x27;stoch rsi stochastic rsi stochrsi pro qua mua qua ban buy sell&#x27;,
+    params: [
+      { k: &#x27;ks&#x27;, label: &#x27;K Smoothing&#x27;, def: 3, min: 1, max: 50 },
+      { k: &#x27;ds&#x27;, label: &#x27;D Smoothing&#x27;, def: 3, min: 1, max: 50 },
+      { k: &#x27;rl&#x27;, label: &#x27;RSI Length&#x27;, def: 14, min: 1, max: 500 },
+      { k: &#x27;sl&#x27;, label: &#x27;Stochastic Length&#x27;, def: 14, min: 1, max: 500 },
+      { k: &#x27;ob&#x27;, label: &#x27;Mức quá mua (Overbought)&#x27;, def: 80, min: 50, max: 100 },
+      { k: &#x27;os&#x27;, label: &#x27;Mức quá bán (Oversold)&#x27;, def: 20, min: 0, max: 50 },
+      { k: &#x27;sig&#x27;, label: &#x27;Nhãn BUY/SELL (1 = hiện, 0 = ẩn)&#x27;, def: 1, min: 0, max: 1 }
+    ],
+    label: p =&gt; &#x27;Stoch RSI &#x27; + p.ks + &#x27;,&#x27; + p.ds + &#x27;,&#x27; + p.rl + &#x27;,&#x27; + p.sl,
+    range: [0, 100], zero: false, levels: [{ v: 20 }, { v: 50 }, { v: 80 }],
+    calc: (bars, p) =&gt; {
+      const r = stochRsiCalc(closesOf(bars), p.rl, p.sl, p.ks, p.ds);
+      return {
+        lines: [{ name: &#x27;K&#x27;, v: r.k, color: PAL.blue }, { name: &#x27;D&#x27;, v: r.d, color: PAL.orange }],
+        marks: p.sig ? stochRsiMarks(r.k, p.ob, p.os) : []
+      };
+    }
+  },
+  {
+    id: &#x27;stoch&#x27;, name: &#x27;Stochastic&#x27;, code: &#x27;STOCH&#x27;, group: &#x27;osc&#x27;, pane: true, color: PAL.blue, dec: 2,
+    desc: &#x27;So giá đóng cửa với vùng giá của n nến. Trên 80 là quá mua, dưới 20 là quá bán.&#x27;,
+    keys: &#x27;stochastic stoch so sanh dao dong&#x27;,
+    params: [
+      { k: &#x27;k&#x27;, label: &#x27;Chu kỳ %K&#x27;, def: 14, min: 2, max: 500 },
+      { k: &#x27;sm&#x27;, label: &#x27;Làm mượt %K&#x27;, def: 3, min: 1, max: 50 },
+      { k: &#x27;d&#x27;, label: &#x27;Chu kỳ %D&#x27;, def: 3, min: 1, max: 50 },
+      { k: &#x27;sig&#x27;, label: &#x27;Nhãn BUY/SELL (1 = hiện, 0 = ẩn)&#x27;, def: 0, min: 0, max: 1 }
+    ],
+    label: p =&gt; &#x27;Stoch &#x27; + p.k + &#x27;,&#x27; + p.sm + &#x27;,&#x27; + p.d,
+    range: [0, 100], zero: false, levels: [{ v: 20 }, { v: 80 }],
+    calc: (bars, p) =&gt; {
+      const N = bars.length, hh = rollMax(highsOf(bars), p.k), ll = rollMin(lowsOf(bars), p.k), raw = NAN_ARR(N);
+      for (let i = p.k - 1; i &lt; N; i++) {
+        const r = hh[i] - ll[i];
+        raw[i] = r &gt; 0 ? (bars[i].c - ll[i]) / r * 100 : 50;
+      }
+      const kk = smaArr(raw, p.sm), dd = smaArr(kk, p.d);
+      return { lines: [{ name: &#x27;%K&#x27;, v: kk, color: PAL.blue }, { name: &#x27;%D&#x27;, v: dd, color: PAL.amber }], marks: sigOn(p) ? exitMarks(kk, 20, 80) : [] };
+    }
+  },
+  {
+    id: &#x27;trix&#x27;, name: &#x27;TRIX&#x27;, code: &#x27;TRIX&#x27;, group: &#x27;osc&#x27;, pane: true, color: PAL.red, dec: 2,
+    desc: &#x27;Thay đổi tương đối của EMA ba lần (đơn vị phần vạn), đường tín hiệu là SMA của TRIX. Nút BUY/SELL: nhãn Buy / Sell khi hai đường cắt nhau.&#x27;,
+    keys: &#x27;trix triple ema ema ba lan buy sell&#x27;,
+    params: [
+      { k: &#x27;n&#x27;, label: &#x27;Chu kỳ&#x27;, def: 25, min: 2, max: 300 },
+      { k: &#x27;m&#x27;, label: &#x27;Tín hiệu&#x27;, def: 15, min: 1, max: 300 },
+      { k: &#x27;sig&#x27;, label: &#x27;Nhãn Buy/Sell (1 = hiện, 0 = ẩn)&#x27;, def: 1, min: 0, max: 1 }
+    ],
+    label: p =&gt; &#x27;TRIX &#x27; + p.n + &#x27;,&#x27; + p.m,
+    range: null, zero: true, levels: [{ v: 0 }],
+    calc: (bars, p) =&gt; {
+      const r = trixCalc(closesOf(bars), p.n, p.m);
+      return {
+        lines: [{ name: &#x27;TRIX&#x27;, v: r.t, color: PAL.red }, { name: &#x27;Tín hiệu&#x27;, v: r.s, color: PAL.gold }],
+        marks: Number(p.sig) === 0 ? [] : trixMarks(r.t, r.s)
+      };
+    }
+  },
+  {
+    id: &#x27;cci&#x27;, name: &#x27;CCI (chỉ số hàng hóa)&#x27;, code: &#x27;CCI&#x27;, group: &#x27;osc&#x27;, pane: true, color: PAL.cyan, dec: 1,
+    desc: &#x27;Độ lệch của giá điển hình so với trung bình, thường đọc quanh vùng ±100.&#x27;,
+    keys: &#x27;cci commodity channel index hang hoa&#x27;,
+    params: [{ k: &#x27;n&#x27;, label: &#x27;Chu kỳ&#x27;, def: 20, min: 2, max: 500 }, { k: &#x27;sig&#x27;, label: &#x27;Nhãn BUY/SELL (1 = hiện, 0 = ẩn)&#x27;, def: 0, min: 0, max: 1 }],
+    label: p =&gt; &#x27;CCI &#x27; + p.n,
+    range: null, zero: false, levels: [{ v: 100 }, { v: -100 }],
+    calc: (bars, p) =&gt; {
+      const N = bars.length, tp = NAN_ARR(N), out = NAN_ARR(N);
+      for (let i = 0; i &lt; N; i++) tp[i] = (bars[i].h + bars[i].l + bars[i].c) / 3;
+      const ma = smaArr(tp, p.n);
+      for (let i = p.n - 1; i &lt; N; i++) {
+        let s = 0;
+        for (let j = i - p.n + 1; j &lt;= i; j++) s += Math.abs(tp[j] - ma[i]);
+        const md = s / p.n;
+        out[i] = md &gt; 0 ? (tp[i] - ma[i]) / (0.015 * md) : 0;
+      }
+      return { lines: [{ name: &#x27;CCI&#x27;, v: out, color: PAL.cyan }], marks: sigOn(p) ? exitMarks(out, -100, 100) : [] };
+    }
+  },
+  {
+    id: &#x27;willr&#x27;, name: &#x27;Williams %R&#x27;, code: &#x27;%R&#x27;, group: &#x27;osc&#x27;, pane: true, color: PAL.violet, dec: 1,
+    desc: &#x27;Vị trí giá đóng cửa trong vùng giá n nến, từ -100 đến 0.&#x27;,
+    keys: &#x27;williams r willr %r williams percent&#x27;,
+    params: [{ k: &#x27;n&#x27;, label: &#x27;Chu kỳ&#x27;, def: 14, min: 2, max: 500 }, { k: &#x27;sig&#x27;, label: &#x27;Nhãn BUY/SELL (1 = hiện, 0 = ẩn)&#x27;, def: 0, min: 0, max: 1 }],
+    label: p =&gt; &#x27;%R &#x27; + p.n,
+    range: [-100, 0], zero: false, levels: [{ v: -20 }, { v: -80 }],
+    calc: (bars, p) =&gt; {
+      const N = bars.length, hh = rollMax(highsOf(bars), p.n), ll = rollMin(lowsOf(bars), p.n), out = NAN_ARR(N);
+      for (let i = p.n - 1; i &lt; N; i++) {
+        const r = hh[i] - ll[i];
+        out[i] = r &gt; 0 ? (hh[i] - bars[i].c) / r * -100 : -50;
+      }
+      return { lines: [{ name: &#x27;%R&#x27;, v: out, color: PAL.violet }], marks: sigOn(p) ? exitMarks(out, -80, -20) : [] };
+    }
+  },
+  {
+    id: &#x27;mom&#x27;, name: &#x27;Momentum&#x27;, code: &#x27;MOM&#x27;, group: &#x27;osc&#x27;, pane: true, color: PAL.orange, dec: 2,
+    desc: &#x27;Chênh lệch giá đóng cửa so với n nến trước. Trên 0 là đà tăng.&#x27;,
+    keys: &#x27;momentum mom dong luong da&#x27;,
+    params: [{ k: &#x27;n&#x27;, label: &#x27;Chu kỳ&#x27;, def: 10, min: 1, max: 500 }, { k: &#x27;sig&#x27;, label: &#x27;Nhãn BUY/SELL (1 = hiện, 0 = ẩn)&#x27;, def: 0, min: 0, max: 1 }],
+    label: p =&gt; &#x27;MOM &#x27; + p.n,
+    range: null, zero: true, levels: [{ v: 0 }],
+    calc: (bars, p) =&gt; {
+      const c = closesOf(bars), N = c.length, out = NAN_ARR(N);
+      for (let i = p.n; i &lt; N; i++) out[i] = c[i] - c[i - p.n];
+      return { lines: [{ name: &#x27;MOM&#x27;, v: out, color: PAL.orange }], marks: sigOn(p) ? crossMarks(out, 0) : [] };
+    }
+  },
+  {
+    id: &#x27;atr&#x27;, name: &#x27;ATR (biên độ thực trung bình)&#x27;, code: &#x27;ATR&#x27;, group: &#x27;osc&#x27;, pane: true, color: PAL.gold, dec: 2,
+    desc: &#x27;Biên độ dao động thực trung bình của n nến.&#x27;,
+    keys: &#x27;atr average true range bien do thuc trung binh&#x27;,
+    params: [{ k: &#x27;n&#x27;, label: &#x27;Chu kỳ&#x27;, def: 14, min: 1, max: 500 }],
+    label: p =&gt; &#x27;ATR &#x27; + p.n,
+    range: null, zero: true, levels: [],
+    calc: (bars, p) =&gt; {
+      const N = bars.length, tr = NAN_ARR(N);
+      for (let i = 0; i &lt; N; i++) {
+        const b = bars[i];
+        tr[i] = i === 0 ? b.h - b.l : Math.max(b.h - b.l, Math.abs(b.h - bars[i - 1].c), Math.abs(b.l - bars[i - 1].c));
+      }
+      return { lines: [{ name: &#x27;ATR&#x27;, v: rma(tr, p.n), color: PAL.gold }] };
+    }
+  }
+];
 
