@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-03T14:34:38Z">
+<meta name="xike-build" content="2026-12-03T23:50:40Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <style>
@@ -503,6 +503,7 @@ input, textarea, select { background: var(--raised); border-color: var(--line); 
 .pcard .pos-acts button { min-height: 34px; border: 0; border-radius: 9px; background: var(--raised); }
 .pcard .pos-acts button.danger { color: var(--bad); background: rgba(242, 54, 69, .13); }
 .pcard .pos-acts button.arm { background: var(--accent); color: var(--gold-ink); }
+.pos-acts button.unlock { color: var(--gold); font-weight: 600; }
 .pcard .pos-watch { border: 0; background: var(--raised); }
 .pcard .pos-watch.warn { background: rgba(255, 152, 0, .12); }
 .pcard .pos-watch.strong { background: rgba(242, 54, 69, .14); }
@@ -4548,7 +4549,7 @@ function posCardsInto(box, list, c) {
     const wl = posWatchEl(o);
     if (wl) card.appendChild(wl);
     const tk = Number(o.ticket);
-    if ($(&#x27;ordEnable&#x27;).checked &amp;&amp; Number.isInteger(tk) &amp;&amp; tk &gt; 0) posActions(card, o, tk);
+    if (Number.isInteger(tk) &amp;&amp; tk &gt; 0) { if ($(&#x27;ordEnable&#x27;).checked) posActions(card, o, tk); else posUnlockRow(card, o); }
     box.appendChild(card);
   }
 }
@@ -5132,7 +5133,7 @@ function acctRenderPosInto(box, list, c) {
     r.dataset.tk = String(o.ticket);
     const wl = posWatchEl(o);
     if (wl) r.appendChild(wl);
-    if ($(&#x27;ordEnable&#x27;).checked &amp;&amp; Number.isInteger(tk) &amp;&amp; tk &gt; 0) posActions(r, o, tk);
+    if (Number.isInteger(tk) &amp;&amp; tk &gt; 0) { if ($(&#x27;ordEnable&#x27;).checked) posActions(r, o, tk); else posUnlockRow(r, o); }
     box.appendChild(r);
   }
 }
@@ -6647,6 +6648,23 @@ async function posPost(path, body, okText) {
     $(&#x27;ordBuy&#x27;).disabled = $(&#x27;ordSell&#x27;).disabled = !$(&#x27;ordEnable&#x27;).checked;
     acctRefresh();
   }
+}
+// Ô &quot;Cho phép sửa / đóng lệnh&quot; tắt mỗi lần mở app (an toàn): thẻ lệnh hiện một nút để bật nhanh ngay tại chỗ
+function posUnlockRow(row, o) {
+  const acts = document.createElement(&#x27;div&#x27;);
+  acts.className = &#x27;pos-acts&#x27;;
+  const b = document.createElement(&#x27;button&#x27;);
+  b.type = &#x27;button&#x27;;
+  b.className = &#x27;unlock&#x27;;
+  b.textContent = &#x27;🔒 Hiện nút &#x27; + (Math.floor(Number(o.volume) / 2 * 100 + 1e-9) / 100 &gt;= 0.01 ? &#x27;Đóng ½ · &#x27; : &#x27;&#x27;) + &#x27;Đóng · Hoà vốn · SL/TP&#x27;;
+  b.addEventListener(&#x27;click&#x27;, (e) =&gt; {
+    e.stopPropagation();
+    $(&#x27;ordEnable&#x27;).checked = true;
+    $(&#x27;ordEnable&#x27;).dispatchEvent(new Event(&#x27;change&#x27;));
+    ordSay(&#x27;Đã bật sửa / đóng lệnh. Mỗi nút vẫn cần bấm Xác nhận lần hai.&#x27;);
+  });
+  acts.appendChild(b);
+  row.appendChild(acts);
 }
 function posActions(row, o, tk) {
   const acts = document.createElement(&#x27;div&#x27;);

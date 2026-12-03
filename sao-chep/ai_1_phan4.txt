@@ -694,6 +694,23 @@ async function posPost(path, body, okText) {
     acctRefresh();
   }
 }
+// Ô &quot;Cho phép sửa / đóng lệnh&quot; tắt mỗi lần mở app (an toàn): thẻ lệnh hiện một nút để bật nhanh ngay tại chỗ
+function posUnlockRow(row, o) {
+  const acts = document.createElement(&#x27;div&#x27;);
+  acts.className = &#x27;pos-acts&#x27;;
+  const b = document.createElement(&#x27;button&#x27;);
+  b.type = &#x27;button&#x27;;
+  b.className = &#x27;unlock&#x27;;
+  b.textContent = &#x27;🔒 Hiện nút &#x27; + (Math.floor(Number(o.volume) / 2 * 100 + 1e-9) / 100 &gt;= 0.01 ? &#x27;Đóng ½ · &#x27; : &#x27;&#x27;) + &#x27;Đóng · Hoà vốn · SL/TP&#x27;;
+  b.addEventListener(&#x27;click&#x27;, (e) =&gt; {
+    e.stopPropagation();
+    $(&#x27;ordEnable&#x27;).checked = true;
+    $(&#x27;ordEnable&#x27;).dispatchEvent(new Event(&#x27;change&#x27;));
+    ordSay(&#x27;Đã bật sửa / đóng lệnh. Mỗi nút vẫn cần bấm Xác nhận lần hai.&#x27;);
+  });
+  acts.appendChild(b);
+  row.appendChild(acts);
+}
 function posActions(row, o, tk) {
   const acts = document.createElement(&#x27;div&#x27;);
   acts.className = &#x27;pos-acts&#x27;;
