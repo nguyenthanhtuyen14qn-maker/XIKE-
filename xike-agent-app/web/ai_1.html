@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-03T09:44:02Z">
+<meta name="xike-build" content="2026-12-03T10:05:14Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <style>
@@ -774,6 +774,15 @@ body.drawing #legend [data-uid] { pointer-events: none; cursor: default; }
 /* Nút BUY/SELL trên từng dòng chỉ báo (ƒx Chỉ báo → Đang dùng) */
 .icon-btn.sig-tag { width: auto; min-width: 66px; padding: 0 8px; font: 700 11.5px/1 var(--f-ui); letter-spacing: .2px; color: var(--muted); }
 .icon-btn.sig-tag.on { background: rgba(232, 184, 74, .16); border-color: var(--accent); color: var(--accent); }
+/* Xác nhận sửa SL/TP sau khi kéo nhãn trên biểu đồ */
+.pos-cf { position: absolute; left: 8px; right: 64px; bottom: 10px; z-index: 6; background: rgba(21, 21, 23, .97); border: 1px solid #2a2a31; border-radius: 12px; padding: 10px 12px; font: 13px/1.45 var(--f-ui); color: #fff; box-shadow: 0 8px 28px rgba(0, 0, 0, .55); }
+.pos-cf .t { font-weight: 700; font-size: 14px; }
+.pos-cf .px { font: 700 16px/1.4 var(--f-num, var(--f-ui)); margin-top: 2px; }
+.pos-cf .sub { color: #a3a3ad; font-size: 12.5px; margin-top: 2px; }
+.pos-cf .row { display: flex; gap: 8px; margin-top: 10px; }
+.pos-cf button { flex: 1; min-height: 40px; border-radius: 10px; border: 1px solid #2a2a31; background: #1f1f25; color: #fff; font: 700 14px var(--f-ui); }
+.pos-cf button.ok { background: var(--accent); border-color: var(--accent); color: #111; }
+.pos-cf button:disabled { opacity: .6; }
 &lt;/style&gt;
 &lt;script&gt;window.XiKeLive = true;&lt;/script&gt;
 &lt;/head&gt;
@@ -815,6 +824,7 @@ body.drawing #legend [data-uid] { pointer-events: none; cursor: default; }
     &lt;div id=&quot;plot&quot;&gt;
       &lt;canvas id=&quot;cv&quot; role=&quot;img&quot; aria-label=&quot;Biểu đồ nến XAUUSD&quot;&gt;&lt;/canvas&gt;
       &lt;div id=&quot;legend&quot;&gt;&lt;/div&gt;
+      &lt;div id=&quot;posCf&quot; class=&quot;pos-cf&quot; hidden&gt;&lt;/div&gt;
     &lt;/div&gt;
   &lt;/div&gt;
   &lt;div id=&quot;settings&quot; hidden&gt;
@@ -2002,6 +2012,181 @@ function drawArrow(x, yEdge, up, color) {
   cx.closePath(); cx.fill();
 }
 
+/* ===== Lệnh thật trên biểu đồ (lấy từ VPS): giá vào kèm lãi/lỗ, SL, TP, mốc tự dời SL.
+   Kéo nhãn SL / TP lên xuống để sửa; thả tay thì hiện bảng xác nhận, gửi qua /modify (có khoá vân tay nếu bật). ===== */
+const POS_COL = { entry: &#x27;#c7cbd4&#x27;, step: &#x27;rgba(232, 184, 74, .6)&#x27;, stepText: &#x27;rgba(232, 184, 74, .95)&#x27; };
+let posHits = [];        // vùng chạm của nhãn SL/TP ở lần vẽ gần nhất (toạ độ CSS)
+let posDrag = null;      // đang kéo: { tk, kind: &#x27;sl&#x27; | &#x27;tp&#x27;, p0, p, pos, moved }
+let posPend = null;      // chờ xác nhận: { tk, kind, from, to, pos }
+function posChartList() {
+  const list = acctLast.positions;
+  if (!Array.isArray(list) || !list.length || Date.now() - (acctLast.at || 0) &gt; 180000) return [];
+  const key = s =&gt; String(s || &#x27;&#x27;).toUpperCase().replace(/[^A-Z]/g, &#x27;&#x27;).slice(0, 6);
+  const want = key(($(&#x27;ordSym&#x27;) &amp;&amp; $(&#x27;ordSym&#x27;).value.trim()) || &#x27;XAUUSD&#x27;);
+  return list.filter(p =&gt; key(p.symbol) === want &amp;&amp; Number(p.price_open) &gt; 0).slice(0, 6);
+}
+function posDir(p) { return p.type === &#x27;BUY&#x27; ? 1 : -1; }
+// Tiền lãi/lỗ cho mỗi 1.00 giá: suy từ lãi/lỗ VPS báo; chưa đủ thì theo thông số mã (vàng: 100 × lot)
+function posPerPx(p) {
+  const d = posDir(p) * (Number(p.price_current) - Number(p.price_open)), pr = Number(p.profit);
+  if (Math.abs(d) &gt;= 0.3 &amp;&amp; Number.isFinite(pr) &amp;&amp; pr / d &gt; 0) return pr / d;
+  if (symSpec &amp;&amp; symSpec.tick_size &gt; 0 &amp;&amp; symSpec.tick_value &gt; 0) return symSpec.tick_value / symSpec.tick_size * Number(p.volume);
+  return 100 * Number(p.volume);
+}
+function posPnlAt(p, px) { return posDir(p) * (px - Number(p.price_open)) * posPerPx(p); }
+// Lãi/lỗ hiện tại theo giá trực tiếp (lệnh Mua đóng ở bid, lệnh Bán đóng ở ask); chưa có giá trực tiếp thì lấy số VPS báo
+function posPnlNow(p) {
+  const q = ordQuote();
+  if (q &amp;&amp; q.live) return posPnlAt(p, p.type === &#x27;BUY&#x27; ? q.bid : q.ask);
+  return Number(p.profit) || 0;
+}
+function posMoney(v) { return (v &gt;= 0 ? &#x27;+&#x27; : &#x27;−&#x27;) + Math.abs(v).toFixed(2); }
+function posPx(v) { return Math.round(v * 100) / 100; }
+// Nhãn nền màu; trả về hộp của nhãn (dùng làm vùng chạm)
+function posLabel(x, y, text, bg, fg) {
+  cx.font = smallFont();
+  const w = Math.ceil(cx.measureText(text).width) + 12, h = 18;
+  const x0 = Math.round(x), y0 = Math.round(y - h / 2);
+  cx.fillStyle = bg;
+  cx.fillRect(x0, y0, w, h);
+  cx.fillStyle = fg;
+  cx.textAlign = &#x27;left&#x27;;
+  cx.fillText(text, x0 + 6, y0 + h / 2);
+  return { x0, y0, x1: x0 + w, y1: y0 + h };
+}
+function drawPositions(L, tags) {
+  posHits = [];
+  const list = posChartList();
+  if (!list.length) return;
+  const top = L.candleTop, bot = L.candleBottom;
+  const inView = y =&gt; y &gt;= top + 2 &amp;&amp; y &lt;= bot - 2;
+  const edge = [];
+  for (const p of list) {
+    const tk = Number(p.ticket), entry = Number(p.price_open), vol = Number(p.volume).toFixed(2);
+    const side = p.type === &#x27;BUY&#x27; ? &#x27;Mua&#x27; : &#x27;Bán&#x27;;
+    let sl = Number(p.sl) || 0, tp = Number(p.tp) || 0;
+    const live = posDrag &amp;&amp; posDrag.tk === tk ? { kind: posDrag.kind, v: posDrag.p } : posPend &amp;&amp; posPend.tk === tk ? { kind: posPend.kind, v: posPend.to } : null;
+    if (live &amp;&amp; live.kind === &#x27;sl&#x27;) sl = live.v;
+    if (live &amp;&amp; live.kind === &#x27;tp&#x27;) tp = live.v;
+    // Mốc tự dời SL chưa chạy (VPS tính): nét chấm vàng mờ
+    const steps = (p.watch &amp;&amp; p.watch.trail &amp;&amp; p.watch.trail.steps) || [];
+    for (const st of steps) {
+      if (st.done || !(Number(st.at) &gt; 0)) continue;
+      const y = yOf(Number(st.at));
+      if (!inView(y)) continue;
+      const yy = thinY(y);
+      cx.setLineDash([2, 4]); cx.strokeStyle = POS_COL.step; cx.lineWidth = thinW();
+      cx.beginPath(); cx.moveTo(0, yy); cx.lineTo(L.plotW, yy); cx.stroke();
+      cx.setLineDash([]);
+      cx.font = smallFont(); cx.fillStyle = POS_COL.stepText; cx.textAlign = &#x27;left&#x27;;
+      cx.fillText((st.n === 1 ? &#x27;① &#x27; : &#x27;② &#x27;) + Number(st.at).toFixed(2) + &#x27; → SL &#x27; + Number(st.sl).toFixed(2), 8, yy - 9);
+    }
+    const items = [{ kind: &#x27;entry&#x27;, v: entry }];
+    if (sl &gt; 0) items.push({ kind: &#x27;sl&#x27;, v: sl });
+    if (tp &gt; 0) items.push({ kind: &#x27;tp&#x27;, v: tp });
+    for (const it of items) {
+      const col = it.kind === &#x27;entry&#x27; ? POS_COL.entry : it.kind === &#x27;sl&#x27; ? COL.down : COL.up;
+      const moving = !!live &amp;&amp; live.kind === it.kind;
+      const y = yOf(it.v);
+      if (!inView(y)) {
+        edge.push({ up: y &lt; top, text: (it.kind === &#x27;entry&#x27; ? side + &#x27; &#x27; + vol : it.kind.toUpperCase()) + &#x27; &#x27; + it.v.toFixed(2), col });
+        continue;
+      }
+      const yy = thinY(y);
+      cx.setLineDash(moving ? [6, 4] : []); cx.strokeStyle = col; cx.lineWidth = moving ? 1.5 : thinW();
+      cx.beginPath(); cx.moveTo(0, yy); cx.lineTo(L.plotW, yy); cx.stroke();
+      cx.setLineDash([]);
+      const pnl = it.kind === &#x27;entry&#x27; ? posPnlNow(p) : posPnlAt(p, it.v);
+      const txt = it.kind === &#x27;entry&#x27; ? side + &#x27; &#x27; + vol + &#x27; · &#x27; + posMoney(pnl) : (it.kind === &#x27;sl&#x27; ? &#x27;↕ SL &#x27; : &#x27;↕ TP &#x27;) + posMoney(pnl);
+      const box = posLabel(6, yy, txt, it.kind === &#x27;entry&#x27; ? (pnl &gt;= 0 ? COL.up : COL.down) : col, &#x27;#ffffff&#x27;);
+      if (it.kind !== &#x27;entry&#x27;) posHits.push({ x0: box.x0 - 8, y0: box.y0 - 12, x1: box.x1 + 20, y1: box.y1 + 12, tk, kind: it.kind, pos: p });
+      tags.push({ y: yy, text: it.v.toFixed(2), bg: col, fg: it.kind === &#x27;entry&#x27; ? &#x27;#000000&#x27; : &#x27;#ffffff&#x27; });
+    }
+  }
+  // Mức nằm ngoài khung nhìn: nhãn nhỏ giữa mép trên / dưới
+  let nu = 0, nd = 0;
+  for (const e of edge) {
+    cx.font = smallFont();
+    const text = (e.up ? &#x27;▲ &#x27; : &#x27;▼ &#x27;) + e.text, w = Math.ceil(cx.measureText(text).width) + 12;
+    const y = e.up ? top + 14 + 22 * nu++ : bot - 14 - 22 * nd++;
+    posLabel(Math.max(6, (L.plotW - w) / 2), y, text, &#x27;rgba(31, 31, 37, .92)&#x27;, e.col);
+  }
+}
+function posHitAt(pt) {
+  for (let k = posHits.length - 1; k &gt;= 0; k--) {
+    const h = posHits[k];
+    if (pt.x &gt;= h.x0 &amp;&amp; pt.x &lt;= h.x1 &amp;&amp; pt.y &gt;= h.y0 &amp;&amp; pt.y &lt;= h.y1) return h;
+  }
+  return null;
+}
+function posCfHide() {
+  const el = $(&#x27;posCf&#x27;);
+  if (el) el.hidden = true;
+  posPend = null;
+}
+// Thả nhãn sau khi kéo: kiểm tra phía giá rồi hiện bảng xác nhận
+function posAsk(d) {
+  const p = d.pos, K = d.kind === &#x27;sl&#x27; ? &#x27;SL&#x27; : &#x27;TP&#x27;, dir = posDir(p), to = d.p;
+  if (Math.abs(to - d.p0) &lt; 0.05) { say(K + &#x27; giữ nguyên &#x27; + d.p0.toFixed(2) + &#x27;.&#x27;); return; }
+  const q = ordQuote();
+  const now = q ? (p.type === &#x27;BUY&#x27; ? q.bid : q.ask) : Number(p.price_current);
+  if (d.kind === &#x27;sl&#x27; &amp;&amp; dir * (now - to) &lt;= 0) { say(&#x27;SL của lệnh &#x27; + (dir &gt; 0 ? &#x27;Mua phải thấp&#x27; : &#x27;Bán phải cao&#x27;) + &#x27; hơn giá hiện tại &#x27; + now.toFixed(2) + &#x27;. Chưa sửa gì.&#x27;, 6000); return; }
+  if (d.kind === &#x27;tp&#x27; &amp;&amp; dir * (to - now) &lt;= 0) { say(&#x27;TP của lệnh &#x27; + (dir &gt; 0 ? &#x27;Mua phải cao&#x27; : &#x27;Bán phải thấp&#x27;) + &#x27; hơn giá hiện tại &#x27; + now.toFixed(2) + &#x27;. Chưa sửa gì.&#x27;, 6000); return; }
+  if (d.kind === &#x27;tp&#x27; &amp;&amp; !(Number(p.sl) &gt; 0)) { say(&#x27;Lệnh #&#x27; + d.tk + &#x27; chưa có SL. Đặt SL ở Vị thế trước rồi mới kéo TP.&#x27;, 6000); return; }
+  posPend = { tk: d.tk, kind: d.kind, from: d.p0, to, pos: p };
+  const ccy = (acctLast.account &amp;&amp; acctLast.account.currency) || &#x27;USD&#x27;;
+  const el = $(&#x27;posCf&#x27;);
+  el.textContent = &#x27;&#x27;;
+  const line = (cls, text) =&gt; { const x = document.createElement(&#x27;div&#x27;); x.className = cls; x.textContent = text; el.appendChild(x); return x; };
+  line(&#x27;t&#x27;, &#x27;Dời &#x27; + K + &#x27; · lệnh &#x27; + (p.type === &#x27;BUY&#x27; ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + &#x27; &#x27; + Number(p.volume).toFixed(2) + &#x27; lô #&#x27; + d.tk);
+  line(&#x27;px&#x27;, d.p0.toFixed(2) + &#x27; → &#x27; + to.toFixed(2));
+  line(&#x27;sub&#x27;, &#x27;Nếu chạm &#x27; + K + &#x27;: &#x27; + posMoney(posPnlAt(p, to)) + &#x27; &#x27; + ccy + &#x27; (trước đó &#x27; + posMoney(posPnlAt(p, d.p0)) + &#x27;)&#x27;);
+  const row = document.createElement(&#x27;div&#x27;);
+  row.className = &#x27;row&#x27;;
+  const no = document.createElement(&#x27;button&#x27;), ok = document.createElement(&#x27;button&#x27;);
+  no.type = ok.type = &#x27;button&#x27;;
+  no.textContent = &#x27;Huỷ&#x27;;
+  ok.className = &#x27;ok&#x27;;
+  ok.textContent = &#x27;Xác nhận&#x27;;
+  no.addEventListener(&#x27;click&#x27;, () =&gt; { posCfHide(); say(&#x27;Đã huỷ, &#x27; + K + &#x27; giữ nguyên.&#x27;); schedule(); });
+  ok.addEventListener(&#x27;click&#x27;, () =&gt; posApply(ok, no));
+  row.append(no, ok);
+  el.appendChild(row);
+  el.hidden = false;
+}
+async function posApply(ok, no) {
+  const d = posPend;
+  if (!d) return;
+  const p = d.pos, K = d.kind === &#x27;sl&#x27; ? &#x27;SL&#x27; : &#x27;TP&#x27;;
+  const sl = d.kind === &#x27;sl&#x27; ? d.to : Number(p.sl) || 0, tp = d.kind === &#x27;tp&#x27; ? d.to : Number(p.tp) || 0;
+  ok.disabled = no.disabled = true;
+  ok.textContent = &#x27;Đang gửi…&#x27;;
+  const done = await posPost(&#x27;/modify&#x27;, { ticket: d.tk, sl, tp }, () =&gt; &#x27;Đã dời &#x27; + K + &#x27; #&#x27; + d.tk + &#x27; về &#x27; + d.to.toFixed(2) + &#x27;.&#x27;);
+  if (done) {
+    if (d.kind === &#x27;sl&#x27;) p.sl = d.to; else p.tp = d.to;     // vẽ ngay mức mới, lần lấy lệnh sau sẽ khớp với MT5
+    say(&#x27;Đã dời &#x27; + K + &#x27; #&#x27; + d.tk + &#x27; về &#x27; + d.to.toFixed(2) + &#x27;.&#x27;, 6000);
+  } else {
+    const m = $(&#x27;ordMsg&#x27;);
+    say((m &amp;&amp; m.textContent) || &#x27;Không sửa được &#x27; + K + &#x27;.&#x27;, 8000);
+  }
+  posCfHide();
+  schedule();
+}
+// Biểu đồ đang mở: lấy lệnh đang mở mỗi 10 giây để đường giá vào / SL / TP luôn đúng với MT5
+let posPollBusy = false;
+async function posChartPoll() {
+  if (posPollBusy || document.hidden || posDrag || posPend) return;
+  const v = XK_HOST &amp;&amp; XK_HOST.getElementById(&#x27;view-chart&#x27;);
+  if (v &amp;&amp; !v.classList.contains(&#x27;on&#x27;)) return;
+  const c = vpsConn();
+  if (!c) return;
+  posPollBusy = true;
+  try {
+    const list = await acctGet(c.base, c.token, &#x27;/positions&#x27;);
+    if (Array.isArray(list)) { Object.assign(acctLast, { positions: list, at: Date.now() }); schedule(); }
+  } catch (err) { /* mất mạng: lần sau thử lại */ } finally { posPollBusy = false; }
+}
+
 function drawFan(d, bars) {
   const i1 = nearestIndex(bars, d.p1.t), i2 = nearestIndex(bars, d.p2.t);
   if (i1 === i2) return;
@@ -2288,6 +2473,8 @@ function render() {
       tags.push({ y: yh, text: d.p.toFixed(2), bg: COL.hline, fg: COL.bg });
     }
   }
+
+  drawPositions(L, tags);
 
   if (selValid() &amp;&amp; S.mode === &#x27;pan&#x27;) {
     cx.save();
@@ -3348,6 +3535,18 @@ function bindPointer() {
     try { cv.setPointerCapture(e.pointerId); } catch (err) { /* không bắt được con trỏ */ }
     const p = rel(e);
     pts.set(e.pointerId, p);
+    // Chạm vào nhãn SL / TP của lệnh thật: kéo để sửa (không kéo biểu đồ)
+    const ph = pts.size === 1 &amp;&amp; S.mode === &#x27;pan&#x27; &amp;&amp; hasData ? posHitAt(p) : null;
+    if (ph) {
+      const v0 = Number(ph.kind === &#x27;sl&#x27; ? ph.pos.sl : ph.pos.tp);
+      posCfHide();
+      posDrag = { tk: ph.tk, kind: ph.kind, p0: v0, p: v0, pos: ph.pos, moved: false };
+      drag = null;
+      pinch = null;
+      S.cross = null;
+      schedule();
+      return;
+    }
     if (pts.size === 1) {
       drag = {
         x0: p.x, y0: p.y, a0: S.anchor, moved: false,
@@ -3380,6 +3579,16 @@ function bindPointer() {
     if (pts.has(e.pointerId)) pts.set(e.pointerId, p);
     else if (e.pointerType !== &#x27;mouse&#x27;) return;
     if (!hasData) return;
+    if (posDrag) {
+      if (!pts.has(e.pointerId)) return;
+      const y = clamp(p.y, LAY.candleTop + 4, LAY.candleBottom - 4);
+      posDrag.p = posPx(priceAtY(y));
+      if (Math.abs(posDrag.p - posDrag.p0) &gt;= 0.05) posDrag.moved = true;
+      const K = posDrag.kind === &#x27;sl&#x27; ? &#x27;SL &#x27; : &#x27;TP &#x27;;
+      say(K + posDrag.p.toFixed(2) + &#x27; · nếu chạm &#x27; + posMoney(posPnlAt(posDrag.pos, posDrag.p)) + &#x27; · thả tay để xác nhận&#x27;, 1500);
+      schedule();
+      return;
+    }
     if (pinch &amp;&amp; pts.size &gt;= 2) {
       const [p1, p2] = [...pts.values()];
       const mx = (p1.x + p2.x) / 2, my = (p1.y + p2.y) / 2;
@@ -3424,6 +3633,18 @@ function bindPointer() {
 
   const end = (e, cancelled) =&gt; {
     pts.delete(e.pointerId);
+    if (posDrag) {
+      if (pts.size &gt; 0) return;
+      const d = posDrag;
+      posDrag = null;
+      drag = null;
+      pinch = null;
+      if (e.pointerType !== &#x27;mouse&#x27;) S.cross = null;
+      if (!cancelled &amp;&amp; d.moved) posAsk(d);
+      else if (!cancelled) say(&#x27;Giữ nhãn &#x27; + (d.kind === &#x27;sl&#x27; ? &#x27;SL&#x27; : &#x27;TP&#x27;) + &#x27; rồi kéo lên / xuống để sửa, thả tay rồi bấm Xác nhận.&#x27;, 5000);
+      schedule();
+      return;
+    }
     if (drag &amp;&amp; pts.size === 0) {
       // Chế độ vẽ: điểm đặt ở chỗ nhấc ngón; dấu thập đã theo ngón tay lúc đang giữ
       if (!cancelled &amp;&amp; hasData &amp;&amp; (S.mode !== &#x27;pan&#x27; || !drag.moved)) {
@@ -3638,6 +3859,8 @@ function bindUI() {
   trBind();
   aiBind();
   setInterval(watchPoll, WATCH_EVERY);
+  setInterval(posChartPoll, 10000);
+  setTimeout(posChartPoll, 1500);
   setTimeout(watchPoll, 3000);
   document.addEventListener(&#x27;visibilitychange&#x27;, () =&gt; { if (!document.hidden) watchPoll(); });
   $(&#x27;ordLotUp&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; ordStep(1));
