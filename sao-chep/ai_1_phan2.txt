@@ -511,6 +511,7 @@ function iconBtn(name, label) {
 
 let cv = null, cx = null, wrapEl = null, statusEl = null, DPR = 1, raf = 0, blockPat = null;
 let libGroup = &#x27;all&#x27;, libQuery = &#x27;&#x27;, editUid = null, legendKey = &#x27;&#x27;, indsVer = 0;
+let legendBot = 0;        // mép dưới phần chú thích góc trái trên (toạ độ CSS của biểu đồ), để nhãn lệnh không nằm dưới nó
 
 let sayHold = 0;   // giữ thông báo quan trọng vài giây, dòng giá tick không đè lên
 function say(msg, holdMs) {
@@ -617,9 +618,9 @@ function drawArrow(x, yEdge, up, color) {
 
 /* ===== Lệnh thật trên biểu đồ (lấy từ VPS): giá vào kèm lãi/lỗ, SL, TP, mốc tự dời SL.
    Kéo nhãn SL / TP lên xuống để sửa; thả tay thì hiện bảng xác nhận, gửi qua /modify (có khoá vân tay nếu bật). ===== */
-const POS_COL = { entry: &#x27;#c7cbd4&#x27;, step: &#x27;rgba(232, 184, 74, .6)&#x27;, stepText: &#x27;rgba(232, 184, 74, .95)&#x27; };
+const POS_COL = { entry: &#x27;#c7cbd4&#x27;, step: &#x27;rgba(232, 184, 74, .6)&#x27;, stepText: &#x27;rgba(232, 184, 74, .95)&#x27;, stepBg: &#x27;rgba(31, 31, 37, .92)&#x27;, stepTag: &#x27;#e8b84a&#x27; };
 let posHits = [];        // vùng chạm của nhãn SL/TP ở lần vẽ gần nhất (toạ độ CSS)
-let posDrag = null;      // đang kéo: { tk, kind: &#x27;sl&#x27; | &#x27;tp&#x27;, p0, p, pos, moved }
+let posDrag = null;      // đang kéo: { tk, kind: &#x27;sl&#x27; | &#x27;tp&#x27;, p0, p, pos, moved, off: ngón tay → đường, lab: đường → nhãn }
 let posPend = null;      // chờ xác nhận: { tk, kind, from, to, pos }
 function posChartList() {
   const list = acctLast.positions;
@@ -646,9 +647,9 @@ function posPnlNow(p) {
 function posMoney(v) { return (v &gt;= 0 ? &#x27;+&#x27; : &#x27;−&#x27;) + Math.abs(v).toFixed(2); }
 function posPx(v) { return Math.round(v * 100) / 100; }
 // Nhãn nền màu; trả về hộp của nhãn (dùng làm vùng chạm)
-function posLabel(x, y, text, bg, fg) {
+function posLabel(x, y, text, bg, fg, wFix) {
   cx.font = smallFont();
-  const w = Math.ceil(cx.measureText(text).width) + 12, h = 18;
+  const w = wFix || Math.ceil(cx.measureText(text).width) + 12, h = 18;
   const x0 = Math.round(x), y0 = Math.round(y - h / 2);
   cx.fillStyle = bg;
   cx.fillRect(x0, y0, w, h);
@@ -657,13 +658,36 @@ function posLabel(x, y, text, bg, fg) {
   cx.fillText(text, x0 + 6, y0 + h / 2);
   return { x0, y0, x1: x0 + w, y1: y0 + h };
 }
+// Xếp nhãn bên trái cho khỏi chồng nhau: nhãn sát nhau gom thành cụm, cụm đặt quanh vị trí trung bình
+// của các mức giá trong cụm. Nhãn đang kéo (pin) giữ nguyên chỗ, nhãn khác né ra. Kết quả: it.ly = tâm nhãn.
+function posSpread(list, lo, hi, gap) {
+  const at = x =&gt; (x.pin != null ? x.pin : x.y);
+  const arr = list.slice().sort((a, b) =&gt; at(a) - at(b));
+  const place = g =&gt; {
+    const n = g.items.length, j = g.items.findIndex(x =&gt; x.pin != null);
+    if (j &gt;= 0) { g.s = g.items[j].pin - j * gap; return; }
+    g.s = Math.max(lo, Math.min(g.c - (n - 1) * gap / 2, hi - (n - 1) * gap));
+  };
+  const groups = arr.map(it =&gt; ({ items: [it], c: it.y }));
+  groups.forEach(place);
+  for (let k = 0; k + 1 &lt; groups.length;) {
+    const a = groups[k], b = groups[k + 1];
+    if (a.s + a.items.length * gap &lt;= b.s + 0.5) { k++; continue; }
+    const items = a.items.concat(b.items);
+    const g = { items, c: items.reduce((s, x) =&gt; s + x.y, 0) / items.length };
+    place(g);
+    groups.splice(k, 2, g);
+    k = Math.max(0, k - 1);
+  }
+  for (const g of groups) g.items.forEach((it, j) =&gt; { it.ly = g.s + j * gap; });
+}
 function drawPositions(L, tags) {
   posHits = [];
   const list = posChartList();
   if (!list.length) return;
   const top = L.candleTop, bot = L.candleBottom;
   const inView = y =&gt; y &gt;= top + 2 &amp;&amp; y &lt;= bot - 2;
-  const edge = [];
+  const edge = [], labs = [];
   for (const p of list) {
     const tk = Number(p.ticket), entry = Number(p.price_open), vol = Number(p.volume).toFixed(2);
     const side = p.type === &#x27;BUY&#x27; ? &#x27;Mua&#x27; : &#x27;Bán&#x27;;
@@ -671,7 +695,7 @@ function drawPositions(L, tags) {
     const live = posDrag &amp;&amp; posDrag.tk === tk ? { kind: posDrag.kind, v: posDrag.p } : posPend &amp;&amp; posPend.tk === tk ? { kind: posPend.kind, v: posPend.to } : null;
     if (live &amp;&amp; live.kind === &#x27;sl&#x27;) sl = live.v;
     if (live &amp;&amp; live.kind === &#x27;tp&#x27;) tp = live.v;
-    // Mốc tự dời SL chưa chạy (VPS tính): nét chấm vàng mờ
+    // Mốc tự dời SL chưa chạy (VPS tính): nét chấm vàng mờ; giá mốc ghi ở trục phải, nhãn trái ghi SL sẽ dời tới đâu
     const steps = (p.watch &amp;&amp; p.watch.trail &amp;&amp; p.watch.trail.steps) || [];
     for (const st of steps) {
       if (st.done || !(Number(st.at) &gt; 0)) continue;
@@ -681,8 +705,8 @@ function drawPositions(L, tags) {
       cx.setLineDash([2, 4]); cx.strokeStyle = POS_COL.step; cx.lineWidth = thinW();
       cx.beginPath(); cx.moveTo(0, yy); cx.lineTo(L.plotW, yy); cx.stroke();
       cx.setLineDash([]);
-      cx.font = smallFont(); cx.fillStyle = POS_COL.stepText; cx.textAlign = &#x27;left&#x27;;
-      cx.fillText((st.n === 1 ? &#x27;① &#x27; : &#x27;② &#x27;) + Number(st.at).toFixed(2) + &#x27; → SL &#x27; + Number(st.sl).toFixed(2), 8, yy - 9);
+      labs.push({ y: yy, text: (st.n === 1 ? &#x27;① &#x27; : &#x27;② &#x27;) + &#x27;SL → &#x27; + Number(st.sl).toFixed(2), bg: POS_COL.stepBg, fg: POS_COL.stepText, col: POS_COL.stepText });
+      tags.push({ y: yy, text: Number(st.at).toFixed(2), bg: POS_COL.stepTag, fg: &#x27;#000000&#x27; });
     }
     const items = [{ kind: &#x27;entry&#x27;, v: entry }];
     if (sl &gt; 0) items.push({ kind: &#x27;sl&#x27;, v: sl });
@@ -701,26 +725,49 @@ function drawPositions(L, tags) {
       cx.setLineDash([]);
       const pnl = it.kind === &#x27;entry&#x27; ? posPnlNow(p) : posPnlAt(p, it.v);
       const txt = it.kind === &#x27;entry&#x27; ? side + &#x27; &#x27; + vol + &#x27; · &#x27; + posMoney(pnl) : (it.kind === &#x27;sl&#x27; ? &#x27;↕ SL &#x27; : &#x27;↕ TP &#x27;) + posMoney(pnl);
-      const box = posLabel(6, yy, txt, it.kind === &#x27;entry&#x27; ? (pnl &gt;= 0 ? COL.up : COL.down) : col, &#x27;#ffffff&#x27;);
-      if (it.kind !== &#x27;entry&#x27;) posHits.push({ x0: box.x0 - 8, y0: box.y0 - 12, x1: box.x1 + 20, y1: box.y1 + 12, tk, kind: it.kind, pos: p });
+      const bg = it.kind === &#x27;entry&#x27; ? (pnl &gt;= 0 ? COL.up : COL.down) : col;
+      const lab = { y: yy, text: txt, bg, fg: &#x27;#ffffff&#x27;, col: bg };
+      if (it.kind !== &#x27;entry&#x27;) lab.hit = { tk, kind: it.kind, pos: p };
+      if (posDrag &amp;&amp; posDrag.tk === tk &amp;&amp; posDrag.kind === it.kind &amp;&amp; Number.isFinite(posDrag.lab)) lab.pin = yy + posDrag.lab;
+      labs.push(lab);
       tags.push({ y: yy, text: it.v.toFixed(2), bg: col, fg: it.kind === &#x27;entry&#x27; ? &#x27;#000000&#x27; : &#x27;#ffffff&#x27; });
     }
   }
+  const nu = edge.filter(e =&gt; e.up).length, nd = edge.length - nu;
+  if (labs.length) {
+    // Nhãn cùng bề ngang, xếp không chồng; nhãn bị đẩy khỏi đường của nó thì có gạch nối chéo về đúng đường
+    const lo = Math.max(top, Math.min(legendBot, (top + bot) / 2)) + 10 + 24 * nu;
+    posSpread(labs, lo, bot - 10 - 24 * nd, 20);
+    cx.font = smallFont();
+    const W = Math.max(...labs.map(b =&gt; Math.ceil(cx.measureText(b.text).width))) + 12;
+    for (const b of labs) {
+      const box = posLabel(6, b.ly, b.text, b.bg, b.fg, W);
+      if (b.hit) posHits.push({ x0: box.x0 - 8, y0: box.y0 - 10, x1: box.x1 + 24, y1: box.y1 + 10, cy: b.ly, lineY: b.y, ...b.hit });
+    }
+    cx.lineWidth = 1.5; cx.setLineDash([]);
+    for (const b of labs) {
+      if (Math.abs(b.ly - b.y) &lt;= 1.5) continue;
+      cx.strokeStyle = b.col;
+      cx.beginPath(); cx.moveTo(6 + W, b.ly); cx.lineTo(6 + W + 12, b.y); cx.stroke();
+    }
+  }
   // Mức nằm ngoài khung nhìn: nhãn nhỏ giữa mép trên / dưới
-  let nu = 0, nd = 0;
+  let iu = 0, id = 0;
   for (const e of edge) {
     cx.font = smallFont();
     const text = (e.up ? &#x27;▲ &#x27; : &#x27;▼ &#x27;) + e.text, w = Math.ceil(cx.measureText(text).width) + 12;
-    const y = e.up ? top + 14 + 22 * nu++ : bot - 14 - 22 * nd++;
+    const y = e.up ? Math.max(top, Math.min(legendBot, (top + bot) / 2)) + 14 + 24 * iu++ : bot - 14 - 24 * id++;
     posLabel(Math.max(6, (L.plotW - w) / 2), y, text, &#x27;rgba(31, 31, 37, .92)&#x27;, e.col);
   }
 }
 function posHitAt(pt) {
-  for (let k = posHits.length - 1; k &gt;= 0; k--) {
-    const h = posHits[k];
-    if (pt.x &gt;= h.x0 &amp;&amp; pt.x &lt;= h.x1 &amp;&amp; pt.y &gt;= h.y0 &amp;&amp; pt.y &lt;= h.y1) return h;
+  // Vùng chạm các nhãn sát nhau có thể chồng lên nhau: chọn nhãn có tâm gần ngón tay nhất
+  let best = null;
+  for (const h of posHits) {
+    if (pt.x &lt; h.x0 || pt.x &gt; h.x1 || pt.y &lt; h.y0 || pt.y &gt; h.y1) continue;
+    if (!best || Math.abs(pt.y - h.cy) &lt; Math.abs(pt.y - best.cy)) best = h;
   }
-  return null;
+  return best;
 }
 function posCfHide() {
   const el = $(&#x27;posCf&#x27;);
@@ -1330,6 +1377,8 @@ function updateLegend(li) {
       &#x27;&quot;&gt;&lt;svg width=&quot;16&quot; height=&quot;16&quot; viewBox=&quot;0 0 16 16&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;1.8&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot;&gt;&lt;path d=&quot;&#x27; + chev + &#x27;&quot;/&gt;&lt;/svg&gt;&lt;/button&gt;&#x27;);
   }
   box.innerHTML = parts.concat(paneParts).join(&#x27;&#x27;);
+  const tog = box.querySelector(&#x27;.lg-tog&#x27;);
+  legendBot = tog ? box.offsetTop + tog.offsetTop + tog.offsetHeight : 0;
 }
 
 function schedule() {
@@ -2108,23 +2157,5 @@ function drawPending(bars) {
   for (const q of S.pendingDraw) { const i = nearestIndex(bars, q.t); trendDot(xOf(i), yOf(q.p)); }
   if (pts.length === tool.pts) { cx.globalAlpha = 0.6; drawTrend({ type: tool.type, pts }, bars); }
   cx.restore();
-}
-
-/* ===== Chế độ vẽ, cảm ứng, nạp dữ liệu, thay đổi kích thước ===== */
-function setMode(m) {
-  S.mode = m;
-  selDraw = null;
-  S.pendingFan = null;
-  S.pendingDraw = [];
-  setOn(&#x27;bFan&#x27;, m === &#x27;fan&#x27;);
-  setOn(&#x27;bHl&#x27;, m === &#x27;hline&#x27;);
-  setOn(&#x27;bDraw&#x27;, m === &#x27;draw&#x27;);
-  setOn(&#x27;bCur&#x27;, m === &#x27;pan&#x27;);
-  document.body.classList.toggle(&#x27;drawing&#x27;, m !== &#x27;pan&#x27;);
-  if (m === &#x27;fan&#x27;) say(&#x27;Gann Fan: chạm điểm gốc, rồi chạm điểm thứ hai để định nghĩa 1x1.&#x27;);
-  else if (m === &#x27;hline&#x27;) say(&#x27;Đường ngang: chạm mức giá muốn ghim.&#x27;);
-  else if (m === &#x27;draw&#x27;) say(DRAW_BY_ID[S.tool].hint);
-  else say(&#x27;Kéo để xem biểu đồ. Chạm nút vẽ để bắt đầu vẽ.&#x27;);
-  schedule();
 }
 

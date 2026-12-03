@@ -1,3 +1,21 @@
+/* ===== Chế độ vẽ, cảm ứng, nạp dữ liệu, thay đổi kích thước ===== */
+function setMode(m) {
+  S.mode = m;
+  selDraw = null;
+  S.pendingFan = null;
+  S.pendingDraw = [];
+  setOn(&#x27;bFan&#x27;, m === &#x27;fan&#x27;);
+  setOn(&#x27;bHl&#x27;, m === &#x27;hline&#x27;);
+  setOn(&#x27;bDraw&#x27;, m === &#x27;draw&#x27;);
+  setOn(&#x27;bCur&#x27;, m === &#x27;pan&#x27;);
+  document.body.classList.toggle(&#x27;drawing&#x27;, m !== &#x27;pan&#x27;);
+  if (m === &#x27;fan&#x27;) say(&#x27;Gann Fan: chạm điểm gốc, rồi chạm điểm thứ hai để định nghĩa 1x1.&#x27;);
+  else if (m === &#x27;hline&#x27;) say(&#x27;Đường ngang: chạm mức giá muốn ghim.&#x27;);
+  else if (m === &#x27;draw&#x27;) say(DRAW_BY_ID[S.tool].hint);
+  else say(&#x27;Kéo để xem biểu đồ. Chạm nút vẽ để bắt đầu vẽ.&#x27;);
+  schedule();
+}
+
 /* ===== Chọn bản vẽ rồi bấm Xóa (chế độ xem) ===== */
 let selDraw = null, selAt = null;
 function selValid() { return !!selDraw &amp;&amp; S.drawings.indexOf(selDraw) &gt;= 0; }
@@ -251,7 +269,7 @@ function bindPointer() {
     if (ph) {
       const v0 = Number(ph.kind === &#x27;sl&#x27; ? ph.pos.sl : ph.pos.tp);
       posCfHide();
-      posDrag = { tk: ph.tk, kind: ph.kind, p0: v0, p: v0, pos: ph.pos, moved: false };
+      posDrag = { tk: ph.tk, kind: ph.kind, p0: v0, p: v0, pos: ph.pos, moved: false, off: ph.lineY - p.y, lab: ph.cy - ph.lineY };
       drag = null;
       pinch = null;
       S.cross = null;
@@ -292,7 +310,7 @@ function bindPointer() {
     if (!hasData) return;
     if (posDrag) {
       if (!pts.has(e.pointerId)) return;
-      const y = clamp(p.y, LAY.candleTop + 4, LAY.candleBottom - 4);
+      const y = clamp(p.y + (posDrag.off || 0), LAY.candleTop + 4, LAY.candleBottom - 4);
       posDrag.p = posPx(priceAtY(y));
       if (Math.abs(posDrag.p - posDrag.p0) &gt;= 0.05) posDrag.moved = true;
       const K = posDrag.kind === &#x27;sl&#x27; ? &#x27;SL &#x27; : &#x27;TP &#x27;;
