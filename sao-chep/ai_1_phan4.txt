@@ -56,12 +56,38 @@ function xkSetTf(id) {
    EMA 34/80, MACD, TRIX, Stoch RSI (quá mua / quá bán thì không bỏ phiếu) và xu hướng EMA 34/80 ở khung lớn hơn.
    Từ 3 phiếu cùng phía trở lên mới ra MUA / BÁN. Giờ cấm hoặc sắp có tin mạnh thì ĐỨNG NGOÀI. */
 const HTF_OF = { M1: &#x27;M15&#x27;, M5: &#x27;H1&#x27;, M15: &#x27;H1&#x27;, M30: &#x27;H4&#x27;, H1: &#x27;H4&#x27;, H4: &#x27;D1&#x27; };
+// Khung lớn để lọc do người dùng chọn cho từng khung: &#x27;auto&#x27; (theo bảng trên), một khung lớn hơn, hoặc &#x27;off&#x27; (tắt)
+const HTF_KEY = &#x27;xike-htf-v1&#x27;;
+let htfLoading = {};
+function htfPrefs() { try { return JSON.parse(localStorage.getItem(HTF_KEY) || &#x27;{}&#x27;) || {}; } catch (err) { return {}; } }
+function htfFor(tf) {
+  const pick = htfPrefs()[tf], cur = TFS.find(t =&gt; t.id === tf);
+  if (pick === &#x27;off&#x27;) return { id: null, choice: &#x27;off&#x27; };
+  const ok = !!(pick &amp;&amp; cur &amp;&amp; TFS.some(t =&gt; t.id === pick &amp;&amp; t.sec &gt; cur.sec));
+  return { id: ok ? pick : (HTF_OF[tf] || null), choice: ok ? pick : &#x27;auto&#x27; };
+}
+function xkSetHtf(tf, choice) {
+  const p = htfPrefs();
+  if (!choice || choice === &#x27;auto&#x27;) delete p[tf]; else p[tf] = choice;
+  try { localStorage.setItem(HTF_KEY, JSON.stringify(p)); } catch (err) { /* bỏ qua */ }
+  return true;
+}
+// Nến khung lớn: gộp từ nến đang có; thiếu (ví dụ D1 từ M30) mà đang dùng VPS thì tải riêng khung đó, lần làm mới sau sẽ có
 function xkHtfBars(id) {
   const def = TFS.find(t =&gt; t.id === id);
   if (!def) return null;
   const hit = VPS_TF_CACHE[id];
   if (vpsLive() &amp;&amp; hit &amp;&amp; Date.now() - hit.at &lt; 30 * 60000 &amp;&amp; hit.bars.length &gt;= 100) return hit.bars;
-  return def.sec &gt;= baseSec ? series(id).bars : null;
+  const agg = def.sec &gt;= baseSec ? series(id).bars : null;
+  if (agg &amp;&amp; agg.length &gt;= 100) return agg;
+  if (vpsLive() &amp;&amp; !htfLoading[id]) {
+    htfLoading[id] = true;
+    tdFetch(Object.assign({}, tdStored(), { tf: id }), 1000)
+      .then(bars =&gt; { if (bars.length &gt;= 2) VPS_TF_CACHE[id] = { bars, at: Date.now() }; })
+      .catch(() =&gt; { /* lần sau thử lại */ })
+      .finally(() =&gt; { htfLoading[id] = false; });
+  }
+  return agg;
 }
 function xkNewsHard() {
   const list = (alCfg &amp;&amp; alCfg.news_list) || [], now = Date.now() / 1000;
@@ -97,13 +123,14 @@ function xkVerdict(bars, gann) {
   if (k &gt;= 80) add(&#x27;Stoch RSI&#x27;, 0, &#x27;Quá mua (K &#x27; + k.toFixed(0) + &#x27;): không bỏ phiếu, dễ hồi xuống&#x27;, &#x27;stoch_rsi&#x27;);
   else if (k &lt;= 20) add(&#x27;Stoch RSI&#x27;, 0, &#x27;Quá bán (K &#x27; + k.toFixed(0) + &#x27;): không bỏ phiếu, dễ hồi lên&#x27;, &#x27;stoch_rsi&#x27;);
   else add(&#x27;Stoch RSI&#x27;, k &gt; d ? 1 : -1, &#x27;K &#x27; + (k &gt; d ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; D (&#x27; + k.toFixed(0) + &#x27; / &#x27; + d.toFixed(0) + &#x27;)&#x27;, &#x27;stoch_rsi&#x27;);
-  const htf = HTF_OF[S.tf];
+  const hs = htfFor(S.tf), htf = hs.id, curSec = (TFS.find(t =&gt; t.id === S.tf) || {}).sec || baseSec;
+  let htfNote = &#x27;&#x27;;
   if (htf) {
     const hb = xkHtfBars(htf);
     if (hb &amp;&amp; hb.length &gt;= 100) {
       const hc = closesOf(hb), j = hb.length - 2, a = ema(hc, 34), b = ema(hc, 80);
-      add(&#x27;Khung &#x27; + tfLabel(htf), a[j] &gt; b[j] ? 1 : -1, &#x27;Khung lớn: EMA 34 &#x27; + (a[j] &gt; b[j] ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; EMA 80&#x27;);
-    }
+      add(&#x27;Khung &#x27; + htf, a[j] &gt; b[j] ? 1 : -1, &#x27;Khung lớn: EMA 34 &#x27; + (a[j] &gt; b[j] ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; EMA 80&#x27;);
+    } else htfNote = &#x27;Khung &#x27; + htf + &#x27; chưa đủ nến (cần 100, đang có &#x27; + (hb ? hb.length : 0) + &#x27;)&#x27; + (vpsLive() ? &#x27;: đang tải từ VPS, bảng tự làm mới sau ít giây.&#x27; : &#x27;: chọn khung lớn khác hoặc tắt.&#x27;);
   }
   const up = votes.filter(x =&gt; x.v &gt; 0).length, dn = votes.filter(x =&gt; x.v &lt; 0).length, sum = up - dn;
   const lean = up &gt;= 3 &amp;&amp; sum &gt;= 2 ? &#x27;BUY&#x27; : dn &gt;= 3 &amp;&amp; sum &lt;= -2 ? &#x27;SELL&#x27; : &#x27;&#x27;;
@@ -146,7 +173,9 @@ function xkVerdict(bars, gann) {
     const r2 = x =&gt; Math.round(x * 100) / 100;
     plan = { bias: lean, entry: r2(px), sl: r2(sl), tp: r2(tp), rr: (Math.abs(tp - px) / Math.abs(px - sl)).toFixed(1), src };
   }
-  return { tf: S.tf, at: fmtTs(bars[i].t, &#x27;dhm&#x27;), final, lean, up, dn, n: votes.length, strong: Math.abs(sum) &gt;= 4, votes, stand, notes, plan };
+  if (htfNote) notes.unshift(htfNote);
+  const htfInfo = { choice: hs.choice, id: htf, auto: HTF_OF[S.tf] || null, opts: TFS.filter(t =&gt; t.sec &gt; curSec).map(t =&gt; t.id) };
+  return { tf: S.tf, at: fmtTs(bars[i].t, &#x27;dhm&#x27;), final, lean, up, dn, n: votes.length, strong: Math.abs(sum) &gt;= 4, votes, stand, notes, plan, htf: htfInfo };
 }
 function xikeReadout() {
   if (!hasData) return { error: &#x27;Chưa có nến. Kết nối nguồn dữ liệu (Twelve Data hoặc OANDA) ở tab Cài đặt.&#x27; };

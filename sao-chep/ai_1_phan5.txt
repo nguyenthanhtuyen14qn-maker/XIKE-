@@ -1168,6 +1168,29 @@ function verdictCard(v) {
     vt.appendChild(r);
   }
   card.appendChild(vt);
+  // Chọn khung lớn để lọc (mỗi khung nhớ riêng), hoặc tắt phiếu khung lớn
+  if (v.htf && v.htf.opts.length) {
+    const box = el("div", "vd-htf");
+    box.appendChild(el("span", "", "Khung lớn để lọc xu hướng (khung " + v.tf + ")"));
+    const chips = el("div", "vd-chips");
+    const opts = [["auto", "Tự động" + (v.htf.auto ? " (" + v.htf.auto + ")" : "")]].concat(v.htf.opts.map((x) => [x, x])).concat([["off", "Tắt"]]);
+    for (const [val, lab] of opts) {
+      const b = el("button", val === v.htf.choice ? "on" : "", lab);
+      b.type = "button";
+      b.setAttribute("aria-pressed", val === v.htf.choice ? "true" : "false");
+      b.addEventListener("click", () => {
+        try { fw().xkSetHtf(v.tf, val); } catch (e) { /* bỏ qua */ }
+        const sh = $("sigSheet"), y = sh.scrollTop;
+        renderSignals();
+        sh.scrollTop = y;
+        setTimeout(() => { if (!$("sigSheet").hidden) { const y2 = sh.scrollTop; renderSignals(); sh.scrollTop = y2; } }, 2500);   // khung vừa tải từ VPS
+      });
+      chips.appendChild(b);
+    }
+    box.appendChild(chips);
+    if (v.htf.choice === "off") box.appendChild(el("small", "", "Đang tắt: chỉ tính trên khung " + v.tf + ", không xét xu hướng khung lớn."));
+    card.appendChild(box);
+  }
   if (v.notes.length) {
     const ul = el("ul", "vd-notes");
     for (const t of v.notes) ul.appendChild(el("li", "", t));
