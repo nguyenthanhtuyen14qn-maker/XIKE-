@@ -200,14 +200,12 @@ Nhật ký canh gác: `C:\xike\canh_gac.log`. Chạy thử (chỉ kiểm tra, kh
 **Giới hạn:** VPS tắt hẳn hoặc mất mạng thì không có gì gửi báo được. Khi đó app báo "Không kết nối được VPS" lúc bạn mở app. SL/TP đã đặt vẫn nằm trên sàn.
 
 ## 🧭 Báo khi Kết quả XIKE đổi sang MUA / BÁN
-**Cách tính Kết quả** (bảng Chỉ báo XIKE trong app và VPS tính giống hệt nhau, trên nến đã đóng):
-- **Xu hướng theo MACD.** MACD trên đường tín hiệu là xu hướng tăng, dưới là xu hướng giảm.
-- **Thời điểm vào theo Stoch RSI.**
-  - Mua khi K trên D và chưa quá mua (K dưới 80).
-  - Bán khi K dưới D và chưa quá bán (K trên 20).
-- MACD và Stoch RSI cùng phía mới ra **MUA** hoặc **BÁN**.
+**Cách tính Kết quả** (bảng Chỉ báo XIKE trong app và VPS tính giống hệt nhau, trên nến đã đóng): chỉ dùng **MACD** và **TRIX**.
+- Cả hai cùng trên đường tín hiệu: **MUA**.
+- Cả hai cùng dưới đường tín hiệu: **BÁN**.
+- Ngược nhau: **ĐỨNG NGOÀI**.
 
-EMA 34/80, TRIX và khung lớn không còn tính vào Kết quả. Phần 🧪 Kiểm tra trên dữ liệu cũ có dòng "Cách cũ" để so sánh với cách tính trước đây.
+EMA 34/80, Stoch RSI và khung lớn không tính vào Kết quả. Phần 🧪 Kiểm tra trên dữ liệu cũ có các dòng so sánh: thêm Stoch RSI, chỉ MACD, cách cũ.
 
 **Báo về điện thoại:** mặc định tắt. Bật trong ⚙️ Cài đặt → 🔔 Cảnh báo → 🧭 **Kết quả XIKE đổi chiều**. Chọn được:
 - khung nến (M5 tới H4);
@@ -215,7 +213,7 @@ EMA 34/80, TRIX và khung lớn không còn tính vào Kết quả. Phần 🧪 
 - có tính tin mạnh không.
 
 Mỗi khi nến của khung đã chọn đóng mà Kết quả vừa đổi sang MUA hoặc BÁN, VPS báo kèm:
-- xu hướng MACD và vị trí Stoch RSI (K / D);
+- MACD và TRIX cùng phía nào;
 - SL / TP gợi ý: SL 1.5 ATR, TP gấp 1.5 lần quãng SL;
 - tỉ lệ thắng theo thống kê trên khoảng 1000 nến gần nhất.
 
