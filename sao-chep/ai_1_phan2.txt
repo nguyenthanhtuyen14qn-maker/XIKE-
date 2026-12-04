@@ -1,3 +1,5 @@
+
+
 // Thư viện chỉ hiện các chỉ báo trong IND_ON, theo đúng thứ tự này. Mã của mọi chỉ báo vẫn nằm trong IND_ALL.
 // Muốn hiện lại một chỉ báo, thêm id của nó vào IND_ON.
 const IND_ON = [&#x27;ema_zone&#x27;, &#x27;trix&#x27;, &#x27;macd&#x27;, &#x27;stoch_rsi&#x27;, &#x27;gann_fan&#x27;];
@@ -2270,3 +2272,34 @@ function updateInfo() {
     &#x27;. Đang hiển thị UTC&#x27; + (S.tz &gt;= 0 ? &#x27;+&#x27; : &#x27;&#x27;) + S.tz + &#x27;.&#x27;;
 }
 
+function updateTFButtons() {
+  for (const b of Array.from($(&#x27;tfs&#x27;).children)) {
+    const def = TFS.find(x =&gt; x.id === b.dataset.id);
+    b.disabled = !hasData || !def || (def.sec &lt; baseSec &amp;&amp; !vpsLive());   // VPS: khung nào cũng tải được nến thật
+    b.classList.toggle(&#x27;on&#x27;, hasData &amp;&amp; b.dataset.id === S.tf);
+  }
+}
+
+function buildTFButtons() {
+  const box = $(&#x27;tfs&#x27;);
+  box.textContent = &#x27;&#x27;;
+  for (const tf of TFS) {
+    const b = document.createElement(&#x27;button&#x27;);
+    b.type = &#x27;button&#x27;;
+    b.textContent = tfLabel(tf.id);
+    b.dataset.id = tf.id;
+    b.addEventListener(&#x27;click&#x27;, () =&gt; {
+      if (!hasData) return;
+      if (vpsLive() &amp;&amp; (tf.sec !== baseSec || tf.id !== S.tf)) { vpsSwitchTf(tf.id); return; }
+      if (tf.sec &lt; baseSec) return;
+      S.tf = tf.id;
+      fitView();
+      updateTFButtons();
+      updateInfo();
+      legendKey = &#x27;&#x27;;
+      schedule();
+    });
+    box.appendChild(b);
+  }
+  updateTFButtons();
+}

@@ -1,34 +1,4 @@
-function updateTFButtons() {
-  for (const b of Array.from($(&#x27;tfs&#x27;).children)) {
-    const def = TFS.find(x =&gt; x.id === b.dataset.id);
-    b.disabled = !hasData || !def || (def.sec &lt; baseSec &amp;&amp; !vpsLive());   // VPS: khung nào cũng tải được nến thật
-    b.classList.toggle(&#x27;on&#x27;, hasData &amp;&amp; b.dataset.id === S.tf);
-  }
-}
 
-function buildTFButtons() {
-  const box = $(&#x27;tfs&#x27;);
-  box.textContent = &#x27;&#x27;;
-  for (const tf of TFS) {
-    const b = document.createElement(&#x27;button&#x27;);
-    b.type = &#x27;button&#x27;;
-    b.textContent = tfLabel(tf.id);
-    b.dataset.id = tf.id;
-    b.addEventListener(&#x27;click&#x27;, () =&gt; {
-      if (!hasData) return;
-      if (vpsLive() &amp;&amp; (tf.sec !== baseSec || tf.id !== S.tf)) { vpsSwitchTf(tf.id); return; }
-      if (tf.sec &lt; baseSec) return;
-      S.tf = tf.id;
-      fitView();
-      updateTFButtons();
-      updateInfo();
-      legendKey = &#x27;&#x27;;
-      schedule();
-    });
-    box.appendChild(b);
-  }
-  updateTFButtons();
-}
 
 function setBase(bars, name) {
   const step = bars.length ? baseStep(bars) : 60;
@@ -1515,7 +1485,8 @@ function xkSetTf(id) {
 }
 /* ===== Kết quả: MUA / BÁN / ĐỨNG NGOÀI =====
    Tính trên nến đã đóng gần nhất (không nhảy qua lại theo từng tick).
-   Chỉ dùng MACD và TRIX: cả hai cùng trên đường tín hiệu thì MUA, cùng dưới thì BÁN, ngược nhau thì ĐỨNG NGOÀI.
+   Hướng theo MACD và TRIX: cả hai cùng trên đường tín hiệu thì MUA, cùng dưới thì BÁN, ngược nhau thì ĐỨNG NGOÀI.
+   Stoch RSI chỉ để xem quá mua / quá bán: định MUA mà K ≥ 80, hoặc định BÁN mà K ≤ 20, thì ĐỨNG NGOÀI (không đuổi giá).
    Giờ cấm hoặc sắp có tin mạnh thì ĐỨNG NGOÀI.
    (Khung lớn để lọc: các hàm htfFor / xkHtfBars chỉ còn dùng cho dòng &quot;Cách cũ&quot; trong phần kiểm tra dữ liệu cũ.) */
 const HTF_OF = { M1: &#x27;M15&#x27;, M5: &#x27;H1&#x27;, M15: &#x27;H1&#x27;, M30: &#x27;H4&#x27;, H1: &#x27;H4&#x27;, H4: &#x27;D1&#x27; };
@@ -1564,7 +1535,7 @@ function xkVerdict(bars, gann) {
   if (N &lt; 100) return null;
   const c = closesOf(bars), px = c[N - 1];
   const e34 = ema(c, 34), mac = macdLineArr(c, 12, 26), sg = ema(mac, 9);
-  const tr = trixCalc(c, 25, 15), atr = scAtr(bars), A = atr[i];
+  const tr = trixCalc(c, 25, 15), sr = stochRsiCalc(c, 14, 14, 3, 3), atr = scAtr(bars), A = atr[i];
   let sc = null;
   try { sc = scNow(); } catch (err) { sc = null; }
   const scoreOf = id =&gt; {
@@ -1573,16 +1544,20 @@ function xkVerdict(bars, gann) {
     return r ? sc.res[r.key] : null;
   };
   const votes = [];
-  const add = (name, v, why, id) =&gt; {
+  const add = (name, v, why, id, tag) =&gt; {
     const s = id ? scoreOf(id) : null;
-    votes.push({ name, v, why, pct: s ? scPct(s) : null, cnt: s ? scDone(s) : 0 });
+    votes.push({ name, v, why, pct: s ? scPct(s) : null, cnt: s ? scDone(s) : 0, tag });
   };
   const f2 = x =&gt; (Number.isFinite(x) ? x.toFixed(2) : &#x27;—&#x27;);
   const hist = mac[i] - sg[i], m = hist &gt; 0 ? 1 : -1, t = tr.t[i] &gt; tr.s[i] ? 1 : -1, trend = m === t ? m : 0;
   add(&#x27;MACD&#x27;, m, &#x27;MACD &#x27; + (m &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; đường tín hiệu (hist &#x27; + hist.toFixed(2) + &#x27;)&#x27;, &#x27;macd&#x27;);
   add(&#x27;TRIX&#x27;, t, &#x27;TRIX &#x27; + (t &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; đường tín hiệu&#x27;, &#x27;trix&#x27;);
+  const k = sr.k[i], hot = k &gt;= 80 ? 1 : k &lt;= 20 ? -1 : 0, kTxt = Number.isFinite(k) ? k.toFixed(0) : &#x27;—&#x27;;
+  add(&#x27;Stoch RSI · quá mua / quá bán&#x27;, 0, &#x27;K &#x27; + kTxt + (hot &gt; 0 ? &#x27;: quá mua (từ 80 trở lên), không đuổi Mua&#x27; : hot &lt; 0 ? &#x27;: quá bán (từ 20 trở xuống), không đuổi Bán&#x27; : &#x27;: chưa quá mua, chưa quá bán&#x27;) + &#x27; · không bỏ phiếu hướng&#x27;,
+    null, { text: hot &gt; 0 ? &#x27;Quá mua&#x27; : hot &lt; 0 ? &#x27;Quá bán&#x27; : &#x27;Bình thường&#x27;, cls: hot ? &#x27;warn&#x27; : &#x27;&#x27; });
   const up = votes.filter(x =&gt; x.v &gt; 0).length, dn = votes.filter(x =&gt; x.v &lt; 0).length;
-  const lean = trend &gt; 0 ? &#x27;BUY&#x27; : trend &lt; 0 ? &#x27;SELL&#x27; : &#x27;&#x27;;
+  const blockOb = trend !== 0 &amp;&amp; hot === trend;                       // định Mua mà quá mua, định Bán mà quá bán
+  const lean = blockOb ? &#x27;&#x27; : trend &gt; 0 ? &#x27;BUY&#x27; : trend &lt; 0 ? &#x27;SELL&#x27; : &#x27;&#x27;;
   const stand = [];
   const vnNow = Math.floor(Date.now() / 1000);
   if (inBlock(vnNow)) stand.push(&#x27;Đang trong giờ cấm &#x27; + BLOCK_FROM + &#x27;h–&#x27; + BLOCK_TO + &#x27;h (giờ VN) theo luật của bạn.&#x27;);
@@ -1590,6 +1565,8 @@ function xkVerdict(bars, gann) {
   try { nh = xkNewsHard(); } catch (err) { nh = &#x27;&#x27;; }
   if (nh) stand.push(nh);
   if (!trend) stand.push(&#x27;MACD và TRIX chưa cùng chiều (MACD &#x27; + (m &gt; 0 ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + &#x27;, TRIX &#x27; + (t &gt; 0 ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + &#x27;): chờ hai chỉ báo cùng phía.&#x27;);
+  else if (blockOb) stand.push(trend &gt; 0 ? &#x27;MACD và TRIX cùng Mua nhưng Stoch RSI đang quá mua (K &#x27; + kTxt + &#x27;): không đuổi giá, chờ K xuống dưới 80.&#x27;
+    : &#x27;MACD và TRIX cùng Bán nhưng Stoch RSI đang quá bán (K &#x27; + kTxt + &#x27;): không đuổi giá, chờ K lên trên 20.&#x27;);
   const final = stand.length ? &#x27;WAIT&#x27; : lean;
   // Lưu ý thêm (không đổi kết quả)
   const notes = [];
@@ -1620,11 +1597,11 @@ function xkVerdict(bars, gann) {
     const r2 = x =&gt; Math.round(x * 100) / 100;
     plan = { bias: lean, entry: r2(px), sl: r2(sl), tp: r2(tp), rr: (Math.abs(tp - px) / Math.abs(px - sl)).toFixed(1), src };
   }
-  return { tf: S.tf, at: fmtTs(bars[i].t, &#x27;dhm&#x27;), final, lean, trend, up, dn, n: votes.length, votes, stand, notes, plan };
+  return { tf: S.tf, at: fmtTs(bars[i].t, &#x27;dhm&#x27;), final, lean, trend, k, up, dn, n: votes.length, votes, stand, notes, plan };
 }
 /* ===== 🧪 Kiểm tra Kết quả MUA/BÁN trên dữ liệu cũ =====
    Tính lại Kết quả trên từng nến đã đóng trong quá khứ, cùng cách với bảng Chỉ báo XIKE:
-   MACD và TRIX cùng chiều, giờ cấm.
+   MACD và TRIX cùng chiều, Stoch RSI chặn quá mua / quá bán, giờ cấm.
    Kết quả vừa đổi sang MUA/BÁN thì vào lệnh ở giá mở nến kế tiếp, SL 1.5 ATR, TP 1.5 lần quãng SL (như gợi ý theo ATR).
    Mỗi lúc chỉ một lệnh. Một nến chạm cả SL lẫn TP thì tính chạm SL (thận trọng). Có trừ spread.
    Chưa tính tin tức và SL/TP theo Gann Fan (quá khứ không có lịch tin đầy đủ). */
@@ -1632,9 +1609,9 @@ const BT_HOLD = 100;          // giữ tối đa 100 nến rồi đóng theo gi�
 const BT_WARM = 150;          // bỏ 150 nến đầu cho EMA 80, TRIX, Stoch RSI ổn định
 // Phiếu Stoch RSI: K trên D thì Mua (trừ khi đã quá mua ≥ 80), K dưới D thì Bán (trừ khi đã quá bán ≤ 20)
 function srVote(k, d) { return k &gt; d &amp;&amp; k &lt; 80 ? 1 : k &lt; d &amp;&amp; k &gt; 20 ? -1 : 0; }
-// Hướng Kết quả trên từng nến. o.mode: &#x27;&#x27; cách hiện tại (MACD + TRIX cùng chiều),
-// &#x27;sr&#x27; (thêm Stoch RSI cùng chiều, srVote), &#x27;filter&#x27; (thêm Stoch RSI chặn Mua khi quá mua, chặn Bán khi quá bán),
-// &#x27;macd&#x27; (chỉ MACD),
+// Hướng Kết quả trên từng nến. o.mode: &#x27;&#x27; cách hiện tại (MACD + TRIX cùng chiều, Stoch RSI chặn Mua khi quá mua,
+// chặn Bán khi quá bán), &#x27;trend&#x27; (MACD + TRIX, không chặn), &#x27;sr&#x27; (MACD + TRIX, Stoch RSI phải cùng chiều, srVote),
+// &#x27;macd&#x27; (chỉ MACD, có chặn quá mua / quá bán),
 // &#x27;old&#x27; (cách cũ: 5 phiếu EMA 34/80, MACD, TRIX, Stoch RSI, EMA 34/80 khung lớn hbars; từ 3 phiếu và hơn 2 phiếu).
 function btDirs(bars, sec, o, hbars, hsec) {
   const N = bars.length, c = closesOf(bars), mode = o.mode || &#x27;&#x27;;
@@ -1668,9 +1645,9 @@ function btDirs(bars, sec, o, hbars, hsec) {
       if (hUp &amp;&amp; hUp[i]) vote(hUp[i]);
       const sum = up - dn;
       lean = up &gt;= 3 &amp;&amp; sum &gt;= 2 ? 1 : dn &gt;= 3 &amp;&amp; sum &lt;= -2 ? -1 : 0;
-    } else if (mode === &#x27;sr&#x27;) lean = trend &amp;&amp; srVote(k, sr.d[i]) === trend ? trend : 0;
-    else if (mode === &#x27;filter&#x27;) lean = trend &gt; 0 ? (k &gt;= 80 ? 0 : 1) : trend &lt; 0 ? (k &lt;= 20 ? 0 : -1) : 0;
-    else lean = trend;
+    } else if (mode === &#x27;trend&#x27;) lean = trend;
+    else if (mode === &#x27;sr&#x27;) lean = trend &amp;&amp; srVote(k, sr.d[i]) === trend ? trend : 0;
+    else lean = trend &gt; 0 ? (k &gt;= 80 ? 0 : 1) : trend &lt; 0 ? (k &lt;= 20 ? 0 : -1) : 0;   // &#x27;&#x27; và &#x27;macd&#x27;: chặn quá mua / quá bán
     if (lean &amp;&amp; o.block &amp;&amp; inBlock(bars[i].t + sec)) lean = 0;
     dirs[i] = lean;
   }
@@ -1742,9 +1719,9 @@ async function xkBacktest() {
   const v = x =&gt; Object.assign({}, base, x);
   const main = run(base);
   const vars = [{ name: &#x27;Như Kết quả hiện tại&#x27;, s: main, cur: true }];
-  vars.push({ name: &#x27;Thêm Stoch RSI cùng chiều&#x27;, s: run(v({ mode: &#x27;sr&#x27; })) });
-  vars.push({ name: &#x27;Thêm Stoch RSI chặn quá mua / quá bán&#x27;, s: run(v({ mode: &#x27;filter&#x27; })) });
-  vars.push({ name: &#x27;Chỉ MACD (bỏ TRIX)&#x27;, s: run(v({ mode: &#x27;macd&#x27; })) });
+  vars.push({ name: &#x27;Bỏ chặn quá mua / quá bán&#x27;, s: run(v({ mode: &#x27;trend&#x27; })) });
+  vars.push({ name: &#x27;Stoch RSI phải cùng chiều&#x27;, s: run(v({ mode: &#x27;sr&#x27; })) });
+  vars.push({ name: &#x27;Bỏ TRIX (chỉ MACD)&#x27;, s: run(v({ mode: &#x27;macd&#x27; })) });
   vars.push({ name: &#x27;Cách cũ: thêm EMA 34/80&#x27; + (hOld ? &#x27;, khung &#x27; + hOld.id : &#x27;&#x27;), s: run(v({ mode: &#x27;old&#x27; })) });
   vars.push({ name: &#x27;Bỏ giờ cấm 18h–22h&#x27;, s: run(v({ block: false })) });
   vars.push({ name: &#x27;TP bằng SL (1 : 1)&#x27;, s: run(v({ rr: 1 })) });
@@ -1992,4 +1969,3 @@ function xikeReadout() {
     gann, tfs: TFS.filter(t =&gt; t.sec &gt;= baseSec).map(t =&gt; t.id)
   };
 }
-

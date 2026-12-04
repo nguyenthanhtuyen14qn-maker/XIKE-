@@ -200,12 +200,13 @@ Nhật ký canh gác: `C:\xike\canh_gac.log`. Chạy thử (chỉ kiểm tra, kh
 **Giới hạn:** VPS tắt hẳn hoặc mất mạng thì không có gì gửi báo được. Khi đó app báo "Không kết nối được VPS" lúc bạn mở app. SL/TP đã đặt vẫn nằm trên sàn.
 
 ## 🧭 Báo khi Kết quả XIKE đổi sang MUA / BÁN
-**Cách tính Kết quả** (bảng Chỉ báo XIKE trong app và VPS tính giống hệt nhau, trên nến đã đóng): chỉ dùng **MACD** và **TRIX**.
-- Cả hai cùng trên đường tín hiệu: **MUA**.
-- Cả hai cùng dưới đường tín hiệu: **BÁN**.
-- Ngược nhau: **ĐỨNG NGOÀI**.
+**Cách tính Kết quả** (bảng Chỉ báo XIKE trong app và VPS tính giống hệt nhau, trên nến đã đóng):
+- **Hướng** theo **MACD** và **TRIX**: cả hai cùng trên đường tín hiệu là tăng, cùng dưới là giảm, ngược nhau là **ĐỨNG NGOÀI**.
+- **Stoch RSI** chỉ để xem quá mua / quá bán, không bỏ phiếu hướng:
+  - Tăng mà K từ **80** trở lên (quá mua): **ĐỨNG NGOÀI**, không đuổi giá. K xuống dưới 80 thì thành **MUA**.
+  - Giảm mà K từ **20** trở xuống (quá bán): **ĐỨNG NGOÀI**. K lên trên 20 thì thành **BÁN**.
 
-EMA 34/80, Stoch RSI và khung lớn không tính vào Kết quả. Phần 🧪 Kiểm tra trên dữ liệu cũ có các dòng so sánh: thêm Stoch RSI, chỉ MACD, cách cũ.
+EMA 34/80 và khung lớn không tính vào Kết quả. Phần 🧪 Kiểm tra trên dữ liệu cũ có các dòng so sánh: bỏ chặn quá mua / quá bán, Stoch RSI phải cùng chiều, bỏ TRIX, cách cũ.
 
 **Báo về điện thoại:** mặc định tắt. Bật trong ⚙️ Cài đặt → 🔔 Cảnh báo → 🧭 **Kết quả XIKE đổi chiều**. Chọn được:
 - khung nến (M5 tới H4);
@@ -214,10 +215,11 @@ EMA 34/80, Stoch RSI và khung lớn không tính vào Kết quả. Phần 🧪 
 
 Mỗi khi nến của khung đã chọn đóng mà Kết quả vừa đổi sang MUA hoặc BÁN, VPS báo kèm:
 - MACD và TRIX cùng phía nào;
+- Stoch RSI K bao nhiêu (chưa quá mua / quá bán);
 - SL / TP gợi ý: SL 1.5 ATR, TP gấp 1.5 lần quãng SL;
 - tỉ lệ thắng theo thống kê trên khoảng 1000 nến gần nhất.
 
-Nếu bật hai tuỳ chọn trên thì không báo trong giờ cấm, và không báo từ 30 phút trước tới 15 phút sau tin mạnh. Kết quả đổi về ĐỨNG NGOÀI thì không báo. Chỉ là gợi ý: tự kiểm tra trước khi vào lệnh.
+Nếu bật hai tuỳ chọn trên thì không báo trong giờ cấm, và không báo từ 30 phút trước tới 15 phút sau tin mạnh. Mỗi đợt MACD + TRIX cùng chiều chỉ báo **một lần**: đợt mới bắt đầu lúc đang quá mua / quá bán thì báo khi K vừa thoát ra; sau đó K vào lại vùng quá mua / quá bán rồi ra nữa thì không báo lại. Kết quả đổi về ĐỨNG NGOÀI thì không báo. Chỉ là gợi ý: tự kiểm tra trước khi vào lệnh.
 
 ## ⏰ Cuối tuần: nhắc hoặc tự đóng lệnh
 Vàng nghỉ từ khoảng **5h sáng thứ Bảy** tới **6h sáng thứ Hai** (giờ VN; mùa hè ở Mỹ sớm hơn 1 giờ). Chỉnh trong ⚙️ Cài đặt → 🔔 Cảnh báo → ⏰ **cuối tuần**:
