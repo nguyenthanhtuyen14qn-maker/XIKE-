@@ -2302,27 +2302,3 @@ function buildTFButtons() {
   updateTFButtons();
 }
 
-function setBase(bars, name) {
-  const step = bars.length ? baseStep(bars) : 60;
-  const ok = TFS.filter(t =&gt; t.sec &gt;= step);
-  if (!bars.length || !ok.length) {
-    say(&#x27;Không đọc được nến nào. File cần cột time (hoặc date và time), open, high, low, close.&#x27;);
-    return;
-  }
-  BASE = bars;
-  baseName = name;
-  baseSec = step;
-  cache = {};
-  dataGen += 1;
-  baseGen += 1;
-  legendKey = &#x27;&#x27;;
-  hasData = true;
-  if (!ok.some(t =&gt; t.id === S.tf)) S.tf = (ok.find(t =&gt; t.id === &#x27;M15&#x27;) || ok[0]).id;
-  fitView();
-  updateTFButtons();
-  updateInfo();
-  say(&#x27;Đã nạp &#x27; + bars.length + &#x27; nến từ &#x27; + name + &#x27;, khung gốc &#x27; + Math.round(step / 60) + &#x27; phút.&#x27;);
-  xkSaveBars();
-  schedule();
-}
-

@@ -676,34 +676,22 @@ function alRender() {
   alSay(&#x27;Đã gửi &#x27; + (alCfg.sent || 0) + &#x27; thông báo từ lúc cầu nối chạy&#x27; + err + &#x27;.&#x27;, alCfg.last_error ? &#x27;warn&#x27; : &#x27;ok&#x27;);
 }
 /* ===== 🧭 Kết quả đổi chiều, ⏰ cuối tuần, 🩺 sự cố VPS, 📸 ảnh lệnh (VPS làm, app chỉ cài đặt) ===== */
-const VD_TFS = [&#x27;M5&#x27;, &#x27;M15&#x27;, &#x27;M30&#x27;, &#x27;H1&#x27;, &#x27;H4&#x27;, &#x27;D1&#x27;], VD_SEC = { M1: 60, M5: 300, M15: 900, M30: 1800, H1: 3600, H4: 14400, D1: 86400 };
-const VD_AUTO = { M1: &#x27;M15&#x27;, M5: &#x27;H1&#x27;, M15: &#x27;H1&#x27;, M30: &#x27;H4&#x27;, H1: &#x27;H4&#x27;, H4: &#x27;D1&#x27; };
 let shCfg = null;
-function alVdHtfOpts(tf, pick) {
-  const sel = $(&#x27;alVdHtf&#x27;);
-  if (!sel) return;
-  sel.textContent = &#x27;&#x27;;
-  const add = (v, t) =&gt; { const o = document.createElement(&#x27;option&#x27;); o.value = v; o.textContent = t; sel.appendChild(o); };
-  add(&#x27;auto&#x27;, &#x27;Tự động (&#x27; + (VD_AUTO[tf] || &#x27;tắt&#x27;) + &#x27;)&#x27;);
-  add(&#x27;off&#x27;, &#x27;Tắt&#x27;);
-  for (const x of VD_TFS) if (VD_SEC[x] &gt; VD_SEC[tf]) add(x, x);
-  sel.value = [...sel.options].some(o =&gt; o.value === pick) ? pick : &#x27;auto&#x27;;
-}
 function alWhen(t) { return t ? fmtTs(t, &#x27;hm&#x27;) : &#x27;—&#x27;; }
 function alExtraRender() {
   if (!alCfg || !$(&#x27;alVd&#x27;)) return;
   const v = alCfg.verdict || {};
   $(&#x27;alVd&#x27;).checked = !!v.on;
   $(&#x27;alVdTf&#x27;).value = v.tf || &#x27;M15&#x27;;
-  alVdHtfOpts($(&#x27;alVdTf&#x27;).value, v.htf || &#x27;auto&#x27;);
   $(&#x27;alVdBlock&#x27;).checked = v.block !== false;
   $(&#x27;alVdNews&#x27;).checked = v.news !== false;
   const vn = alCfg.verdict_now &amp;&amp; Object.values(alCfg.verdict_now)[0];
   const word = x =&gt; (x &gt; 0 ? &#x27;MUA&#x27; : x &lt; 0 ? &#x27;BÁN&#x27; : &#x27;ĐỨNG NGOÀI&#x27;);
-  $(&#x27;alVdStat&#x27;).textContent = !v.on ? &#x27;Đang tắt. Bật để VPS tính Kết quả trên nến vừa đóng (giống bảng Chỉ báo XIKE) và báo kèm gợi ý SL/TP, tỉ lệ thắng.&#x27;
+  $(&#x27;alVdStat&#x27;).textContent = !v.on ? &#x27;Đang tắt. Bật để VPS tính Kết quả trên nến vừa đóng (MACD + TRIX cho xu hướng, Stoch RSI cho thời điểm, giống bảng Chỉ báo XIKE) và báo kèm gợi ý SL/TP, tỉ lệ thắng.&#x27;
     : !vn ? &#x27;Đang bật: VPS tính ở lần đóng nến &#x27; + (v.tf || &#x27;M15&#x27;) + &#x27; kế tiếp.&#x27;
-      : &#x27;Nến &#x27; + vn.tf + &#x27; đóng gần nhất (&#x27; + alWhen(vn.bar) + &#x27;): &#x27; + word(vn.final) + &#x27; · &#x27; + vn.up + &#x27; phiếu Mua, &#x27; + vn.dn + &#x27; phiếu Bán&#x27;
-        + (vn.htf ? &#x27; (có khung &#x27; + vn.htf + &#x27;)&#x27; : &#x27;&#x27;) + (vn.stand ? &#x27; · đứng ngoài vì &#x27; + vn.stand : &#x27;&#x27;) + &#x27;. Chỉ báo khi đổi sang MUA hoặc BÁN.&#x27;;
+      : !(&#x27;trend&#x27; in vn) ? &#x27;Cầu nối VPS còn bản cũ (tính kèm EMA 34/80 và khung lớn): chạy lại cai_dat.ps1 rồi mở lại XIKE Bridge.&#x27;
+        : &#x27;Nến &#x27; + vn.tf + &#x27; đóng gần nhất (&#x27; + alWhen(vn.bar) + &#x27;): &#x27; + word(vn.final) + &#x27; · xu hướng &#x27; + (vn.trend &gt; 0 ? &#x27;tăng&#x27; : vn.trend &lt; 0 ? &#x27;giảm&#x27; : &#x27;chưa rõ&#x27;)
+          + &#x27; · Stoch RSI &#x27; + (vn.sr &gt; 0 ? &#x27;Mua&#x27; : vn.sr &lt; 0 ? &#x27;Bán&#x27; : &#x27;đứng ngoài&#x27;) + (vn.stand ? &#x27; · đứng ngoài vì &#x27; + vn.stand : &#x27;&#x27;) + &#x27;. Chỉ báo khi đổi sang MUA hoặc BÁN.&#x27;;
   const w = alCfg.weekend || {};
   $(&#x27;alWk&#x27;).value = w.mode || &#x27;remind&#x27;;
   $(&#x27;alWkMin&#x27;).value = String(w.close_min || 10);
@@ -744,9 +732,8 @@ async function shPost(body, okText) {
 }
 function alExtraBind() {
   if (!$(&#x27;alVd&#x27;)) return;
-  const vdBody = () =&gt; ({ verdict: { on: $(&#x27;alVd&#x27;).checked, tf: $(&#x27;alVdTf&#x27;).value, htf: $(&#x27;alVdHtf&#x27;).value, block: $(&#x27;alVdBlock&#x27;).checked, news: $(&#x27;alVdNews&#x27;).checked } });
-  $(&#x27;alVdTf&#x27;).addEventListener(&#x27;change&#x27;, () =&gt; { alVdHtfOpts($(&#x27;alVdTf&#x27;).value, $(&#x27;alVdHtf&#x27;).value); });
-  for (const id of [&#x27;alVd&#x27;, &#x27;alVdTf&#x27;, &#x27;alVdHtf&#x27;, &#x27;alVdBlock&#x27;, &#x27;alVdNews&#x27;]) {
+  const vdBody = () =&gt; ({ verdict: { on: $(&#x27;alVd&#x27;).checked, tf: $(&#x27;alVdTf&#x27;).value, block: $(&#x27;alVdBlock&#x27;).checked, news: $(&#x27;alVdNews&#x27;).checked } });
+  for (const id of [&#x27;alVd&#x27;, &#x27;alVdTf&#x27;, &#x27;alVdBlock&#x27;, &#x27;alVdNews&#x27;]) {
     $(id).addEventListener(&#x27;change&#x27;, () =&gt; alPost(vdBody(), $(&#x27;alVd&#x27;).checked ? &#x27;Đã lưu: báo khi Kết quả XIKE khung &#x27; + $(&#x27;alVdTf&#x27;).value + &#x27; đổi sang MUA / BÁN.&#x27; : &#x27;Đã tắt báo Kết quả đổi chiều.&#x27;));
   }
   for (const id of [&#x27;alWk&#x27;, &#x27;alWkMin&#x27;, &#x27;alWkOrd&#x27;]) {

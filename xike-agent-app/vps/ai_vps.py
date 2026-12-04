@@ -30,7 +30,7 @@ RULES_MAX_CHARS = 24000
 LIVE_PROMPT = "\n".join([
     "Phân tích XAUUSD từ ảnh biểu đồ và dữ liệu nến, chỉ báo dưới đây (số đã tính sẵn từ giá thật), theo đúng các quy tắc tôi đã dạy. Trả lời theo thứ tự:",
     "1. Khung thời gian và giá hiện tại.",
-    "2. Xu hướng: EMA 34/80, MACD, TRIX, Stoch RSI (ghi giá trị trong dữ liệu; Stoch RSI trên 80 là quá mua, dưới 20 là quá bán).",
+    "2. Xu hướng theo MACD và TRIX (cả hai cùng phía đường tín hiệu mới tính là có xu hướng). Thời điểm vào theo Stoch RSI (K cắt D; trên 80 quá mua, dưới 20 quá bán). Ghi giá trị trong dữ liệu.",
     "3. Tín hiệu theo quy tắc: đã có hay chưa, thuộc quy tắc nào, còn thiếu điều kiện gì.",
     "4. Kế hoạch: BUY, SELL hoặc ĐỨNG NGOÀI. Nếu vào lệnh thì ghi vùng entry, SL, TP1, TP2, TP3, mỗi mức ghi khoảng cách bằng giá và pip (10 giá = 100 pip).",
     "5. Điều kiện huỷ kế hoạch.",

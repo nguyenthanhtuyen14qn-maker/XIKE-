@@ -342,7 +342,7 @@ def default_config():
         "news": {"on": True, "before": 30, "impact": "High", "currency": "USD"},   # tin kinh tế mạnh
         "health": {"on": True},                          # báo khi MT5 mất kết nối, tắt Algo Trading, giá đứng yên...
         # báo khi Kết quả XIKE (giống bảng Chỉ báo XIKE trong app) vừa đổi sang MUA / BÁN trên nến vừa đóng
-        "verdict": {"on": False, "tf": "M15", "htf": "auto", "block": True, "news": True},
+        "verdict": {"on": False, "tf": "M15", "block": True, "news": True},
         # cuối tuần: off = tắt, remind = nhắc trước 60 và 15 phút, close = nhắc và tự đóng lệnh trước close_min phút
         "weekend": {"mode": "remind", "close_min": 10, "orders": False},
     }
@@ -454,7 +454,6 @@ def _dur(sec):
 
 
 # ===== Kết quả XIKE (MUA / BÁN / ĐỨNG NGOÀI): chép từ btDirs / xkVerdict của biểu đồ =====
-HTF_OF = {"M1": "M15", "M5": "H1", "M15": "H1", "M30": "H4", "H1": "H4", "H4": "D1"}
 BT_WARM, BT_HOLD = 150, 100
 BLOCK_FROM, BLOCK_TO = 18, 22
 
@@ -470,43 +469,35 @@ def atr14(bars):
     return rma(tr, 14)
 
 
-def verdict_dirs(bars, sec, hbars=None, hsec=0, detail_from=None):
-    """Hướng Kết quả trên từng nến đã đóng: 1 Mua, -1 Bán, 0 chưa đồng thuận (chưa tính giờ cấm, tin).
-    Mỗi chỉ báo một phiếu: EMA 34/80, MACD, TRIX, Stoch RSI (quá mua / quá bán không bỏ phiếu), EMA 34/80 khung lớn.
-    Từ 3 phiếu cùng phía và hơn phía kia ít nhất 2 phiếu mới ra Mua / Bán. bars: [(t, o, h, l, c), ...] cũ → mới.
-    detail_from: chỉ số nến bắt đầu ghi chi tiết phiếu (để viết thông báo)."""
+def sr_vote(k, d):
+    """Phiếu Stoch RSI: K trên D thì Mua (trừ khi đã quá mua ≥ 80), K dưới D thì Bán (trừ khi đã quá bán ≤ 20)."""
+    if k > d and k < 80:
+        return 1
+    if k < d and k > 20:
+        return -1
+    return 0
+
+
+def verdict_dirs(bars, detail_from=None):
+    """Hướng Kết quả trên từng nến đã đóng: 1 Mua, -1 Bán, 0 đứng ngoài (chưa tính giờ cấm, tin). Giống bảng Chỉ báo XIKE.
+    Xu hướng theo MACD và TRIX: cùng phía đường tín hiệu mới có xu hướng. Stoch RSI cho thời điểm vào: phải cùng chiều
+    xu hướng (sr_vote). Cả ba cùng phía mới ra Mua / Bán. bars: [(t, o, h, l, c), ...] cũ → mới.
+    detail_from: chỉ số nến bắt đầu ghi chi tiết (để viết thông báo)."""
     n = len(bars)
     c = [b[4] for b in bars]
-    e34, e80 = ema(c, 34), ema(c, 80)
     mac = macd_line(c, 12, 26)
     sg = ema(mac, 9)
     t, s = trix_calc(c, 25, 15)
     k, d = stoch_rsi(c, 14, 14, 3, 3)
-    h_up = None
-    if hbars and len(hbars) >= 100:
-        hc = [b[4] for b in hbars]
-        a, b2 = ema(hc, 34), ema(hc, 80)
-        h_up = [0] * n
-        j = -1
-        for i in range(n):
-            t_close = bars[i][0] + sec                  # lúc nến i đóng chỉ biết các nến khung lớn đã đóng
-            while j + 1 < len(hbars) and hbars[j + 1][0] + hsec <= t_close:
-                j += 1
-            h_up[i] = (1 if a[j] > b2[j] else -1) if j >= 99 and _fin(a[j]) and _fin(b2[j]) else 0
     dirs, info = [0] * n, {}
     for i in range(BT_WARM, n):
-        votes = [("EMA 34/80", 1 if e34[i] > e80[i] else -1), ("MACD", 1 if mac[i] - sg[i] > 0 else -1),
-                 ("TRIX", 1 if t[i] > s[i] else -1)]
-        if not (k[i] >= 80) and not (k[i] <= 20):
-            votes.append(("Stoch RSI", 1 if k[i] > d[i] else -1))
-        if h_up and h_up[i]:
-            votes.append(("khung lớn", h_up[i]))
-        up = sum(1 for _, v in votes if v > 0)
-        dn = len(votes) - up
-        sm = up - dn
-        dirs[i] = 1 if up >= 3 and sm >= 2 else -1 if dn >= 3 and sm <= -2 else 0
+        m = 1 if mac[i] - sg[i] > 0 else -1
+        tx = 1 if t[i] > s[i] else -1
+        trend = m if m == tx else 0
+        sv = sr_vote(k[i], d[i])
+        dirs[i] = trend if trend and sv == trend else 0
         if detail_from is not None and i >= detail_from:
-            info[i] = {"up": up, "dn": dn, "votes": votes, "k": k[i]}
+            info[i] = {"macd": m, "trix": tx, "trend": trend, "sr": sv, "k": k[i], "d": d[i]}
     return dirs, info
 
 
@@ -721,13 +712,7 @@ class Alerts:
                         v[k] = bool(vd[k])
                 if vd.get("tf") in TF_SEC and vd["tf"] != "D1":
                     v["tf"] = vd["tf"]
-                if "htf" in vd:
-                    h = str(vd["htf"])
-                    if h not in ("auto", "off") and not (h in TF_SEC and TF_SEC[h] > TF_SEC[v.get("tf", "M15")]):
-                        raise ValueError("Khung lớn phải lớn hơn khung " + v.get("tf", "M15"))
-                    v["htf"] = h
-                if v.get("htf") in TF_SEC and TF_SEC[v["htf"]] <= TF_SEC[v.get("tf", "M15")]:
-                    v["htf"] = "auto"                    # đổi khung nhỏ lên bằng / quá khung lớn: về tự động
+                v.pop("htf", None)                       # bản cũ có lọc khung lớn, giờ không dùng
                 self._vd_bar.clear()
                 self._vd_last.clear()
             wk = body.get("weekend")
@@ -1039,8 +1024,6 @@ class Alerts:
         tf = v.get("tf", "M15")
         if tf not in TF_SEC:
             return
-        h = v.get("htf", "auto")
-        htf = None if h == "off" else (h if h in TF_SEC and TF_SEC[h] > TF_SEC[tf] else HTF_OF.get(tf))
         m = self.mt5
         for sym in self.symbols:
             key = (sym, tf)
@@ -1053,7 +1036,6 @@ class Alerts:
                 continue
             with self.lock:
                 rates = m.copy_rates_from_pos(sym, getattr(m, "TIMEFRAME_" + tf), 0, 1000)
-                hr = m.copy_rates_from_pos(sym, getattr(m, "TIMEFRAME_" + htf), 0, 400) if htf else None
                 tk = m.symbol_info_tick(sym)
             if rates is None or len(rates) < BT_WARM + 50:
                 self._vd_bar[key] = closed
@@ -1061,9 +1043,8 @@ class Alerts:
             bars = [(int(r["time"]), float(r["open"]), float(r["high"]), float(r["low"]), float(r["close"])) for r in rates]
             if bars[-2][0] != closed:
                 continue                                 # nến mới vừa mở giữa hai lần đọc: lần sau đọc lại
-            hb = [(int(r["time"]), float(r["open"]), float(r["high"]), float(r["low"]), float(r["close"])) for r in hr] if hr is not None else None
             idx = len(bars) - 2
-            dirs, info = verdict_dirs(bars, TF_SEC[tf], hb, TF_SEC.get(htf, 0), detail_from=idx)
+            dirs, info = verdict_dirs(bars, detail_from=idx)
             lean = dirs[idx]
             now = time.time()
             stand = ""
@@ -1074,28 +1055,31 @@ class Alerts:
                 stand = "tin mạnh " + (news_vi(news["title"]) or news["title"])
             final = 0 if stand else lean
             d = info.get(idx) or {}
-            self.verdict_now[sym] = {"tf": tf, "htf": htf, "bar": bars[idx][0], "final": final, "lean": lean,
-                                     "up": d.get("up", 0), "dn": d.get("dn", 0), "stand": stand, "t": int(now)}
+            self.verdict_now[sym] = {"tf": tf, "bar": bars[idx][0], "final": final, "lean": lean, "trend": d.get("trend", 0),
+                                     "sr": d.get("sr", 0), "stand": stand, "t": int(now)}
             first = key not in self._vd_last
             prev = self._vd_last.get(key, (0, 0, ""))
             self._vd_bar[key] = closed
             self._vd_last[key] = (final, lean, stand)
             if first or not final or final == prev[0]:
                 continue
-            self._verdict_push(sym, tf, htf, bars, idx, dirs, d, final, prev, tk)
+            self._verdict_push(sym, tf, bars, idx, dirs, d, final, prev, tk)
 
-    def _verdict_push(self, sym, tf, htf, bars, idx, dirs, d, side, prev, tk):
+    def _verdict_push(self, sym, tf, bars, idx, dirs, d, side, prev, tk):
         buy = side > 0
         word = "MUA" if buy else "BÁN"
-        names = [("Khung " + htf if nm == "khung lớn" and htf else nm) for nm, x in d.get("votes", []) if x == side]
-        n_votes = len(d.get("votes", []))
         atr = atr14(bars)
         A = atr[idx]
         bid, ask = (getattr(tk, "bid", 0) or 0), (getattr(tk, "ask", 0) or 0)
         px = (ask if buy else bid) or bars[idx][4]
         sp = (ask - bid) if bid and ask and ask > bid else 0.3
-        lines = ["Nến " + tf + " đóng " + _fmt(bars[idx][4]) + " · " + str(len(names)) + "/" + str(n_votes) + " chỉ báo nghiêng "
-                 + ("Mua" if buy else "Bán") + ": " + ", ".join(names) + "."]
+        k, kd = d.get("k", math.nan), d.get("d", math.nan)
+        kv = " (K " + str(round(k)) + " / D " + str(round(kd)) + ")" if _fin(k) and _fin(kd) else ""
+        zone = (", vừa quay lên từ vùng quá bán" if buy and _fin(k) and k <= 20
+                else ", vừa quay xuống từ vùng quá mua" if not buy and _fin(k) and k >= 80 else "")
+        lines = ["Nến " + tf + " đóng " + _fmt(bars[idx][4]) + ".",
+                 "Xu hướng " + ("tăng" if buy else "giảm") + ": MACD và TRIX cùng " + ("trên" if buy else "dưới") + " đường tín hiệu.",
+                 "Stoch RSI: K " + ("trên" if buy else "dưới") + " D" + kv + zone + "."]
         if prev[1] == side and prev[2]:
             lines.append("Chỉ báo đã nghiêng " + ("Mua" if buy else "Bán") + " từ trước, giờ hết " + prev[2] + ".")
         elif prev[0] == -side:
@@ -1112,11 +1096,6 @@ class Alerts:
                                  + str(st["n"]) + " lần), hoà vốn cần 40%.")
             except Exception:
                 pass
-        k = d.get("k")
-        if buy and k is not None and k >= 80:
-            lines.append("Stoch RSI đang quá mua: đừng đuổi giá, chờ hồi về gần EMA 34.")
-        if not buy and k is not None and k <= 20:
-            lines.append("Stoch RSI đang quá bán: đừng đuổi giá, chờ hồi lên gần EMA 34.")
         lines.append("Chỉ là gợi ý: mở app xem biểu đồ trước khi vào lệnh.")
         self.push("XIKE " + ("🟢" if buy else "🔴") + " " + tf + ": Kết quả đổi sang " + word + " · " + sym,
                   "\n".join(lines), 4, "green_circle" if buy else "red_circle")

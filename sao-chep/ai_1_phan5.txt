@@ -253,12 +253,11 @@
       <div class="al-sig">
         <div class="al-news-opt al-watch-opt">
           <label>Khung nến<select id="alVdTf"><option value="M5">M5</option><option value="M15" selected>M15</option><option value="M30">M30</option><option value="H1">H1</option><option value="H4">H4</option></select></label>
-          <label>Lọc khung lớn<select id="alVdHtf"></select></label>
         </div>
         <label class="vchk"><input type="checkbox" id="alVdBlock" checked> Không báo trong giờ cấm 18h–22h (giờ VN)</label>
         <label class="vchk"><input type="checkbox" id="alVdNews" checked> Không báo khi sắp có tin mạnh (30 phút trước tới 15 phút sau)</label>
       </div>
-      <p class="hint" id="alVdStat">VPS tính trên nến vừa đóng, đúng cách bảng Chỉ báo XIKE trong app, rồi gửi kèm gợi ý SL 1.5 ATR, TP 1.5 lần SL và tỉ lệ thắng theo thống kê.</p>
+      <p class="hint" id="alVdStat">VPS tính trên nến vừa đóng, đúng cách bảng Chỉ báo XIKE trong app (MACD + TRIX cho xu hướng, Stoch RSI cho thời điểm), rồi gửi kèm gợi ý SL 1.5 ATR, TP 1.5 lần SL và tỉ lệ thắng theo thống kê.</p>
       <h3 class="acct-sub">⏰ Trước khi thị trường nghỉ cuối tuần</h3>
       <div class="al-news-opt al-watch-opt">
         <label>Khi còn lệnh mở<select id="alWk"><option value="off">Tắt</option><option value="remind" selected>Chỉ nhắc</option><option value="close">Nhắc + tự đóng</option></select></label>
@@ -505,7 +504,7 @@ window.__resolve = function (id, raw) {
 const ANALYZE_PROMPT = [
   "Phân tích ảnh biểu đồ XAUUSD này theo đúng các quy tắc tôi đã dạy. Trả lời theo thứ tự:",
   "1. Khung thời gian và giá hiện tại đọc được trên ảnh.",
-  "2. Xu hướng: EMA 34/80, MACD, TRIX (ghi giá trị đọc được, không đoán).",
+  "2. Xu hướng theo MACD và TRIX (cả hai cùng phía đường tín hiệu mới tính là có xu hướng). Thời điểm vào theo Stoch RSI (K cắt D; trên 80 quá mua, dưới 20 quá bán). Ghi giá trị đọc được, không đoán.",
   "3. Tín hiệu theo quy tắc: đã có hay chưa, thuộc quy tắc nào, còn thiếu điều kiện gì.",
   "4. Kế hoạch: BUY, SELL hoặc ĐỨNG NGOÀI. Nếu vào lệnh thì ghi vùng entry, SL, TP1, TP2, TP3, mỗi mức ghi khoảng cách bằng giá và pip (10 giá = 100 pip).",
   "5. Điều kiện huỷ kế hoạch.",
@@ -528,7 +527,7 @@ const ANALYZE_PROMPT = [
 const LIVE_PROMPT = [
   "Phân tích XAUUSD từ dữ liệu nến và chỉ báo dưới đây (số đã tính sẵn từ giá thật), theo đúng các quy tắc tôi đã dạy. Trả lời theo thứ tự:",
   "1. Khung thời gian và giá hiện tại.",
-  "2. Xu hướng: EMA 34/80, MACD, TRIX, Stoch RSI (ghi giá trị trong dữ liệu; Stoch RSI trên 80 là quá mua, dưới 20 là quá bán).",
+  "2. Xu hướng theo MACD và TRIX (cả hai cùng phía đường tín hiệu mới tính là có xu hướng). Thời điểm vào theo Stoch RSI (K cắt D; trên 80 quá mua, dưới 20 quá bán). Ghi giá trị trong dữ liệu.",
   "3. Tín hiệu theo quy tắc: đã có hay chưa, thuộc quy tắc nào, còn thiếu điều kiện gì.",
   "4. Kế hoạch: BUY, SELL hoặc ĐỨNG NGOÀI. Nếu vào lệnh thì ghi vùng entry, SL, TP1, TP2, TP3, mỗi mức ghi khoảng cách bằng giá và pip (10 giá = 100 pip).",
   "5. Điều kiện huỷ kế hoạch.",
@@ -541,7 +540,7 @@ const LIVE_PROMPT = [
   "bias: BUY, SELL hoặc SIDEWAY. resistance, support: tối đa 2 mức chính mỗi loại, lấy từ đỉnh/đáy hoặc EMA trong dữ liệu. entry, sl để null và tp để [] nếu ĐỨNG NGOÀI."
 ].join("\n");
 
-const ANALYZE_QUERY = "phân tích biểu đồ XAUUSD, tín hiệu EMA 34/80, MACD, TRIX, entry, SL, TP";
+const ANALYZE_QUERY = "phân tích biểu đồ XAUUSD, xu hướng MACD, TRIX, Stoch RSI, entry, SL, TP";
 
 const SQL = `create table if not exists public.rules (
   id text primary key,
@@ -1205,9 +1204,8 @@ function verdictCard(v) {
   top.append(el("span", "", "Kết quả " + v.tf), el("small", "", "nến đóng " + v.at));
   card.appendChild(top);
   card.appendChild(el("div", "vd-act", kind === "buy" ? "MUA" : kind === "sell" ? "BÁN" : "ĐỨNG NGOÀI"));
-  const lean = v.lean === "BUY" ? "Mua" : v.lean === "SELL" ? "Bán" : "";
-  card.appendChild(el("div", "vd-sub", v.up + "/" + v.n + " chỉ báo nghiêng Mua · " + v.dn + "/" + v.n + " nghiêng Bán" +
-    (kind !== "wait" ? (v.strong ? " · đồng thuận mạnh" : " · đồng thuận vừa") : lean ? " · chỉ báo nghiêng " + lean : "")));
+  card.appendChild(el("div", "vd-sub", "Xu hướng (MACD + TRIX): " + (v.trend > 0 ? "tăng" : v.trend < 0 ? "giảm" : "chưa rõ") +
+    " · Stoch RSI: " + (v.sr > 0 ? "Mua" : v.sr < 0 ? "Bán" : "đứng ngoài") + (kind === "wait" && v.lean ? " · chỉ báo đã đủ, đứng ngoài vì giờ cấm / tin" : "")));
   if (v.stand.length) {
     const ul = el("ul", "vd-why");
     for (const t of v.stand) ul.appendChild(el("li", "", t));
@@ -1224,29 +1222,6 @@ function verdictCard(v) {
     vt.appendChild(r);
   }
   card.appendChild(vt);
-  // Chọn khung lớn để lọc (mỗi khung nhớ riêng), hoặc tắt phiếu khung lớn
-  if (v.htf && v.htf.opts.length) {
-    const box = el("div", "vd-htf");
-    box.appendChild(el("span", "", "Khung lớn để lọc xu hướng (khung " + v.tf + ")"));
-    const chips = el("div", "vd-chips");
-    const opts = [["auto", "Tự động" + (v.htf.auto ? " (" + v.htf.auto + ")" : "")]].concat(v.htf.opts.map((x) => [x, x])).concat([["off", "Tắt"]]);
-    for (const [val, lab] of opts) {
-      const b = el("button", val === v.htf.choice ? "on" : "", lab);
-      b.type = "button";
-      b.setAttribute("aria-pressed", val === v.htf.choice ? "true" : "false");
-      b.addEventListener("click", () => {
-        try { fw().xkSetHtf(v.tf, val); } catch (e) { /* bỏ qua */ }
-        const sh = $("sigSheet"), y = sh.scrollTop;
-        renderSignals();
-        sh.scrollTop = y;
-        setTimeout(() => { if (!$("sigSheet").hidden) { const y2 = sh.scrollTop; renderSignals(); sh.scrollTop = y2; } }, 2500);   // khung vừa tải từ VPS
-      });
-      chips.appendChild(b);
-    }
-    box.appendChild(chips);
-    if (v.htf.choice === "off") box.appendChild(el("small", "", "Đang tắt: chỉ tính trên khung " + v.tf + ", không xét xu hướng khung lớn."));
-    card.appendChild(box);
-  }
   if (v.notes.length) {
     const ul = el("ul", "vd-notes");
     for (const t of v.notes) ul.appendChild(el("li", "", t));
@@ -1329,8 +1304,7 @@ function btResult(r) {
   head.appendChild(re);
   box.appendChild(head);
   box.appendChild(el("small", "bt-range", r.nBars.toLocaleString("vi-VN") + " nến · " + r.fromTxt + " → " + r.toTxt + " (≈ " + Math.round(r.weeks) + " tuần)" +
-    (r.htf ? " · lọc khung lớn " + r.htf : " · không lọc khung lớn") + " · spread " + r.spread.toFixed(2)));
-  if (r.htfMissing) box.appendChild(el("p", "note warn", "Chưa tải được nến khung lớn: phần này tính như đang tắt lọc khung lớn."));
+    " · spread " + r.spread.toFixed(2)));
   const be = Math.round(100 / (1 + r.rr));
   const kpi = el("div", "bt-kpi");
   const tile = (k, v, s, tone) => { const d = el("div"); d.append(el("span", "", k), el("b", tone || "", v), el("small", "", s)); kpi.appendChild(d); };
@@ -1374,7 +1348,7 @@ function btResult(r) {
   box.appendChild(el("b", "bt-sub", "So sánh trên cùng dữ liệu"));
   box.appendChild(tb);
   if (best && !best.cur) box.appendChild(el("small", "bt-range", "★ = tổng lời cao nhất trong bảng (từ 20 lệnh trở lên). Chỉ là quá khứ, có thể do may: thử thêm khung khác trước khi đổi cách làm."));
-  box.appendChild(el("p", "vd-foot", "Cách tính: tính lại Kết quả trên từng nến đã đóng, như bảng trên (EMA 34/80, MACD, TRIX, Stoch RSI, khung lớn, giờ cấm). Kết quả vừa đổi sang MUA/BÁN thì vào lệnh ở giá mở nến sau, " +
+  box.appendChild(el("p", "vd-foot", "Cách tính: tính lại Kết quả trên từng nến đã đóng, như bảng trên (MACD + TRIX cùng chiều, Stoch RSI cùng chiều, giờ cấm). Kết quả vừa đổi sang MUA/BÁN thì vào lệnh ở giá mở nến sau, " +
     "SL 1.5 ATR, TP " + r.rr + " lần quãng SL, mỗi lúc một lệnh, giữ tối đa 100 nến. Một nến chạm cả SL lẫn TP thì tính chạm SL. Đã trừ spread; chưa tính tin tức, phí qua đêm và SL / TP theo Gann Fan."));
   return box;
 }
