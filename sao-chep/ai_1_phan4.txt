@@ -701,7 +701,13 @@ async function emPost(test) {
   if (!c) { emSay(&#x27;Chưa kết nối VPS.&#x27;, &#x27;err&#x27;); return; }
   if (emBusy) return;
   const em = { from: $(&#x27;emFrom&#x27;).value.trim(), to: $(&#x27;emTo&#x27;).value.trim(), level: $(&#x27;emLevel&#x27;).value, on: $(&#x27;emOn&#x27;).checked };
-  const pw = $(&#x27;emPass&#x27;).value.trim();
+  const pw = $(&#x27;emPass&#x27;).value.replace(/\s+/g, &#x27;&#x27;);
+  if (pw &amp;&amp; !/^[A-Za-z]{16}$/.test(pw)) {
+    $(&#x27;emPass&#x27;).value = &#x27;&#x27;;
+    $(&#x27;emOn&#x27;).checked = !!(alCfg &amp;&amp; alCfg.email &amp;&amp; alCfg.email.on);
+    emSay(&#x27;Chưa đúng: mật khẩu ứng dụng Gmail luôn là 16 chữ cái, Google hiện dạng &quot;abcd efgh ijkl mnop&quot;. Bạn vừa nhập &#x27; + pw.length + &#x27; ký tự, có lẽ là mật khẩu đăng nhập Gmail: loại này Gmail không cho dùng. Tạo mật khẩu ứng dụng ở myaccount.google.com/apppasswords (phải bật Xác minh 2 bước trước), rồi dán vào đây.&#x27;, &#x27;err&#x27;);
+    return;
+  }
   if (pw) em.pass = pw;
   if (test) em.test = true;
   const back = () =&gt; { $(&#x27;emOn&#x27;).checked = !!(alCfg &amp;&amp; alCfg.email &amp;&amp; alCfg.email.on); };

@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-04T08:01:08Z">
+<meta name="xike-build" content="2026-12-04T08:17:11Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <style>
@@ -6873,7 +6873,13 @@ async function emPost(test) {
   if (!c) { emSay(&#x27;Chưa kết nối VPS.&#x27;, &#x27;err&#x27;); return; }
   if (emBusy) return;
   const em = { from: $(&#x27;emFrom&#x27;).value.trim(), to: $(&#x27;emTo&#x27;).value.trim(), level: $(&#x27;emLevel&#x27;).value, on: $(&#x27;emOn&#x27;).checked };
-  const pw = $(&#x27;emPass&#x27;).value.trim();
+  const pw = $(&#x27;emPass&#x27;).value.replace(/\s+/g, &#x27;&#x27;);
+  if (pw &amp;&amp; !/^[A-Za-z]{16}$/.test(pw)) {
+    $(&#x27;emPass&#x27;).value = &#x27;&#x27;;
+    $(&#x27;emOn&#x27;).checked = !!(alCfg &amp;&amp; alCfg.email &amp;&amp; alCfg.email.on);
+    emSay(&#x27;Chưa đúng: mật khẩu ứng dụng Gmail luôn là 16 chữ cái, Google hiện dạng &quot;abcd efgh ijkl mnop&quot;. Bạn vừa nhập &#x27; + pw.length + &#x27; ký tự, có lẽ là mật khẩu đăng nhập Gmail: loại này Gmail không cho dùng. Tạo mật khẩu ứng dụng ở myaccount.google.com/apppasswords (phải bật Xác minh 2 bước trước), rồi dán vào đây.&#x27;, &#x27;err&#x27;);
+    return;
+  }
   if (pw) em.pass = pw;
   if (test) em.test = true;
   const back = () =&gt; { $(&#x27;emOn&#x27;).checked = !!(alCfg &amp;&amp; alCfg.email &amp;&amp; alCfg.email.on); };
@@ -8126,7 +8132,7 @@ else xkBoot();
         <button type="button" id="alReload" class="btn">Làm mới</button>
       </div>
       <h3 class="acct-sub">📧 Gửi thêm qua Gmail</h3>
-      <p class="hint">VPS gửi thêm thư cho các thông báo trên. Cần <b>mật khẩu ứng dụng</b> 16 chữ của Gmail, không phải mật khẩu đăng nhập: vào myaccount.google.com → Bảo mật → bật <b>Xác minh 2 bước</b> → tìm <b>Mật khẩu ứng dụng</b> → tạo mới, đặt tên XIKE. Mật khẩu chỉ lưu trên VPS của bạn, app không đọc lại được.</p>
+      <p class="hint">VPS gửi thêm thư cho các thông báo trên. Cần <b>mật khẩu ứng dụng</b> 16 chữ của Gmail, không phải mật khẩu đăng nhập: vào myaccount.google.com → Bảo mật → bật <b>Xác minh 2 bước</b> → mở <b>myaccount.google.com/apppasswords</b> → đặt tên XIKE → Tạo → chép 16 chữ hiện ra. Mật khẩu chỉ lưu trên VPS của bạn, app không đọc lại được.</p>
       <label class="vchk"><input type="checkbox" id="emOn"> Gửi thông báo qua Gmail</label>
       <div class="al-sig">
         <label>Gmail gửi thư<input id="emFrom" type="email" autocomplete="off" spellcheck="false" placeholder="ten@gmail.com"></label>

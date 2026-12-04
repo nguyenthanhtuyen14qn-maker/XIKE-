@@ -796,8 +796,9 @@ class Alerts:
                     e["level"] = em["level"]
                 if em.get("pass"):
                     pw = re.sub(r"\s+", "", str(em["pass"]))            # Google hiện mật khẩu ứng dụng thành 4 nhóm 4 chữ
-                    if not re.fullmatch(r"[A-Za-z0-9]{8,64}", pw):
-                        raise ValueError("Mật khẩu ứng dụng Gmail là 16 chữ cái (có thể có dấu cách)")
+                    if not re.fullmatch(r"[A-Za-z]{16}", pw):
+                        raise ValueError("Mật khẩu ứng dụng Gmail luôn là 16 chữ cái (dạng abcd efgh ijkl mnop), không phải mật khẩu "
+                                         "đăng nhập Gmail. Tạo ở myaccount.google.com/apppasswords (bật Xác minh 2 bước trước).")
                     self._mail_pass = pw
                     tmp = self.mail_path + ".tmp"
                     with open(tmp, "w", encoding="utf-8") as f:

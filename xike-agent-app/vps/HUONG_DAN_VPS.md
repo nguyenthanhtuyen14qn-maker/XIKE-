@@ -124,7 +124,7 @@ Tên kênh lưu trong `C:\xike\vps\canh_bao.json`. Ai biết tên kênh thì đ�
 ### 📧 Gửi thêm qua Gmail
 VPS gửi thêm một thư cho mỗi thông báo, tới Gmail của bạn (hoặc tối đa 3 địa chỉ khác). Chỉnh trong ⚙️ Cài đặt → 🔔 Cảnh báo → 📧 **Gửi thêm qua Gmail**.
 
-1. Tạo **mật khẩu ứng dụng** Gmail (16 chữ, không phải mật khẩu đăng nhập): vào myaccount.google.com → **Bảo mật** → bật **Xác minh 2 bước** → tìm **Mật khẩu ứng dụng** → tạo mới, đặt tên XIKE.
+1. Tạo **mật khẩu ứng dụng** Gmail (16 chữ cái, không phải mật khẩu đăng nhập Gmail): vào myaccount.google.com → **Bảo mật** → bật **Xác minh 2 bước** → mở **myaccount.google.com/apppasswords** → đặt tên XIKE → **Tạo** → chép 16 chữ hiện ra (dạng `abcd efgh ijkl mnop`).
 2. Trong app: nhập Gmail gửi thư, dán mật khẩu ứng dụng, bấm **✉️ Gửi thư thử**. Không thấy thư trong Hộp thư đến thì xem Spam / Quảng cáo.
 3. Tick **Gửi thông báo qua Gmail**. Chọn gửi **tất cả** hoặc **chỉ tin quan trọng**: giá chạm mức đặt, tin mạnh, sự cố VPS / MT5, cuối tuần, chạm SL, dời SL, sắp chạm TP, có thể quay đầu, Kết quả đổi chiều, AI có điểm vào. Mở lệnh, chạm TP, đóng tay thì chỉ báo trên điện thoại.
 
