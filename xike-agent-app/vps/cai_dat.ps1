@@ -83,3 +83,16 @@ if (-not (Test-Path 'C:\Program Files\MetaTrader 5\terminal64.exe')) {
 Write-Host ''
 Write-Host 'XONG. Token da luu o C:\xike\TOKEN.txt (nhap vao app, KHONG gui cho ai).' -ForegroundColor Green
 Write-Host "Ma vang: $sym. Tren Desktop co loi tat 'XIKE Bridge': bam dup de chay cau noi." -ForegroundColor Green
+
+# Cap nhat (da cai truoc do): tu tat cau noi cu va mo lai de chay code moi, khoi phai go lenh them
+if ($oldTok) {
+  Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object { $_.CommandLine -match 'server\.py' } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  Get-CimInstance Win32_Process -Filter "Name='cmd.exe'" | Where-Object { $_.CommandLine -match 'chay\.bat' } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  Start-Sleep -Seconds 2
+  Start-Process "$vps\chay.bat" -WorkingDirectory $vps
+  Write-Host 'Da mo lai XIKE Bridge ban moi (cua so XIKE Bridge vua hien ra).' -ForegroundColor Green
+}
+$ErrorActionPreference = 'Continue'
+

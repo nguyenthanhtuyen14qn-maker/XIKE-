@@ -2,7 +2,7 @@
 
 Windows chạy file này mỗi 5 phút (Task Scheduler, tác vụ "XIKE canh gac" do cai_dat.ps1 tạo), bằng pythonw nên không
 hiện cửa sổ. Việc làm:
-  - Hỏi cầu nối (http://127.0.0.1:PORT/health). Không trả lời 2 lần liên tiếp (cách 45 giây) thì cầu nối đã tắt hoặc treo:
+  - Hỏi cầu nối (http://127.0.0.1:PORT/ping). Không trả lời 2 lần liên tiếp (cách 45 giây) thì cầu nối đã tắt hoặc treo:
     tắt hẳn rồi mở lại chay.bat, báo về điện thoại qua kênh ntfy. Mở lại tối đa 3 lần mỗi giờ.
   - MT5 (terminal64.exe) không chạy thì mở lại.
   - VPS vừa khởi động lại (Windows Update, nhà cung cấp VPS bảo trì...) thì báo một lần.
@@ -79,8 +79,9 @@ def push(title, msg, priority=4, tags="warning"):
 
 
 def bridge_alive(port, token):
-    """True khi cầu nối trả lời (kể cả báo lỗi MT5: phần đó cầu nối tự báo). False khi không kết nối được / quá 20 giây."""
-    req = urllib.request.Request("http://127.0.0.1:" + port + "/health", headers={"X-Token": token})
+    """True khi cầu nối trả lời (kể cả báo lỗi; bản cầu nối cũ chưa có /ping trả 404 cũng tính là còn chạy).
+    False khi không kết nối được / quá 20 giây. Sự cố MT5 do cầu nối tự báo."""
+    req = urllib.request.Request("http://127.0.0.1:" + port + "/ping", headers={"X-Token": token})
     try:
         with urllib.request.urlopen(req, timeout=20) as r:
             r.read()

@@ -139,6 +139,12 @@ def account_dict(a):
     }
 
 
+@app.get("/ping")
+def ping():
+    """Canh gác (canh_gac.py) hỏi cầu nối còn trả lời không. Không đụng tới MT5, nên MT5 chậm không bị tưởng là cầu nối treo."""
+    return ok({"ok": True})
+
+
 @app.get("/health")
 def health():
     if EXN:
