@@ -480,24 +480,22 @@ def sr_vote(k, d):
 
 def verdict_dirs(bars, detail_from=None):
     """Hướng Kết quả trên từng nến đã đóng: 1 Mua, -1 Bán, 0 đứng ngoài (chưa tính giờ cấm, tin). Giống bảng Chỉ báo XIKE.
-    Xu hướng theo MACD và TRIX: cùng phía đường tín hiệu mới có xu hướng. Stoch RSI cho thời điểm vào: phải cùng chiều
-    xu hướng (sr_vote). Cả ba cùng phía mới ra Mua / Bán. bars: [(t, o, h, l, c), ...] cũ → mới.
+    Xu hướng theo MACD: trên đường tín hiệu là tăng, dưới là giảm. Stoch RSI cho thời điểm vào: phải cùng chiều
+    xu hướng (sr_vote) mới ra Mua / Bán. bars: [(t, o, h, l, c), ...] cũ → mới.
     detail_from: chỉ số nến bắt đầu ghi chi tiết (để viết thông báo)."""
     n = len(bars)
     c = [b[4] for b in bars]
     mac = macd_line(c, 12, 26)
     sg = ema(mac, 9)
-    t, s = trix_calc(c, 25, 15)
     k, d = stoch_rsi(c, 14, 14, 3, 3)
     dirs, info = [0] * n, {}
     for i in range(BT_WARM, n):
-        m = 1 if mac[i] - sg[i] > 0 else -1
-        tx = 1 if t[i] > s[i] else -1
-        trend = m if m == tx else 0
+        hist = mac[i] - sg[i]
+        trend = 1 if hist > 0 else -1
         sv = sr_vote(k[i], d[i])
-        dirs[i] = trend if trend and sv == trend else 0
+        dirs[i] = trend if sv == trend else 0
         if detail_from is not None and i >= detail_from:
-            info[i] = {"macd": m, "trix": tx, "trend": trend, "sr": sv, "k": k[i], "d": d[i]}
+            info[i] = {"hist": hist, "trend": trend, "sr": sv, "k": k[i], "d": d[i]}
     return dirs, info
 
 
@@ -1078,7 +1076,8 @@ class Alerts:
         zone = (", vừa quay lên từ vùng quá bán" if buy and _fin(k) and k <= 20
                 else ", vừa quay xuống từ vùng quá mua" if not buy and _fin(k) and k >= 80 else "")
         lines = ["Nến " + tf + " đóng " + _fmt(bars[idx][4]) + ".",
-                 "Xu hướng " + ("tăng" if buy else "giảm") + ": MACD và TRIX cùng " + ("trên" if buy else "dưới") + " đường tín hiệu.",
+                 "Xu hướng " + ("tăng" if buy else "giảm") + ": MACD " + ("trên" if buy else "dưới") + " đường tín hiệu"
+                 + (" (hist " + format(d["hist"], ".2f") + ")" if _fin(d.get("hist", math.nan)) else "") + ".",
                  "Stoch RSI: K " + ("trên" if buy else "dưới") + " D" + kv + zone + "."]
         if prev[1] == side and prev[2]:
             lines.append("Chỉ báo đã nghiêng " + ("Mua" if buy else "Bán") + " từ trước, giờ hết " + prev[2] + ".")

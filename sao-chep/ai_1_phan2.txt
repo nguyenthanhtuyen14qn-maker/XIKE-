@@ -2278,27 +2278,3 @@ function updateTFButtons() {
   }
 }
 
-function buildTFButtons() {
-  const box = $(&#x27;tfs&#x27;);
-  box.textContent = &#x27;&#x27;;
-  for (const tf of TFS) {
-    const b = document.createElement(&#x27;button&#x27;);
-    b.type = &#x27;button&#x27;;
-    b.textContent = tfLabel(tf.id);
-    b.dataset.id = tf.id;
-    b.addEventListener(&#x27;click&#x27;, () =&gt; {
-      if (!hasData) return;
-      if (vpsLive() &amp;&amp; (tf.sec !== baseSec || tf.id !== S.tf)) { vpsSwitchTf(tf.id); return; }
-      if (tf.sec &lt; baseSec) return;
-      S.tf = tf.id;
-      fitView();
-      updateTFButtons();
-      updateInfo();
-      legendKey = &#x27;&#x27;;
-      schedule();
-    });
-    box.appendChild(b);
-  }
-  updateTFButtons();
-}
-
