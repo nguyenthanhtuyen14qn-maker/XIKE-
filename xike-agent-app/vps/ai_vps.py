@@ -31,7 +31,7 @@ RULES_MAX_CHARS = 24000
 LIVE_PROMPT = "\n".join([
     "Phân tích XAUUSD từ ảnh biểu đồ và dữ liệu nến, chỉ báo dưới đây (số đã tính sẵn từ giá thật), theo đúng các quy tắc tôi đã dạy. Trả lời theo thứ tự:",
     "1. Khung thời gian và giá hiện tại.",
-    "2. Xu hướng theo MACD và TRIX (cả hai cùng trên đường tín hiệu là tăng, cùng dưới là giảm, ngược nhau là chưa rõ). Stoch RSI để xem quá mua (từ 80) / quá bán (từ 20 trở xuống): tăng mà quá mua, giảm mà quá bán thì không đuổi giá. Ghi giá trị trong dữ liệu.",
+    "2. Xu hướng chính theo MACD (MACD trên đường tín hiệu là tăng, dưới là giảm). TRIX để xác nhận: cùng chiều MACD thì mạnh hơn, ngược chiều thì yếu hơn. Stoch RSI để xem quá mua (từ 80) / quá bán (từ 20 trở xuống): tăng mà quá mua, giảm mà quá bán thì không đuổi giá. Ghi giá trị trong dữ liệu.",
     "3. Tín hiệu theo quy tắc: đã có hay chưa, thuộc quy tắc nào, còn thiếu điều kiện gì.",
     "4. Kế hoạch: BUY, SELL hoặc ĐỨNG NGOÀI. Nếu vào lệnh thì ghi vùng entry, SL, TP1, TP2, TP3, mỗi mức ghi khoảng cách bằng giá và pip (10 giá = 100 pip).",
     "5. Điều kiện huỷ kế hoạch.",
@@ -86,7 +86,7 @@ def crosses(bars, idx, want):
     if cb._fin(kk):
         hot = 1 if kk >= 80 else -1 if kk <= 20 else 0
         extra += " · Stoch RSI K " + str(round(kk)) + (": quá mua" if hot > 0 else ": quá bán" if hot < 0 else "")
-        if m == x and hot == m:
+        if hot == m:                                     # Kết quả XIKE theo MACD: quá mua / quá bán thì đứng ngoài
             extra += ", chưa nên đuổi " + side[m] + " (Kết quả XIKE đứng ngoài)"
     return [main, extra]
 

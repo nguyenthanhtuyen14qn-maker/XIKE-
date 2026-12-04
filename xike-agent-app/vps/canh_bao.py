@@ -510,7 +510,7 @@ def atr14(bars):
 
 def verdict_dirs(bars, detail_from=None):
     """Hướng Kết quả trên từng nến đã đóng: 1 Mua, -1 Bán, 0 đứng ngoài (chưa tính giờ cấm, tin). Giống bảng Chỉ báo XIKE.
-    Hướng theo MACD và TRIX: cả hai cùng trên đường tín hiệu là Mua, cùng dưới là Bán, ngược nhau là đứng ngoài.
+    Xu hướng chính theo MACD: trên đường tín hiệu là Mua, dưới là Bán. TRIX chỉ để xác nhận (ghi trong thông báo).
     Stoch RSI chỉ để chặn: định Mua mà K ≥ 80 (quá mua), định Bán mà K ≤ 20 (quá bán) thì đứng ngoài.
     bars: [(t, o, h, l, c), ...] cũ → mới. detail_from: chỉ số nến bắt đầu ghi chi tiết (để viết thông báo)."""
     n = len(bars)
@@ -524,7 +524,7 @@ def verdict_dirs(bars, detail_from=None):
         hist = mac[i] - sg[i]
         m = 1 if hist > 0 else -1
         tx = 1 if t[i] > s[i] else -1
-        trend = m if m == tx else 0
+        trend = m
         hot = 1 if k[i] >= 80 else -1 if k[i] <= 20 else 0
         dirs[i] = 0 if trend and hot == trend else trend
         if detail_from is not None and i >= detail_from:
@@ -615,7 +615,7 @@ class Alerts:
         self._vd_at = 0.0
         self._vd_bar = {}         # (mã, khung) -> nến đã xét
         self._vd_last = {}        # (mã, khung) -> (kết quả cuối cùng, hướng chỉ báo, lý do đứng ngoài)
-        self._vd_leg = {}                           # (mã, khung) -> [hướng MACD + TRIX, đã báo trong đợt này chưa]
+        self._vd_leg = {}                           # (mã, khung) -> [hướng MACD, đã báo trong đợt này chưa]
         self.verdict_now = {}     # mã -> kết quả gần nhất để app hiện
         self._wk_at = 0.0
         self._wk_sent = set()     # (lúc đóng cửa, giai đoạn) đã nhắc
@@ -1187,7 +1187,7 @@ class Alerts:
             self._vd_bar[key] = closed
             self._vd_last[key] = (final, d.get("trend", 0), stand)
             leg = self._vd_leg.get(key)
-            if leg is None or leg[0] != d.get("trend", 0):       # MACD + TRIX đổi hướng: đợt mới
+            if leg is None or leg[0] != d.get("trend", 0):       # MACD đổi hướng: đợt mới
                 leg = self._vd_leg[key] = [d.get("trend", 0), False]
             if first or not final or final == prev[0]:
                 continue
@@ -1205,8 +1205,10 @@ class Alerts:
         px = (ask if buy else bid) or bars[idx][4]
         sp = (ask - bid) if bid and ask and ask > bid else 0.3
         lines = ["Nến " + tf + " đóng " + _fmt(bars[idx][4]) + ".",
-                 "MACD và TRIX cùng " + ("trên" if buy else "dưới") + " đường tín hiệu: xu hướng " + ("tăng" if buy else "giảm")
-                 + (" (MACD hist " + format(d["hist"], ".2f") + ")" if _fin(d.get("hist", math.nan)) else "") + "."]
+                 "MACD " + ("trên" if buy else "dưới") + " đường tín hiệu: xu hướng " + ("tăng" if buy else "giảm")
+                 + (" (hist " + format(d["hist"], ".2f") + ")" if _fin(d.get("hist", math.nan)) else "") + ".",
+                 "TRIX " + ("cùng chiều: tín hiệu mạnh hơn." if d.get("trix") == side else
+                            "còn " + ("dưới" if buy else "trên") + " đường tín hiệu, chưa cùng chiều: tín hiệu yếu hơn, nên đánh lot nhỏ.")]
         if _fin(d.get("k", math.nan)):
             lines.append("Stoch RSI K " + str(round(d["k"])) + ": " + ("chưa quá mua (dưới 80)." if buy else "chưa quá bán (trên 20)."))
         if prev[1] == side and prev[2]:
