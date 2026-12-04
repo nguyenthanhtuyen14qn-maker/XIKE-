@@ -1,8 +1,9 @@
-"""AI XIKE chạy trên VPS: tự phân tích khi giá chạm EMA 34/80 hoặc có tín hiệu, báo về điện thoại.
+"""AI XIKE chạy trên VPS: tự phân tích khi MACD hoặc TRIX cắt đường tín hiệu, báo về điện thoại.
 
 Mỗi khi một nến của khung đã chọn (mặc định M15) đóng, VPS xét:
-  - giá vừa chạm EMA 34 hoặc EMA 80 (nến trước chưa chạm)
-  - tín hiệu chỉ báo trên nến đó: EMA 34/80 (BUY/SELL, BUY P/SELL P), TRIX, Stoch RSI
+  - MACD (12, 26, 9) vừa cắt lên / xuống đường tín hiệu
+  - TRIX (25, 15) vừa cắt lên / xuống đường tín hiệu
+Lý do gửi AI kèm chỉ báo còn lại đang ở phía nào và Stoch RSI K (quá mua / quá bán), giống Kết quả XIKE.
 Có điểm cần xét thì chụp biểu đồ XIKE (chup_bieu_do.py), gửi ảnh + số liệu + quy tắc của bạn cho Gemini,
 lưu kết quả (ai_phan_tich.json, ảnh trong thư mục ai_anh) và báo qua kênh ntfy. App XIKE lấy kết quả qua
 GET /ai/feed và /ai/img/<id>, hiện trong tab Phân tích để bạn chốt lệnh.
@@ -48,28 +49,46 @@ def default_config():
     return {
         "on": False,                 # bật trong app: Cài đặt → Cảnh báo → AI trên VPS
         "tf": "M15",
-        "touch34": True, "touch80": True, "signals": True,
-        "gap_min": 30,               # chạm EMA: cách lần phân tích trước ít nhất 30 phút
+        "macd": True, "trix": True,  # phân tích khi MACD / TRIX cắt đường tín hiệu (bản cũ: chạm EMA, tín hiệu EMA, Stoch RSI)
         "day_max": 20,               # tối đa 20 lần phân tích mỗi ngày (giờ VN)
         "model": "gemini-3.8-flash", "fallback": "gemini-3.6-flash",
     }
 
 
-def touches(bars, idx):
-    """Lý do phân tích trên nến idx (đã đóng): giá vừa chạm EMA 34 / EMA 80. bars: (t, o, h, l, c)."""
+def crosses(bars, idx, want):
+    """Lý do phân tích trên nến idx (đã đóng): MACD / TRIX vừa cắt đường tín hiệu. bars: (t, o, h, l, c).
+    want: tập {"macd", "trix"}. Phía của MACD / TRIX tính giống Kết quả XIKE (canh_bao.verdict_dirs).
+    Trả [] nếu không có điểm cắt cần xét, không thì [lý do chính, MACD hist + Stoch RSI]."""
     c = [b[4] for b in bars]
-    e34, e80 = cb.ema(c, 34), cb.ema(c, 80)
-    out = []
-    for name, e in (("EMA 34", e34), ("EMA 80", e80)):
-        a, p = e[idx], e[idx - 1]
-        if not (cb._fin(a) and cb._fin(p)):
-            continue
-        now = bars[idx][3] <= a <= bars[idx][2]
-        before = bars[idx - 1][3] <= p <= bars[idx - 1][2]
-        if now and not before:
-            side = "đóng trên" if bars[idx][4] >= a else "đóng dưới"
-            out.append((name, f"Giá chạm {name} ({a:.2f}), nến {side} EMA"))
-    return out
+    mac = cb.macd_line(c, 12, 26)
+    sg = cb.ema(mac, 9)
+    t, s = cb.trix_calc(c, 25, 15)
+    k, _d = cb.stoch_rsi(c, 14, 14, 3, 3)
+    if idx < 1 or not all(cb._fin(x) for x in (mac[idx], sg[idx], mac[idx - 1], sg[idx - 1], t[idx], s[idx], t[idx - 1], s[idx - 1])):
+        return []
+    m, m0 = (1 if mac[idx] - sg[idx] > 0 else -1), (1 if mac[idx - 1] - sg[idx - 1] > 0 else -1)
+    x, x0 = (1 if t[idx] > s[idx] else -1), (1 if t[idx - 1] > s[idx - 1] else -1)
+    mc, tc = m != m0, x != x0
+    if not ((mc and "macd" in want) or (tc and "trix" in want)):
+        return []
+    ud = {1: "lên", -1: "xuống"}
+    pos = {1: "trên", -1: "dưới"}
+    side = {1: "Mua", -1: "Bán"}
+    if mc and tc:
+        main = ("MACD và TRIX cùng cắt " + ud[m] + ": cùng chiều " + side[m]) if m == x else \
+            ("MACD cắt " + ud[m] + ", TRIX cắt " + ud[x] + ": ngược chiều")
+    elif mc:
+        main = "MACD cắt " + ud[m] + ", TRIX đang " + pos[x] + ": " + ("cùng chiều " + side[m] if m == x else "chưa cùng chiều")
+    else:
+        main = "TRIX cắt " + ud[x] + ", MACD đang " + pos[m] + ": " + ("cùng chiều " + side[x] if m == x else "chưa cùng chiều")
+    kk = k[idx]
+    extra = "MACD hist " + format(mac[idx] - sg[idx], "+.2f")
+    if cb._fin(kk):
+        hot = 1 if kk >= 80 else -1 if kk <= 20 else 0
+        extra += " · Stoch RSI K " + str(round(kk)) + (": quá mua" if hot > 0 else ": quá bán" if hot < 0 else "")
+        if m == x and hot == m:
+            extra += ", chưa nên đuổi " + side[m] + " (Kết quả XIKE đứng ngoài)"
+    return [main, extra]
 
 
 def extract_draw(text):
@@ -161,13 +180,11 @@ class VpsAI:
     def update(self, body):
         with self.cfg_lock:
             c = self.cfg
-            for k in ("on", "touch34", "touch80", "signals"):
+            for k in ("on", "macd", "trix"):
                 if k in body:
                     c[k] = bool(body[k])
             if body.get("tf") in cb.TF_SEC and body["tf"] != "D1":
                 c["tf"] = body["tf"]
-            if "gap_min" in body:
-                c["gap_min"] = max(0, min(240, int(body["gap_min"])))
             if "day_max" in body:
                 c["day_max"] = max(1, min(100, int(body["day_max"])))
             for k in ("model", "fallback"):
@@ -259,25 +276,14 @@ class VpsAI:
         self._bar[key] = bars[idx][0]
         if first:                                        # vừa chạy: không phân tích nến cũ
             return
-        reasons, strong = [], False
-        for name, txt in touches(bars, idx):
-            if (name == "EMA 34" and c["touch34"]) or (name == "EMA 80" and c["touch80"]):
-                reasons.append(txt)
-        if c["signals"]:
-            sig = cb.signals_at([b[:5] for b in bars], idx, {"ema", "trix", "stoch"})
-            if sig:
-                reasons += ["Tín hiệu " + s for s in sig]
-                strong = True
+        want = {k for k in ("macd", "trix") if c.get(k)}
+        reasons = crosses([b[:5] for b in bars], idx, want)
         if not reasons:
             return
         if self.today_count() >= c["day_max"]:
             self._error_once("Đã đủ " + str(c["day_max"]) + " lần phân tích hôm nay (giới hạn trong app)")
             return
-        last = next((it["t"] for it in reversed(self.items) if not it.get("error") and not it.get("manual")), 0)
-        gap = (5 if strong else c["gap_min"]) * 60       # tín hiệu: chỉ cần cách 5 phút
-        if time.time() - last < gap:
-            return
-        self._run(sym, tf, bars, reasons)
+        self._run(sym, tf, bars, reasons)                # mỗi nến đóng xét một lần (self._bar), không cần giãn cách
 
     # ----- một lần phân tích -----
     def _run(self, sym, tf, bars, reasons, manual=False):

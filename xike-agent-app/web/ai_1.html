@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-04T06:51:44Z">
+<meta name="xike-build" content="2026-12-04T08:01:08Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <style>
@@ -6852,7 +6852,53 @@ function alRender() {
 /* ===== 🧭 Kết quả đổi chiều, ⏰ cuối tuần, 🩺 sự cố VPS, 📸 ảnh lệnh (VPS làm, app chỉ cài đặt) ===== */
 let shCfg = null;
 function alWhen(t) { return t ? fmtTs(t, &#x27;hm&#x27;) : &#x27;—&#x27;; }
+/* 📧 Gửi thêm qua Gmail: VPS gửi bằng mật khẩu ứng dụng Gmail (lưu trên VPS, không trả về app) */
+let emBusy = false;
+function emSay(t, kind) { const el = $(&#x27;emStat&#x27;); if (el) { el.textContent = t; el.className = &#x27;note&#x27; + (kind ? &#x27; &#x27; + kind : &#x27;&#x27;); } }
+function emRender() {
+  if (!alCfg || !$(&#x27;emOn&#x27;)) return;
+  const e = alCfg.email;
+  if (!e) { emSay(&#x27;Gửi Gmail cần cầu nối VPS bản mới: chạy lại cai_dat.ps1 trên VPS.&#x27;, &#x27;warn&#x27;); return; }
+  $(&#x27;emOn&#x27;).checked = !!e.on;
+  if (document.activeElement !== $(&#x27;emFrom&#x27;)) $(&#x27;emFrom&#x27;).value = e.from || &#x27;&#x27;;
+  if (document.activeElement !== $(&#x27;emTo&#x27;)) $(&#x27;emTo&#x27;).value = e.to || &#x27;&#x27;;
+  $(&#x27;emLevel&#x27;).value = e.level || &#x27;all&#x27;;
+  $(&#x27;emPass&#x27;).placeholder = e.has_pass ? &#x27;Đã có trên VPS. Dán mật khẩu mới để thay&#x27; : &#x27;16 chữ, ví dụ abcd efgh ijkl mnop&#x27;;
+  const to = e.to || e.from || &#x27;&#x27;;
+  emSay(e.err ? &#x27;⚠️ &#x27; + e.err : !e.on ? &#x27;Đang tắt.&#x27; : &#x27;Đang bật · gửi tới &#x27; + to + &#x27; · &#x27; + (e.level === &#x27;high&#x27; ? &#x27;chỉ tin quan trọng&#x27; : &#x27;tất cả tin&#x27;) + &#x27; · đã gửi &#x27; + (e.sent || 0) + &#x27; thư từ lúc cầu nối chạy.&#x27;,
+    e.err ? &#x27;warn&#x27; : e.on ? &#x27;ok&#x27; : &#x27;&#x27;);
+}
+async function emPost(test) {
+  const c = vpsConn();
+  if (!c) { emSay(&#x27;Chưa kết nối VPS.&#x27;, &#x27;err&#x27;); return; }
+  if (emBusy) return;
+  const em = { from: $(&#x27;emFrom&#x27;).value.trim(), to: $(&#x27;emTo&#x27;).value.trim(), level: $(&#x27;emLevel&#x27;).value, on: $(&#x27;emOn&#x27;).checked };
+  const pw = $(&#x27;emPass&#x27;).value.trim();
+  if (pw) em.pass = pw;
+  if (test) em.test = true;
+  const back = () =&gt; { $(&#x27;emOn&#x27;).checked = !!(alCfg &amp;&amp; alCfg.email &amp;&amp; alCfg.email.on); };
+  if ((em.on || test) &amp;&amp; !em.from) { back(); emSay(&#x27;Nhập Gmail gửi thư trước.&#x27;, &#x27;err&#x27;); return; }
+  if ((em.on || test) &amp;&amp; !pw &amp;&amp; !(alCfg &amp;&amp; alCfg.email &amp;&amp; alCfg.email.has_pass)) { back(); emSay(&#x27;Dán mật khẩu ứng dụng Gmail (16 chữ) trước.&#x27;, &#x27;err&#x27;); return; }
+  emBusy = true;
+  emSay(test ? &#x27;VPS đang gửi thư thử...&#x27; : &#x27;Đang lưu...&#x27;);
+  try {
+    alCfg = await ordPost(c.base, c.token, &#x27;/alerts&#x27;, { email: em });
+    $(&#x27;emPass&#x27;).value = &#x27;&#x27;;
+    alRender();
+    emSay(test ? &#x27;Đã gửi thư thử tới &#x27; + (em.to || em.from) + &#x27;. Không thấy trong Hộp thư đến thì xem thư mục Spam / Quảng cáo.&#x27; : em.on ? &#x27;Đã lưu: VPS gửi thêm thông báo qua Gmail.&#x27; : &#x27;Đã lưu. Gửi Gmail đang tắt.&#x27;, &#x27;ok&#x27;);
+  } catch (err) {
+    back();
+    emSay(/50[01]|404/.test(err.message || &#x27;&#x27;) ? &#x27;Cần cầu nối VPS bản mới: chạy lại cai_dat.ps1 trên VPS.&#x27; : (err.message || &#x27;Lỗi không rõ.&#x27;), &#x27;err&#x27;);
+  } finally { emBusy = false; }
+}
+function emBind() {
+  if (!$(&#x27;emOn&#x27;)) return;
+  $(&#x27;emSave&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; emPost(false));
+  $(&#x27;emTest&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; emPost(true));
+  $(&#x27;emOn&#x27;).addEventListener(&#x27;change&#x27;, () =&gt; emPost(false));
+}
 function alExtraRender() {
+  emRender();
   if (!alCfg || !$(&#x27;alVd&#x27;)) return;
   const v = alCfg.verdict || {};
   $(&#x27;alVd&#x27;).checked = !!v.on;
@@ -6905,6 +6951,7 @@ async function shPost(body, okText) {
   catch (err) { alSay(/50[01]|404/.test(err.message) ? &#x27;Ảnh lệnh cần cầu nối VPS bản mới: chạy lại cai_dat.ps1 trên VPS.&#x27; : err.message, &#x27;err&#x27;); shRender(); }
 }
 function alExtraBind() {
+  emBind();
   if (!$(&#x27;alVd&#x27;)) return;
   const vdBody = () =&gt; ({ verdict: { on: $(&#x27;alVd&#x27;).checked, tf: $(&#x27;alVdTf&#x27;).value, block: $(&#x27;alVdBlock&#x27;).checked, news: $(&#x27;alVdNews&#x27;).checked } });
   for (const id of [&#x27;alVd&#x27;, &#x27;alVdTf&#x27;, &#x27;alVdBlock&#x27;, &#x27;alVdNews&#x27;]) {
@@ -7270,11 +7317,9 @@ function aiRender() {
   if (!aiCfg || !$(&#x27;aiOn&#x27;)) return;
   const c = aiCfg.cfg || {};
   $(&#x27;aiOn&#x27;).checked = !!c.on;
-  $(&#x27;ai34&#x27;).checked = c.touch34 !== false;
-  $(&#x27;ai80&#x27;).checked = c.touch80 !== false;
-  $(&#x27;aiSig&#x27;).checked = c.signals !== false;
+  $(&#x27;aiMacd&#x27;).checked = c.macd !== false;
+  $(&#x27;aiTrix&#x27;).checked = c.trix !== false;
   $(&#x27;aiTf&#x27;).value = c.tf || &#x27;M15&#x27;;
-  $(&#x27;aiGap&#x27;).value = String(c.gap_min || 30);
   $(&#x27;aiDay&#x27;).value = String(c.day_max || 20);
   if (document.activeElement !== $(&#x27;aiModel&#x27;)) $(&#x27;aiModel&#x27;).value = c.model || &#x27;&#x27;;
   if (document.activeElement !== $(&#x27;aiFallback&#x27;)) $(&#x27;aiFallback&#x27;).value = c.fallback || &#x27;&#x27;;
@@ -7282,6 +7327,7 @@ function aiRender() {
   const last = aiCfg.last ? &#x27; · lần cuối &#x27; + fmtTs(aiCfg.last, &#x27;dhm&#x27;) : &#x27;&#x27;;
   const st = (c.on ? &#x27;Đang bật&#x27; : &#x27;Đang tắt&#x27;) + &#x27; · hôm nay &#x27; + (aiCfg.today || 0) + &#x27;/&#x27; + (c.day_max || 20) + &#x27; lần&#x27; + last +
     &#x27; · &#x27; + (aiCfg.rules_count ? aiCfg.rules_count + &#x27; quy tắc trên VPS&#x27; : &#x27;chưa gửi quy tắc&#x27;) + (aiCfg.busy ? &#x27; · &#x27; + aiCfg.busy + &#x27;...&#x27; : &#x27;&#x27;);
+  if (!(&#x27;macd&#x27; in c)) { aiSay(st + &#x27; · ⚠️ VPS còn bản cũ (phân tích khi chạm EMA): chạy lại cai_dat.ps1 trên VPS để chuyển sang MACD / TRIX cắt.&#x27;, &#x27;warn&#x27;); return; }
   aiSay(aiCfg.last_error ? st + &#x27; · ⚠️ &#x27; + aiCfg.last_error : st, aiCfg.last_error ? &#x27;warn&#x27; : (c.on &amp;&amp; aiCfg.has_key ? &#x27;ok&#x27; : &#x27;&#x27;));
 }
 async function aiLoad() {
@@ -7315,17 +7361,18 @@ async function aiSendRules(quiet) {
 }
 async function aiSave() {
   const body = {
-    on: $(&#x27;aiOn&#x27;).checked, touch34: $(&#x27;ai34&#x27;).checked, touch80: $(&#x27;ai80&#x27;).checked, signals: $(&#x27;aiSig&#x27;).checked,
-    tf: $(&#x27;aiTf&#x27;).value, gap_min: Number($(&#x27;aiGap&#x27;).value), day_max: Number($(&#x27;aiDay&#x27;).value),
+    on: $(&#x27;aiOn&#x27;).checked, macd: $(&#x27;aiMacd&#x27;).checked, trix: $(&#x27;aiTrix&#x27;).checked,
+    tf: $(&#x27;aiTf&#x27;).value, day_max: Number($(&#x27;aiDay&#x27;).value),
     model: $(&#x27;aiModel&#x27;).value.trim(), fallback: $(&#x27;aiFallback&#x27;).value.trim()
   };
   const key = $(&#x27;aiKey&#x27;).value.trim();
   if (key) body.key = key;
+  if (body.on &amp;&amp; !body.macd &amp;&amp; !body.trix) { aiSay(&#x27;Chọn ít nhất MACD hoặc TRIX.&#x27;, &#x27;err&#x27;); return; }
   if (body.on &amp;&amp; !key &amp;&amp; !(aiCfg &amp;&amp; aiCfg.has_key)) { aiSay(&#x27;Dán khoá Gemini trước khi bật (lấy ở aistudio.google.com, mục Get API key).&#x27;, &#x27;err&#x27;); return; }
   if (!(await aiPost(body, &#x27;&#x27;))) return;
   $(&#x27;aiKey&#x27;).value = &#x27;&#x27;;
   if (body.on &amp;&amp; aiCfg &amp;&amp; !aiCfg.rules_count) await aiSendRules(true);
-  aiSay(body.on ? &#x27;Đã bật: VPS tự phân tích khung &#x27; + body.tf + &#x27; khi &#x27; + [body.touch34 ? &#x27;chạm EMA 34&#x27; : &#x27;&#x27;, body.touch80 ? &#x27;chạm EMA 80&#x27; : &#x27;&#x27;, body.signals ? &#x27;có tín hiệu&#x27; : &#x27;&#x27;].filter(Boolean).join(&#x27;, &#x27;) +
+  aiSay(body.on ? &#x27;Đã bật: VPS tự phân tích khung &#x27; + body.tf + &#x27; khi &#x27; + [body.macd ? &#x27;MACD&#x27; : &#x27;&#x27;, body.trix ? &#x27;TRIX&#x27; : &#x27;&#x27;].filter(Boolean).join(&#x27; hoặc &#x27;) + &#x27; cắt đường tín hiệu&#x27; +
     &#x27;. Kết quả hiện ở tab 💬 Phân tích và báo về điện thoại.&#x27; : &#x27;Đã tắt AI trên VPS.&#x27;, &#x27;ok&#x27;);
 }
 function aiBind() {
@@ -8078,6 +8125,20 @@ else xkBoot();
         <button type="button" id="alTest" class="btn">Gửi thử</button>
         <button type="button" id="alReload" class="btn">Làm mới</button>
       </div>
+      <h3 class="acct-sub">📧 Gửi thêm qua Gmail</h3>
+      <p class="hint">VPS gửi thêm thư cho các thông báo trên. Cần <b>mật khẩu ứng dụng</b> 16 chữ của Gmail, không phải mật khẩu đăng nhập: vào myaccount.google.com → Bảo mật → bật <b>Xác minh 2 bước</b> → tìm <b>Mật khẩu ứng dụng</b> → tạo mới, đặt tên XIKE. Mật khẩu chỉ lưu trên VPS của bạn, app không đọc lại được.</p>
+      <label class="vchk"><input type="checkbox" id="emOn"> Gửi thông báo qua Gmail</label>
+      <div class="al-sig">
+        <label>Gmail gửi thư<input id="emFrom" type="email" autocomplete="off" spellcheck="false" placeholder="ten@gmail.com"></label>
+        <label>Mật khẩu ứng dụng Gmail<input id="emPass" type="password" autocomplete="off" spellcheck="false" placeholder="16 chữ (để trống = giữ mật khẩu cũ)"></label>
+        <label>Gửi tới (để trống = gửi cho chính Gmail trên; nhiều địa chỉ cách nhau dấu phẩy)<input id="emTo" type="text" autocomplete="off" spellcheck="false" placeholder="để trống"></label>
+        <label>Gửi những tin nào<select id="emLevel"><option value="all">Tất cả, giống trên điện thoại</option><option value="high">Chỉ tin quan trọng</option></select></label>
+      </div>
+      <div class="row">
+        <button type="button" id="emSave" class="btn">💾 Lưu</button>
+        <button type="button" id="emTest" class="btn">✉️ Gửi thư thử</button>
+      </div>
+      <p class="note" id="emStat">Chưa tải.</p>
       <label class="vchk"><input type="checkbox" id="alPos"> Báo khi lệnh mở và khi đóng (chạm SL, chạm TP, đóng tay)</label>
       <label class="vchk"><input type="checkbox" id="alSig"> Báo tín hiệu chỉ báo khi nến đóng</label>
       <div class="al-sig">
@@ -8130,15 +8191,13 @@ else xkBoot();
       <p class="note" id="alHealthStat">Tình trạng VPS: chưa tải.</p>
       <p class="hint">Cầu nối treo / tắt: tác vụ "XIKE canh gac" trên VPS (cai_dat.ps1 tạo) kiểm tra mỗi 5 phút, tự mở lại rồi báo. VPS tắt hẳn hoặc mất mạng thì không còn máy nào gửi báo được: app hiện mất kết nối VPS khi bạn mở.</p>
       <h3 class="acct-sub">🤖 AI trên VPS</h3>
-      <p class="hint">VPS tự chụp biểu đồ XIKE và nhờ Gemini phân tích theo quy tắc của bạn khi giá chạm EMA 34/80 hoặc có tín hiệu, kể cả khi tắt app. Kết quả hiện trong tab 💬 Phân tích, có ảnh vẽ entry/SL/TP và nút điền lệnh để bạn chốt.</p>
+      <p class="hint">VPS tự chụp biểu đồ XIKE và nhờ Gemini phân tích theo quy tắc của bạn khi MACD hoặc TRIX cắt đường tín hiệu (trên nến vừa đóng), kể cả khi tắt app. Kết quả hiện trong tab 💬 Phân tích, có ảnh vẽ entry/SL/TP và nút điền lệnh để bạn chốt.</p>
       <label class="vchk"><input type="checkbox" id="aiOn"> Bật AI tự phân tích trên VPS</label>
       <div class="al-sig">
-        <label class="vchk"><input type="checkbox" id="ai34" checked> Giá chạm EMA 34</label>
-        <label class="vchk"><input type="checkbox" id="ai80" checked> Giá chạm EMA 80</label>
-        <label class="vchk"><input type="checkbox" id="aiSig" checked> Tín hiệu EMA 34/80, TRIX, Stoch RSI</label>
+        <label class="vchk"><input type="checkbox" id="aiMacd" checked> MACD cắt đường tín hiệu</label>
+        <label class="vchk"><input type="checkbox" id="aiTrix" checked> TRIX cắt đường tín hiệu</label>
         <div class="al-news-opt">
           <label>Khung nến<select id="aiTf"><option value="M5">M5</option><option value="M15" selected>M15</option><option value="M30">M30</option><option value="H1">H1</option></select></label>
-          <label>Chạm EMA cách nhau<select id="aiGap"><option value="15">15 phút</option><option value="30" selected>30 phút</option><option value="60">60 phút</option><option value="120">2 giờ</option></select></label>
           <label>Tối đa mỗi ngày<select id="aiDay"><option value="10">10 lần</option><option value="20" selected>20 lần</option><option value="40">40 lần</option></select></label>
         </div>
       </div>

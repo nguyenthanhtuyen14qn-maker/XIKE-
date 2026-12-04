@@ -2303,3 +2303,57 @@ function buildTFButtons() {
   }
   updateTFButtons();
 }
+
+function setBase(bars, name) {
+  const step = bars.length ? baseStep(bars) : 60;
+  const ok = TFS.filter(t =&gt; t.sec &gt;= step);
+  if (!bars.length || !ok.length) {
+    say(&#x27;Không đọc được nến nào. File cần cột time (hoặc date và time), open, high, low, close.&#x27;);
+    return;
+  }
+  BASE = bars;
+  baseName = name;
+  baseSec = step;
+  cache = {};
+  dataGen += 1;
+  baseGen += 1;
+  legendKey = &#x27;&#x27;;
+  hasData = true;
+  if (!ok.some(t =&gt; t.id === S.tf)) S.tf = (ok.find(t =&gt; t.id === &#x27;M15&#x27;) || ok[0]).id;
+  fitView();
+  updateTFButtons();
+  updateInfo();
+  say(&#x27;Đã nạp &#x27; + bars.length + &#x27; nến từ &#x27; + name + &#x27;, khung gốc &#x27; + Math.round(step / 60) + &#x27; phút.&#x27;);
+  xkSaveBars();
+  schedule();
+}
+
+function loadDemo() {
+  setBase(makeDemo(8000, 4000, 60, Math.floor(Date.now() / 60000) * 60), DEMO_LABEL);
+}
+
+function saveDrawings() {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(S.drawings)); } catch (err) { /* không có bộ nhớ trình duyệt */ }
+}
+
+function loadDrawings() {
+  try {
+    const v = JSON.parse(localStorage.getItem(LS_KEY) || &#x27;[]&#x27;);
+    if (Array.isArray(v)) S.drawings = v;
+  } catch (err) { /* bỏ qua dữ liệu hỏng */ }
+}
+
+function resize() {
+  if (!wrapEl || !cv) return;
+  const r = wrapEl.getBoundingClientRect();
+  view.w = Math.max(160, Math.floor(r.width));
+  view.h = Math.max(160, Math.floor(r.height));
+  cv.width = Math.floor(view.w * DPR);
+  cv.height = Math.floor(view.h * DPR);
+  cv.style.width = view.w + &#x27;px&#x27;;
+  cv.style.height = view.h + &#x27;px&#x27;;
+  LAY = layout();
+  if (hasData) clampAnchor();
+  legendKey = &#x27;&#x27;;
+  schedule();
+}

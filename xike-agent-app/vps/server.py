@@ -852,7 +852,7 @@ AI = None                        # ai_vps.VpsAI: AI tự phân tích trên VPS (
 
 @app.route("/ai", methods=["GET", "POST"])
 def ai_cfg():
-    """Cấu hình và trạng thái AI trên VPS. POST: on, tf, touch34, touch80, signals, gap_min, day_max,
+    """Cấu hình và trạng thái AI trên VPS. POST: on, tf, macd, trix (phân tích khi cắt đường tín hiệu), day_max,
     model, fallback, key (khoá Gemini, chỉ ghi), rules ([{title, text}] từ app), run (phân tích ngay)."""
     if AI is None:
         return err("AI trên VPS chỉ có ở chế độ MT5", 501)

@@ -18,11 +18,16 @@ Công thức chỉ báo chép từ biểu đồ XIKE (ai.html) để tín hiệu
 import json
 import math
 import os
+import queue
+import re
 import secrets
+import smtplib
+import ssl
 import threading
 import time
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
 
 NAN = float("nan")
 
@@ -345,7 +350,41 @@ def default_config():
         "verdict": {"on": False, "tf": "M15", "block": True, "news": True},
         # cuối tuần: off = tắt, remind = nhắc trước 60 và 15 phút, close = nhắc và tự đóng lệnh trước close_min phút
         "weekend": {"mode": "remind", "close_min": 10, "orders": False},
+        # gửi thêm qua Gmail: level all = mọi thông báo, high = chỉ tin quan trọng (mức 4, 5). Mật khẩu ứng dụng lưu riêng.
+        "email": {"on": False, "from": "", "to": "", "level": "all"},
     }
+
+
+# ===== Gửi thư qua Gmail (mật khẩu ứng dụng) =====
+SMTP_HOST = os.environ.get("XIKE_SMTP_HOST", "smtp.gmail.com")
+SMTP_PORT = int(os.environ.get("XIKE_SMTP_PORT", "465"))
+SMTP_PLAIN = os.environ.get("XIKE_SMTP_PLAIN") == "1"         # chỉ để thử trên máy: máy chủ thư không TLS
+EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}")
+
+
+def send_mail(sender, password, to, subject, body, timeout=30):
+    """Gửi một thư. Lỗi thì ném ValueError có lời giải thích tiếng Việt."""
+    msg = EmailMessage()
+    msg["Subject"] = subject[:200]
+    msg["From"] = "XIKE <" + sender + ">"
+    msg["To"] = ", ".join(to)
+    msg.set_content(body + "\n\n— XIKE Bridge trên VPS")
+    try:
+        if SMTP_PLAIN:
+            srv = smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=timeout)
+        else:
+            srv = smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=timeout, context=ssl.create_default_context())
+        with srv:
+            srv.login(sender, password)
+            srv.send_message(msg)
+    except smtplib.SMTPAuthenticationError:
+        raise ValueError("Gmail từ chối đăng nhập: kiểm tra địa chỉ Gmail và mật khẩu ứng dụng 16 chữ "
+                         "(không phải mật khẩu đăng nhập Gmail; phải bật Xác minh 2 bước mới tạo được).")
+    except (OSError, smtplib.SMTPException) as e:
+        if isinstance(e, (TimeoutError, ConnectionError)) or "timed out" in str(e):
+            raise ValueError("VPS không kết nối được " + SMTP_HOST + " cổng " + str(SMTP_PORT) +
+                             ": nhà cung cấp VPS có thể chặn gửi thư.")
+        raise ValueError("Gửi thư lỗi: " + str(e)[:200])
 
 
 # ===== Lịch tin kinh tế (ForexFactory) =====
@@ -581,6 +620,18 @@ class Alerts:
         self._wk_at = 0.0
         self._wk_sent = set()     # (lúc đóng cửa, giai đoạn) đã nhắc
         self._wk_try = {}         # ticket -> số lần thử tự đóng
+        self.mail_path = os.path.join(os.path.dirname(path), "email_khoa.json")
+        self._mail_pass = ""
+        try:
+            with open(self.mail_path, encoding="utf-8") as f:
+                self._mail_pass = str(json.load(f).get("pass", ""))
+        except (OSError, ValueError, AttributeError):
+            self._mail_pass = ""
+        self._mail_q = queue.Queue(maxsize=200)
+        self._mail_seen = {}      # (tiêu đề, nội dung) -> lúc gửi: ntfy lỗi rồi gửi lại thì không gửi thư hai lần
+        self.mail_sent = 0
+        self.mail_err = ""
+        threading.Thread(target=self._mail_loop, name="xike-mail", daemon=True).start()
         try:
             with open(self.news_path, encoding="utf-8") as f:
                 c = json.load(f)
@@ -630,6 +681,10 @@ class Alerts:
         out["week_close"] = week_close(now)
         out["week_open"] = week_open(now)
         out["verdict_now"] = dict(self.verdict_now)
+        out.setdefault("email", dict(default_config()["email"]))
+        out["email"]["has_pass"] = bool(self._mail_pass)          # mật khẩu không bao giờ trả về app
+        out["email"]["sent"] = self.mail_sent
+        out["email"]["err"] = self.mail_err
         return out
 
     def _news_wanted(self, n):
@@ -723,7 +778,46 @@ class Alerts:
                     w["orders"] = bool(wk["orders"])
             if body.get("new_topic"):
                 c["topic"] = default_config()["topic"]
+            em = body.get("email")
+            if isinstance(em, dict):
+                e = c.setdefault("email", default_config()["email"])
+                if "from" in em:
+                    f = str(em["from"]).strip()
+                    if f and not EMAIL_RE.fullmatch(f):
+                        raise ValueError("Địa chỉ Gmail gửi không đúng dạng")
+                    e["from"] = f
+                if "to" in em:
+                    to = [x.strip() for x in re.split(r"[,;\s]+", str(em["to"])) if x.strip()][:3]
+                    for x in to:
+                        if not EMAIL_RE.fullmatch(x):
+                            raise ValueError("Địa chỉ nhận không đúng dạng: " + x[:60])
+                    e["to"] = ", ".join(to)
+                if em.get("level") in ("all", "high"):
+                    e["level"] = em["level"]
+                if em.get("pass"):
+                    pw = re.sub(r"\s+", "", str(em["pass"]))            # Google hiện mật khẩu ứng dụng thành 4 nhóm 4 chữ
+                    if not re.fullmatch(r"[A-Za-z0-9]{8,64}", pw):
+                        raise ValueError("Mật khẩu ứng dụng Gmail là 16 chữ cái (có thể có dấu cách)")
+                    self._mail_pass = pw
+                    tmp = self.mail_path + ".tmp"
+                    with open(tmp, "w", encoding="utf-8") as f:
+                        json.dump({"pass": pw}, f)
+                    os.replace(tmp, self.mail_path)
+                if "on" in em:
+                    on = bool(em["on"])
+                    if on and not (e.get("from") and self._mail_pass):
+                        raise ValueError("Nhập Gmail gửi và mật khẩu ứng dụng trước khi bật")
+                    e["on"] = on
+                self.mail_err = ""
             self._save()
+        if isinstance(body.get("email"), dict) and body["email"].get("test"):
+            e = dict(self.cfg.get("email") or {})
+            if not (e.get("from") and self._mail_pass):
+                raise ValueError("Nhập Gmail gửi và mật khẩu ứng dụng trước")
+            send_mail(e["from"], self._mail_pass, self._mail_to(e), "XIKE: thử gửi thư",
+                      "Gmail hoạt động. VPS sẽ gửi thêm thông báo XIKE vào hộp thư này.", timeout=10)   # app chờ tối đa 15 giây
+            self.mail_sent += 1
+            self.mail_err = ""
         if body.get("test"):
             self.push("XIKE: thử cảnh báo", "Kênh cảnh báo hoạt động. Bạn sẽ nhận thông báo giá, tín hiệu và lệnh tại đây.", 3, "white_check_mark")
         return self.public()
@@ -734,7 +828,41 @@ class Alerts:
                 return x
         return self.symbols[0] if self.symbols else s
 
+    @staticmethod
+    def _mail_to(e):
+        return [x.strip() for x in str(e.get("to") or "").split(",") if x.strip()] or [e["from"]]
+
+    def _mail_loop(self):
+        while True:
+            title, msg = self._mail_q.get()
+            with self.cfg_lock:
+                e = dict(self.cfg.get("email") or {})
+            if not (e.get("on") and e.get("from") and self._mail_pass):
+                continue
+            try:
+                send_mail(e["from"], self._mail_pass, self._mail_to(e), title, msg)
+                self.mail_sent += 1
+                self.mail_err = ""
+            except Exception as ex:      # lỗi gửi thư không làm dừng cảnh báo khác
+                self.mail_err = str(ex)[:300]
+
+    def _mail(self, title, msg, priority):
+        with self.cfg_lock:
+            e = dict(self.cfg.get("email") or {})
+        if not e.get("on") or (e.get("level") == "high" and priority < 4):
+            return
+        now, key = time.time(), (title, msg)
+        self._mail_seen = {k: t for k, t in self._mail_seen.items() if now - t < 600}
+        if key in self._mail_seen:
+            return
+        self._mail_seen[key] = now
+        try:
+            self._mail_q.put_nowait((title, msg))
+        except queue.Full:
+            self.mail_err = "Hàng đợi thư đầy: bỏ bớt thư"
+
     def push(self, title, msg, priority=3, tags=""):
+        self._mail(title, msg, priority)
         with self.cfg_lock:
             server, topic = self.cfg["server"].rstrip("/"), self.cfg["topic"]
         data = {"topic": topic, "title": title, "message": msg, "priority": priority}

@@ -121,6 +121,19 @@ Cầu nối (chế độ MT5) tự theo dõi trên VPS, kể cả khi app XIKE �
 Cài app **ntfy** (CH Play), bấm **+**, nhập đúng **tên kênh** hiện trong app XIKE → ⚙️ Cài đặt → 🔔 Cảnh báo, rồi bấm **Gửi thử**.
 Tên kênh lưu trong `C:\xike\vps\canh_bao.json`. Ai biết tên kênh thì đọc được thông báo, nên giữ kín như mật khẩu.
 
+### 📧 Gửi thêm qua Gmail
+VPS gửi thêm một thư cho mỗi thông báo, tới Gmail của bạn (hoặc tối đa 3 địa chỉ khác). Chỉnh trong ⚙️ Cài đặt → 🔔 Cảnh báo → 📧 **Gửi thêm qua Gmail**.
+
+1. Tạo **mật khẩu ứng dụng** Gmail (16 chữ, không phải mật khẩu đăng nhập): vào myaccount.google.com → **Bảo mật** → bật **Xác minh 2 bước** → tìm **Mật khẩu ứng dụng** → tạo mới, đặt tên XIKE.
+2. Trong app: nhập Gmail gửi thư, dán mật khẩu ứng dụng, bấm **✉️ Gửi thư thử**. Không thấy thư trong Hộp thư đến thì xem Spam / Quảng cáo.
+3. Tick **Gửi thông báo qua Gmail**. Chọn gửi **tất cả** hoặc **chỉ tin quan trọng**: giá chạm mức đặt, tin mạnh, sự cố VPS / MT5, cuối tuần, chạm SL, dời SL, sắp chạm TP, có thể quay đầu, Kết quả đổi chiều, AI có điểm vào. Mở lệnh, chạm TP, đóng tay thì chỉ báo trên điện thoại.
+
+Mật khẩu ứng dụng chỉ lưu trên VPS (`C:\xike\vps\email_khoa.json`), app không đọc lại được. Đừng gửi mật khẩu này cho ai. Muốn thu hồi: xoá mật khẩu ứng dụng XIKE trong tài khoản Google.
+
+VPS gửi qua `smtp.gmail.com` cổng 465. Nếu báo "VPS không kết nối được smtp.gmail.com", nhà cung cấp VPS đang chặn gửi thư: hỏi họ mở cổng 465.
+
+**Tin nhắn SMS vào số điện thoại:** chưa làm, vì gửi SMS phải thuê dịch vụ trả phí (tính tiền mỗi tin). Thông báo ntfy / thông báo trong app XIKE đã hiện ngay trên điện thoại, kể cả khi app tắt.
+
 ## Lệnh đang chạy: sắp chạm TP, có thể quay đầu, tự dời SL
 VPS theo dõi mọi lệnh đang mở (kể cả lệnh đặt tay trên MT5), chạy cả khi tắt app:
 - 🎯 **Sắp chạm TP**: giá đi được 80% quãng từ giá vào tới TP (chọn 70/80/90% trong ⚙️ Cài đặt → 🔔 Cảnh báo → Lệnh đang chạy).
@@ -158,23 +171,22 @@ Luật lưu ở `bao_ve.json`. VPS chỉ chặn được lệnh gửi qua VPS (t
 
 ## 🤖 AI trên VPS: tự chụp biểu đồ và phân tích, báo về điện thoại
 VPS tự làm, kể cả khi tắt app. Mỗi khi một nến của khung đã chọn (mặc định M15) đóng mà:
-- giá **vừa chạm EMA 34** hoặc **EMA 80** (nến trước chưa chạm), hoặc
-- có **tín hiệu** EMA 34/80 (BUY/SELL, BUY P/SELL P), TRIX, Stoch RSI,
+- **MACD** (12, 26, 9) vừa cắt lên / xuống đường tín hiệu, hoặc
+- **TRIX** (25, 15) vừa cắt lên / xuống đường tín hiệu,
 
-thì VPS làm các bước sau:
+thì VPS làm các bước dưới. Chạm EMA 34/80, tín hiệu EMA và Stoch RSI không còn làm AI phân tích. Lý do gửi AI ghi rõ chỉ báo còn lại đang ở phía nào (cùng chiều hay chưa) và Stoch RSI K (quá mua / quá bán), giống Kết quả XIKE.
+
+Các bước:
 1. Mở trang biểu đồ XIKE bằng Chrome chạy ngầm (`xike_chart.html`), chụp ảnh và lấy số liệu chỉ báo, lệnh đang mở.
 2. Gửi cho Gemini cùng **quy tắc của bạn** (tab 📚 Quy tắc, bấm "📤 Gửi quy tắc" để đưa lên VPS).
 3. Báo về điện thoại qua kênh cảnh báo: hướng BUY/SELL/ĐỨNG NGOÀI, entry, SL, TP và lý do.
 4. Lưu kết quả. Mở app, kết quả hiện trong tab 💬 **Phân tích**, ảnh đã vẽ entry/SL/TP. Bấm **📋 Điền vào Đặt lệnh** để điền sẵn hướng, giá, SL, TP; bạn kiểm tra lot rồi bấm BUY/SELL hai lần để chốt.
 
 Cài đặt trong app: ⚙️ Cài đặt → 🔔 Cảnh báo → **🤖 AI trên VPS**:
-- dán khoá Gemini (lấy ở aistudio.google.com → Get API key), chọn khung và điểm kích hoạt, bấm **Lưu**;
+- dán khoá Gemini (lấy ở aistudio.google.com → Get API key), chọn khung, tick **MACD cắt** và / hoặc **TRIX cắt**, bấm **Lưu**;
 - bấm **▶️ Phân tích ngay** để thử.
 
-Giới hạn để đỡ tốn lượt gọi AI:
-- hai lần chạm EMA cách nhau ít nhất 30 phút;
-- có tín hiệu thì chỉ cần cách 5 phút;
-- tối đa 20 lần mỗi ngày (chỉnh được).
+Giới hạn để đỡ tốn lượt gọi AI: mỗi nến đóng xét một lần, tối đa 20 lần mỗi ngày (chỉnh được). MACD cắt khá thường xuyên: khung M5 có thể hơn 20 lần một ngày, khung M15 khoảng 10 lần, M30 khoảng 5 lần, H1 khoảng 3 lần.
 
 Khoá Gemini lưu trong `C:\xike\vps\ai_khoa.json`, không bao giờ gửi ngược về app. Kết quả và ảnh nằm trong `ai_phan_tich.json` và thư mục `ai_anh` (giữ 60 lần gần nhất).
 
