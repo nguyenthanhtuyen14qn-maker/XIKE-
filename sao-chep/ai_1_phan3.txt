@@ -1,3 +1,33 @@
+function loadDemo() {
+  setBase(makeDemo(8000, 4000, 60, Math.floor(Date.now() / 60000) * 60), DEMO_LABEL);
+}
+
+function saveDrawings() {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(S.drawings)); } catch (err) { /* không có bộ nhớ trình duyệt */ }
+}
+
+function loadDrawings() {
+  try {
+    const v = JSON.parse(localStorage.getItem(LS_KEY) || &#x27;[]&#x27;);
+    if (Array.isArray(v)) S.drawings = v;
+  } catch (err) { /* bỏ qua dữ liệu hỏng */ }
+}
+
+function resize() {
+  if (!wrapEl || !cv) return;
+  const r = wrapEl.getBoundingClientRect();
+  view.w = Math.max(160, Math.floor(r.width));
+  view.h = Math.max(160, Math.floor(r.height));
+  cv.width = Math.floor(view.w * DPR);
+  cv.height = Math.floor(view.h * DPR);
+  cv.style.width = view.w + &#x27;px&#x27;;
+  cv.style.height = view.h + &#x27;px&#x27;;
+  LAY = layout();
+  if (hasData) clampAnchor();
+  legendKey = &#x27;&#x27;;
+  schedule();
+}
+
 /* ===== Gắn sự kiện và khởi động ===== */
 function bindUI() {
   $(&#x27;bFile&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; $(&#x27;picker&#x27;).click());
@@ -139,6 +169,7 @@ function bindUI() {
   $(&#x27;edRemove&#x27;).addEventListener(&#x27;click&#x27;, removeEditing);
   $(&#x27;legend&#x27;).addEventListener(&#x27;click&#x27;, e =&gt; {
     if (e.target.closest &amp;&amp; e.target.closest(&#x27;[data-tog]&#x27;)) { toggleLegendInds(); return; }
+    if (e.target.closest &amp;&amp; e.target.closest(&#x27;[data-max]&#x27;)) { setMax(null); return; }
     const row = e.target.closest ? e.target.closest(&#x27;[data-uid]&#x27;) : null;
     if (row) openEditorSheet(Number(row.dataset.uid));
   });
@@ -1390,6 +1421,8 @@ function aiSnapshot() {
 // fit = { lo, hi }: mở rộng thang giá cho đủ các mức cần vẽ.
 function takeShot(fit) {
   if (!hasData) return null;
+  const mx0 = MAXP;   // đang phóng to một ô: chụp đủ các ô, xong thì trả lại như cũ
+  MAXP = null;
   const N = series(S.tf).bars.length;
   S.anchor = N - 1 + Math.round(LAY.plotW * 0.28 / S.barW);
   clampAnchor();
@@ -1413,6 +1446,7 @@ function takeShot(fit) {
     };
   }
   XK_FIT = null;
+  MAXP = mx0;
   hidden.forEach(x =&gt; { x.on = true; });
   indsVer += 1;
   legendKey = &#x27;&#x27;;

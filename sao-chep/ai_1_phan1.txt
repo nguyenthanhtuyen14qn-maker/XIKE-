@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-04T23:05:13Z">
+<meta name="xike-build" content="2026-12-04T23:15:31Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <style>
@@ -850,6 +850,10 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* Nút thu gọn / mở thông số chỉ báo, kiểu TradingView */
 #legend .lg-tog { pointer-events: auto; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 22px; margin-top: 2px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: rgba(0, 0, 0, .6); color: var(--text); cursor: pointer; }
 #legend .lg-tog svg { display: block; }
+#legend .lg-max { position: absolute; top: 0; right: 0; z-index: 2; pointer-events: auto; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: rgba(0, 0, 0, .7); color: var(--text); cursor: pointer; }
+#legend .lg-max svg { display: block; }
+#legend.maxd .plg { right: 38px; }
+#legend.maxd &gt; .lg:nth-child(-n+2) { margin-right: 38px; }
 
 #settings { display: grid; gap: 10px; padding: 12px; background: var(--panel); border-top: 1px solid var(--line); }
 /* Cài đặt có khung cuộn: phần tài khoản MT5 không làm biểu đồ quá thấp */
@@ -1135,6 +1139,8 @@ let VP = { pMin: 0, pMax: 1 };
 let XK_FIT = null;
 // Thang giá chỉnh tay: null = tự co giãn theo nến; { pMin, pMax } = đã kéo lên/xuống hoặc co giãn trục giá
 let Y_LOCK = null;
+// Phóng to một ô (chạm 2 lần): null = bình thường; { id: &#x27;main&#x27; (vùng giá) hoặc uid chỉ báo, sig: các ô lúc phóng to }
+let MAXP = null;
 // Hiển thị thông số trên biểu đồ (lưu trong máy)
 const VIEW_KEY = &#x27;xau-chart-view-v1&#x27;;
 const VIEW = { ohlc: true, inds: true };
@@ -1144,7 +1150,7 @@ function loadView() {
 }
 function saveView() { try { localStorage.setItem(VIEW_KEY, JSON.stringify(VIEW)); } catch (err) { /* bỏ qua */ } }   // khi chụp cho AI: mở rộng thang giá để đủ các mức AI đưa ra
 let view = { w: 360, h: 600 };
-let LAY = { w: 360, h: 600, axisR: 64, axisB: 22, plotW: 296, totalH: 578, mainH: 578, paneH: 0, nPanes: 0, volH: 0, candleTop: 8, candleBottom: 570 };
+let LAY = { w: 360, h: 600, axisR: 64, axisB: 22, plotW: 296, totalH: 578, mainH: 578, paneH: 0, nPanes: 0, volH: 0, panes: [], hideMain: false, candleTop: 8, candleBottom: 570 };
 
 function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
 function clampInt(v, lo, hi, def) { const x = parseInt(v, 10); return clamp(Number.isFinite(x) ? x : def, lo, hi); }
