@@ -1,9 +1,10 @@
-"""AI XIKE chạy trên VPS: tự phân tích khi MACD hoặc TRIX cắt đường tín hiệu, báo về điện thoại.
+"""AI XIKE chạy trên VPS: tự phân tích khi MACD hoặc TRIX cắt đường tín hiệu (hoặc Stoch RSI vượt 80 / xuống 20 nếu bật), báo về điện thoại.
 
 Mỗi khi một nến của khung đã chọn (mặc định M15) đóng, VPS xét:
   - MACD (12, 26, 9) vừa cắt lên / xuống đường tín hiệu
   - TRIX (25, 15) vừa cắt lên / xuống đường tín hiệu
-Lý do gửi AI kèm chỉ báo còn lại đang ở phía nào và Stoch RSI K (quá mua / quá bán), giống Kết quả XIKE.
+  - (tuỳ chọn, mặc định tắt) Stoch RSI K vừa vượt lên 80 (lực mua mạnh) / xuống dưới 20 (lực bán mạnh)
+Lý do gửi AI kèm chỉ báo còn lại đang ở phía nào và Stoch RSI K (từ 80 lực mua mạnh, tới 20 lực bán mạnh), giống Kết quả XIKE.
 Có điểm cần xét thì chụp biểu đồ XIKE (chup_bieu_do.py), gửi ảnh + số liệu + quy tắc của bạn cho Gemini,
 lưu kết quả (ai_phan_tich.json, ảnh trong thư mục ai_anh) và báo qua kênh ntfy. App XIKE lấy kết quả qua
 GET /ai/feed và /ai/img/<id>, hiện trong tab Phân tích để bạn chốt lệnh.
@@ -31,7 +32,7 @@ RULES_MAX_CHARS = 24000
 LIVE_PROMPT = "\n".join([
     "Phân tích XAUUSD từ ảnh biểu đồ và dữ liệu nến, chỉ báo dưới đây (số đã tính sẵn từ giá thật), theo đúng các quy tắc tôi đã dạy. Trả lời theo thứ tự:",
     "1. Khung thời gian và giá hiện tại.",
-    "2. Xu hướng chính theo MACD (MACD trên đường tín hiệu là tăng, dưới là giảm). TRIX để xác nhận: cùng chiều MACD thì mạnh hơn, ngược chiều thì yếu hơn. Sức mạnh xu hướng theo cột MACD (Hist): cột hiện tại cao hơn bao nhiêu % số cột trong 200 nến gần nhất, từ 70% là mạnh, dưới 40% là yếu; cột cao dần là đang mạnh lên, thấp dần là đang yếu đi. Ghi % này. Stoch RSI để xem quá mua (từ 80) / quá bán (từ 20 trở xuống): tăng mà quá mua, giảm mà quá bán thì không đuổi giá. Ghi giá trị trong dữ liệu.",
+    "2. Xu hướng chính theo MACD (MACD trên đường tín hiệu là tăng, dưới là giảm). TRIX để xác nhận: cùng chiều MACD thì mạnh hơn, ngược chiều thì yếu hơn. Sức mạnh xu hướng theo cột MACD (Hist): cột hiện tại cao hơn bao nhiêu % số cột trong 200 nến gần nhất, từ 70% là mạnh, dưới 40% là yếu; cột cao dần là đang mạnh lên, thấp dần là đang yếu đi. Ghi % này. Stoch RSI là tín hiệu mạnh: K vừa vượt lên 80 là chuẩn bị mua mạnh, vừa xuống dưới 20 là chuẩn bị bán mạnh; cùng chiều MACD thì MUA MẠNH / BÁN MẠNH, ngược chiều MACD thì đứng ngoài. Ghi giá trị trong dữ liệu.",
     "3. Tín hiệu theo quy tắc: đã có hay chưa, thuộc quy tắc nào, còn thiếu điều kiện gì.",
     "4. Kế hoạch: BUY, SELL hoặc ĐỨNG NGOÀI. Nếu vào lệnh thì ghi vùng entry, SL, TP1, TP2, TP3, mỗi mức ghi khoảng cách bằng giá và pip (10 giá = 100 pip).",
     "5. Điều kiện huỷ kế hoạch.",
@@ -50,6 +51,7 @@ def default_config():
         "on": False,                 # bật trong app: Cài đặt → Cảnh báo → AI trên VPS
         "tf": "M15",
         "macd": True, "trix": True,  # phân tích khi MACD / TRIX cắt đường tín hiệu (bản cũ: chạm EMA, tín hiệu EMA, Stoch RSI)
+        "srsi": False,               # và khi Stoch RSI K vừa vượt lên 80 / xuống dưới 20
         "day_max": 20,               # tối đa 20 lần phân tích mỗi ngày (giờ VN)
         "model": "gemini-3.8-flash", "fallback": "gemini-3.6-flash",
     }
@@ -57,7 +59,8 @@ def default_config():
 
 def crosses(bars, idx, want):
     """Lý do phân tích trên nến idx (đã đóng): MACD / TRIX vừa cắt đường tín hiệu. bars: (t, o, h, l, c).
-    want: tập {"macd", "trix"}. Phía của MACD / TRIX tính giống Kết quả XIKE (canh_bao.verdict_dirs).
+    want: tập {"macd", "trix", "srsi"}. Phía của MACD / TRIX tính giống Kết quả XIKE (canh_bao.verdict_dirs).
+    srsi: K vừa vào vùng từ 80 (lực mua mạnh) hoặc tới 20 (lực bán mạnh) ở nến idx.
     Trả [] nếu không có điểm cắt cần xét, không thì [lý do chính, MACD hist + % cột MACD + Stoch RSI]."""
     c = [b[4] for b in bars]
     mac = cb.macd_line(c, 12, 26)
@@ -69,28 +72,39 @@ def crosses(bars, idx, want):
     m, m0 = (1 if mac[idx] - sg[idx] > 0 else -1), (1 if mac[idx - 1] - sg[idx - 1] > 0 else -1)
     x, x0 = (1 if t[idx] > s[idx] else -1), (1 if t[idx - 1] > s[idx - 1] else -1)
     mc, tc = m != m0, x != x0
-    if not ((mc and "macd" in want) or (tc and "trix" in want)):
+    kk = k[idx]
+    hot, krun = cb.sr_zone(k, idx) if cb._fin(kk) else (0, 0)
+    sc = bool(hot) and krun == 1 and cb._fin(k[idx - 1])
+    mt = (mc and "macd" in want) or (tc and "trix" in want)
+    ss = sc and "srsi" in want
+    if not (mt or ss):
         return []
     ud = {1: "lên", -1: "xuống"}
     pos = {1: "trên", -1: "dưới"}
     side = {1: "Mua", -1: "Bán"}
-    if mc and tc:
-        main = ("MACD và TRIX cùng cắt " + ud[m] + ": cùng chiều " + side[m]) if m == x else \
-            ("MACD cắt " + ud[m] + ", TRIX cắt " + ud[x] + ": ngược chiều")
-    elif mc:
-        main = "MACD cắt " + ud[m] + ", TRIX đang " + pos[x] + ": " + ("cùng chiều " + side[m] if m == x else "chưa cùng chiều")
-    else:
-        main = "TRIX cắt " + ud[x] + ", MACD đang " + pos[m] + ": " + ("cùng chiều " + side[x] if m == x else "chưa cùng chiều")
-    kk = k[idx]
+    parts = []
+    if mt and mc and tc:
+        parts.append(("MACD và TRIX cùng cắt " + ud[m] + ": cùng chiều " + side[m]) if m == x else
+                     ("MACD cắt " + ud[m] + ", TRIX cắt " + ud[x] + ": ngược chiều"))
+    elif mt and mc:
+        parts.append("MACD cắt " + ud[m] + ", TRIX đang " + pos[x] + ": " + ("cùng chiều " + side[m] if m == x else "chưa cùng chiều"))
+    elif mt:
+        parts.append("TRIX cắt " + ud[x] + ", MACD đang " + pos[m] + ": " + ("cùng chiều " + side[x] if m == x else "chưa cùng chiều"))
+    if ss:
+        parts.append("Stoch RSI vừa " + ("vượt lên 80" if hot > 0 else "xuống dưới 20") + " (K " + str(round(kk)) + "): lực "
+                     + ("mua" if hot > 0 else "bán") + " mạnh, MACD đang " + pos[m] + ": "
+                     + (("cùng chiều " + side[m] + " (" + ("MUA" if m > 0 else "BÁN") + " MẠNH)") if hot == m else "ngược chiều"))
+    main = "; ".join(parts)
     extra = "MACD hist " + format(mac[idx] - sg[idx], "+.2f")
     pw = cb.macd_power([a - b if cb._fin(a) and cb._fin(b) else cb.NAN for a, b in zip(mac, sg)], idx)
     if pw:
         extra += " · cột MACD " + cb.pow_text(pw)
     if cb._fin(kk):
-        hot = 1 if kk >= 80 else -1 if kk <= 20 else 0
-        extra += " · Stoch RSI K " + str(round(kk)) + (": quá mua" if hot > 0 else ": quá bán" if hot < 0 else "")
-        if hot == m:                                     # Kết quả XIKE theo MACD: quá mua / quá bán thì đứng ngoài
-            extra += ", chưa nên đuổi " + side[m] + " (Kết quả XIKE đứng ngoài)"
+        extra += " · Stoch RSI K " + str(round(kk)) + (": lực mua mạnh" if hot > 0 else ": lực bán mạnh" if hot < 0 else "")
+        if hot == m:                                     # cùng chiều MACD: Kết quả XIKE MUA MẠNH / BÁN MẠNH
+            extra += ", cùng chiều MACD (Kết quả XIKE " + ("MUA" if m > 0 else "BÁN") + " MẠNH)"
+        elif hot == -m:                                  # ngược chiều MACD: Kết quả XIKE đứng ngoài
+            extra += ", ngược chiều MACD (Kết quả XIKE đứng ngoài)"
     return [main, extra]
 
 
@@ -183,7 +197,7 @@ class VpsAI:
     def update(self, body):
         with self.cfg_lock:
             c = self.cfg
-            for k in ("on", "macd", "trix"):
+            for k in ("on", "macd", "trix", "srsi"):
                 if k in body:
                     c[k] = bool(body[k])
             if body.get("tf") in cb.TF_SEC and body["tf"] != "D1":
@@ -279,7 +293,7 @@ class VpsAI:
         self._bar[key] = bars[idx][0]
         if first:                                        # vừa chạy: không phân tích nến cũ
             return
-        want = {k for k in ("macd", "trix") if c.get(k)}
+        want = {k for k in ("macd", "trix", "srsi") if c.get(k)}
         reasons = crosses([b[:5] for b in bars], idx, want)
         if not reasons:
             return

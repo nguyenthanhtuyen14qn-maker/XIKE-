@@ -172,9 +172,10 @@ Luật lưu ở `bao_ve.json`. VPS chỉ chặn được lệnh gửi qua VPS (t
 ## 🤖 AI trên VPS: tự chụp biểu đồ và phân tích, báo về điện thoại
 VPS tự làm, kể cả khi tắt app. Mỗi khi một nến của khung đã chọn (mặc định M15) đóng mà:
 - **MACD** (12, 26, 9) vừa cắt lên / xuống đường tín hiệu, hoặc
-- **TRIX** (25, 15) vừa cắt lên / xuống đường tín hiệu,
+- **TRIX** (25, 15) vừa cắt lên / xuống đường tín hiệu, hoặc
+- **Stoch RSI** K vừa vượt lên 80 / xuống dưới 20 (tuỳ chọn, mặc định tắt: tích ô "Stoch RSI vượt lên 80 / xuống dưới 20" trong app),
 
-thì VPS làm các bước dưới. Chạm EMA 34/80, tín hiệu EMA và Stoch RSI không còn làm AI phân tích. Lý do gửi AI ghi rõ chỉ báo còn lại đang ở phía nào (cùng chiều hay chưa), % sức mạnh xu hướng theo cột MACD và Stoch RSI K (quá mua / quá bán), giống Kết quả XIKE.
+thì VPS làm các bước dưới. Chạm EMA 34/80 và tín hiệu EMA không làm AI phân tích. Lý do gửi AI ghi rõ chỉ báo còn lại đang ở phía nào (cùng chiều hay chưa), % sức mạnh xu hướng theo cột MACD và Stoch RSI K (từ 80 lực mua mạnh, tới 20 lực bán mạnh), giống Kết quả XIKE.
 
 Các bước:
 1. Mở trang biểu đồ XIKE bằng Chrome chạy ngầm (`xike_chart.html`), chụp ảnh và lấy số liệu chỉ báo, lệnh đang mở.
@@ -215,9 +216,12 @@ Nhật ký canh gác: `C:\xike\canh_gac.log`. Chạy thử (chỉ kiểm tra, kh
 **Cách tính Kết quả** (bảng Chỉ báo XIKE trong app và VPS tính giống hệt nhau, trên nến đã đóng):
 - **Xu hướng chính** theo **MACD**: MACD trên đường tín hiệu là tăng (nghiêng MUA), dưới là giảm (nghiêng BÁN).
 - **TRIX** chỉ để xác nhận: cùng chiều MACD là tín hiệu mạnh hơn; ngược chiều thì Kết quả vẫn theo MACD, chỉ ghi lưu ý "tín hiệu yếu hơn, nên đánh lot nhỏ".
-- **Stoch RSI** chỉ để xem quá mua / quá bán, không bỏ phiếu hướng:
-  - Tăng mà K từ **80** trở lên (quá mua): **ĐỨNG NGOÀI**, không đuổi giá. K xuống dưới 80 thì thành **MUA**.
-  - Giảm mà K từ **20** trở xuống (quá bán): **ĐỨNG NGOÀI**. K lên trên 20 thì thành **BÁN**.
+- **Stoch RSI** là tín hiệu mạnh: K vừa vượt lên **80** là chuẩn bị **mua mạnh**, vừa xuống dưới **20** là chuẩn bị **bán mạnh**.
+  - MACD tăng và K từ 80 trở lên: **MUA MẠNH**. MACD giảm và K tới 20 trở xuống: **BÁN MẠNH**.
+  - Ngược chiều MACD (MACD tăng mà K tới 20, MACD giảm mà K từ 80): **ĐỨNG NGOÀI**, chờ K quay lại giữa 20 và 80.
+  - K giữa 20 và 80: Kết quả theo MACD (MUA hoặc BÁN thường).
+  - Thẻ Kết quả có ô **Stoch RSI · lực mua / bán** giống ô MACD: thang 0–100 (vùng ≤ 20 / giữa / ≥ 80), đường K 40 nến gần nhất, K vượt vào vùng từ mấy nến trước.
+  - Trước đây làm ngược lại (K từ 80 thì chặn Mua). Phần 🧪 Kiểm tra trên dữ liệu cũ có dòng "Cách trước" để so lời / lỗ hai cách trên giá thật.
 
 **% sức mạnh xu hướng theo cột MACD** (cột Hist = MACD − đường tín hiệu):
 - Lấy độ cao cột MACD của nến vừa đóng, so với **200 cột gần nhất** (không kể màu xanh hay đỏ). Cột này cao hơn bao nhiêu % số cột đó thì xu hướng mạnh bấy nhiêu %. Ví dụ "Tăng 85%": cột xanh hiện tại cao hơn 85% số cột trong 200 nến.
@@ -226,7 +230,7 @@ Nhật ký canh gác: `C:\xike\canh_gac.log`. Chạy thử (chỉ kiểm tra, kh
 - Hiện ở: thẻ Kết quả (thanh đo Yếu / Vừa / Mạnh và 40 cột MACD gần nhất), chú thích ô MACD trên biểu đồ (theo nến đang chạm), số liệu gửi AI, tin báo của VPS.
 - % chỉ để tham khảo, **không đổi** Kết quả MUA / BÁN / ĐỨNG NGOÀI. Dưới 40% thì Kết quả ghi lưu ý "xu hướng yếu, nên đánh lot nhỏ".
 
-EMA 34/80 và khung lớn không tính vào Kết quả. Phần 🧪 Kiểm tra trên dữ liệu cũ có các dòng so sánh: chờ cột MACD mạnh từ 50% / từ 70% rồi mới vào, bỏ chặn quá mua / quá bán, cần TRIX cùng chiều MACD (cách trước), Stoch RSI phải cùng chiều, cách cũ.
+EMA 34/80 và khung lớn không tính vào Kết quả. Phần 🧪 Kiểm tra trên dữ liệu cũ có các dòng so sánh: chỉ vào khi MUA MẠNH / BÁN MẠNH, cách trước (Stoch RSI từ 80 chặn Mua, tới 20 chặn Bán), chờ cột MACD mạnh từ 50% / từ 70%, bỏ Stoch RSI (chỉ MACD), cần TRIX cùng chiều MACD, cách cũ.
 
 **Báo về điện thoại:** mặc định tắt. Bật trong ⚙️ Cài đặt → 🔔 Cảnh báo → 🧭 **Kết quả XIKE đổi chiều**. Chọn được:
 - khung nến (M5 tới H4);
@@ -235,11 +239,11 @@ EMA 34/80 và khung lớn không tính vào Kết quả. Phần 🧪 Kiểm tra 
 
 Mỗi khi nến của khung đã chọn đóng mà Kết quả vừa đổi sang MUA hoặc BÁN, VPS báo kèm:
 - MACD ở phía nào và **% sức mạnh xu hướng** theo cột MACD, cột cao dần hay thấp dần; TRIX cùng chiều hay chưa;
-- Stoch RSI K bao nhiêu (chưa quá mua / quá bán);
+- Stoch RSI K bao nhiêu, vừa vượt 80 / xuống 20 chưa (MUA MẠNH / BÁN MẠNH);
 - SL / TP gợi ý: SL 1.5 ATR, TP gấp 1.5 lần quãng SL;
 - tỉ lệ thắng theo thống kê trên khoảng 1000 nến gần nhất.
 
-Nếu bật hai tuỳ chọn trên thì không báo trong giờ cấm, và không báo từ 30 phút trước tới 15 phút sau tin mạnh. Mỗi đợt MACD cùng một phía chỉ báo **một lần**: đợt mới bắt đầu lúc đang quá mua / quá bán thì báo khi K vừa thoát ra; sau đó K vào lại vùng quá mua / quá bán rồi ra nữa thì không báo lại. Kết quả đổi về ĐỨNG NGOÀI thì không báo. Chỉ là gợi ý: tự kiểm tra trước khi vào lệnh.
+Nếu bật hai tuỳ chọn trên thì không báo trong giờ cấm, và không báo từ 30 phút trước tới 15 phút sau tin mạnh. Mỗi đợt MACD cùng một phía báo tối đa **hai lần**: một lần khi Kết quả đổi sang MUA / BÁN, một lần khi Stoch RSI vừa vượt 80 / xuống 20 cùng chiều thành **MUA MẠNH / BÁN MẠNH** (nếu hai việc xảy ra cùng nến thì chỉ một tin "Kết quả đổi sang MUA MẠNH"). K ra vào vùng nhiều lần trong cùng đợt thì không báo lại. Đợt mới bắt đầu lúc Stoch RSI đang báo mạnh ngược chiều thì báo khi K quay về giữa 20 và 80. Kết quả đổi về ĐỨNG NGOÀI thì không báo. Chỉ là gợi ý: tự kiểm tra trước khi vào lệnh.
 
 ## ⏰ Cuối tuần: nhắc hoặc tự đóng lệnh
 Vàng nghỉ từ khoảng **5h sáng thứ Bảy** tới **6h sáng thứ Hai** (giờ VN; mùa hè ở Mỹ sớm hơn 1 giờ). Chỉnh trong ⚙️ Cài đặt → 🔔 Cảnh báo → ⏰ **cuối tuần**:

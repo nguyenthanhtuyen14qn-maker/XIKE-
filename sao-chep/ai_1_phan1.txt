@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-04T14:48:54Z">
+<meta name="xike-build" content="2026-12-04T22:54:32Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <style>
@@ -357,6 +357,23 @@ body.chart-full .chart-actions { display: none; }
 .vd-hist rect.down { fill: var(--sell); opacity: .45; }
 .vd-hist rect.now { opacity: 1; }
 .vd-pow > small { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.vd-zone { position: relative; display: grid; grid-template-columns: 20fr 60fr 20fr; gap: 2px; height: 10px; margin-top: 6px; }
+.vd-zone span { border-radius: 5px; background: var(--line); }
+.vd-zone span.lo { background: var(--down-t); }
+.vd-zone span.hi { background: var(--up-t); }
+.vd-zone em { position: absolute; top: -3px; width: 6px; height: 16px; border-radius: 3px; background: var(--text); box-shadow: 0 0 0 2px var(--raised); }
+.vd-zone em.up { background: var(--buy); }
+.vd-zone em.down { background: var(--sell); }
+.vd-scale3 { display: flex; justify-content: space-between; gap: 6px; }
+.vd-scale3 span:nth-child(2), .vd-scale3 span:nth-child(3) { text-align: initial; }
+.vd-hist .z-hi { fill: var(--up-t); }
+.vd-hist .z-lo { fill: var(--down-t); }
+.vd-hist .vd-guide { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; opacity: .5; vector-effect: non-scaling-stroke; }
+.vd-hist .vd-kline { fill: none; stroke: var(--text); stroke-width: 2; stroke-linejoin: round; opacity: .85; vector-effect: non-scaling-stroke; }
+.vd-hist .vd-kring { stroke: var(--raised); stroke-width: 11; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.vd-hist .vd-kdot { stroke: var(--text); stroke-width: 7; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.vd-hist .vd-kdot.up { stroke: var(--buy); }
+.vd-hist .vd-kdot.down { stroke: var(--sell); }
 .vd-votes { margin-top: 8px; }
 .vd-vote { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); }
 .vd-vote .nm { font-size: 13.5px; font-weight: 600; min-width: 0; }
@@ -1291,6 +1308,19 @@ function macdPower(hist, i, n) {
   return { pct, dir, grow, run, age };
 }
 function powWord(p) { return p &gt;= 70 ? &#x27;mạnh&#x27; : p &gt;= 40 ? &#x27;vừa&#x27; : &#x27;yếu&#x27;; }
+/* Vùng Stoch RSI K ở nến i: hot 1 = từ 80 trở lên (lực mua mạnh), -1 = từ 20 trở xuống (lực bán mạnh), 0 = ở giữa.
+   run = số nến liền K ở vùng này tính tới nến i (1 = vừa vượt vào ở nến i). VPS tính giống (canh_bao.sr_zone). */
+function srZone(kArr, i) {
+  const z = x =&gt; (x &gt;= 80 ? 1 : x &lt;= 20 ? -1 : 0), hot = z(kArr[i]);
+  let run = 1;
+  while (i - run &gt;= 0 &amp;&amp; Number.isFinite(kArr[i - run]) &amp;&amp; z(kArr[i - run]) === hot) run++;
+  return { hot, run };
+}
+function srZoneText(sz) {
+  if (!sz.hot) return &#x27;giữa 20 và 80, chưa có tín hiệu mạnh&#x27;;
+  const up = sz.hot &gt; 0;
+  return (sz.run === 1 ? (up ? &#x27;vừa vượt lên trên 80&#x27; : &#x27;vừa xuống dưới 20&#x27;) : (up ? &#x27;trên 80&#x27; : &#x27;dưới 20&#x27;) + &#x27; được &#x27; + sz.run + &#x27; nến&#x27;) + &#x27;: lực &#x27; + (up ? &#x27;mua&#x27; : &#x27;bán&#x27;) + &#x27; mạnh&#x27;;
+}
 function powText(w) {
   if (!w) return &#x27;&#x27;;
   return (w.dir &gt; 0 ? &#x27;tăng &#x27; : &#x27;giảm &#x27;) + w.pct + &#x27;% (&#x27; + powWord(w.pct) + &#x27;)&#x27; +
