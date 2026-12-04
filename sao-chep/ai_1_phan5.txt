@@ -33,6 +33,14 @@
         <button type="button" data-color="red-up">🔴 Đỏ tăng</button>
       </div>
     </div>
+    <div class="card">
+      <h2>✨ Giao diện</h2>
+      <p class="hint">Viễn tưởng: nền xanh đen, khung và nút phát sáng như màn hình điều khiển trong phim. Thường: giao diện cũ.</p>
+      <div class="seg3 color-seg" id="skinSeg" role="radiogroup" aria-label="Kiểu giao diện">
+        <button type="button" data-skin="scifi">🛸 Viễn tưởng</button>
+        <button type="button" data-skin="classic">Thường</button>
+      </div>
+    </div>
     <div class="card" id="feed">
       <h2>Nguồn dữ liệu biểu đồ</h2>
       <p class="hint">Nến XAU/USD thật cho tab Biểu đồ và cho nút 🤖 AI.</p>
@@ -693,6 +701,17 @@ function applyColor(mode, save) {
   try { const f = fw(); if (f && typeof f.xkColorMode === "function") f.xkColorMode(mode); } catch (e) { /* khung chưa sẵn sàng */ }
 }
 applyColor(colorMode(), false);
+
+// ✨ Kiểu giao diện: "scifi" (Viễn tưởng, mặc định) hoặc "classic" (Thường). Khung biểu đồ đọc cùng khoá này lúc mở.
+const SKIN_KEY = "xike-skin-v1";
+function skinMode() { try { return localStorage.getItem(SKIN_KEY) === "classic" ? "classic" : "scifi"; } catch (e) { return "scifi"; } }
+function applySkin(mode, save) {
+  if (save) { try { localStorage.setItem(SKIN_KEY, mode); } catch (e) { /* bỏ qua */ } }
+  document.documentElement.classList.toggle("scifi", mode === "scifi");
+  for (const b of document.querySelectorAll("#skinSeg button")) b.classList.toggle("on", b.dataset.skin === mode);
+  try { const f = fw(); if (f && typeof f.xkSkin === "function") f.xkSkin(mode); } catch (e) { /* khung chưa sẵn sàng */ }
+}
+applySkin(skinMode(), false);
 
 function show(name) {
   current = name;
@@ -2518,6 +2537,7 @@ function bind() {
   $("sigClose").addEventListener("click", () => toggleSignals(false));
   $("actOrd").addEventListener("click", toggleTrade);
   for (const b of document.querySelectorAll("#colorSeg button")) b.addEventListener("click", () => applyColor(b.dataset.color, true));
+  for (const b of document.querySelectorAll("#skinSeg button")) b.addEventListener("click", () => applySkin(b.dataset.skin, true));
   $("qBuy").addEventListener("click", () => openTrade("BUY"));
   $("qSell").addEventListener("click", () => openTrade("SELL"));
   $("trClose").addEventListener("click", closeTrade);

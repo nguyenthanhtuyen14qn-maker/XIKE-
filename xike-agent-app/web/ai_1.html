@@ -2,9 +2,12 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-04T23:29:12Z">
+<meta name="xike-build" content="2026-12-04T23:32:44Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&display=swap">
+<script>try { if (localStorage.getItem("xike-skin-v1") !== "classic") document.documentElement.classList.add("scifi"); } catch (e) { document.documentElement.classList.add("scifi"); }</script>
 <style>
 :root {
   --bg: #000000;            /* đen tuyền như Mitrade */
@@ -713,6 +716,138 @@ input, textarea, select { background: var(--raised); border-color: var(--line); 
 .gd-pend { color: #fde68a; }
 .gd-link { margin-top: 6px; }
 .pos-watch .tr-line { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+/* ===================== ✨ Giao diện Viễn tưởng (HUD): bật / tắt ở Cài đặt → Dữ liệu → Giao diện ===================== */
+html.scifi {
+  --bg: #02070e;
+  --surface: #030b15;
+  --card: #06121f;
+  --raised: #0a1c2e;
+  --line: #123247;
+  --text: #e4f8ff;
+  --muted: #86a7ba;
+  --gold: #2ee6ff;            /* màu chính chuyển sang xanh neon */
+  --gold-ink: #001219;
+  --accent: #2ee6ff;
+  --info: #2ee6ff;
+  --amber: #ffc857;           /* ĐỨNG NGOÀI, cảnh báo */
+  --ok: #00f0a0;
+  --bad: #ff3d6e;
+  --up: #00f0a0;
+  --down: #ff3d6e;
+  --buy: #00f0a0;
+  --sell: #ff3d6e;
+  --up-t: rgba(0, 240, 160, .13);
+  --down-t: rgba(255, 61, 110, .13);
+  --hud: rgba(46, 230, 255, .9);        /* góc khung */
+  --hud-line: rgba(46, 230, 255, .26);  /* viền mảnh */
+  --hud-font: "Chakra Petch", "Segoe UI", Roboto, system-ui, sans-serif;
+}
+html.scifi.red-up { --up: #ff3d6e; --down: #00f0a0; --buy: #ff3d6e; --sell: #00f0a0; --up-t: rgba(255, 61, 110, .13); --down-t: rgba(0, 240, 160, .13); }
+html.scifi body {
+  background:
+    radial-gradient(120% 50% at 50% -6%, rgba(46, 230, 255, .12), transparent 60%),
+    linear-gradient(rgba(46, 230, 255, .035) 1px, transparent 1px) 0 0 / 100% 30px,
+    linear-gradient(90deg, rgba(46, 230, 255, .035) 1px, transparent 1px) 0 0 / 30px 100%,
+    var(--bg);
+}
+/* Vạch quét màn hình rất mờ và một dải sáng quét chậm từ trên xuống */
+html.scifi body::before { content: ""; position: fixed; inset: 0; z-index: 50; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(160, 240, 255, .022) 0 1px, transparent 1px 3px); }
+html.scifi body::after { content: ""; position: fixed; left: 0; right: 0; top: 0; height: 140px; z-index: 50; pointer-events: none; background: linear-gradient(180deg, transparent, rgba(46, 230, 255, .05) 50%, transparent); animation: xkScan 9s linear infinite; }
+@keyframes xkScan { from { transform: translateY(-140px); } to { transform: translateY(100vh); } }
+@media (prefers-reduced-motion: reduce) { html.scifi body::after { display: none; } }
+/* Khung có góc sáng như màn hình điều khiển */
+html.scifi .card, html.scifi .pcard, html.scifi .pos-sum, html.scifi .vd, html.scifi .bt, html.scifi .msg.ai {
+  border: 1px solid var(--hud-line);
+  border-radius: 4px;
+  background:
+    linear-gradient(var(--hud), var(--hud)) left top / 12px 2px no-repeat,
+    linear-gradient(var(--hud), var(--hud)) left top / 2px 12px no-repeat,
+    linear-gradient(var(--hud), var(--hud)) right top / 12px 2px no-repeat,
+    linear-gradient(var(--hud), var(--hud)) right top / 2px 12px no-repeat,
+    linear-gradient(var(--hud), var(--hud)) left bottom / 12px 2px no-repeat,
+    linear-gradient(var(--hud), var(--hud)) left bottom / 2px 12px no-repeat,
+    linear-gradient(var(--hud), var(--hud)) right bottom / 12px 2px no-repeat,
+    linear-gradient(var(--hud), var(--hud)) right bottom / 2px 12px no-repeat,
+    linear-gradient(180deg, rgba(9, 32, 52, .82), rgba(3, 12, 22, .92));
+  box-shadow: inset 0 0 24px rgba(46, 230, 255, .05), 0 0 18px rgba(46, 230, 255, .05);
+}
+html.scifi .card h2, html.scifi .sig-head b, html.scifi .sheet-head b, html.scifi .empty h3, html.scifi .bt-title, html.scifi .vd-top {
+  font-family: var(--hud-font); letter-spacing: .04em;
+}
+html.scifi .card h2 { font-weight: 600; color: #c4f5ff; text-shadow: 0 0 10px rgba(46, 230, 255, .35); }
+html.scifi .hint { color: var(--muted); }
+html.scifi .login, html.scifi .acct-br-row, html.scifi .acct-grid > div, html.scifi .acct-pos-row, html.scifi .news-row, html.scifi .sql, html.scifi .upd-list li, html.scifi .mini {
+  background: rgba(8, 26, 44, .7); border: 1px solid var(--hud-line); border-radius: 4px;
+}
+/* Nút, ô nhập */
+html.scifi .btn, html.scifi .tool { border: 1px solid var(--hud-line); border-radius: 4px; background: rgba(10, 30, 50, .75); }
+html.scifi .btn.gold, html.scifi .pcard .pos-acts button.arm {
+  border: 1px solid var(--accent); border-radius: 4px; color: #e9fcff; font-family: var(--hud-font); letter-spacing: .03em;
+  background: linear-gradient(180deg, rgba(46, 230, 255, .34), rgba(46, 230, 255, .12));
+  text-shadow: 0 0 8px rgba(46, 230, 255, .8);
+  box-shadow: 0 0 16px rgba(46, 230, 255, .28), inset 0 0 12px rgba(46, 230, 255, .18);
+}
+html.scifi input, html.scifi textarea, html.scifi select { background: rgba(2, 10, 18, .85); border: 1px solid var(--hud-line); border-radius: 4px; }
+html.scifi input:focus, html.scifi textarea:focus, html.scifi select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 0 12px rgba(46, 230, 255, .35); }
+html.scifi input[type="checkbox"], html.scifi input[type="radio"] { accent-color: var(--accent); }
+html.scifi .seg3 { border-radius: 4px; background: rgba(2, 10, 18, .85); border: 1px solid var(--hud-line); }
+html.scifi .seg3 button { border-radius: 3px; }
+html.scifi .seg3 button.on { background: rgba(46, 230, 255, .16); color: var(--accent); box-shadow: inset 0 0 0 1px rgba(46, 230, 255, .6), 0 0 12px rgba(46, 230, 255, .2); }
+/* Thanh điều hướng dưới */
+html.scifi .nav.tabbar { background: linear-gradient(180deg, rgba(4, 16, 28, .96), rgba(2, 7, 14, .98)); border-top: 1px solid rgba(46, 230, 255, .4); box-shadow: 0 -8px 24px rgba(46, 230, 255, .07); }
+html.scifi .nav.tabbar button { position: relative; font-family: var(--hud-font); letter-spacing: .03em; }
+html.scifi .nav.tabbar button.on { color: var(--accent); text-shadow: 0 0 8px rgba(46, 230, 255, .7); }
+html.scifi .nav.tabbar button.on svg { filter: drop-shadow(0 0 5px rgba(46, 230, 255, .85)); }
+html.scifi .nav.tabbar button.on::before { content: ""; position: absolute; top: -2px; left: 26%; right: 26%; height: 2px; border-radius: 2px; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+/* Cài đặt: hàng chip */
+html.scifi #view-settings .chart-actions.set-tabs { background: rgba(2, 7, 14, .82); border-bottom-color: var(--hud-line); }
+html.scifi #view-settings .set-tabs button { border: 1px solid var(--hud-line); border-radius: 4px; background: rgba(8, 26, 44, .7); font-family: var(--hud-font); letter-spacing: .02em; }
+html.scifi #view-settings .set-tabs button.on { background: rgba(46, 230, 255, .16); color: var(--accent); border-color: var(--accent); box-shadow: 0 0 12px rgba(46, 230, 255, .3); }
+/* Biểu đồ: hàng nút Bán / Mua phát sáng */
+html.scifi .chart-stage, html.scifi .xau-frame { background: var(--bg); }
+html.scifi .chart-actions.trade-bar { background: rgba(3, 11, 21, .96); border-top: 1px solid var(--hud-line); }
+html.scifi .trade-bar .q, html.scifi .tr-confirm { border: 1px solid currentColor; border-radius: 4px; font-family: var(--hud-font); }
+html.scifi .trade-bar .q b, html.scifi .tr-confirm b { text-transform: uppercase; letter-spacing: .1em; text-shadow: 0 0 10px currentColor; }
+html.scifi .trade-bar .q small, html.scifi .tr-confirm small { color: #e4f8ff; }
+html.scifi .trade-bar .q.buy, html.scifi #ordBuy.tr-confirm {
+  color: var(--buy);
+  background: linear-gradient(180deg, rgba(0, 240, 160, .26), rgba(0, 240, 160, .08));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--buy) 26%, transparent), color-mix(in srgb, var(--buy) 7%, transparent));
+  box-shadow: 0 0 18px color-mix(in srgb, var(--buy) 30%, transparent), inset 0 0 14px color-mix(in srgb, var(--buy) 20%, transparent);
+}
+html.scifi .trade-bar .q.sell, html.scifi #ordSell.tr-confirm {
+  color: var(--sell);
+  background: linear-gradient(180deg, rgba(255, 61, 110, .26), rgba(255, 61, 110, .08));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--sell) 26%, transparent), color-mix(in srgb, var(--sell) 7%, transparent));
+  box-shadow: 0 0 18px color-mix(in srgb, var(--sell) 30%, transparent), inset 0 0 14px color-mix(in srgb, var(--sell) 20%, transparent);
+}
+html.scifi .trade-bar .ic { font-family: var(--hud-font); }
+html.scifi .trade.sheet, html.scifi .sheet-head { background: #04101c; }
+html.scifi .trade.sheet { border-top: 1px solid var(--accent); box-shadow: 0 -10px 30px rgba(46, 230, 255, .14); border-radius: 6px 6px 0 0; }
+/* Bảng Chỉ báo XIKE và thẻ Kết quả */
+html.scifi .sig-sheet { background: rgba(3, 11, 21, .97); border-top: 1px solid var(--accent); border-radius: 6px 6px 0 0; box-shadow: 0 -10px 30px rgba(46, 230, 255, .14); }
+html.scifi .sig-head b { color: var(--accent); text-shadow: 0 0 8px rgba(46, 230, 255, .6); }
+html.scifi .sig-tfs button, html.scifi .vd-chips button { border-radius: 4px; font-family: var(--hud-font); }
+html.scifi .vd { --hud: var(--muted); }
+html.scifi .vd.buy { --hud: var(--buy); border-color: color-mix(in srgb, var(--buy) 45%, transparent); box-shadow: inset 0 0 30px color-mix(in srgb, var(--buy) 9%, transparent), 0 0 22px color-mix(in srgb, var(--buy) 13%, transparent); }
+html.scifi .vd.sell { --hud: var(--sell); border-color: color-mix(in srgb, var(--sell) 45%, transparent); box-shadow: inset 0 0 30px color-mix(in srgb, var(--sell) 9%, transparent), 0 0 22px color-mix(in srgb, var(--sell) 13%, transparent); }
+html.scifi .vd.wait { --hud: var(--amber); border-color: rgba(255, 200, 87, .4); }
+html.scifi .vd-act { font-family: var(--hud-font); font-weight: 700; letter-spacing: .05em; text-shadow: 0 0 16px currentColor; }
+html.scifi .vd.wait .vd-act { color: var(--amber); }
+html.scifi .vd-pow, html.scifi .vd-srsi, html.scifi .vd-plan { border-radius: 4px; }
+/* Vị thế */
+html.scifi #view-pos .pos-top { background: rgba(2, 7, 14, .82); }
+html.scifi .pos-sum .big b, html.scifi .pc-pl, html.scifi .trade-bar .q small { font-family: var(--hud-font); letter-spacing: .02em; }
+html.scifi .pos-sum .big b { text-shadow: 0 0 14px rgba(46, 230, 255, .35); }
+html.scifi .ul-tabs button { font-family: var(--hud-font); letter-spacing: .03em; }
+html.scifi .ul-tabs button.on { text-shadow: 0 0 8px rgba(46, 230, 255, .6); }
+html.scifi .ul-tabs button.on::after { height: 2px; box-shadow: 0 0 10px var(--accent); }
+html.scifi .pc-side, html.scifi .pcard .pos-acts button, html.scifi .pcard .pos-watch { border-radius: 4px; }
+html.scifi .pcard.pend .pc-side { background: rgba(46, 230, 255, .14); }
+/* Trò chuyện AI */
+html.scifi .msg.me { background: rgba(46, 230, 255, .1); border: 1px solid rgba(46, 230, 255, .3); border-radius: 4px; }
+html.scifi .composer { background: rgba(3, 11, 21, .96); border-top: 1px solid var(--hud-line); }
+html.scifi .composer-hint { color: #9eefff; }
 </style>
 </head>
 <body>
@@ -756,8 +891,9 @@ input, textarea, select { background: var(--raised); border-color: var(--line); 
 &lt;meta charset=&quot;utf-8&quot;&gt;
 &lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;
 &lt;title&gt;XAUUSD Chart&lt;/title&gt;
+&lt;script&gt;try { if (localStorage.getItem(&quot;xike-skin-v1&quot;) !== &quot;classic&quot;) document.documentElement.classList.add(&quot;scifi&quot;); } catch (e) { document.documentElement.classList.add(&quot;scifi&quot;); }&lt;/script&gt;
 &lt;link rel=&quot;preconnect&quot; href=&quot;https://fonts.gstatic.com&quot; crossorigin&gt;
-&lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&amp;family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap&quot;&gt;
+&lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&amp;family=Barlow+Condensed:wght@600;700&amp;family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap&quot;&gt;
 &lt;style&gt;
 /* Terminal giao dịch toàn màn hình: một biểu đồ nến, số giá lớn là thứ duy nhất nổi bật.
    Chỉ báo chọn ở bảng dưới, kiểu Trung tâm phân tích của TradingView. */
@@ -989,6 +1125,33 @@ body.drawing #legend [data-uid] { pointer-events: none; cursor: default; }
 .pos-cf button { flex: 1; min-height: 40px; border-radius: 10px; border: 1px solid #2a2a31; background: #1f1f25; color: #fff; font: 700 14px var(--f-ui); }
 .pos-cf button.ok { background: var(--accent); border-color: var(--accent); color: #111; }
 .pos-cf button:disabled { opacity: .6; }
+/* ===== ✨ Giao diện Viễn tưởng (HUD), theo Cài đặt → Dữ liệu → Giao diện của app ===== */
+html.scifi { --bg: #02070e; --panel: #02070e; --line: #11303f; --text: #d6f4ff; --muted: #6f95a8; --accent: #2ee6ff; --hud: rgba(46, 230, 255, .75); }
+html.scifi .topbar { background: linear-gradient(180deg, rgba(46, 230, 255, .08), rgba(46, 230, 255, 0)) var(--panel) !important; border-bottom-color: rgba(46, 230, 255, .3); }
+html.scifi .toolbar { border-bottom-color: rgba(46, 230, 255, .2); }
+html.scifi .symbol { font-family: &quot;Chakra Petch&quot;, var(--f-tv) !important; letter-spacing: .08em !important; }
+html.scifi .symbol small { font-family: var(--f-tv) !important; letter-spacing: .02em !important; }
+html.scifi #px { font-family: &quot;Chakra Petch&quot;, var(--f-tv) !important; font-weight: 700 !important; text-shadow: 0 0 14px currentColor; }
+html.scifi .toolbar button, html.scifi .dtb button { color: #bfe9f7; }
+html.scifi .toolbar button:hover, html.scifi .dtb button:hover { background: rgba(46, 230, 255, .1); }
+html.scifi .toolbar button.on, html.scifi .dtb button.on { background: rgba(46, 230, 255, .14) !important; color: #2ee6ff !important; box-shadow: inset 0 0 0 1px rgba(46, 230, 255, .45); }
+html.scifi .toolbar .seg button.on { background: rgba(46, 230, 255, .16) !important; color: #e4f8ff !important; box-shadow: 0 0 10px rgba(46, 230, 255, .35), inset 0 0 0 1px rgba(46, 230, 255, .5); }
+html.scifi .toolbar .badge { background: #2ee6ff; color: #001219; }
+html.scifi .dtb { border-right-color: rgba(46, 230, 255, .22); }
+html.scifi .statusline { border-top-color: rgba(46, 230, 255, .2); }
+html.scifi #legend .lg-tog, html.scifi #legend .lg-max { background: rgba(2, 12, 22, .78); border-color: rgba(46, 230, 255, .4); color: #bfe9f7; }
+html.scifi .sheet { border-top: 1px solid rgba(46, 230, 255, .6); border-radius: 6px 6px 0 0; box-shadow: 0 -10px 30px rgba(46, 230, 255, .14); }
+html.scifi .sheet-head h2 { font-family: &quot;Chakra Petch&quot;, var(--f-display); color: #c4f5ff; }
+/* Góc sáng quanh khung biểu đồ */
+html.scifi #plot::after { content: &quot;&quot;; position: absolute; inset: 2px; z-index: 2; pointer-events: none; background:
+    linear-gradient(var(--hud), var(--hud)) left top / 10px 2px no-repeat,
+    linear-gradient(var(--hud), var(--hud)) left top / 2px 10px no-repeat,
+    linear-gradient(var(--hud), var(--hud)) right top / 10px 2px no-repeat,
+    linear-gradient(var(--hud), var(--hud)) right top / 2px 10px no-repeat,
+    linear-gradient(var(--hud), var(--hud)) left bottom / 10px 2px no-repeat,
+    linear-gradient(var(--hud), var(--hud)) left bottom / 2px 10px no-repeat,
+    linear-gradient(var(--hud), var(--hud)) right bottom / 10px 2px no-repeat,
+    linear-gradient(var(--hud), var(--hud)) right bottom / 2px 10px no-repeat; }
 &lt;/style&gt;
 &lt;script&gt;window.XiKeLive = true;&lt;/script&gt;
 &lt;/head&gt;
@@ -2058,11 +2221,38 @@ const COLOR_SETS = {
   &#x27;green-up&#x27;: { up: &#x27;#089981&#x27;, down: &#x27;#f23645&#x27;, zoneUp: &#x27;rgba(8,153,129,0.14)&#x27;, zoneDn: &#x27;rgba(242,54,69,0.14)&#x27;,
     volUp: &#x27;rgba(8,153,129,0.45)&#x27;, volDn: &#x27;rgba(242,54,69,0.45)&#x27;, histUp: &#x27;#26a69a&#x27;, histDn: &#x27;#ff5252&#x27; }
 };
-function xkColorMode(mode) {
-  if (!COLOR_SETS[mode]) mode = &#x27;green-up&#x27;;
-  Object.assign(COL, COLOR_SETS[mode]);
+// ✨ Giao diện Viễn tưởng: lưới và con trỏ xanh neon, nến neon (theo kiểu màu tăng / giảm đang chọn)
+const SKIN_COL = { grid: &#x27;rgba(46,230,255,0.22)&#x27;, cross: &#x27;#2ee6ff&#x27;, box: &#x27;#0b3a52&#x27;, axis: &#x27;#8fd8ee&#x27;, border: &#x27;rgba(46,230,255,0.4)&#x27;, hline: &#x27;#2ee6ff&#x27;, fan: &#x27;#7fb8cc&#x27; };
+const NEON_SETS = {
+  &#x27;green-up&#x27;: { up: &#x27;#00f0a0&#x27;, down: &#x27;#ff3d6e&#x27;, zoneUp: &#x27;rgba(0,240,160,0.13)&#x27;, zoneDn: &#x27;rgba(255,61,110,0.13)&#x27;,
+    volUp: &#x27;rgba(0,240,160,0.4)&#x27;, volDn: &#x27;rgba(255,61,110,0.4)&#x27;, histUp: &#x27;#00d99a&#x27;, histDn: &#x27;#ff5a82&#x27; },
+  &#x27;red-up&#x27;: { up: &#x27;#ff3d6e&#x27;, down: &#x27;#00f0a0&#x27;, zoneUp: &#x27;rgba(255,61,110,0.13)&#x27;, zoneDn: &#x27;rgba(0,240,160,0.13)&#x27;,
+    volUp: &#x27;rgba(255,61,110,0.4)&#x27;, volDn: &#x27;rgba(0,240,160,0.4)&#x27;, histUp: &#x27;#ff5a82&#x27;, histDn: &#x27;#00d99a&#x27; }
+};
+const COL_BASE = Object.assign({}, COL);
+let CMODE = &#x27;green-up&#x27;, SKIN = &#x27;classic&#x27;;
+function applyCol() {
+  Object.assign(COL, COL_BASE);
+  readTokens();                                     // màu nền, đường, chữ theo CSS của kiểu giao diện
+  if (SKIN === &#x27;scifi&#x27;) Object.assign(COL, SKIN_COL);
+  Object.assign(COL, (SKIN === &#x27;scifi&#x27; ? NEON_SETS : COLOR_SETS)[CMODE]);
   document.documentElement.style.setProperty(&#x27;--up&#x27;, COL.up);
   document.documentElement.style.setProperty(&#x27;--down&#x27;, COL.down);
+}
+function xkSkin(mode) {
+  SKIN = mode === &#x27;classic&#x27; ? &#x27;classic&#x27; : &#x27;scifi&#x27;;
+  document.documentElement.classList.toggle(&#x27;scifi&#x27;, SKIN === &#x27;scifi&#x27;);
+  applyCol();
+  cache = {};
+  if (typeof indsVer !== &#x27;undefined&#x27;) indsVer += 1;
+  legendKey = &#x27;&#x27;;
+  if (hasData) updateInfo();
+  schedule();
+}
+function xkColorMode(mode) {
+  if (!COLOR_SETS[mode]) mode = &#x27;green-up&#x27;;
+  CMODE = mode;
+  applyCol();
   cache = {};
   if (typeof indsVer !== &#x27;undefined&#x27;) indsVer += 1;
   legendKey = &#x27;&#x27;;
@@ -7794,6 +7984,8 @@ function start(st) {
   statusEl = $(&#x27;status&#x27;);
   DPR = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
   readTokens();
+  try { SKIN = localStorage.getItem(&#x27;xike-skin-v1&#x27;) === &#x27;classic&#x27; ? &#x27;classic&#x27; : &#x27;scifi&#x27;; } catch (err) { SKIN = &#x27;scifi&#x27;; }
+  document.documentElement.classList.toggle(&#x27;scifi&#x27;, SKIN === &#x27;scifi&#x27;);
   try { xkColorMode(localStorage.getItem(&#x27;xike-color-v1&#x27;) === &#x27;red-up&#x27; ? &#x27;red-up&#x27; : &#x27;green-up&#x27;); } catch (err) { xkColorMode(&#x27;green-up&#x27;); }
   blockPat = makeHatch();
   applyState(st || {});
@@ -8107,6 +8299,14 @@ else xkBoot();
       <div class="seg3 color-seg" id="colorSeg" role="radiogroup" aria-label="Màu tăng giảm">
         <button type="button" data-color="green-up">🟢 Xanh tăng · đỏ giảm</button>
         <button type="button" data-color="red-up">🔴 Đỏ tăng</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>✨ Giao diện</h2>
+      <p class="hint">Viễn tưởng: nền xanh đen, khung và nút phát sáng như màn hình điều khiển trong phim. Thường: giao diện cũ.</p>
+      <div class="seg3 color-seg" id="skinSeg" role="radiogroup" aria-label="Kiểu giao diện">
+        <button type="button" data-skin="scifi">🛸 Viễn tưởng</button>
+        <button type="button" data-skin="classic">Thường</button>
       </div>
     </div>
     <div class="card" id="feed">
@@ -8769,6 +8969,17 @@ function applyColor(mode, save) {
   try { const f = fw(); if (f && typeof f.xkColorMode === "function") f.xkColorMode(mode); } catch (e) { /* khung chưa sẵn sàng */ }
 }
 applyColor(colorMode(), false);
+
+// ✨ Kiểu giao diện: "scifi" (Viễn tưởng, mặc định) hoặc "classic" (Thường). Khung biểu đồ đọc cùng khoá này lúc mở.
+const SKIN_KEY = "xike-skin-v1";
+function skinMode() { try { return localStorage.getItem(SKIN_KEY) === "classic" ? "classic" : "scifi"; } catch (e) { return "scifi"; } }
+function applySkin(mode, save) {
+  if (save) { try { localStorage.setItem(SKIN_KEY, mode); } catch (e) { /* bỏ qua */ } }
+  document.documentElement.classList.toggle("scifi", mode === "scifi");
+  for (const b of document.querySelectorAll("#skinSeg button")) b.classList.toggle("on", b.dataset.skin === mode);
+  try { const f = fw(); if (f && typeof f.xkSkin === "function") f.xkSkin(mode); } catch (e) { /* khung chưa sẵn sàng */ }
+}
+applySkin(skinMode(), false);
 
 function show(name) {
   current = name;
@@ -10594,6 +10805,7 @@ function bind() {
   $("sigClose").addEventListener("click", () => toggleSignals(false));
   $("actOrd").addEventListener("click", toggleTrade);
   for (const b of document.querySelectorAll("#colorSeg button")) b.addEventListener("click", () => applyColor(b.dataset.color, true));
+  for (const b of document.querySelectorAll("#skinSeg button")) b.addEventListener("click", () => applySkin(b.dataset.skin, true));
   $("qBuy").addEventListener("click", () => openTrade("BUY"));
   $("qSell").addEventListener("click", () => openTrade("SELL"));
   $("trClose").addEventListener("click", closeTrade);
