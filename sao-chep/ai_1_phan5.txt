@@ -1,5 +1,3 @@
-
-
 <!-- VỊ THẾ: lệnh đang mở, lệnh chờ, lịch sử (kiểu Mitrade) -->
 <section id="view-pos" class="view">
   <div class="pos-top">
@@ -518,7 +516,7 @@ window.__resolve = function (id, raw) {
 const ANALYZE_PROMPT = [
   "Phân tích ảnh biểu đồ XAUUSD này theo đúng các quy tắc tôi đã dạy. Trả lời theo thứ tự:",
   "1. Khung thời gian và giá hiện tại đọc được trên ảnh.",
-  "2. Xu hướng chính theo MACD (MACD trên đường tín hiệu là tăng, dưới là giảm). TRIX để xác nhận: cùng chiều MACD thì mạnh hơn, ngược chiều thì yếu hơn. Stoch RSI để xem quá mua (từ 80) / quá bán (từ 20 trở xuống): tăng mà quá mua, giảm mà quá bán thì không đuổi giá. Ghi giá trị đọc được, không đoán.",
+  "2. Xu hướng chính theo MACD (MACD trên đường tín hiệu là tăng, dưới là giảm). TRIX để xác nhận: cùng chiều MACD thì mạnh hơn, ngược chiều thì yếu hơn. Sức mạnh xu hướng theo cột MACD (Hist): cột hiện tại cao hơn bao nhiêu % số cột trong 200 nến gần nhất, từ 70% là mạnh, dưới 40% là yếu; cột cao dần là đang mạnh lên, thấp dần là đang yếu đi. Ghi % này. Stoch RSI để xem quá mua (từ 80) / quá bán (từ 20 trở xuống): tăng mà quá mua, giảm mà quá bán thì không đuổi giá. Ghi giá trị đọc được, không đoán.",
   "3. Tín hiệu theo quy tắc: đã có hay chưa, thuộc quy tắc nào, còn thiếu điều kiện gì.",
   "4. Kế hoạch: BUY, SELL hoặc ĐỨNG NGOÀI. Nếu vào lệnh thì ghi vùng entry, SL, TP1, TP2, TP3, mỗi mức ghi khoảng cách bằng giá và pip (10 giá = 100 pip).",
   "5. Điều kiện huỷ kế hoạch.",
@@ -541,7 +539,7 @@ const ANALYZE_PROMPT = [
 const LIVE_PROMPT = [
   "Phân tích XAUUSD từ dữ liệu nến và chỉ báo dưới đây (số đã tính sẵn từ giá thật), theo đúng các quy tắc tôi đã dạy. Trả lời theo thứ tự:",
   "1. Khung thời gian và giá hiện tại.",
-  "2. Xu hướng chính theo MACD (MACD trên đường tín hiệu là tăng, dưới là giảm). TRIX để xác nhận: cùng chiều MACD thì mạnh hơn, ngược chiều thì yếu hơn. Stoch RSI để xem quá mua (từ 80) / quá bán (từ 20 trở xuống): tăng mà quá mua, giảm mà quá bán thì không đuổi giá. Ghi giá trị trong dữ liệu.",
+  "2. Xu hướng chính theo MACD (MACD trên đường tín hiệu là tăng, dưới là giảm). TRIX để xác nhận: cùng chiều MACD thì mạnh hơn, ngược chiều thì yếu hơn. Sức mạnh xu hướng theo cột MACD (Hist): cột hiện tại cao hơn bao nhiêu % số cột trong 200 nến gần nhất, từ 70% là mạnh, dưới 40% là yếu; cột cao dần là đang mạnh lên, thấp dần là đang yếu đi. Ghi % này. Stoch RSI để xem quá mua (từ 80) / quá bán (từ 20 trở xuống): tăng mà quá mua, giảm mà quá bán thì không đuổi giá. Ghi giá trị trong dữ liệu.",
   "3. Tín hiệu theo quy tắc: đã có hay chưa, thuộc quy tắc nào, còn thiếu điều kiện gì.",
   "4. Kế hoạch: BUY, SELL hoặc ĐỨNG NGOÀI. Nếu vào lệnh thì ghi vùng entry, SL, TP1, TP2, TP3, mỗi mức ghi khoảng cách bằng giá và pip (10 giá = 100 pip).",
   "5. Điều kiện huỷ kế hoạch.",
@@ -1210,6 +1208,60 @@ function renderSignals() {
   }
 }
 // Phần KẾT QUẢ ở đầu bảng Chỉ báo XIKE: MUA / BÁN / ĐỨNG NGOÀI, lý do từng chỉ báo, gợi ý SL / TP
+// Sức mạnh xu hướng theo cột MACD: số %, thanh đo (vạch ở 40% và 70%) và 40 cột MACD gần nhất, cột vừa đóng tô đậm
+function powerBox(w, el) {
+  const up = w.dir > 0, box = el("div", "vd-pow");
+  const head = el("div", "vd-pow-h");
+  head.appendChild(el("span", "", "Sức mạnh xu hướng · cột MACD"));
+  const num = el("b", "vd-pow-n");
+  num.append(el("i", up ? "up" : "down", up ? "Tăng" : "Giảm"), document.createTextNode(w.pct + "%"));
+  head.appendChild(num);
+  box.appendChild(head);
+  const bar = el("div", "vd-meter");
+  bar.setAttribute("role", "meter");
+  bar.setAttribute("aria-valuemin", "0");
+  bar.setAttribute("aria-valuemax", "100");
+  bar.setAttribute("aria-valuenow", String(w.pct));
+  bar.setAttribute("aria-label", "Sức mạnh xu hướng " + (up ? "tăng " : "giảm ") + w.pct + "%");
+  const fill = el("span", up ? "up" : "down");
+  fill.style.width = Math.max(2, Math.min(100, w.pct)) + "%";
+  bar.appendChild(fill);
+  for (const x of [40, 70]) { const tk = el("em"); tk.style.left = "calc(" + x + "% - 1px)"; bar.appendChild(tk); }
+  box.appendChild(bar);
+  const sc = el("div", "vd-scale");
+  sc.append(el("span", w.pct < 40 ? "on" : "", "Yếu"), el("span", w.pct >= 40 && w.pct < 70 ? "on" : "", "Vừa"), el("span", w.pct >= 70 ? "on" : "", "Mạnh"));
+  box.appendChild(sc);
+  const hs = (w.hist || []).filter(Number.isFinite);
+  if (hs.length >= 5) {
+    const NS = "http://www.w3.org/2000/svg", n = w.hist.length, W = 200, H = 36, mid = H / 2, bw = W / n;
+    const top = Math.max(...hs.map(Math.abs)) || 1;
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.setAttribute("aria-hidden", "true");
+    const base = document.createElementNS(NS, "line");
+    base.setAttribute("x1", "0"); base.setAttribute("x2", String(W)); base.setAttribute("y1", String(mid)); base.setAttribute("y2", String(mid));
+    base.setAttribute("class", "vd-base");
+    svg.appendChild(base);
+    w.hist.forEach((h, j) => {
+      if (!Number.isFinite(h) || h === 0) return;
+      const r = document.createElementNS(NS, "rect"), ht = Math.max(0.8, Math.abs(h) / top * (mid - 1));
+      r.setAttribute("x", (j * bw + bw * 0.15).toFixed(2));
+      r.setAttribute("width", (bw * 0.7).toFixed(2));
+      r.setAttribute("y", (h > 0 ? mid - ht : mid).toFixed(2));
+      r.setAttribute("height", ht.toFixed(2));
+      r.setAttribute("class", (h > 0 ? "up" : "down") + (j === n - 1 ? " now" : ""));
+      svg.appendChild(r);
+    });
+    const hb = el("div", "vd-hist");
+    hb.appendChild(svg);
+    box.appendChild(hb);
+  }
+  const how = w.grow ? (w.run > 1 ? "cột " + (w.grow > 0 ? "cao" : "thấp") + " dần " + w.run + " nến liền" : "cột " + (w.grow > 0 ? "cao" : "thấp") + " hơn cột trước") +
+    (w.grow > 0 ? ", xu hướng đang mạnh lên" : ", xu hướng đang yếu đi") : w.age === 1 ? "MACD vừa cắt đường tín hiệu" : "cột bằng cột trước";
+  box.appendChild(el("small", "", "Cột MACD vừa đóng cao hơn " + w.pct + "% số cột trong 200 nến gần nhất · " + how + " · MACD ở " + (up ? "trên" : "dưới") + " đường tín hiệu " + w.age + " nến."));
+  return box;
+}
 function verdictCard(v) {
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
   const kind = v.final === "BUY" ? "buy" : v.final === "SELL" ? "sell" : "wait";
@@ -1218,7 +1270,7 @@ function verdictCard(v) {
   top.append(el("span", "", "Kết quả " + v.tf), el("small", "", "nến đóng " + v.at));
   card.appendChild(top);
   card.appendChild(el("div", "vd-act", kind === "buy" ? "MUA" : kind === "sell" ? "BÁN" : "ĐỨNG NGOÀI"));
-  card.appendChild(el("div", "vd-sub", "Xu hướng (MACD): " + (v.trend > 0 ? "tăng" : v.trend < 0 ? "giảm" : "chưa rõ") + ("trix" in v ? (v.trix === v.trend ? " · TRIX cùng chiều" : " · TRIX ngược chiều") : "") +
+  card.appendChild(el("div", "vd-sub", "Xu hướng (MACD): " + (v.trend > 0 ? "tăng" : v.trend < 0 ? "giảm" : "chưa rõ") + (v.power ? " " + v.power.pct + "%" : "") + ("trix" in v ? (v.trix === v.trend ? " · TRIX cùng chiều" : " · TRIX ngược chiều") : "") +
     (v.k >= 80 ? " · Stoch RSI quá mua" : v.k <= 20 ? " · Stoch RSI quá bán" : "") +
     (kind === "wait" && v.lean ? " · chỉ báo đã đủ, đứng ngoài vì giờ cấm / tin" : "")));
   if (v.stand.length) {
@@ -1226,6 +1278,7 @@ function verdictCard(v) {
     for (const t of v.stand) ul.appendChild(el("li", "", t));
     card.appendChild(ul);
   }
+  if (v.power) card.appendChild(powerBox(v.power, el));
   const vt = el("div", "vd-votes");
   for (const x of v.votes) {
     const r = el("div", "vd-vote");

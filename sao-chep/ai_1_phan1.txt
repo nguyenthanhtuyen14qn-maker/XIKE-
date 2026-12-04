@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-04T14:31:14Z">
+<meta name="xike-build" content="2026-12-04T14:48:54Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <style>
@@ -337,6 +337,26 @@ body.chart-full .chart-actions { display: none; }
 .vd ul { margin: 8px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.5; }
 .vd-why li { color: var(--text); }
 .vd-notes li { color: #ffb020; }
+.vd-pow { margin-top: 8px; padding: 10px; border-radius: 10px; background: var(--raised); }
+.vd-pow-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.vd-pow-n { color: var(--text); font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vd-pow-n i { margin-right: 6px; font-size: 13px; font-style: normal; font-weight: 700; }
+.vd-pow-n i.up { color: var(--buy); }
+.vd-pow-n i.down { color: var(--sell); }
+.vd-meter { position: relative; height: 10px; margin-top: 6px; border-radius: 5px; background: var(--line); overflow: hidden; }
+.vd-meter span { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; background: var(--buy); }
+.vd-meter span.down { background: var(--sell); }
+.vd-meter em { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--raised); }
+.vd-scale { display: grid; grid-template-columns: 40fr 30fr 30fr; margin-top: 3px; color: var(--muted); font-size: 11px; }
+.vd-scale span:nth-child(2) { text-align: center; }
+.vd-scale span:nth-child(3) { text-align: right; }
+.vd-scale span.on { color: var(--text); font-weight: 700; }
+.vd-hist svg { display: block; width: 100%; height: 36px; margin-top: 8px; }
+.vd-hist .vd-base { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.vd-hist rect.up { fill: var(--buy); opacity: .45; }
+.vd-hist rect.down { fill: var(--sell); opacity: .45; }
+.vd-hist rect.now { opacity: 1; }
+.vd-pow > small { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; line-height: 1.45; }
 .vd-votes { margin-top: 8px; }
 .vd-vote { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); }
 .vd-vote .nm { font-size: 13.5px; font-weight: 600; min-width: 0; }
@@ -1236,6 +1256,50 @@ function macdLineArr(c, f, s) {
   for (let i = 0; i &lt; N; i++) if (Number.isFinite(fast[i]) &amp;&amp; Number.isFinite(slow[i])) m[i] = fast[i] - slow[i];
   return m;
 }
+/* Sức mạnh xu hướng theo cột MACD (hist = MACD − đường tín hiệu).
+   pct: cột ở nến i cao hơn hoặc bằng bao nhiêu % số cột (so độ cao, không kể màu) trong n nến gần nhất.
+   grow 1 = cột cao dần (mạnh lên), -1 = thấp dần (yếu đi), 0 = vừa cắt hoặc bằng cột trước; run = số nến liền cao dần / thấp dần;
+   age = số nến MACD đã ở phía này. Hướng giống Kết quả: hist &gt; 0 là tăng, còn lại là giảm. VPS tính y hệt (canh_bao.macd_power). */
+const MACD_PCT_N = 200;
+function macdPower(hist, i, n) {
+  n = n || MACD_PCT_N;
+  if (!(i &gt;= 1) || i &gt;= hist.length || !Number.isFinite(hist[i])) return null;
+  const h = hist[i], a = Math.abs(h), dir = h &gt; 0 ? 1 : -1, side = x =&gt; (x &gt; 0 ? 1 : -1);
+  let tot = 0, le = 0;
+  for (let j = Math.max(0, i - n + 1); j &lt;= i; j++) {
+    const v = hist[j];
+    if (!Number.isFinite(v)) continue;
+    tot++;
+    if (Math.abs(v) &lt;= a) le++;
+  }
+  if (tot &lt; 20) return null;
+  const pct = Math.floor(100 * le / tot + 0.5);
+  let age = 1;
+  while (i - age &gt;= 0 &amp;&amp; Number.isFinite(hist[i - age]) &amp;&amp; side(hist[i - age]) === dir) age++;
+  let grow = 0, run = 0;
+  if (age &gt; 1) {
+    const p = Math.abs(hist[i - 1]);
+    grow = a &gt; p ? 1 : a &lt; p ? -1 : 0;
+    if (grow) {
+      run = 1;
+      while (run &lt; age - 1) {
+        const x = Math.abs(hist[i - run]), y = Math.abs(hist[i - run - 1]);
+        if (grow &gt; 0 ? x &gt; y : x &lt; y) run++; else break;
+      }
+    }
+  }
+  return { pct, dir, grow, run, age };
+}
+function powWord(p) { return p &gt;= 70 ? &#x27;mạnh&#x27; : p &gt;= 40 ? &#x27;vừa&#x27; : &#x27;yếu&#x27;; }
+function powText(w) {
+  if (!w) return &#x27;&#x27;;
+  return (w.dir &gt; 0 ? &#x27;tăng &#x27; : &#x27;giảm &#x27;) + w.pct + &#x27;% (&#x27; + powWord(w.pct) + &#x27;)&#x27; +
+    (w.grow ? &#x27;, &#x27; + growText(w) : w.age === 1 ? &#x27;, vừa cắt&#x27; : &#x27;&#x27;);
+}
+function growText(w) {
+  const hi = w.grow &gt; 0;
+  return w.run &gt; 1 ? &#x27;cột &#x27; + (hi ? &#x27;cao&#x27; : &#x27;thấp&#x27;) + &#x27; dần &#x27; + w.run + &#x27; nến liền&#x27; : &#x27;cột &#x27; + (hi ? &#x27;cao&#x27; : &#x27;thấp&#x27;) + &#x27; hơn cột trước&#x27;;
+}
 
 // Nhãn tín hiệu của EMA 34/80 theo script XÌ KE V8, tính trên nến đã đóng:
 // cắt EMA có lọc MACD (BUY, SELL) và hồi về vùng EMA sau nb nến (BUY P, SELL P).
@@ -1742,7 +1806,7 @@ const IND_ALL = [
   },
   {
     id: &#x27;macd&#x27;, name: &#x27;MACD&#x27;, code: &#x27;MACD&#x27;, group: &#x27;osc&#x27;, pane: true, color: PAL.blue, dec: 3,
-    desc: &#x27;Hiệu của hai EMA, đường tín hiệu và histogram. Nút BUY/SELL: nhãn khi MACD cắt lên / xuống đường tín hiệu.&#x27;,
+    desc: &#x27;Hiệu của hai EMA, đường tín hiệu và histogram. Chú thích có % sức mạnh xu hướng: cột hiện tại cao hơn bao nhiêu % số cột trong 200 nến gần nhất. Nút BUY/SELL: nhãn khi MACD cắt lên / xuống đường tín hiệu.&#x27;,
     keys: &#x27;macd moving average convergence divergence hoi tu phan ky&#x27;,
     params: [
       { k: &#x27;f&#x27;, label: &#x27;EMA nhanh&#x27;, def: 12, min: 2, max: 500 },
@@ -1897,3 +1961,4 @@ const IND_ALL = [
     }
   }
 ];
+

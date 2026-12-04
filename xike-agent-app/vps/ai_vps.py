@@ -31,7 +31,7 @@ RULES_MAX_CHARS = 24000
 LIVE_PROMPT = "\n".join([
     "Phân tích XAUUSD từ ảnh biểu đồ và dữ liệu nến, chỉ báo dưới đây (số đã tính sẵn từ giá thật), theo đúng các quy tắc tôi đã dạy. Trả lời theo thứ tự:",
     "1. Khung thời gian và giá hiện tại.",
-    "2. Xu hướng chính theo MACD (MACD trên đường tín hiệu là tăng, dưới là giảm). TRIX để xác nhận: cùng chiều MACD thì mạnh hơn, ngược chiều thì yếu hơn. Stoch RSI để xem quá mua (từ 80) / quá bán (từ 20 trở xuống): tăng mà quá mua, giảm mà quá bán thì không đuổi giá. Ghi giá trị trong dữ liệu.",
+    "2. Xu hướng chính theo MACD (MACD trên đường tín hiệu là tăng, dưới là giảm). TRIX để xác nhận: cùng chiều MACD thì mạnh hơn, ngược chiều thì yếu hơn. Sức mạnh xu hướng theo cột MACD (Hist): cột hiện tại cao hơn bao nhiêu % số cột trong 200 nến gần nhất, từ 70% là mạnh, dưới 40% là yếu; cột cao dần là đang mạnh lên, thấp dần là đang yếu đi. Ghi % này. Stoch RSI để xem quá mua (từ 80) / quá bán (từ 20 trở xuống): tăng mà quá mua, giảm mà quá bán thì không đuổi giá. Ghi giá trị trong dữ liệu.",
     "3. Tín hiệu theo quy tắc: đã có hay chưa, thuộc quy tắc nào, còn thiếu điều kiện gì.",
     "4. Kế hoạch: BUY, SELL hoặc ĐỨNG NGOÀI. Nếu vào lệnh thì ghi vùng entry, SL, TP1, TP2, TP3, mỗi mức ghi khoảng cách bằng giá và pip (10 giá = 100 pip).",
     "5. Điều kiện huỷ kế hoạch.",
@@ -58,7 +58,7 @@ def default_config():
 def crosses(bars, idx, want):
     """Lý do phân tích trên nến idx (đã đóng): MACD / TRIX vừa cắt đường tín hiệu. bars: (t, o, h, l, c).
     want: tập {"macd", "trix"}. Phía của MACD / TRIX tính giống Kết quả XIKE (canh_bao.verdict_dirs).
-    Trả [] nếu không có điểm cắt cần xét, không thì [lý do chính, MACD hist + Stoch RSI]."""
+    Trả [] nếu không có điểm cắt cần xét, không thì [lý do chính, MACD hist + % cột MACD + Stoch RSI]."""
     c = [b[4] for b in bars]
     mac = cb.macd_line(c, 12, 26)
     sg = cb.ema(mac, 9)
@@ -83,6 +83,9 @@ def crosses(bars, idx, want):
         main = "TRIX cắt " + ud[x] + ", MACD đang " + pos[m] + ": " + ("cùng chiều " + side[x] if m == x else "chưa cùng chiều")
     kk = k[idx]
     extra = "MACD hist " + format(mac[idx] - sg[idx], "+.2f")
+    pw = cb.macd_power([a - b if cb._fin(a) and cb._fin(b) else cb.NAN for a, b in zip(mac, sg)], idx)
+    if pw:
+        extra += " · cột MACD " + cb.pow_text(pw)
     if cb._fin(kk):
         hot = 1 if kk >= 80 else -1 if kk <= 20 else 0
         extra += " · Stoch RSI K " + str(round(kk)) + (": quá mua" if hot > 0 else ": quá bán" if hot < 0 else "")

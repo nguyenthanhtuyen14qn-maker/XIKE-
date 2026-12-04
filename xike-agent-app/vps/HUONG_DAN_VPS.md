@@ -174,7 +174,7 @@ VPS tự làm, kể cả khi tắt app. Mỗi khi một nến của khung đã c
 - **MACD** (12, 26, 9) vừa cắt lên / xuống đường tín hiệu, hoặc
 - **TRIX** (25, 15) vừa cắt lên / xuống đường tín hiệu,
 
-thì VPS làm các bước dưới. Chạm EMA 34/80, tín hiệu EMA và Stoch RSI không còn làm AI phân tích. Lý do gửi AI ghi rõ chỉ báo còn lại đang ở phía nào (cùng chiều hay chưa) và Stoch RSI K (quá mua / quá bán), giống Kết quả XIKE.
+thì VPS làm các bước dưới. Chạm EMA 34/80, tín hiệu EMA và Stoch RSI không còn làm AI phân tích. Lý do gửi AI ghi rõ chỉ báo còn lại đang ở phía nào (cùng chiều hay chưa), % sức mạnh xu hướng theo cột MACD và Stoch RSI K (quá mua / quá bán), giống Kết quả XIKE.
 
 Các bước:
 1. Mở trang biểu đồ XIKE bằng Chrome chạy ngầm (`xike_chart.html`), chụp ảnh và lấy số liệu chỉ báo, lệnh đang mở.
@@ -219,7 +219,14 @@ Nhật ký canh gác: `C:\xike\canh_gac.log`. Chạy thử (chỉ kiểm tra, kh
   - Tăng mà K từ **80** trở lên (quá mua): **ĐỨNG NGOÀI**, không đuổi giá. K xuống dưới 80 thì thành **MUA**.
   - Giảm mà K từ **20** trở xuống (quá bán): **ĐỨNG NGOÀI**. K lên trên 20 thì thành **BÁN**.
 
-EMA 34/80 và khung lớn không tính vào Kết quả. Phần 🧪 Kiểm tra trên dữ liệu cũ có các dòng so sánh: bỏ chặn quá mua / quá bán, cần TRIX cùng chiều MACD (cách trước), Stoch RSI phải cùng chiều, cách cũ.
+**% sức mạnh xu hướng theo cột MACD** (cột Hist = MACD − đường tín hiệu):
+- Lấy độ cao cột MACD của nến vừa đóng, so với **200 cột gần nhất** (không kể màu xanh hay đỏ). Cột này cao hơn bao nhiêu % số cột đó thì xu hướng mạnh bấy nhiêu %. Ví dụ "Tăng 85%": cột xanh hiện tại cao hơn 85% số cột trong 200 nến.
+- Từ **70%** là **mạnh**, 40–69% là **vừa**, dưới **40%** là **yếu**. Vừa cắt thì cột còn thấp nên % thấp, cột lớn dần thì % tăng.
+- Kèm **cột cao dần N nến liền** (xu hướng đang mạnh lên) hoặc **cột thấp dần** (đang yếu đi, thấp dần từ 3 nến thì coi chừng MACD cắt ngược).
+- Hiện ở: thẻ Kết quả (thanh đo Yếu / Vừa / Mạnh và 40 cột MACD gần nhất), chú thích ô MACD trên biểu đồ (theo nến đang chạm), số liệu gửi AI, tin báo của VPS.
+- % chỉ để tham khảo, **không đổi** Kết quả MUA / BÁN / ĐỨNG NGOÀI. Dưới 40% thì Kết quả ghi lưu ý "xu hướng yếu, nên đánh lot nhỏ".
+
+EMA 34/80 và khung lớn không tính vào Kết quả. Phần 🧪 Kiểm tra trên dữ liệu cũ có các dòng so sánh: chờ cột MACD mạnh từ 50% / từ 70% rồi mới vào, bỏ chặn quá mua / quá bán, cần TRIX cùng chiều MACD (cách trước), Stoch RSI phải cùng chiều, cách cũ.
 
 **Báo về điện thoại:** mặc định tắt. Bật trong ⚙️ Cài đặt → 🔔 Cảnh báo → 🧭 **Kết quả XIKE đổi chiều**. Chọn được:
 - khung nến (M5 tới H4);
@@ -227,7 +234,7 @@ EMA 34/80 và khung lớn không tính vào Kết quả. Phần 🧪 Kiểm tra 
 - có tính tin mạnh không.
 
 Mỗi khi nến của khung đã chọn đóng mà Kết quả vừa đổi sang MUA hoặc BÁN, VPS báo kèm:
-- MACD ở phía nào, TRIX cùng chiều hay chưa;
+- MACD ở phía nào và **% sức mạnh xu hướng** theo cột MACD, cột cao dần hay thấp dần; TRIX cùng chiều hay chưa;
 - Stoch RSI K bao nhiêu (chưa quá mua / quá bán);
 - SL / TP gợi ý: SL 1.5 ATR, TP gấp 1.5 lần quãng SL;
 - tỉ lệ thắng theo thống kê trên khoảng 1000 nến gần nhất.

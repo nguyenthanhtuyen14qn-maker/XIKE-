@@ -85,6 +85,64 @@ def macd_line(c, f, s):
     return [x - y if _fin(x) and _fin(y) else NAN for x, y in zip(a, b)]
 
 
+MACD_PCT_N = 200
+
+
+def macd_power(hist, i, n=MACD_PCT_N):
+    """Sức mạnh xu hướng theo cột MACD (hist = MACD − đường tín hiệu), giống macdPower trong app.
+    pct: cột ở nến i cao hơn hoặc bằng bao nhiêu % số cột (so độ cao, không kể màu) trong n nến gần nhất.
+    grow 1 = cột cao dần, -1 = thấp dần, 0 = vừa cắt / bằng cột trước; run = số nến liền cao dần / thấp dần;
+    age = số nến MACD đã ở phía này. Trả None nếu chưa đủ 20 cột."""
+    if i < 1 or i >= len(hist) or not _fin(hist[i]):
+        return None
+    h = hist[i]
+    a = abs(h)
+    d = 1 if h > 0 else -1
+    tot = le = 0
+    for j in range(max(0, i - n + 1), i + 1):
+        v = hist[j]
+        if not _fin(v):
+            continue
+        tot += 1
+        if abs(v) <= a:
+            le += 1
+    if tot < 20:
+        return None
+    pct = int(math.floor(100 * le / tot + 0.5))
+    age = 1
+    while i - age >= 0 and _fin(hist[i - age]) and (1 if hist[i - age] > 0 else -1) == d:
+        age += 1
+    grow = run = 0
+    if age > 1:
+        p = abs(hist[i - 1])
+        grow = 1 if a > p else -1 if a < p else 0
+        if grow:
+            run = 1
+            while run < age - 1:
+                x, y = abs(hist[i - run]), abs(hist[i - run - 1])
+                if (x > y) if grow > 0 else (x < y):
+                    run += 1
+                else:
+                    break
+    return {"pct": pct, "dir": d, "grow": grow, "run": run, "age": age}
+
+
+def pow_word(p):
+    return "mạnh" if p >= 70 else "vừa" if p >= 40 else "yếu"
+
+
+def pow_text(w):
+    if not w:
+        return ""
+    return (("tăng " if w["dir"] > 0 else "giảm ") + str(w["pct"]) + "% (" + pow_word(w["pct"]) + ")"
+            + (", " + grow_text(w) if w["grow"] else ", vừa cắt" if w["age"] == 1 else ""))
+
+
+def grow_text(w):
+    hi = "cao" if w["grow"] > 0 else "thấp"
+    return ("cột " + hi + " dần " + str(w["run"]) + " nến liền") if w["run"] > 1 else ("cột " + hi + " hơn cột trước")
+
+
 def zone_marks(h, l, c, e34, e80, mac, nb=3, bt=0.5, st=1.0):
     out = []
     b_cnt, b_lock, s_cnt, s_lock = 0, False, 0, False
@@ -520,6 +578,7 @@ def verdict_dirs(bars, detail_from=None):
     t, s = trix_calc(c, 25, 15)
     k, _d = stoch_rsi(c, 14, 14, 3, 3)
     dirs, info = [0] * n, {}
+    hs = [x - y if _fin(x) and _fin(y) else NAN for x, y in zip(mac, sg)] if detail_from is not None else None
     for i in range(BT_WARM, n):
         hist = mac[i] - sg[i]
         m = 1 if hist > 0 else -1
@@ -528,7 +587,7 @@ def verdict_dirs(bars, detail_from=None):
         hot = 1 if k[i] >= 80 else -1 if k[i] <= 20 else 0
         dirs[i] = 0 if trend and hot == trend else trend
         if detail_from is not None and i >= detail_from:
-            info[i] = {"hist": hist, "macd": m, "trix": tx, "trend": trend, "k": k[i], "hot": hot}
+            info[i] = {"hist": hist, "macd": m, "trix": tx, "trend": trend, "k": k[i], "hot": hot, "pow": macd_power(hs, i)}
     return dirs, info
 
 
@@ -1180,8 +1239,9 @@ class Alerts:
             if not lean and d.get("trend") and d.get("hot") == d.get("trend"):
                 stand = "Stoch RSI " + ("quá mua" if d["trend"] > 0 else "quá bán") + " (K " + str(round(d["k"])) + ")"
             final = 0 if stand else lean
+            pw = d.get("pow") or {}
             self.verdict_now[sym] = {"tf": tf, "bar": bars[idx][0], "final": final, "lean": lean, "trend": d.get("trend", 0),
-                                     "stand": stand, "t": int(now)}
+                                     "pct": pw.get("pct"), "grow": pw.get("grow", 0), "stand": stand, "t": int(now)}
             first = key not in self._vd_last
             prev = self._vd_last.get(key, (0, 0, ""))
             self._vd_bar[key] = closed
@@ -1204,13 +1264,25 @@ class Alerts:
         bid, ask = (getattr(tk, "bid", 0) or 0), (getattr(tk, "ask", 0) or 0)
         px = (ask if buy else bid) or bars[idx][4]
         sp = (ask - bid) if bid and ask and ask > bid else 0.3
+        pw = d.get("pow")
+        why = []                                         # trong ngoặc: % cột MACD, hist
+        if pw:
+            why.append(pow_word(pw["pct"]) + ": cột MACD cao hơn " + str(pw["pct"]) + "% số cột trong " + str(MACD_PCT_N) + " nến gần nhất")
+        if _fin(d.get("hist", math.nan)):
+            why.append("hist " + format(d["hist"], ".2f"))
         lines = ["Nến " + tf + " đóng " + _fmt(bars[idx][4]) + ".",
                  "MACD " + ("trên" if buy else "dưới") + " đường tín hiệu: xu hướng " + ("tăng" if buy else "giảm")
-                 + (" (hist " + format(d["hist"], ".2f") + ")" if _fin(d.get("hist", math.nan)) else "") + ".",
+                 + (" " + str(pw["pct"]) + "%" if pw else "") + (" (" + ", ".join(why) + ")" if why else "") + ".",
                  "TRIX " + ("cùng chiều: tín hiệu mạnh hơn." if d.get("trix") == side else
                             "còn " + ("dưới" if buy else "trên") + " đường tín hiệu, chưa cùng chiều: tín hiệu yếu hơn, nên đánh lot nhỏ.")]
         if _fin(d.get("k", math.nan)):
             lines.append("Stoch RSI K " + str(round(d["k"])) + ": " + ("chưa quá mua (dưới 80)." if buy else "chưa quá bán (trên 20)."))
+        if pw and pw["grow"]:
+            g = grow_text(pw)
+            lines.append("Cột MACD" + g[3:] + (": xu hướng đang mạnh lên." if pw["grow"] > 0 else
+                                                ": xu hướng đang yếu đi" + (", coi chừng MACD cắt ngược." if pw["run"] >= 3 else ".")))
+        if pw and pw["pct"] < 40:
+            lines.append("Cột MACD còn thấp (" + str(pw["pct"]) + "%): xu hướng yếu, dễ đi ngang hoặc đảo, nên đánh lot nhỏ.")
         if prev[1] == side and prev[2]:
             lines.append("Chỉ báo đã nghiêng " + ("Mua" if buy else "Bán") + " từ trước, giờ hết " + prev[2] + ".")
         elif prev[0] == -side:
