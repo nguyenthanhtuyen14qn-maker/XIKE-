@@ -57,6 +57,23 @@ $ws = New-Object -ComObject WScript.Shell
 $lnk = $ws.CreateShortcut("$([Environment]::GetFolderPath('Desktop'))\XIKE Bridge.lnk")
 $lnk.TargetPath = "$vps\chay.bat"; $lnk.WorkingDirectory = $vps; $lnk.Save()
 
+# Canh gac: Windows chay canh_gac.py moi 5 phut (chay an): cau noi treo/tat thi tu mo lai, MT5 tat thi mo lai,
+# VPS vua khoi dong lai thi bao ve dien thoai qua kenh canh bao ntfy
+try {
+  $pyw = Join-Path (Split-Path $py) 'pythonw.exe'
+  $act = New-ScheduledTaskAction -Execute $pyw -Argument "`"$vps\canh_gac.py`"" -WorkingDirectory $vps
+  $set = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
+  $pri = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Highest
+  try {
+    $trg = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(5) -RepetitionInterval (New-TimeSpan -Minutes 5)
+    Register-ScheduledTask -TaskName 'XIKE canh gac' -Action $act -Trigger $trg -Settings $set -Principal $pri -Force | Out-Null
+  } catch {
+    $trg = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(5) -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Days 3650)
+    Register-ScheduledTask -TaskName 'XIKE canh gac' -Action $act -Trigger $trg -Settings $set -Principal $pri -Force | Out-Null
+  }
+  Write-Host '      Da bat canh gac: cau noi treo/tat se tu mo lai va bao ve dien thoai.' -ForegroundColor Green
+} catch { Write-Host ('      Khong tao duoc tac vu canh gac: ' + $_.Exception.Message) -ForegroundColor Yellow }
+
 if (-not (Test-Path 'C:\Program Files\MetaTrader 5\terminal64.exe')) {
   Write-Host '[4/4] Dang tai MT5, cua so cai dat se hien ra: bam Next den Finish.' -ForegroundColor Cyan
   Invoke-WebRequest https://download.mql5.com/cdn/web/metaquotes.software.corp/mt5/mt5setup.exe -OutFile "$dir\mt5setup.exe" -UseBasicParsing

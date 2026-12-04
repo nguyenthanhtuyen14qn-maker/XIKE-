@@ -340,6 +340,11 @@ def default_config():
         # tự dời SL (VPS sửa SL thật trên tài khoản): mặc định tắt, bật trong app (khung Đặt lệnh)
         "trail": {"on": False, "s1": {"on": True, "at": 50, "sl": 50}, "s2": {"on": True, "at": 66.7, "lock": 33.3}},
         "news": {"on": True, "before": 30, "impact": "High", "currency": "USD"},   # tin kinh tế mạnh
+        "health": {"on": True},                          # báo khi MT5 mất kết nối, tắt Algo Trading, giá đứng yên...
+        # báo khi Kết quả XIKE (giống bảng Chỉ báo XIKE trong app) vừa đổi sang MUA / BÁN trên nến vừa đóng
+        "verdict": {"on": False, "tf": "M15", "htf": "auto", "block": True, "news": True},
+        # cuối tuần: off = tắt, remind = nhắc trước 60 và 15 phút, close = nhắc và tự đóng lệnh trước close_min phút
+        "weekend": {"mode": "remind", "close_min": 10, "orders": False},
     }
 
 
@@ -380,6 +385,173 @@ def parse_news(raw):
     return out
 
 
+# ===== Giờ thị trường vàng (giờ New York, tự tính giờ mùa hè Mỹ; chưa tính ngày lễ) =====
+def _nth_sunday(y, m, n):
+    first = datetime(y, m, 1).weekday()            # thứ Hai = 0 ... Chủ nhật = 6
+    return 1 + (6 - first) % 7 + 7 * (n - 1)
+
+
+def ny_offset(ts):
+    """Giờ New York lệch UTC (giây): -4 giờ từ 2:00 Chủ nhật thứ hai của tháng 3 tới 2:00 Chủ nhật đầu tháng 11, còn lại -5 giờ."""
+    t = datetime.fromtimestamp(ts, timezone.utc)
+    y = t.year
+    start = datetime(y, 3, _nth_sunday(y, 3, 2), 7, tzinfo=timezone.utc)
+    end = datetime(y, 11, _nth_sunday(y, 11, 1), 6, tzinfo=timezone.utc)
+    return -4 * 3600 if start <= t < end else -5 * 3600
+
+
+def ny_clock(ts):
+    """Giờ New York dạng datetime (ghi trong múi UTC cho dễ tính)."""
+    return datetime.fromtimestamp(ts + ny_offset(ts), timezone.utc)
+
+
+def gold_open(ts):
+    """Vàng giao dịch từ 18:00 Chủ nhật tới 17:00 thứ Sáu (giờ New York), nghỉ 17:00–18:00 mỗi ngày."""
+    n = ny_clock(ts)
+    wd, h = n.weekday(), n.hour
+    if wd == 5:
+        return False
+    if wd == 6:
+        return h >= 18
+    if wd == 4:
+        return h < 17
+    return h != 17
+
+
+def week_close(ts):
+    """Lúc thị trường đóng cửa cuối tuần sắp tới (17:00 thứ Sáu giờ New York), giây UTC."""
+    n = ny_clock(ts)
+    wall = n.replace(hour=17, minute=0, second=0, microsecond=0) + timedelta(days=(4 - n.weekday()) % 7)
+    if wall <= n:
+        wall += timedelta(days=7)
+    guess = wall.timestamp() - ny_offset(ts)
+    return int(wall.timestamp() - ny_offset(guess))
+
+
+def week_open(ts):
+    """Lúc thị trường mở lại sau lần đóng cửa cuối tuần (18:00 Chủ nhật giờ New York), giây UTC."""
+    c = week_close(ts)
+    wall = ny_clock(c) + timedelta(days=2, hours=1)
+    guess = wall.timestamp() - ny_offset(c)
+    return int(wall.timestamp() - ny_offset(guess))
+
+
+def vn_text(ts):
+    """Giờ VN kèm thứ, vd "04:00 thứ Bảy 07/12"."""
+    days = ["thứ Hai", "thứ Ba", "thứ Tư", "thứ Năm", "thứ Sáu", "thứ Bảy", "Chủ nhật"]
+    d = datetime.fromtimestamp(ts, VN)
+    return d.strftime("%H:%M") + " " + days[d.weekday()] + " " + d.strftime("%d/%m")
+
+
+def in_block(ts):
+    """Giờ cấm vào lệnh 18h–22h giờ VN (giống luật trong app)."""
+    return BLOCK_FROM <= datetime.fromtimestamp(ts, VN).hour < BLOCK_TO
+
+
+def _dur(sec):
+    m = int(sec // 60)
+    return (str(m // 60) + " giờ " + str(m % 60) + " phút") if m >= 60 else (str(max(1, m)) + " phút")
+
+
+# ===== Kết quả XIKE (MUA / BÁN / ĐỨNG NGOÀI): chép từ btDirs / xkVerdict của biểu đồ =====
+HTF_OF = {"M1": "M15", "M5": "H1", "M15": "H1", "M30": "H4", "H1": "H4", "H4": "D1"}
+BT_WARM, BT_HOLD = 150, 100
+BLOCK_FROM, BLOCK_TO = 18, 22
+
+
+def atr14(bars):
+    tr = []
+    for i, b in enumerate(bars):
+        if i == 0:
+            tr.append(b[2] - b[3])
+        else:
+            pc = bars[i - 1][4]
+            tr.append(max(b[2] - b[3], abs(b[2] - pc), abs(b[3] - pc)))
+    return rma(tr, 14)
+
+
+def verdict_dirs(bars, sec, hbars=None, hsec=0, detail_from=None):
+    """Hướng Kết quả trên từng nến đã đóng: 1 Mua, -1 Bán, 0 chưa đồng thuận (chưa tính giờ cấm, tin).
+    Mỗi chỉ báo một phiếu: EMA 34/80, MACD, TRIX, Stoch RSI (quá mua / quá bán không bỏ phiếu), EMA 34/80 khung lớn.
+    Từ 3 phiếu cùng phía và hơn phía kia ít nhất 2 phiếu mới ra Mua / Bán. bars: [(t, o, h, l, c), ...] cũ → mới.
+    detail_from: chỉ số nến bắt đầu ghi chi tiết phiếu (để viết thông báo)."""
+    n = len(bars)
+    c = [b[4] for b in bars]
+    e34, e80 = ema(c, 34), ema(c, 80)
+    mac = macd_line(c, 12, 26)
+    sg = ema(mac, 9)
+    t, s = trix_calc(c, 25, 15)
+    k, d = stoch_rsi(c, 14, 14, 3, 3)
+    h_up = None
+    if hbars and len(hbars) >= 100:
+        hc = [b[4] for b in hbars]
+        a, b2 = ema(hc, 34), ema(hc, 80)
+        h_up = [0] * n
+        j = -1
+        for i in range(n):
+            t_close = bars[i][0] + sec                  # lúc nến i đóng chỉ biết các nến khung lớn đã đóng
+            while j + 1 < len(hbars) and hbars[j + 1][0] + hsec <= t_close:
+                j += 1
+            h_up[i] = (1 if a[j] > b2[j] else -1) if j >= 99 and _fin(a[j]) and _fin(b2[j]) else 0
+    dirs, info = [0] * n, {}
+    for i in range(BT_WARM, n):
+        votes = [("EMA 34/80", 1 if e34[i] > e80[i] else -1), ("MACD", 1 if mac[i] - sg[i] > 0 else -1),
+                 ("TRIX", 1 if t[i] > s[i] else -1)]
+        if not (k[i] >= 80) and not (k[i] <= 20):
+            votes.append(("Stoch RSI", 1 if k[i] > d[i] else -1))
+        if h_up and h_up[i]:
+            votes.append(("khung lớn", h_up[i]))
+        up = sum(1 for _, v in votes if v > 0)
+        dn = len(votes) - up
+        sm = up - dn
+        dirs[i] = 1 if up >= 3 and sm >= 2 else -1 if dn >= 3 and sm <= -2 else 0
+        if detail_from is not None and i >= detail_from:
+            info[i] = {"up": up, "dn": dn, "votes": votes, "k": k[i]}
+    return dirs, info
+
+
+def win_sim(bars, atr, dirs, side, k_sl, k_tp, sp):
+    """Tỉ lệ thắng nếu vào lệnh ở mọi nến (giống thẻ Tỉ lệ thắng trong khung Đặt lệnh của app).
+    Vào ở giá mở nến kế tiếp, SL = k_sl × ATR, TP = k_tp × ATR; nến là giá Bid, Mua vào ở Ask = Bid + spread.
+    Một nến chạm cả SL lẫn TP thì tính thua. Gom theo hướng XIKE lúc vào: 1 cùng hướng, 0 chưa rõ, -1 ngược hướng."""
+    g = {1: [0, 0], 0: [0, 0], -1: [0, 0]}         # [thắng, thua]
+    n = len(bars)
+    for i in range(BT_WARM, n - 1):
+        A = atr[i]
+        if not (A > 0):
+            continue
+        o = bars[i + 1][1]
+        sl_d, tp_d = k_sl * A, k_tp * A
+        if side > 0:
+            sl_l, tp_l = o + sp - sl_d, o + sp + tp_d
+        else:
+            sl_l, tp_l = o + sl_d - sp, o - tp_d - sp
+        res, k = 0, i + 1
+        while k < n and k - i <= BT_HOLD:
+            _, bo, bh, bl, _c = bars[k][:5]
+            if k > i + 1:                                # mở cửa nhảy qua SL / TP
+                if (bo <= sl_l) if side > 0 else (bo >= sl_l):
+                    res = -1
+                    break
+                if (bo >= tp_l) if side > 0 else (bo <= tp_l):
+                    res = 1
+                    break
+            if (bl <= sl_l) if side > 0 else (bh >= sl_l):
+                res = -1
+                break
+            if (bh >= tp_l) if side > 0 else (bl <= tp_l):
+                res = 1
+                break
+            k += 1
+        if not res:
+            continue                                     # hết giờ giữ hoặc chưa đủ nến: không tính thắng/thua
+        g[(dirs[i] * side) or 0][0 if res > 0 else 1] += 1
+    out = {}
+    for key, (w, l) in g.items():
+        out[key] = {"w": w, "l": l, "n": w + l, "p": (w / (w + l)) if w + l else None}
+    return out
+
+
 class Alerts:
     def __init__(self, mt5, lock, symbols, path):
         self.mt5, self.lock, self.symbols, self.path = mt5, lock, list(symbols), path
@@ -408,6 +580,23 @@ class Alerts:
         self.news_err = ""
         self._news_sent = set()   # (thời điểm, giai đoạn) đã báo
         self._news_chk = 0.0
+        self.reconnect = None     # server.py gán: mở lại kết nối MT5 (gọi khi đang giữ lock)
+        self.closer = None        # server.py gán: đóng lệnh theo ticket -> (thành công, chữ)
+        self.canceller = None     # server.py gán: huỷ lệnh chờ theo ticket -> (thành công, chữ)
+        self.on_open = None       # anh_lenh.py gán: có lệnh mới mở (ticket, thông tin)
+        self.on_close = None      # anh_lenh.py gán: lệnh vừa đóng (ticket, thông tin, deal đóng)
+        self._health_at = 0.0
+        self._hp = {}             # sự cố đang có: mã -> {since, sent, title, detail}
+        self._reconn_at = 0.0
+        self._tick_seen = {}      # mã -> (time_msc của tick, lúc thấy tick đổi)
+        self.started = time.time()
+        self._vd_at = 0.0
+        self._vd_bar = {}         # (mã, khung) -> nến đã xét
+        self._vd_last = {}        # (mã, khung) -> (kết quả cuối cùng, hướng chỉ báo, lý do đứng ngoài)
+        self.verdict_now = {}     # mã -> kết quả gần nhất để app hiện
+        self._wk_at = 0.0
+        self._wk_sent = set()     # (lúc đóng cửa, giai đoạn) đã nhắc
+        self._wk_try = {}         # ticket -> số lần thử tự đóng
         try:
             with open(self.news_path, encoding="utf-8") as f:
                 c = json.load(f)
@@ -450,6 +639,13 @@ class Alerts:
         out["news_list"] = [e for e in self._news_wanted(out.get("news") or {}) if now - 3600 <= e["t"] <= now + 7 * 86400][:40]
         out["news_at"] = int(self.news_at)
         out["news_err"] = self.news_err
+        out["health_now"] = [{"code": k, "title": h["title"], "detail": h.get("detail", ""), "since": int(h["since"]),
+                              "sent": bool(h["sent"])} for k, h in list(self._hp.items())]
+        out["health_checked"] = int(self._health_at)
+        out["market_open"] = gold_open(now)
+        out["week_close"] = week_close(now)
+        out["week_open"] = week_open(now)
+        out["verdict_now"] = dict(self.verdict_now)
         return out
 
     def _news_wanted(self, n):
@@ -514,6 +710,38 @@ class Alerts:
                     n["impact"] = nw["impact"]
                 if nw.get("currency") in ("USD", "ALL"):
                     n["currency"] = nw["currency"]
+            hl = body.get("health")
+            if isinstance(hl, dict) and "on" in hl:
+                c.setdefault("health", default_config()["health"])["on"] = bool(hl["on"])
+            vd = body.get("verdict")
+            if isinstance(vd, dict):
+                v = c.setdefault("verdict", default_config()["verdict"])
+                for k in ("on", "block", "news"):
+                    if k in vd:
+                        v[k] = bool(vd[k])
+                if vd.get("tf") in TF_SEC and vd["tf"] != "D1":
+                    v["tf"] = vd["tf"]
+                if "htf" in vd:
+                    h = str(vd["htf"])
+                    if h not in ("auto", "off") and not (h in TF_SEC and TF_SEC[h] > TF_SEC[v.get("tf", "M15")]):
+                        raise ValueError("Khung lớn phải lớn hơn khung " + v.get("tf", "M15"))
+                    v["htf"] = h
+                if v.get("htf") in TF_SEC and TF_SEC[v["htf"]] <= TF_SEC[v.get("tf", "M15")]:
+                    v["htf"] = "auto"                    # đổi khung nhỏ lên bằng / quá khung lớn: về tự động
+                self._vd_bar.clear()
+                self._vd_last.clear()
+            wk = body.get("weekend")
+            if isinstance(wk, dict):
+                w = c.setdefault("weekend", default_config()["weekend"])
+                if wk.get("mode") in ("off", "remind", "close"):
+                    w["mode"] = wk["mode"]
+                if "close_min" in wk:
+                    m = int(wk["close_min"])
+                    if m not in (5, 10, 15, 30):
+                        raise ValueError("Tự đóng trước 5, 10, 15 hoặc 30 phút")
+                    w["close_min"] = m
+                if "orders" in wk:
+                    w["orders"] = bool(wk["orders"])
             if body.get("new_topic"):
                 c["topic"] = default_config()["topic"]
             self._save()
@@ -617,9 +845,18 @@ class Alerts:
         if time.time() - self._news_chk > 20:      # lịch tin không cần MT5
             self._news_chk = time.time()
             self._check_news()
+        if time.time() - self._health_at > 15:
+            self._health_at = time.time()
+            self._check_health()
         with self.lock:
             if not self._ready():
                 return
+        if time.time() - self._wk_at > 20:
+            self._wk_at = time.time()
+            self._check_weekend()
+        if time.time() - self._vd_at > 10:
+            self._vd_at = time.time()
+            self._check_verdict()
         self._check_prices()
         self._check_positions()
         self._check_watch()
@@ -654,24 +891,32 @@ class Alerts:
         with self.lock:
             ps = m.positions_get() or ()
         now = {p.ticket: {"symbol": p.symbol, "side": "BUY" if p.type == m.POSITION_TYPE_BUY else "SELL",
-                          "volume": p.volume, "price": p.price_open, "sl": p.sl, "tp": p.tp} for p in ps}
+                          "volume": p.volume, "price": p.price_open, "sl": p.sl, "tp": p.tp, "time": int(p.time)} for p in ps}
         if self._pos is None:         # lần đầu: chỉ ghi nhận, không báo lệnh cũ
             self._pos = now
             return
         with self.cfg_lock:
             on = self.cfg.get("positions", True)
-        if on:
-            for t, p in now.items():
-                if t not in self._pos:
+        for t, p in now.items():
+            if t not in self._pos:
+                if on:
                     self.push("XIKE: mở lệnh " + p["side"] + " " + p["symbol"],
                               f"{p['volume']} lot giá {_fmt(p['price'])} · SL {_fmt(p['sl']) or '—'} · TP {_fmt(p['tp']) or '—'} · #{t}",
                               3, "chart_with_upwards_trend" if p["side"] == "BUY" else "chart_with_downwards_trend")
-            for t, p in self._pos.items():
-                if t not in now:
-                    self._closed(t, p)
+                if self.on_open:
+                    self._hook(self.on_open, t, p)
+        for t, p in self._pos.items():
+            if t not in now:
+                self._closed(t, p, on)
         self._pos = now
 
-    def _closed(self, ticket, p):
+    def _hook(self, fn, *args):
+        try:
+            fn(*args)
+        except Exception as e:     # ảnh lệnh lỗi không được làm dừng cảnh báo
+            self.last_error = "lỗi chụp ảnh lệnh: " + str(e)[:150]
+
+    def _closed(self, ticket, p, notify=True):
         m = self.mt5
         with self.lock:
             deals = m.history_deals_get(position=ticket) or ()
@@ -688,10 +933,276 @@ class Alerts:
                 reason = "bị cắt (stop out)"
         price = (" giá " + _fmt(last.price)) if last is not None else ""
         sign = "+" if net >= 0 else ""
+        if self.on_close:
+            self._hook(self.on_close, ticket, p, {"price": last.price if last is not None else 0,
+                                                  "time": int(last.time) if last is not None else 0,
+                                                  "net": round(net, 2), "reason": reason})
+        if not notify:
+            return
         self.push("XIKE: " + p["side"] + " " + p["symbol"] + " " + reason + " · " + sign + f"{net:.2f}",
                   f"{p['volume']} lot vào {_fmt(p['price'])}{price} · #{ticket}",
                   4 if reason in ("chạm SL", "bị cắt (stop out)") else 3,
                   "moneybag" if net >= 0 else "small_red_triangle_down")
+
+    # ----- sự cố VPS / MT5 -----
+    def _health_problems(self):
+        """Sự cố đang có: {mã: (tiêu đề, chi tiết)}."""
+        m = self.mt5
+        out = {}
+        now = time.time()
+        with self.lock:
+            t = m.terminal_info()
+            if t is None and self.reconnect and now - self._reconn_at > 60:
+                self._reconn_at = now                    # thử mở lại MT5 mỗi phút
+                try:
+                    self.reconnect()
+                except Exception:
+                    pass
+                t = m.terminal_info()
+            a = m.account_info() if t is not None else None
+            ticks = {}
+            if t is not None and t.connected:
+                for sym in self.symbols:
+                    try:
+                        ticks[sym] = m.symbol_info_tick(sym)
+                    except Exception:
+                        ticks[sym] = None
+        if t is None:
+            out["mt5"] = ("MT5 không chạy", "Cầu nối XIKE không nối được MT5 (MT5 bị tắt hoặc treo). Cầu nối tự thử mở lại mỗi phút; "
+                          "vẫn báo thì vào VPS mở MT5 và đăng nhập. Lệnh đang mở vẫn còn SL/TP trên sàn.")
+            return out
+        if a is None or not a.login:
+            out["login"] = ("MT5 chưa đăng nhập tài khoản", "Vào app → Cài đặt → Tài khoản để đăng nhập lại, hoặc đăng nhập trong MT5 trên VPS.")
+        if not t.connected:
+            out["conn"] = ("MT5 mất kết nối tới sàn", "MT5 trên VPS không nối được server sàn (mạng VPS lỗi hoặc sàn bảo trì). "
+                           "Trong lúc này VPS không đặt, đóng hay tự dời SL được; SL/TP đã đặt vẫn nằm trên sàn.")
+        if not t.trade_allowed:
+            out["algo"] = ("Nút Algo Trading trong MT5 đang tắt", "VPS không đặt, đóng hay tự dời SL được. Vào VPS, bấm nút Algo Trading "
+                           "trên thanh công cụ MT5 cho xanh lại.")
+        if a is not None and a.login:
+            if not getattr(a, "trade_allowed", True):
+                out["acct"] = ("Tài khoản MT5 không được giao dịch", "Có thể đang đăng nhập bằng mật khẩu chỉ xem (investor) hoặc tài khoản bị khoá.")
+            elif not getattr(a, "trade_expert", True):
+                out["expert"] = ("Sàn không cho đặt lệnh tự động", "Tài khoản này không cho Expert Advisor / Python đặt lệnh. Liên hệ sàn.")
+        # Giá đứng yên: thị trường đang mở (đã mở ít nhất 10 phút) mà tick không đổi 5 phút
+        for sym, tk in ticks.items():
+            if tk is None:
+                continue
+            msc = getattr(tk, "time_msc", 0) or getattr(tk, "time", 0)
+            seen = self._tick_seen.get(sym)
+            if seen is None or (msc and msc != seen[0]):
+                seen = self._tick_seen[sym] = (msc, now)
+            quiet = now - seen[1]
+            if gold_open(now) and gold_open(now - 600) and now - self.started > 300 and quiet > 300:
+                out["stale_" + sym] = ("Giá " + sym + " đứng yên " + _dur(quiet),
+                                       "Thị trường đang mở mà MT5 không nhận giá mới. Có thể MT5 treo, mạng VPS chập chờn, hoặc hôm nay là ngày lễ. "
+                                       "Vào VPS kiểm tra MT5 (Market Watch).")
+        return out
+
+    def _check_health(self):
+        with self.cfg_lock:
+            on = (self.cfg.get("health") or {}).get("on", True)
+        probs = self._health_problems()
+        now = time.time()
+        for code, (title, detail) in probs.items():
+            h = self._hp.get(code)
+            if h is None:
+                h = self._hp[code] = {"since": now, "sent": 0.0}
+            h["title"], h["detail"] = title, detail
+            # chờ 90 giây (MT5 hay mất kết nối vài giây rồi tự nối lại); chưa hết thì nhắc lại mỗi 2 giờ
+            due = (now - h["since"] >= 90) if not h["sent"] else (now - h["sent"] >= 2 * 3600)
+            if on and due:
+                again = " (đã " + _dur(now - h["since"]) + ")" if h["sent"] else ""
+                if self.push("XIKE 🚨 " + title + again, detail, 5, "rotating_light"):
+                    h["sent"] = now
+        for code in list(self._hp):
+            if code not in probs:
+                h = self._hp.pop(code)
+                if h["sent"] and on:
+                    self.push("XIKE ✅ Hết sự cố: " + h["title"].split(" đứng yên")[0] + (" đã chạy lại" if code.startswith("stale_") else ""),
+                              "Đã bình thường lại sau " + _dur(now - h["since"]) + ".", 3, "white_check_mark")
+
+    # ----- Kết quả XIKE đổi sang MUA / BÁN -----
+    def _news_hard(self, now):
+        """Tin mạnh trong khoảng 30 phút tới hoặc vừa ra 15 phút (Kết quả trong app ĐỨNG NGOÀI lúc này)."""
+        with self.cfg_lock:
+            n = dict(self.cfg.get("news") or {})
+        evs = [e for e in self._news_wanted(n) if e.get("impact") == "High" and now - 900 <= e["t"] <= now + 1800]
+        return min(evs, key=lambda e: e["t"]) if evs else None
+
+    def _check_verdict(self):
+        with self.cfg_lock:
+            v = dict(self.cfg.get("verdict") or {})
+        if not v.get("on"):
+            self.verdict_now = {}
+            return
+        tf = v.get("tf", "M15")
+        if tf not in TF_SEC:
+            return
+        h = v.get("htf", "auto")
+        htf = None if h == "off" else (h if h in TF_SEC and TF_SEC[h] > TF_SEC[tf] else HTF_OF.get(tf))
+        m = self.mt5
+        for sym in self.symbols:
+            key = (sym, tf)
+            with self.lock:
+                head = m.copy_rates_from_pos(sym, getattr(m, "TIMEFRAME_" + tf), 0, 2)
+            if head is None or len(head) < 2:
+                continue
+            closed = int(head[0]["time"])
+            if self._vd_bar.get(key) == closed:
+                continue
+            with self.lock:
+                rates = m.copy_rates_from_pos(sym, getattr(m, "TIMEFRAME_" + tf), 0, 1000)
+                hr = m.copy_rates_from_pos(sym, getattr(m, "TIMEFRAME_" + htf), 0, 400) if htf else None
+                tk = m.symbol_info_tick(sym)
+            if rates is None or len(rates) < BT_WARM + 50:
+                self._vd_bar[key] = closed
+                continue
+            bars = [(int(r["time"]), float(r["open"]), float(r["high"]), float(r["low"]), float(r["close"])) for r in rates]
+            if bars[-2][0] != closed:
+                continue                                 # nến mới vừa mở giữa hai lần đọc: lần sau đọc lại
+            hb = [(int(r["time"]), float(r["open"]), float(r["high"]), float(r["low"]), float(r["close"])) for r in hr] if hr is not None else None
+            idx = len(bars) - 2
+            dirs, info = verdict_dirs(bars, TF_SEC[tf], hb, TF_SEC.get(htf, 0), detail_from=idx)
+            lean = dirs[idx]
+            now = time.time()
+            stand = ""
+            if lean and v.get("block", True) and in_block(now):
+                stand = "giờ cấm " + str(BLOCK_FROM) + "h–" + str(BLOCK_TO) + "h"
+            news = self._news_hard(now) if lean and v.get("news", True) else None
+            if news and not stand:
+                stand = "tin mạnh " + (news_vi(news["title"]) or news["title"])
+            final = 0 if stand else lean
+            d = info.get(idx) or {}
+            self.verdict_now[sym] = {"tf": tf, "htf": htf, "bar": bars[idx][0], "final": final, "lean": lean,
+                                     "up": d.get("up", 0), "dn": d.get("dn", 0), "stand": stand, "t": int(now)}
+            first = key not in self._vd_last
+            prev = self._vd_last.get(key, (0, 0, ""))
+            self._vd_bar[key] = closed
+            self._vd_last[key] = (final, lean, stand)
+            if first or not final or final == prev[0]:
+                continue
+            self._verdict_push(sym, tf, htf, bars, idx, dirs, d, final, prev, tk)
+
+    def _verdict_push(self, sym, tf, htf, bars, idx, dirs, d, side, prev, tk):
+        buy = side > 0
+        word = "MUA" if buy else "BÁN"
+        names = [("Khung " + htf if nm == "khung lớn" and htf else nm) for nm, x in d.get("votes", []) if x == side]
+        n_votes = len(d.get("votes", []))
+        atr = atr14(bars)
+        A = atr[idx]
+        bid, ask = (getattr(tk, "bid", 0) or 0), (getattr(tk, "ask", 0) or 0)
+        px = (ask if buy else bid) or bars[idx][4]
+        sp = (ask - bid) if bid and ask and ask > bid else 0.3
+        lines = ["Nến " + tf + " đóng " + _fmt(bars[idx][4]) + " · " + str(len(names)) + "/" + str(n_votes) + " chỉ báo nghiêng "
+                 + ("Mua" if buy else "Bán") + ": " + ", ".join(names) + "."]
+        if prev[1] == side and prev[2]:
+            lines.append("Chỉ báo đã nghiêng " + ("Mua" if buy else "Bán") + " từ trước, giờ hết " + prev[2] + ".")
+        elif prev[0] == -side:
+            lines.append("Đảo chiều: trước đó Kết quả là " + ("BÁN" if buy else "MUA") + ".")
+        if A > 0:
+            sl = px - 1.5 * A if buy else px + 1.5 * A
+            tp = px + 2.25 * A if buy else px - 2.25 * A
+            lines.append("Gợi ý theo ATR: vào ~" + _fmt(round(px, 2)) + " · SL " + _fmt(round(sl, 2)) + " · TP " + _fmt(round(tp, 2)) + " (RR 1.5).")
+            try:
+                st = win_sim(bars[:-1], atr[:-1], dirs[:-1], side, 1.5, 2.25, sp)[1]
+                if st["n"] >= 30:
+                    lines.append("Thống kê " + str(len(bars) - 1) + " nến " + tf + ": vào " + ("Mua" if buy else "Bán")
+                                 + " lúc XIKE cùng hướng, SL/TP như trên thắng " + str(round(st["p"] * 100)) + "% ("
+                                 + str(st["n"]) + " lần), hoà vốn cần 40%.")
+            except Exception:
+                pass
+        k = d.get("k")
+        if buy and k is not None and k >= 80:
+            lines.append("Stoch RSI đang quá mua: đừng đuổi giá, chờ hồi về gần EMA 34.")
+        if not buy and k is not None and k <= 20:
+            lines.append("Stoch RSI đang quá bán: đừng đuổi giá, chờ hồi lên gần EMA 34.")
+        lines.append("Chỉ là gợi ý: mở app xem biểu đồ trước khi vào lệnh.")
+        self.push("XIKE " + ("🟢" if buy else "🔴") + " " + tf + ": Kết quả đổi sang " + word + " · " + sym,
+                  "\n".join(lines), 4, "green_circle" if buy else "red_circle")
+
+    # ----- cuối tuần: nhắc / tự đóng lệnh trước khi thị trường nghỉ -----
+    def _check_weekend(self):
+        with self.cfg_lock:
+            w = dict(self.cfg.get("weekend") or {})
+        mode = w.get("mode", "remind")
+        now = time.time()
+        if mode == "off" or not gold_open(now):
+            return
+        close = week_close(now)
+        left = close - now
+        cmin = int(w.get("close_min", 10))
+        if left > 61 * 60:
+            return
+        m = self.mt5
+        with self.lock:
+            ps = list(m.positions_get() or ())
+            od = list(m.orders_get() or ())
+        if mode == "close" and left <= cmin * 60 + 5:
+            self._weekend_close(ps, od, w, close)
+            return
+        if not ps and not od:
+            return
+        stage = "15" if left <= 15 * 60 + 30 else "60"
+        if mode == "close" and stage == "15" and cmin >= 15:
+            return                                       # sắp tự đóng rồi, khỏi nhắc thêm
+        if (close, stage) in self._wk_sent or (stage == "60" and (close, "15") in self._wk_sent):
+            return
+        self._wk_sent.add((close, stage))
+        mins = max(1, int(round(left / 60)))
+        rows = []
+        for p in ps[:6]:
+            side = "BUY" if p.type == m.POSITION_TYPE_BUY else "SELL"
+            rows.append(side + " " + _fmt(p.volume) + " " + p.symbol + " " + f"{p.profit + p.swap:+.2f}"
+                        + " (SL " + (_fmt(p.sl) or "—") + " · TP " + (_fmt(p.tp) or "—") + ")")
+        if len(ps) > 6:
+            rows.append("… và " + str(len(ps) - 6) + " lệnh nữa")
+        msg = ("Đang mở " + str(len(ps)) + " lệnh, tổng " + f"{sum(p.profit + p.swap for p in ps):+.2f}" + ": " + "; ".join(rows) + ". ") if ps else ""
+        if od:
+            msg += "Có " + str(len(od)) + " lệnh chờ. "
+        msg += "Thị trường đóng lúc " + vn_text(close) + ", mở lại " + vn_text(week_open(now)) + " (giờ VN). Giữ qua cuối tuần, giá mở cửa có thể nhảy qua SL. "
+        if mode == "close":
+            msg += "VPS sẽ tự đóng hết lệnh đang mở lúc còn " + str(cmin) + " phút" + (" và huỷ lệnh chờ" if w.get("orders") else "") + "."
+        else:
+            msg += "Cân nhắc chốt bớt, dời SL hoặc đóng hẳn."
+        self.push("XIKE ⏰ Còn " + str(mins) + " phút thị trường nghỉ cuối tuần", msg, 5 if stage == "15" else 4, "alarm_clock")
+
+    def _weekend_close(self, ps, od, w, close):
+        if not self.closer:
+            return
+        m = self.mt5
+        done, fail = [], []
+        for p in ps:
+            n = self._wk_try.get(p.ticket, 0)
+            if n >= 3:
+                continue
+            self._wk_try[p.ticket] = n + 1
+            side = "BUY" if p.type == m.POSITION_TYPE_BUY else "SELL"
+            okk, txt = self.closer(p.ticket)
+            label = side + " " + _fmt(p.volume) + " " + p.symbol + " #" + str(p.ticket)
+            if okk:
+                done.append(label + " " + f"{p.profit + p.swap:+.2f}")
+            elif n + 1 >= 3:
+                fail.append(label + ": " + txt)
+        cancelled = 0
+        if w.get("orders") and self.canceller:
+            for o in od:
+                n = self._wk_try.get(-o.ticket, 0)
+                if n >= 3:
+                    continue
+                self._wk_try[-o.ticket] = n + 1
+                if self.canceller(o.ticket)[0]:
+                    cancelled += 1
+        if done or cancelled:
+            msg = ("Đã đóng " + str(len(done)) + " lệnh: " + "; ".join(done) + ". ") if done else ""
+            if cancelled:
+                msg += "Đã huỷ " + str(cancelled) + " lệnh chờ. "
+            msg += "Thị trường mở lại " + vn_text(week_open(time.time())) + " (giờ VN)."
+            self.push("XIKE ⏰ Đã tự đóng lệnh trước cuối tuần", msg, 4, "alarm_clock")
+        if fail:
+            self.push("XIKE 🚨 Không tự đóng được lệnh trước cuối tuần", "; ".join(fail) + ". Vào app đóng tay ngay.", 5, "rotating_light")
+        if len(self._wk_try) > 200:
+            self._wk_try = {}
 
     # ----- lệnh đang chạy: sắp chạm TP, có thể quay đầu -----
     def watch_info(self, ticket):

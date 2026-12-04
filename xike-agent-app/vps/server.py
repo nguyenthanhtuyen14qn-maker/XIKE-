@@ -319,6 +319,10 @@ def history():
             "reason": int(getattr(d, "reason", -1)), "comment": str(getattr(o, "comment", "") or getattr(d, "comment", "") or "")[:40],
             "sl": float(getattr(fo, "sl", 0) or 0), "tp": float(getattr(fo, "tp", 0) or 0),
         })
+        if SHOTS is not None:
+            fl = SHOTS.flags(d.position_id)
+            if fl:
+                trades[-1]["img"] = fl
     trades.sort(key=lambda t: t["time_out"], reverse=True)
     out = {"count": len(trades), "net": round(net_all, 2), "currency": a.currency, "trades": trades[:limit]}
     if off is not None:
@@ -720,6 +724,43 @@ def cancel():
 
 
 ALERTS = None                    # canh_bao.Alerts, tạo trong main (chế độ MT5)
+SHOTS = None                     # anh_lenh.TradeShots: ảnh biểu đồ lúc vào / đóng lệnh (chế độ MT5)
+
+
+def vps_close(ticket):
+    """VPS tự đóng cả lệnh (dùng khi tự đóng trước cuối tuần). Trả (thành công, chữ)."""
+    with LOCK:
+        bad, a = need_account()
+        if bad:
+            return False, "MT5 chưa sẵn sàng"
+        if trade_guard(a):
+            return False, "MT5 đang tắt Algo Trading hoặc sàn không cho đặt lệnh tự động"
+        ps = mt5.positions_get(ticket=ticket)
+        if not ps:
+            return True, "lệnh đã đóng"
+        p = ps[0]
+        info = mt5.symbol_info(p.symbol)
+        tick = mt5.symbol_info_tick(p.symbol)
+        is_buy = p.type == mt5.POSITION_TYPE_BUY
+        r = mt5.order_send({
+            "action": mt5.TRADE_ACTION_DEAL, "symbol": p.symbol, "volume": p.volume, "position": p.ticket,
+            "type": mt5.ORDER_TYPE_SELL if is_buy else mt5.ORDER_TYPE_BUY,
+            "price": tick.bid if is_buy else tick.ask, "deviation": 50, "magic": MAGIC,
+            "comment": "XIKE cuoi tuan", "type_time": mt5.ORDER_TIME_GTC, "type_filling": filling_for(info),
+        })
+    if r is None:
+        return False, "MT5 không phản hồi"
+    if r.retcode != mt5.TRADE_RETCODE_DONE:
+        return False, RETCODE_VI.get(r.retcode) or (r.comment or "lỗi " + str(r.retcode))
+    return True, "đã đóng giá " + str(r.price)
+
+
+def vps_cancel(ticket):
+    with LOCK:
+        r = mt5.order_send({"action": mt5.TRADE_ACTION_REMOVE, "order": ticket})
+    if r is None or r.retcode != mt5.TRADE_RETCODE_DONE:
+        return False, (r.comment if r is not None else "MT5 không phản hồi")
+    return True, "đã huỷ"
 
 
 @app.route("/alerts", methods=["GET", "POST"])
@@ -737,6 +778,34 @@ def alerts():
         return ok(ALERTS.update(body(), bid_of))
     except (TypeError, ValueError) as e:
         return err(str(e) or "Dữ liệu cảnh báo không hợp lệ")
+
+
+@app.route("/shots", methods=["GET", "POST"])
+def shots_cfg():
+    """📸 Ảnh lệnh: GET trạng thái, POST {on, tf} (khung nến của ảnh lúc vào lệnh)."""
+    if SHOTS is None:
+        return err("Ảnh lệnh chỉ có ở chế độ MT5", 501)
+    if request.method == "GET":
+        return ok(SHOTS.public())
+    try:
+        return ok(SHOTS.update(body()))
+    except (TypeError, ValueError) as e:
+        return err(str(e) or "Dữ liệu không hợp lệ")
+
+
+@app.get("/trade_img")
+def trade_img():
+    """Ảnh biểu đồ của một lệnh: ?ticket=...&kind=in (lúc vào) | out (lúc đóng)."""
+    if SHOTS is None:
+        return err("Ảnh lệnh chỉ có ở chế độ MT5", 501)
+    try:
+        ticket = int(request.args.get("ticket", "0"))
+    except ValueError:
+        return err("Ticket không hợp lệ")
+    path = SHOTS.image_path(ticket, str(request.args.get("kind", "out")))
+    if not path:
+        return err("Lệnh này chưa có ảnh", 404)
+    return send_file(path, mimetype="image/jpeg")
 
 
 GUARD = None                     # bao_ve.Guard: luật bảo vệ tài khoản (chế độ MT5)
@@ -807,7 +876,7 @@ def ai_img(item_id):
 
 
 def main():
-    global EXN, ALERTS, AI, GUARD
+    global EXN, ALERTS, AI, GUARD, SHOTS
     if len(TOKEN) < 24:
         raise SystemExit("Đặt biến XIKE_TOKEN dài ít nhất 24 ký tự trước khi chạy.")
     if MODE == "exness":
@@ -824,8 +893,14 @@ def main():
         print("MT5:", e or "đã kết nối terminal")
         import canh_bao
         ALERTS = canh_bao.Alerts(mt5, LOCK, sorted(ALLOWED), os.path.join(os.path.dirname(os.path.abspath(__file__)), "canh_bao.json"))
+        ALERTS.reconnect, ALERTS.closer, ALERTS.canceller = ensure_mt5, vps_close, vps_cancel
+        import anh_lenh
+        SHOTS = anh_lenh.TradeShots(mt5, LOCK, os.path.dirname(os.path.abspath(__file__)))
+        ALERTS.on_open, ALERTS.on_close = SHOTS.on_open, SHOTS.on_close
+        SHOTS.start()
         ALERTS.start()
-        print("Cảnh báo ntfy: kênh", ALERTS.cfg["topic"])
+        print("Cảnh báo ntfy: đã bật (tên kênh xem trong app: Cài đặt → Cảnh báo)")
+        print("Ảnh lệnh lúc vào / đóng:", "đang bật" if SHOTS.cfg["on"] else "đang tắt")
         import bao_ve
         GUARD = bao_ve.Guard(mt5, LOCK, os.path.join(os.path.dirname(os.path.abspath(__file__)), "bao_ve.json"),
                              push=ALERTS.push, offset=srv_offset_cached)

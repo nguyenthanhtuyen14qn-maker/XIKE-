@@ -180,6 +180,59 @@ Khoá Gemini lưu trong `C:\xike\vps\ai_khoa.json`, không bao giờ gửi ngư�
 
 Chrome trên VPS dùng để chụp biểu đồ. VPS chưa có Chrome thì `cai_dat.ps1` tự tải Chromium (khoảng 150 MB).
 
+## 🩺 Báo sự cố VPS / MT5
+Hai lớp theo dõi, đều báo qua kênh cảnh báo ntfy:
+
+**Cầu nối tự kiểm tra (mỗi 15 giây):**
+- MT5 không trả lời: cầu nối tự kết nối lại mỗi phút.
+- MT5 mất kết nối sàn, mất đăng nhập, hoặc tắt Algo Trading.
+- Giá đứng yên quá 5 phút trong giờ thị trường mở. Thường do MT5 treo hoặc sàn ngắt.
+
+Sự cố kéo dài 90 giây mới báo, để mạng chập chờn vài giây không gây báo nhầm. Chưa khắc phục thì nhắc lại sau mỗi 2 giờ. Khắc phục xong thì báo "✅ Hết sự cố". Xem sự cố hiện tại trong app: ⚙️ Cài đặt → 🔔 Cảnh báo → 🩺 Sự cố VPS / MT5.
+
+**Canh gác (`canh_gac.py`):** Windows chạy file này mỗi 5 phút qua tác vụ **XIKE canh gac**, do `cai_dat.ps1` tạo.
+- Cầu nối tắt hoặc treo (không trả lời 2 lần, cách nhau 45 giây): tự tắt hẳn rồi mở lại `chay.bat`, sau đó báo về điện thoại. Mở lại tối đa 3 lần mỗi giờ. Quá 3 lần thì báo một lần để bạn vào VPS xem lỗi.
+- MT5 (terminal64.exe) tắt 2 lần kiểm tra liền nhau: tự mở lại MT5.
+- VPS vừa khởi động lại (Windows Update, nhà cung cấp bảo trì): báo một lần.
+
+Nhật ký canh gác: `C:\xike\canh_gac.log`. Chạy thử (chỉ kiểm tra, không mở lại gì): `python C:\xike\vps\canh_gac.py --thu`.
+
+**Giới hạn:** VPS tắt hẳn hoặc mất mạng thì không có gì gửi báo được. Khi đó app báo "Không kết nối được VPS" lúc bạn mở app. SL/TP đã đặt vẫn nằm trên sàn.
+
+## 🧭 Báo khi Kết quả XIKE đổi sang MUA / BÁN
+Mặc định tắt. Bật trong ⚙️ Cài đặt → 🔔 Cảnh báo → 🧭 **Kết quả XIKE đổi chiều**. Chọn được:
+- khung nến (M5 tới H4);
+- khung lớn để lọc (tự chọn, hoặc tắt);
+- có tính giờ cấm 18h–22h không;
+- có tính tin mạnh không.
+
+Mỗi khi nến của khung đã chọn đóng, VPS tính lại Kết quả. Cách tính giống hệt bảng Chỉ báo XIKE trong app (EMA 34/80, MACD, TRIX, Stoch RSI, khung lớn). Kết quả vừa đổi sang MUA hoặc BÁN thì báo về điện thoại, kèm:
+- các chỉ báo đồng thuận;
+- SL / TP gợi ý: SL 1.5 ATR, TP gấp 1.5 lần quãng SL;
+- tỉ lệ thắng theo thống kê trên khoảng 1000 nến gần nhất.
+
+Nếu bật hai tuỳ chọn trên thì không báo trong giờ cấm, và không báo từ 30 phút trước tới 15 phút sau tin mạnh. Kết quả đổi về ĐỨNG NGOÀI thì không báo. Chỉ là gợi ý: tự kiểm tra trước khi vào lệnh.
+
+## ⏰ Cuối tuần: nhắc hoặc tự đóng lệnh
+Vàng nghỉ từ khoảng **5h sáng thứ Bảy** tới **6h sáng thứ Hai** (giờ VN; mùa hè ở Mỹ sớm hơn 1 giờ). Chỉnh trong ⚙️ Cài đặt → 🔔 Cảnh báo → ⏰ **cuối tuần**:
+- **Chỉ nhắc** (mặc định): còn lệnh mở thì báo trước 60 phút và 15 phút, kèm danh sách lệnh, lãi/lỗ, SL/TP.
+- **Nhắc + tự đóng**: thêm việc VPS tự đóng mọi lệnh đang mở trước giờ nghỉ 5, 10, 15 hoặc 30 phút. Mỗi lệnh thử tối đa 3 lần. Đóng xong báo kết quả, đóng không được thì báo để bạn tự đóng.
+  - Tuỳ chọn huỷ luôn lệnh chờ.
+
+Chưa tính ngày lễ (Giáng sinh, Năm mới...): những ngày đó sàn có thể đóng sớm hơn.
+
+## 📸 Ảnh biểu đồ lúc vào lệnh và lúc đóng lệnh
+Mặc định bật. Chỉnh khung nến trong ⚙️ Cài đặt → 🔔 Cảnh báo → 📸 **Ảnh lệnh**. Áp dụng cho mọi lệnh, kể cả lệnh đặt tay trên MT5:
+- Lệnh mở: VPS chụp biểu đồ XIKE có giá vào, SL, TP.
+- Lệnh đóng: VPS chụp thêm một ảnh có điểm ra và lãi/lỗ. Lệnh giữ lâu thì VPS tự lên khung lớn hơn để thấy cả điểm vào lẫn điểm ra.
+
+Xem ảnh ở đâu:
+- 💼 Vị thế → Lịch sử → chạm vào lệnh: hiện hai ảnh "Lúc vào lệnh" và "Lúc đóng lệnh".
+- Nhật Ký → **⬇️ Nhập lệnh từ MT5**: ngày nào chưa có ảnh thì tự gắn một ảnh ghép các lệnh trong ngày (tối đa 3 lệnh).
+  - Trong hộp ghi ngày còn có nút **📈 Từ VPS** để lấy lại ảnh.
+
+Ảnh lưu trong `C:\xike\vps\anh_lenh`, giữ 45 ngày.
+
 ## Lỗi thường gặp
 | App báo | Cách sửa |
 |---|---|

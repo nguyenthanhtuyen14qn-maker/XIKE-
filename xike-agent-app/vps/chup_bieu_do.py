@@ -9,6 +9,7 @@ Cần: pip install playwright, và Chrome đã cài (hoặc python -m playwright
 import os
 import pathlib
 import re
+import threading
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PAGE = os.environ.get("XIKE_CHART_PAGE", os.path.join(HERE, "xike_chart.html"))
@@ -39,6 +40,73 @@ SNAP_JS = """
 """
 
 
+# Ảnh lệnh (anh_lenh.py): vẽ giá vào, SL, TP của lệnh; ảnh lúc đóng thêm điểm vào, điểm ra và lãi/lỗ
+TRADE_JS = """
+async ({ bars, tf, name, pos, mk, maxW }) => {
+  setBase(bars, name);
+  S.tf = tf;
+  fitView();
+  acctLast.positions = [pos];
+  acctLast.at = Date.now();
+  resize();
+  const ser = series(S.tf).bars, N = ser.length;
+  const lv = [pos.price_open, pos.sl, pos.tp, mk.out ? mk.out.price : 0].map(Number).filter(x => x > 0);
+  const shot = takeShot({ lo: Math.min(...lv), hi: Math.max(...lv) });
+  if (!shot) return { error: 'Không chụp được biểu đồ' };
+  const r = cv.getBoundingClientRect();
+  const idxAt = t => { let k = -1; for (let i = 0; i < N; i++) { if (ser[i].t <= t) k = i; else break; } return k; };
+  const xs = { in: idxAt(mk.in.t), out: mk.out ? idxAt(mk.out.t) : -1 };
+  const vis = i => { if (i < 0) return null; const x = xOf(i); return x >= 0 && x <= LAY.plotW ? x / r.width : null; };   // ngoài khung nhìn: không vẽ
+  const xIn = vis(xs.in), xOut = vis(xs.out);
+  const img = new Image();
+  await new Promise((ok, bad) => { img.onload = ok; img.onerror = bad; img.src = shot.image; });
+  const k = Math.min(1, maxW / img.width), W = Math.round(img.width * k), H = Math.round(img.height * k), u = W / r.width;
+  const band = Math.round(26 * u), HT = H + band;                 // dải chú thích phía trên, không đè lên biểu đồ
+  const c2 = document.createElement('canvas'); c2.width = W; c2.height = HT;
+  const g = c2.getContext('2d');
+  g.fillStyle = '#101218'; g.fillRect(0, 0, W, band);
+  g.drawImage(img, 0, band, W, H);
+  const ax = shot.axis, yOfP = p => band + (ax[0].y + (p - ax[0].price) * (ax[1].y - ax[0].y) / (ax[1].price - ax[0].price)) / 1000 * H;
+  const buy = pos.type === 'BUY', cIn = buy ? COL.up : COL.down;
+  const yIn = yOfP(Number(pos.price_open));
+  const box = (x, y, text, bg, fg) => {
+    g.font = '600 ' + Math.round(11 * u) + 'px sans-serif';
+    const w = g.measureText(text).width + 10 * u, h = 17 * u;
+    const x0 = Math.max(2 * u, Math.min(W - w - 2 * u, x - w / 2)), y0 = Math.max(band + 2 * u, Math.min(HT - h - 2 * u, y));
+    g.fillStyle = bg; g.fillRect(x0, y0, w, h);
+    g.fillStyle = fg; g.textBaseline = 'middle'; g.fillText(text, x0 + 5 * u, y0 + h / 2);
+  };
+  if (xOut !== null && xIn !== null) {
+    const yOut = yOfP(Number(mk.out.price));
+    g.setLineDash([5 * u, 4 * u]); g.lineWidth = 1.5 * u; g.strokeStyle = mk.out.net >= 0 ? COL.up : COL.down;
+    g.beginPath(); g.moveTo(xIn * W, yIn); g.lineTo(xOut * W, yOut); g.stroke(); g.setLineDash([]);
+    g.fillStyle = '#ffffff'; g.strokeStyle = mk.out.net >= 0 ? COL.up : COL.down; g.lineWidth = 2.5 * u;
+    g.beginPath(); g.arc(xOut * W, yOut, 5 * u, 0, Math.PI * 2); g.fill(); g.stroke();
+    box(xOut * W, yOut + (Number(mk.out.price) > Number(pos.price_open) ? -26 : 9) * u, 'Ra ' + Number(mk.out.price).toFixed(2) + ' · ' + mk.out.label,
+      mk.out.net >= 0 ? COL.up : COL.down, '#ffffff');
+  }
+  if (xIn !== null) {
+    // dấu vào lệnh nằm phía ngược với điểm ra (ảnh lúc vào: Mua ở dưới, Bán ở trên) để nhãn không đè nhau
+    const x = xIn * W, s = 7 * u;
+    const below = mk.out ? Number(mk.out.price) > Number(pos.price_open) : buy;
+    const top = below ? yIn + 4 * u : yIn - 4 * u - 1.5 * s;
+    const apex = buy ? top : top + 1.5 * s, base = buy ? top + 1.5 * s : top;
+    g.fillStyle = cIn; g.strokeStyle = '#ffffff'; g.lineWidth = 1.2 * u;
+    g.beginPath(); g.moveTo(x, apex); g.lineTo(x - s, base); g.lineTo(x + s, base); g.closePath(); g.fill(); g.stroke();
+    box(x, below ? top + 1.5 * s + 4 * u : top - 21 * u, (buy ? 'Mua ' : 'Bán ') + Number(pos.price_open).toFixed(2), cIn, '#ffffff');
+  }
+  // dòng chú thích trong dải trên cùng
+  g.font = '600 ' + Math.round(12 * u) + 'px sans-serif';
+  g.fillStyle = mk.out ? (mk.out.net >= 0 ? COL.up : COL.down) : '#e8e8ea';
+  g.textBaseline = 'middle'; g.textAlign = 'left';
+  g.fillText(mk.caption, 8 * u, band / 2, W - 16 * u);
+  return { image: c2.toDataURL('image/jpeg', 0.85), w: W, h: HT };
+}
+"""
+
+_SHOT_LOCK = threading.Lock()                       # mỗi lúc chỉ mở một Chrome (AI và ảnh lệnh dùng chung)
+
+
 class ChartError(Exception):
     pass
 
@@ -60,7 +128,7 @@ def snapshot(bars, tf, symbol, positions, timeout_ms=45000):
         from playwright.sync_api import sync_playwright
     except ImportError:
         raise ChartError("Chưa cài playwright (chạy lại cai_dat.ps1)")
-    with sync_playwright() as p:
+    with _SHOT_LOCK, sync_playwright() as p:
         browser = _launch(p)
         try:
             ctx = browser.new_context(viewport={"width": 540, "height": 980}, device_scale_factor=2)
@@ -84,3 +152,38 @@ def snapshot(bars, tf, symbol, positions, timeout_ms=45000):
     if not out or out.get("error"):
         raise ChartError((out or {}).get("error") or "Biểu đồ không trả ảnh")
     return out
+
+
+def trade_shot(bars, tf, symbol, pos, mk, timeout_ms=45000):
+    """Ảnh lệnh. pos: {ticket, symbol, type BUY/SELL, volume, price_open, sl, tp, profit}.
+    mk: {in: {t}, out: {t, price, net, label} hoặc None, caption}. Trả bytes JPEG."""
+    import base64
+    if not os.path.exists(PAGE):
+        raise ChartError("Thiếu trang biểu đồ " + PAGE + " (chạy lại cai_dat.ps1)")
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        raise ChartError("Chưa cài playwright (chạy lại cai_dat.ps1)")
+    with _SHOT_LOCK, sync_playwright() as p:
+        browser = _launch(p)
+        try:
+            ctx = browser.new_context(viewport={"width": 540, "height": 860}, device_scale_factor=2)
+            ctx.set_default_timeout(timeout_ms)
+            ctx.route(re.compile(r"^https?://"), lambda route: route.abort())
+            ctx.add_init_script(FAKE_BRIDGE)
+            page = ctx.new_page()
+            page.goto(pathlib.Path(PAGE).resolve().as_uri())
+            page.wait_for_function("() => { const f = document.getElementById('xauFrame');"
+                                   " return f && f.contentWindow && typeof f.contentWindow.aiSnapshot === 'function'; }")
+            page.evaluate("() => show('chart')")
+            page.wait_for_timeout(600)
+            frame = next((f for f in page.frames if f != page.main_frame), None)
+            if frame is None:
+                raise ChartError("Không mở được khung biểu đồ")
+            out = frame.evaluate(TRADE_JS, {"bars": bars, "tf": tf, "name": "Live Exness/MT5 qua VPS " + symbol,
+                                            "pos": pos, "mk": mk, "maxW": 900})
+        finally:
+            browser.close()
+    if not out or out.get("error"):
+        raise ChartError((out or {}).get("error") or "Biểu đồ không trả ảnh")
+    return base64.b64decode(out["image"].split(",", 1)[1])

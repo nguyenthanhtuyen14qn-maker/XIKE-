@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-03T09:43:47Z">
+<meta name="xike-build" content="2026-12-04T03:30:15Z">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Nhật Ký Gấp Thếp Vàng XIKE GOLD · 10 Bậc</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -761,6 +761,7 @@
           <div class="dlg-img-actions">
             <div class="dlg-img-btn primary" onclick="viewCurrentImageFullscreen()">🔍 Xem Lớn</div>
             <div class="dlg-img-btn" onclick="triggerPickDayImage()">🔄 Đổi Ảnh</div>
+            <div class="dlg-img-btn vps-only" onclick="pickVpsShots()">📈 Từ VPS</div>
             <div class="dlg-img-btn danger" onclick="removeCurrentImage()">🗑️ Xóa</div>
           </div>
         </div>
@@ -768,6 +769,9 @@
         <div id="dlgImgUploadContainer">
           <button type="button" class="dlg-img-upload-btn" onclick="triggerPickDayImage()">
             <span>➕ Chọn Hoặc Chụp Ảnh Sàn</span>
+          </button>
+          <button type="button" class="dlg-img-upload-btn vps-only" style="margin-top:8px" onclick="pickVpsShots()">
+            <span>📈 Lấy ảnh biểu đồ các lệnh ngày này từ VPS</span>
           </button>
         </div>
       </div>
@@ -1318,6 +1322,8 @@
     var statusText = $('dlgImgStatus');
     var previewImg = $('dlgImgPreview');
 
+    var vps = !!vpsStored();
+    Array.prototype.forEach.call(document.querySelectorAll('.vps-only'), function(el){ el.style.display = vps ? '' : 'none'; });
     if(src){
       previewImg.src = src;
       previewWrap.style.display = 'block';
@@ -1789,12 +1795,12 @@
       title: '⬇️ Nhập ' + days.length + ' ngày từ MT5',
       text: lines.join('\n') + '\n\nMỗi ngày ghi vào ô ngày trống tiếp theo của bậc hiện tại (lãi/lỗ đã gồm swap, phí).',
       ok: 'Nhập',
-      action: function(){ applyMt5Days(days, byDay); }
+      action: function(){ applyMt5Days(days, byDay, c, trades); }
     });
   }
-  async function applyMt5Days(days, byDay){
+  async function applyMt5Days(days, byDay, c, trades){
     var snapshot = JSON.stringify(state);
-    var done = 0, advanced = false;
+    var done = 0, advanced = false, cells = [];
     for(var k = 0; k < days.length; k++){
       var t = state.currentTier;
       ensureTier(t);
@@ -1804,6 +1810,7 @@
       state.tierDays[t][idx] = v.net >= 0 ? 1 : -1;
       state.tierDayAmt[t][idx] = v.net;
       state.tierDayDate[t][idx] = days[k];
+      cells.push({ d: days[k], t: t, idx: idx });
       done++;
       if(checkTierCompletion()) advanced = true;
     }
@@ -1820,7 +1827,131 @@
       launchConfetti();
       toast('🎉 Lên Bậc ' + state.currentTier + ': vốn $' + fmtVND(vonTier(state.currentTier)) + ', lô ' + fmtLot(lotTier(state.currentTier)) + '.', 6000);
     }
+    if(c && trades) setTimeout(function(){ attachDayShots(c, cells, trades); }, advanced ? 6500 : 4200);
   }
+
+  // ===== ẢNH BIỂU ĐỒ LỆNH TỪ VPS =====
+  // VPS chụp biểu đồ lúc vào và lúc đóng mỗi lệnh (cổng /trade_img). Mỗi ô ngày chỉ có một ảnh, nên ghép ảnh các lệnh
+  // của ngày đó thành một ảnh: mỗi lệnh một hàng, bên trái lúc vào, bên phải lúc đóng (tối đa 3 lệnh).
+  var SHOT_MAX = 3;
+  function hhmm(sec){
+    if(!(sec > 0)) return '—';
+    var d = new Date(sec * 1000);
+    return pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+  async function vpsFetch(c, path, ms){
+    var ctl = new AbortController(), timer = setTimeout(function(){ ctl.abort(); }, ms || 15000);
+    try { return await fetch(c.url + path, { headers: { 'X-Token': c.token }, cache: 'no-store', signal: ctl.signal }); }
+    finally { clearTimeout(timer); }
+  }
+  async function vpsShotImg(c, ticket, kind){
+    try {
+      var res = await vpsFetch(c, '/trade_img?ticket=' + encodeURIComponent(ticket) + '&kind=' + kind, 20000);
+      if(!res.ok) return null;
+      var blob = await res.blob();
+      var url = await new Promise(function(ok, bad){ var fr = new FileReader(); fr.onload = function(){ ok(fr.result); }; fr.onerror = bad; fr.readAsDataURL(blob); });
+      return await loadImage(url);
+    } catch(e) { return null; }
+  }
+  function tradesOfDay(trades, d){
+    return trades.filter(function(tr){ return tr.img && (tr.img.in || tr.img.out) && isoOfSec(Number(tr.time_out)) === d; })
+      .sort(function(a, b){ return a.time_out - b.time_out; });
+  }
+  async function composeDay(c, list){
+    var use = list.slice(0, SHOT_MAX), rows = [];
+    for(var i = 0; i < use.length; i++){
+      var tr = use[i];
+      var a = tr.img.in ? await vpsShotImg(c, tr.ticket, 'in') : null;
+      var b = tr.img.out ? await vpsShotImg(c, tr.ticket, 'out') : null;
+      if(a || b) rows.push({ tr: tr, a: a, b: b });
+    }
+    if(!rows.length) return null;
+    var CW = 520, HEAD = 46, GAP = 8, more = list.length - use.length;
+    var hs = rows.map(function(r){ var im = r.a || r.b; return Math.round(CW * im.naturalHeight / im.naturalWidth); });
+    var W = CW * 2 + GAP, H = hs.reduce(function(sum, h){ return sum + HEAD + h + GAP; }, 0) + (more > 0 ? 44 : 0);
+    var cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    var g = cv.getContext('2d');
+    g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+    g.textBaseline = 'middle';
+    var y = 0;
+    rows.forEach(function(r, k){
+      var tr = r.tr, net = Number(tr.net) || 0, buy = tr.side === 'BUY';
+      g.fillStyle = '#15151b'; g.fillRect(0, y, W, HEAD);
+      g.font = 'bold 22px sans-serif'; g.fillStyle = buy ? '#00c853' : '#ff1744'; g.textAlign = 'left';
+      var left = (buy ? 'Mua ' : 'Bán ') + Number(tr.volume).toFixed(2) + ' ' + tr.symbol;
+      g.fillText(left, 12, y + HEAD / 2);
+      var lw = g.measureText(left).width;
+      g.font = '19px sans-serif'; g.fillStyle = '#c8c8d0';
+      g.fillText('#' + tr.ticket + ' · ' + hhmm(Number(tr.time_in)) + ' → ' + hhmm(Number(tr.time_out)), 26 + lw, y + HEAD / 2);
+      g.textAlign = 'right'; g.font = 'bold 22px sans-serif'; g.fillStyle = net >= 0 ? '#00c853' : '#ff1744';
+      g.fillText((net >= 0 ? '+' : '') + net.toFixed(2) + ' $', W - 12, y + HEAD / 2);
+      y += HEAD;
+      [r.a, r.b].forEach(function(im, j){
+        var x = j * (CW + GAP);
+        if(im){ g.drawImage(im, x, y, CW, hs[k]); return; }
+        g.fillStyle = '#0d0d12'; g.fillRect(x, y, CW, hs[k]);
+        g.fillStyle = '#6a6a74'; g.font = '20px sans-serif'; g.textAlign = 'center';
+        g.fillText(j ? 'Chưa có ảnh lúc đóng' : 'Không có ảnh lúc vào', x + CW / 2, y + hs[k] / 2);
+      });
+      y += hs[k] + GAP;
+    });
+    if(more > 0){
+      g.fillStyle = '#c8c8d0'; g.font = '19px sans-serif'; g.textAlign = 'left';
+      g.fillText('… và ' + more + ' lệnh nữa: xem ở AI Cloud → Vị thế → Lịch sử', 12, y + 20);
+    }
+    return cv.toDataURL('image/jpeg', 0.85);
+  }
+  // Sau khi nhập từ MT5: gắn ảnh cho các ô ngày vừa ghi mà chưa có ảnh
+  async function attachDayShots(c, cells, trades){
+    var todo = cells.filter(function(x){ return !state.images[imgKey(x.t, x.idx)] && tradesOfDay(trades, x.d).length; });
+    if(!todo.length) return;
+    var done = 0;
+    for(var k = 0; k < todo.length; k++){
+      var x = todo[k];
+      toast('📸 Đang gắn ảnh biểu đồ ' + (k + 1) + '/' + todo.length + '…', 20000);
+      try {
+        var data = await composeDay(c, tradesOfDay(trades, x.d));
+        if(!data) continue;
+        // người dùng vừa sửa ô này trong lúc chờ: không ghi đè
+        if(state.images[imgKey(x.t, x.idx)] || !state.tierDayDate[x.t] || state.tierDayDate[x.t][x.idx] !== x.d) continue;
+        var ref = await Store.putImage(data, 't' + x.t + 'd' + x.idx + '-' + Date.now());
+        state.images[imgKey(x.t, x.idx)] = ref;
+        await saveState();
+        done++;
+      } catch(e) { /* ô sau */ }
+    }
+    renderAll();
+    toast(done ? '📸 Đã gắn ảnh biểu đồ cho ' + done + ' ngày (chạm 📷 trên ô ngày để xem).' : 'Không tải được ảnh biểu đồ từ VPS.', 4000, !done);
+  }
+  // Nút 📈 trong hộp ghi ngày: lấy ảnh các lệnh đóng trong ngày đang chọn
+  window.pickVpsShots = async function(){
+    if(currentEditDayIdx === null) return;
+    var c = vpsStored();
+    if(!c){ toast('Chưa kết nối VPS: vào tab 🧠 AI Cloud → ⚙️ Cài đặt → Tài khoản MT5 (qua VPS).', 4500, true); return; }
+    var d = isISO($('dlgDate').value) ? $('dlgDate').value : todayISO();
+    var ago = Math.ceil((Date.now() - new Date(d + 'T00:00:00').getTime()) / 86400000) + 1;
+    if(ago > 90){ toast('VPS chỉ giữ ảnh lệnh 45 ngày gần nhất.', 3500, true); return; }
+    var session = currentEditTier + '_' + currentEditDayIdx;
+    $('dlgImgStatus').textContent = 'Đang lấy ảnh từ VPS…';
+    try {
+      var res = await vpsFetch(c, '/history?days=' + Math.max(1, ago) + '&limit=2000', 15000);
+      var data = await res.json().catch(function(){ return {}; });
+      if(res.status === 401) throw new Error('Sai token VPS.');
+      if(!res.ok || data.ok === false) throw new Error(data.error || ('VPS trả lỗi ' + res.status));
+      var list = tradesOfDay(Array.isArray(data.trades) ? data.trades : [], d);
+      if(!list.length) throw new Error('Ngày ' + fmtFullDate(d) + ' không có lệnh nào có ảnh trên VPS. VPS chỉ chụp các lệnh đóng sau khi cập nhật cầu nối bản mới.');
+      var url = await composeDay(c, list);
+      if(!url) throw new Error('Không tải được ảnh từ VPS.');
+      if(session !== currentEditTier + '_' + currentEditDayIdx) return;
+      dlgImage.data = url;
+      dlgImage.removed = false;
+      toast('Đã lấy ảnh ' + Math.min(list.length, SHOT_MAX) + ' lệnh. Bấm Lưu để giữ.', 3500);
+    } catch(e) {
+      toast(e.name === 'AbortError' ? 'Hết thời gian chờ VPS.' : e.message, 5000, true);
+    }
+    updateDlgImageUI();
+  };
 
   // ===== CÀI ĐẶT, CHUYỂN BẬC, THANH DƯỚI =====
   ['inStartDate','inCapital','inPercent','inTpPrices'].forEach(function(id){
