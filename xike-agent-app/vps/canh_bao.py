@@ -127,16 +127,53 @@ def macd_power(hist, i, n=MACD_PCT_N):
     return {"pct": pct, "dir": d, "grow": grow, "run": run, "age": age}
 
 
-def sr_zone(k, i):
-    """Vùng Stoch RSI K ở nến i: (hot, run). hot 1 = từ 80 trở lên, -1 = tới 20 trở xuống, 0 = ở giữa;
-    run = số nến liền K ở vùng này tính tới nến i (1 = vừa vượt vào). Giống srZone trong app."""
-    def z(x):
-        return 1 if x >= 80 else -1 if x <= 20 else 0
-    hot = z(k[i])
-    run = 1
-    while i - run >= 0 and _fin(k[i - run]) and z(k[i - run]) == hot:
-        run += 1
-    return hot, run
+def sr_state(k):
+    """Trạng thái Stoch RSI K từng nến theo luật của bạn, tính lần lượt từ nến đầu (giống srState trong app):
+     2 = K từ 80 trở lên: lực mua mạnh
+    -1 = đã lên từ 80 rồi xuống dưới 80: đang bán (giữ tới khi K lại từ 80 hoặc tới 20)
+    -2 = K tới 20 trở xuống: lực bán mạnh
+    -3 = từ dưới 20 đã lên nhưng chưa qua 50: chưa phải đang mua
+     1 = từ dưới 20 lên qua 50: đang mua (giữ tới khi K lại tới 20 hoặc từ 80)
+     0 = chưa đủ nến để biết
+    Với Kết quả: dấu âm chặn MUA, dấu dương chặn BÁN; 2 / -2 cùng chiều MACD là MUA MẠNH / BÁN MẠNH."""
+    out, cur = [0] * len(k), 0
+    for j, x in enumerate(k):
+        if _fin(x):
+            if x >= 80:
+                cur = 2
+            elif x <= 20:
+                cur = -2
+            elif cur == 2:
+                cur = -1
+            elif cur in (-2, -3):
+                cur = 1 if x > 50 else -3
+        out[j] = cur
+    return out
+
+
+def sr_run(st, i):
+    r = 1
+    while i - r >= 0 and st[i - r] == st[i]:
+        r += 1
+    return r
+
+
+SR_WORD = {2: "mua mạnh", 1: "đang mua", 0: "chưa rõ", -1: "đang bán", -2: "bán mạnh", -3: "chưa qua 50"}
+
+
+def sr_text(c, run):
+    v = run == 1
+    if c == 2:
+        return ("vừa vượt lên trên 80" if v else "trên 80 được " + str(run) + " nến") + ": lực mua mạnh"
+    if c == -2:
+        return ("vừa xuống dưới 20" if v else "dưới 20 được " + str(run) + " nến") + ": lực bán mạnh"
+    if c == -1:
+        return ("từ trên 80 vừa xuống dưới 80" if v else "từ trên 80 xuống dưới 80 được " + str(run) + " nến") + ": đang bán"
+    if c == 1:
+        return ("từ dưới 20 vừa lên qua 50" if v else "từ dưới 20 lên qua 50 được " + str(run) + " nến") + ": đang mua"
+    if c == -3:
+        return "từ dưới 20 đã lên nhưng chưa qua 50: chưa phải đang mua"
+    return "chưa đủ nến để biết"
 
 
 def pow_word(p):
@@ -581,8 +618,8 @@ def atr14(bars):
 def verdict_dirs(bars, detail_from=None):
     """Hướng Kết quả trên từng nến đã đóng: 1 Mua, -1 Bán, 0 đứng ngoài (chưa tính giờ cấm, tin). Giống bảng Chỉ báo XIKE.
     Xu hướng chính theo MACD: trên đường tín hiệu là Mua, dưới là Bán. TRIX chỉ để xác nhận (ghi trong thông báo).
-    Stoch RSI là tín hiệu mạnh: K từ 80 trở lên là lực mua mạnh, tới 20 trở xuống là lực bán mạnh. Cùng chiều MACD thì
-    MUA MẠNH / BÁN MẠNH (vẫn là 1 / -1, info["strong"]), ngược chiều MACD thì đứng ngoài.
+    Stoch RSI theo trạng thái sr_state (vượt 80 mua mạnh, rời 80 đang bán, xuống 20 bán mạnh, lên qua 50 đang mua):
+    ngược chiều MACD thì đứng ngoài; ở vùng 80 / 20 cùng chiều MACD là MUA MẠNH / BÁN MẠNH (vẫn là 1 / -1, info["strong"]).
     bars: [(t, o, h, l, c), ...] cũ → mới. detail_from: chỉ số nến bắt đầu ghi chi tiết (để viết thông báo)."""
     n = len(bars)
     c = [b[4] for b in bars]
@@ -591,17 +628,19 @@ def verdict_dirs(bars, detail_from=None):
     t, s = trix_calc(c, 25, 15)
     k, _d = stoch_rsi(c, 14, 14, 3, 3)
     dirs, info = [0] * n, {}
+    st = sr_state(k)
     hs = [x - y if _fin(x) and _fin(y) else NAN for x, y in zip(mac, sg)] if detail_from is not None else None
     for i in range(BT_WARM, n):
         hist = mac[i] - sg[i]
         m = 1 if hist > 0 else -1
         tx = 1 if t[i] > s[i] else -1
         trend = m
-        hot = 1 if k[i] >= 80 else -1 if k[i] <= 20 else 0
-        dirs[i] = 0 if trend and hot == -trend else trend
+        sc = st[i]
+        sd = 1 if sc > 0 else -1 if sc < 0 else 0
+        dirs[i] = 0 if trend and sd == -trend else trend
         if detail_from is not None and i >= detail_from:
-            info[i] = {"hist": hist, "macd": m, "trix": tx, "trend": trend, "k": k[i], "hot": hot, "krun": sr_zone(k, i)[1],
-                       "strong": bool(trend and hot == trend), "pow": macd_power(hs, i)}
+            info[i] = {"hist": hist, "macd": m, "trix": tx, "trend": trend, "k": k[i], "sst": sc, "srun": sr_run(st, i),
+                       "strong": bool(trend and sc == 2 * trend), "pow": macd_power(hs, i)}
     return dirs, info
 
 
@@ -1250,13 +1289,14 @@ class Alerts:
             if news and not stand:
                 stand = "tin mạnh " + (news_vi(news["title"]) or news["title"])
             d = info.get(idx) or {}
-            if not lean and d.get("trend") and d.get("hot") == -d.get("trend"):
-                stand = "Stoch RSI " + ("dưới 20: lực bán mạnh" if d["trend"] > 0 else "trên 80: lực mua mạnh") + " (K " + str(round(d["k"])) + ")"
+            if not lean and d.get("trend") and d.get("sst"):
+                stand = "Stoch RSI " + sr_text(d["sst"], d.get("srun", 1)) + " (K " + str(round(d["k"])) + ")"
             final = 0 if stand else lean
             strong = 1 if final and d.get("strong") else 0
             pw = d.get("pow") or {}
             self.verdict_now[sym] = {"tf": tf, "bar": bars[idx][0], "final": final, "lean": lean, "trend": d.get("trend", 0),
-                                     "strong": bool(lean and d.get("strong")), "pct": pw.get("pct"), "grow": pw.get("grow", 0),
+                                     "strong": bool(lean and d.get("strong")), "sst": d.get("sst", 0),
+                                     "pct": pw.get("pct"), "grow": pw.get("grow", 0),
                                      "stand": stand, "t": int(now)}
             first = key not in self._vd_last
             prev = self._vd_last.get(key, (0, 0, "", 0))
@@ -1301,13 +1341,10 @@ class Alerts:
                  "TRIX " + ("cùng chiều: tín hiệu mạnh hơn." if d.get("trix") == side else
                             "còn " + ("dưới" if buy else "trên") + " đường tín hiệu, chưa cùng chiều: tín hiệu yếu hơn, nên đánh lot nhỏ.")]
         if _fin(d.get("k", math.nan)):
-            if strong:
-                lines.append("Stoch RSI K " + str(round(d["k"])) + " " + (("vừa vượt lên 80" if buy else "vừa xuống dưới 20") if d.get("krun", 1) == 1
-                             else ("trên 80" if buy else "dưới 20") + " được " + str(d.get("krun")) + " nến")
-                             + ": lực " + ("mua" if buy else "bán") + " mạnh, cùng chiều MACD.")
-            else:
-                lines.append("Stoch RSI K " + str(round(d["k"])) + ": giữa 20 và 80, chưa có tín hiệu mạnh ("
-                             + ("vượt lên 80 là MUA MẠNH" if buy else "xuống dưới 20 là BÁN MẠNH") + ").")
+            sc = d.get("sst", 0)
+            lines.append("Stoch RSI K " + str(round(d["k"])) + ": " + sr_text(sc, d.get("srun", 1))
+                         + (", cùng chiều MACD." if sc and sc != -3 and (sc > 0) == buy else
+                            "." + (" Vượt lên 80 là MUA MẠNH." if buy else " Xuống dưới 20 là BÁN MẠNH.")))
         if pw and pw["grow"]:
             g = grow_text(pw)
             lines.append("Cột MACD" + g[3:] + (": xu hướng đang mạnh lên." if pw["grow"] > 0 else

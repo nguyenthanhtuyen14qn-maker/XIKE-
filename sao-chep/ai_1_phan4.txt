@@ -739,10 +739,10 @@ function alExtraRender() {
   $(&#x27;alVdNews&#x27;).checked = v.news !== false;
   const vn = alCfg.verdict_now &amp;&amp; Object.values(alCfg.verdict_now)[0];
   const word = x =&gt; (x &gt; 0 ? &#x27;MUA&#x27; : x &lt; 0 ? &#x27;BÁN&#x27; : &#x27;ĐỨNG NGOÀI&#x27;);
-  $(&#x27;alVdStat&#x27;).textContent = !v.on ? &#x27;Đang tắt. Bật để VPS tính Kết quả trên nến vừa đóng (hướng theo MACD, TRIX để xác nhận, Stoch RSI vượt 80 / xuống 20 là tín hiệu mua / bán mạnh, giống bảng Chỉ báo XIKE) và báo kèm % sức mạnh xu hướng theo cột MACD, gợi ý SL/TP, tỉ lệ thắng.&#x27;
+  $(&#x27;alVdStat&#x27;).textContent = !v.on ? &#x27;Đang tắt. Bật để VPS tính Kết quả trên nến vừa đóng (hướng theo MACD, TRIX để xác nhận, Stoch RSI: vượt 80 mua mạnh, rời 80 đang bán, xuống 20 bán mạnh, lên qua 50 đang mua; giống bảng Chỉ báo XIKE) và báo kèm % sức mạnh xu hướng theo cột MACD, gợi ý SL/TP, tỉ lệ thắng.&#x27;
     : !vn ? &#x27;Đang bật: VPS tính ở lần đóng nến &#x27; + (v.tf || &#x27;M15&#x27;) + &#x27; kế tiếp.&#x27;
       : !(&#x27;trend&#x27; in vn) ? &#x27;Cầu nối VPS còn bản cũ (tính kèm EMA 34/80 và khung lớn): chạy lại cai_dat.ps1 rồi mở lại XIKE Bridge.&#x27;
-        : !(&#x27;strong&#x27; in vn) ? &#x27;Cầu nối VPS còn bản cũ (Stoch RSI quá mua / quá bán là chặn): chạy lại cai_dat.ps1 rồi mở lại XIKE Bridge.&#x27;
+        : !(&#x27;sst&#x27; in vn) ? &#x27;Cầu nối VPS còn bản cũ (luật Stoch RSI cũ): chạy lại cai_dat.ps1 rồi mở lại XIKE Bridge.&#x27;
         : &#x27;Nến &#x27; + vn.tf + &#x27; đóng gần nhất (&#x27; + alWhen(vn.bar) + &#x27;): &#x27; + word(vn.final) + (vn.final &amp;&amp; vn.strong ? &#x27; MẠNH&#x27; : &#x27;&#x27;) + &#x27; · xu hướng &#x27; + (vn.trend &gt; 0 ? &#x27;tăng&#x27; : vn.trend &lt; 0 ? &#x27;giảm&#x27; : &#x27;chưa rõ&#x27;)
           + (Number.isFinite(vn.pct) ? &#x27; &#x27; + vn.pct + &#x27;%&#x27; : &#x27;&#x27;) + &#x27; (MACD)&#x27; + (vn.stand ? &#x27; · đứng ngoài vì &#x27; + vn.stand : &#x27;&#x27;) + &#x27;. Chỉ báo khi đổi sang MUA / BÁN và khi lên MUA MẠNH / BÁN MẠNH.&#x27;;
   const w = alCfg.weekend || {};
@@ -1162,7 +1162,7 @@ function aiRender() {
   const st = (c.on ? &#x27;Đang bật&#x27; : &#x27;Đang tắt&#x27;) + &#x27; · hôm nay &#x27; + (aiCfg.today || 0) + &#x27;/&#x27; + (c.day_max || 20) + &#x27; lần&#x27; + last +
     &#x27; · &#x27; + (aiCfg.rules_count ? aiCfg.rules_count + &#x27; quy tắc trên VPS&#x27; : &#x27;chưa gửi quy tắc&#x27;) + (aiCfg.busy ? &#x27; · &#x27; + aiCfg.busy + &#x27;...&#x27; : &#x27;&#x27;);
   if (!(&#x27;macd&#x27; in c)) { aiSay(st + &#x27; · ⚠️ VPS còn bản cũ (phân tích khi chạm EMA): chạy lại cai_dat.ps1 trên VPS để chuyển sang MACD / TRIX cắt.&#x27;, &#x27;warn&#x27;); return; }
-  if (!(&#x27;srsi&#x27; in c)) { aiSay(st + &#x27; · ⚠️ VPS chưa có tuỳ chọn Stoch RSI vượt 80 / xuống 20: chạy lại cai_dat.ps1 trên VPS.&#x27;, &#x27;warn&#x27;); return; }
+  if (!(&#x27;srsi&#x27; in c)) { aiSay(st + &#x27; · ⚠️ VPS chưa có tuỳ chọn Stoch RSI: chạy lại cai_dat.ps1 trên VPS.&#x27;, &#x27;warn&#x27;); return; }
   aiSay(aiCfg.last_error ? st + &#x27; · ⚠️ &#x27; + aiCfg.last_error : st, aiCfg.last_error ? &#x27;warn&#x27; : (c.on &amp;&amp; aiCfg.has_key ? &#x27;ok&#x27; : &#x27;&#x27;));
 }
 async function aiLoad() {
@@ -1207,7 +1207,7 @@ async function aiSave() {
   if (!(await aiPost(body, &#x27;&#x27;))) return;
   $(&#x27;aiKey&#x27;).value = &#x27;&#x27;;
   if (body.on &amp;&amp; aiCfg &amp;&amp; !aiCfg.rules_count) await aiSendRules(true);
-  aiSay(body.on ? &#x27;Đã bật: VPS tự phân tích khung &#x27; + body.tf + &#x27; khi &#x27; + [body.macd ? &#x27;MACD cắt&#x27; : &#x27;&#x27;, body.trix ? &#x27;TRIX cắt&#x27; : &#x27;&#x27;, body.srsi ? &#x27;Stoch RSI vượt 80 / xuống 20&#x27; : &#x27;&#x27;].filter(Boolean).join(&#x27; hoặc &#x27;) +
+  aiSay(body.on ? &#x27;Đã bật: VPS tự phân tích khung &#x27; + body.tf + &#x27; khi &#x27; + [body.macd ? &#x27;MACD cắt&#x27; : &#x27;&#x27;, body.trix ? &#x27;TRIX cắt&#x27; : &#x27;&#x27;, body.srsi ? &#x27;Stoch RSI đổi trạng thái&#x27; : &#x27;&#x27;].filter(Boolean).join(&#x27; hoặc &#x27;) +
     &#x27;. Kết quả hiện ở tab 💬 Phân tích và báo về điện thoại.&#x27; : &#x27;Đã tắt AI trên VPS.&#x27;, &#x27;ok&#x27;);
 }
 function aiBind() {

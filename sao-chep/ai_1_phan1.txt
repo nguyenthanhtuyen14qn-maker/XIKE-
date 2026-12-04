@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-04T22:54:32Z">
+<meta name="xike-build" content="2026-12-04T23:05:13Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <style>
@@ -366,6 +366,8 @@ body.chart-full .chart-actions { display: none; }
 .vd-zone em.down { background: var(--sell); }
 .vd-scale3 { display: flex; justify-content: space-between; gap: 6px; }
 .vd-scale3 span:nth-child(2), .vd-scale3 span:nth-child(3) { text-align: initial; }
+.vd-zone b.half { position: absolute; left: calc(50% - 1px); top: 0; bottom: 0; width: 2px; background: var(--raised); }
+.vd-hist .vd-guide.half { opacity: .3; }
 .vd-hist .z-hi { fill: var(--up-t); }
 .vd-hist .z-lo { fill: var(--down-t); }
 .vd-hist .vd-guide { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; opacity: .5; vector-effect: non-scaling-stroke; }
@@ -1308,18 +1310,40 @@ function macdPower(hist, i, n) {
   return { pct, dir, grow, run, age };
 }
 function powWord(p) { return p &gt;= 70 ? &#x27;mạnh&#x27; : p &gt;= 40 ? &#x27;vừa&#x27; : &#x27;yếu&#x27;; }
-/* Vùng Stoch RSI K ở nến i: hot 1 = từ 80 trở lên (lực mua mạnh), -1 = từ 20 trở xuống (lực bán mạnh), 0 = ở giữa.
-   run = số nến liền K ở vùng này tính tới nến i (1 = vừa vượt vào ở nến i). VPS tính giống (canh_bao.sr_zone). */
-function srZone(kArr, i) {
-  const z = x =&gt; (x &gt;= 80 ? 1 : x &lt;= 20 ? -1 : 0), hot = z(kArr[i]);
-  let run = 1;
-  while (i - run &gt;= 0 &amp;&amp; Number.isFinite(kArr[i - run]) &amp;&amp; z(kArr[i - run]) === hot) run++;
-  return { hot, run };
+/* Trạng thái Stoch RSI K theo luật của bạn, tính lần lượt từ nến đầu tới nến n − 1 (VPS tính giống: canh_bao.sr_state):
+    2 = K từ 80 trở lên: lực mua mạnh
+   -1 = đã lên từ 80 rồi xuống dưới 80: đang bán (giữ tới khi K lại từ 80 hoặc tới 20)
+   -2 = K tới 20 trở xuống: lực bán mạnh
+   -3 = từ dưới 20 đã lên nhưng chưa qua 50: chưa phải đang mua
+    1 = từ dưới 20 lên qua 50: đang mua (giữ tới khi K lại tới 20 hoặc từ 80)
+    0 = chưa đủ nến để biết
+   Với Kết quả: dấu âm (−1, −2, −3) chặn MUA, dấu dương (1, 2) chặn BÁN; 2 / −2 cùng chiều MACD là MUA MẠNH / BÁN MẠNH. */
+function srState(kArr, n) {
+  n = Math.min(kArr.length, n === undefined ? kArr.length : n);
+  const st = new Int8Array(n);
+  let cur = 0;
+  for (let j = 0; j &lt; n; j++) {
+    const k = kArr[j];
+    if (Number.isFinite(k)) {
+      if (k &gt;= 80) cur = 2;
+      else if (k &lt;= 20) cur = -2;
+      else if (cur === 2) cur = -1;
+      else if (cur === -2 || cur === -3) cur = k &gt; 50 ? 1 : -3;
+    }
+    st[j] = cur;
+  }
+  return st;
 }
-function srZoneText(sz) {
-  if (!sz.hot) return &#x27;giữa 20 và 80, chưa có tín hiệu mạnh&#x27;;
-  const up = sz.hot &gt; 0;
-  return (sz.run === 1 ? (up ? &#x27;vừa vượt lên trên 80&#x27; : &#x27;vừa xuống dưới 20&#x27;) : (up ? &#x27;trên 80&#x27; : &#x27;dưới 20&#x27;) + &#x27; được &#x27; + sz.run + &#x27; nến&#x27;) + &#x27;: lực &#x27; + (up ? &#x27;mua&#x27; : &#x27;bán&#x27;) + &#x27; mạnh&#x27;;
+function srRun(st, i) { let r = 1; while (i - r &gt;= 0 &amp;&amp; st[i - r] === st[i]) r++; return r; }
+const SR_TAG = { 2: &#x27;Mua mạnh&#x27;, 1: &#x27;Đang mua&#x27;, 0: &#x27;Chưa rõ&#x27;, &#x27;-1&#x27;: &#x27;Đang bán&#x27;, &#x27;-2&#x27;: &#x27;Bán mạnh&#x27;, &#x27;-3&#x27;: &#x27;Chưa qua 50&#x27; };
+function srText(c, run) {
+  const v = run === 1;
+  if (c === 2) return (v ? &#x27;vừa vượt lên trên 80&#x27; : &#x27;trên 80 được &#x27; + run + &#x27; nến&#x27;) + &#x27;: lực mua mạnh&#x27;;
+  if (c === -2) return (v ? &#x27;vừa xuống dưới 20&#x27; : &#x27;dưới 20 được &#x27; + run + &#x27; nến&#x27;) + &#x27;: lực bán mạnh&#x27;;
+  if (c === -1) return (v ? &#x27;từ trên 80 vừa xuống dưới 80&#x27; : &#x27;từ trên 80 xuống dưới 80 được &#x27; + run + &#x27; nến&#x27;) + &#x27;: đang bán&#x27;;
+  if (c === 1) return (v ? &#x27;từ dưới 20 vừa lên qua 50&#x27; : &#x27;từ dưới 20 lên qua 50 được &#x27; + run + &#x27; nến&#x27;) + &#x27;: đang mua&#x27;;
+  if (c === -3) return &#x27;từ dưới 20 đã lên nhưng chưa qua 50: chưa phải đang mua&#x27;;
+  return &#x27;chưa đủ nến để biết&#x27;;
 }
 function powText(w) {
   if (!w) return &#x27;&#x27;;

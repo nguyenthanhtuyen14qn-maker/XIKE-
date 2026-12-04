@@ -200,7 +200,7 @@
         <label class="vchk"><input type="checkbox" id="alVdBlock" checked> Không báo trong giờ cấm 18h–22h (giờ VN)</label>
         <label class="vchk"><input type="checkbox" id="alVdNews" checked> Không báo khi sắp có tin mạnh (30 phút trước tới 15 phút sau)</label>
       </div>
-      <p class="hint" id="alVdStat">VPS tính trên nến vừa đóng, đúng cách bảng Chỉ báo XIKE trong app (hướng theo MACD, TRIX để xác nhận, Stoch RSI vượt 80 / xuống 20 là tín hiệu mua / bán mạnh), rồi gửi kèm gợi ý SL 1.5 ATR, TP 1.5 lần SL và tỉ lệ thắng theo thống kê.</p>
+      <p class="hint" id="alVdStat">VPS tính trên nến vừa đóng, đúng cách bảng Chỉ báo XIKE trong app (hướng theo MACD, TRIX để xác nhận, Stoch RSI: vượt 80 mua mạnh, rời 80 đang bán, xuống 20 bán mạnh, lên qua 50 đang mua), rồi gửi kèm gợi ý SL 1.5 ATR, TP 1.5 lần SL và tỉ lệ thắng theo thống kê.</p>
       <h3 class="acct-sub">⏰ Trước khi thị trường nghỉ cuối tuần</h3>
       <div class="al-news-opt al-watch-opt">
         <label>Khi còn lệnh mở<select id="alWk"><option value="off">Tắt</option><option value="remind" selected>Chỉ nhắc</option><option value="close">Nhắc + tự đóng</option></select></label>
@@ -220,12 +220,12 @@
       <p class="note" id="alHealthStat">Tình trạng VPS: chưa tải.</p>
       <p class="hint">Cầu nối treo / tắt: tác vụ "XIKE canh gac" trên VPS (cai_dat.ps1 tạo) kiểm tra mỗi 5 phút, tự mở lại rồi báo. VPS tắt hẳn hoặc mất mạng thì không còn máy nào gửi báo được: app hiện mất kết nối VPS khi bạn mở.</p>
       <h3 class="acct-sub">🤖 AI trên VPS</h3>
-      <p class="hint">VPS tự chụp biểu đồ XIKE và nhờ Gemini phân tích theo quy tắc của bạn khi MACD hoặc TRIX cắt đường tín hiệu, hoặc Stoch RSI vượt lên 80 / xuống dưới 20 nếu bạn chọn (trên nến vừa đóng), kể cả khi tắt app. Kết quả hiện trong tab 💬 Phân tích, có ảnh vẽ entry/SL/TP và nút điền lệnh để bạn chốt.</p>
+      <p class="hint">VPS tự chụp biểu đồ XIKE và nhờ Gemini phân tích theo quy tắc của bạn khi MACD hoặc TRIX cắt đường tín hiệu, hoặc Stoch RSI đổi trạng thái nếu bạn chọn (trên nến vừa đóng), kể cả khi tắt app. Kết quả hiện trong tab 💬 Phân tích, có ảnh vẽ entry/SL/TP và nút điền lệnh để bạn chốt.</p>
       <label class="vchk"><input type="checkbox" id="aiOn"> Bật AI tự phân tích trên VPS</label>
       <div class="al-sig">
         <label class="vchk"><input type="checkbox" id="aiMacd" checked> MACD cắt đường tín hiệu</label>
         <label class="vchk"><input type="checkbox" id="aiTrix" checked> TRIX cắt đường tín hiệu</label>
-        <label class="vchk"><input type="checkbox" id="aiSrsi"> Stoch RSI vượt lên 80 / xuống dưới 20 (tín hiệu mua / bán mạnh)</label>
+        <label class="vchk"><input type="checkbox" id="aiSrsi"> Stoch RSI đổi trạng thái (vượt 80, rời 80, xuống 20, lên qua 50)</label>
         <div class="al-news-opt">
           <label>Khung nến<select id="aiTf"><option value="M5">M5</option><option value="M15" selected>M15</option><option value="M30">M30</option><option value="H1">H1</option></select></label>
           <label>Tối đa mỗi ngày<select id="aiDay"><option value="10">10 lần</option><option value="20" selected>20 lần</option><option value="40">40 lần</option></select></label>
@@ -446,7 +446,7 @@ window.__resolve = function (id, raw) {
 const ANALYZE_PROMPT = [
   "Phân tích ảnh biểu đồ XAUUSD này theo đúng các quy tắc tôi đã dạy. Trả lời theo thứ tự:",
   "1. Khung thời gian và giá hiện tại đọc được trên ảnh.",
-  "2. Xu hướng chính theo MACD (MACD trên đường tín hiệu là tăng, dưới là giảm). TRIX để xác nhận: cùng chiều MACD thì mạnh hơn, ngược chiều thì yếu hơn. Sức mạnh xu hướng theo cột MACD (Hist): cột hiện tại cao hơn bao nhiêu % số cột trong 200 nến gần nhất, từ 70% là mạnh, dưới 40% là yếu; cột cao dần là đang mạnh lên, thấp dần là đang yếu đi. Ghi % này. Stoch RSI là tín hiệu mạnh: K vừa vượt lên 80 là chuẩn bị mua mạnh, vừa xuống dưới 20 là chuẩn bị bán mạnh; cùng chiều MACD thì MUA MẠNH / BÁN MẠNH, ngược chiều MACD thì đứng ngoài. Ghi giá trị đọc được, không đoán.",
+  "2. Xu hướng chính theo MACD (MACD trên đường tín hiệu là tăng, dưới là giảm). TRIX để xác nhận: cùng chiều MACD thì mạnh hơn, ngược chiều thì yếu hơn. Sức mạnh xu hướng theo cột MACD (Hist): cột hiện tại cao hơn bao nhiêu % số cột trong 200 nến gần nhất, từ 70% là mạnh, dưới 40% là yếu; cột cao dần là đang mạnh lên, thấp dần là đang yếu đi. Ghi % này. Stoch RSI K: vượt lên 80 là lực mua mạnh, từ trên 80 xuống dưới 80 là đang bán; xuống dưới 20 là lực bán mạnh, từ dưới 20 lên qua 50 là đang mua (chưa qua 50 thì chưa phải mua). Cùng chiều MACD thì theo MACD (ở vùng 80 / 20 là MUA MẠNH / BÁN MẠNH), ngược chiều MACD thì đứng ngoài. Ghi giá trị đọc được, không đoán.",
   "3. Tín hiệu theo quy tắc: đã có hay chưa, thuộc quy tắc nào, còn thiếu điều kiện gì.",
   "4. Kế hoạch: BUY, SELL hoặc ĐỨNG NGOÀI. Nếu vào lệnh thì ghi vùng entry, SL, TP1, TP2, TP3, mỗi mức ghi khoảng cách bằng giá và pip (10 giá = 100 pip).",
   "5. Điều kiện huỷ kế hoạch.",
@@ -469,7 +469,7 @@ const ANALYZE_PROMPT = [
 const LIVE_PROMPT = [
   "Phân tích XAUUSD từ dữ liệu nến và chỉ báo dưới đây (số đã tính sẵn từ giá thật), theo đúng các quy tắc tôi đã dạy. Trả lời theo thứ tự:",
   "1. Khung thời gian và giá hiện tại.",
-  "2. Xu hướng chính theo MACD (MACD trên đường tín hiệu là tăng, dưới là giảm). TRIX để xác nhận: cùng chiều MACD thì mạnh hơn, ngược chiều thì yếu hơn. Sức mạnh xu hướng theo cột MACD (Hist): cột hiện tại cao hơn bao nhiêu % số cột trong 200 nến gần nhất, từ 70% là mạnh, dưới 40% là yếu; cột cao dần là đang mạnh lên, thấp dần là đang yếu đi. Ghi % này. Stoch RSI là tín hiệu mạnh: K vừa vượt lên 80 là chuẩn bị mua mạnh, vừa xuống dưới 20 là chuẩn bị bán mạnh; cùng chiều MACD thì MUA MẠNH / BÁN MẠNH, ngược chiều MACD thì đứng ngoài. Ghi giá trị trong dữ liệu.",
+  "2. Xu hướng chính theo MACD (MACD trên đường tín hiệu là tăng, dưới là giảm). TRIX để xác nhận: cùng chiều MACD thì mạnh hơn, ngược chiều thì yếu hơn. Sức mạnh xu hướng theo cột MACD (Hist): cột hiện tại cao hơn bao nhiêu % số cột trong 200 nến gần nhất, từ 70% là mạnh, dưới 40% là yếu; cột cao dần là đang mạnh lên, thấp dần là đang yếu đi. Ghi % này. Stoch RSI K: vượt lên 80 là lực mua mạnh, từ trên 80 xuống dưới 80 là đang bán; xuống dưới 20 là lực bán mạnh, từ dưới 20 lên qua 50 là đang mua (chưa qua 50 thì chưa phải mua). Cùng chiều MACD thì theo MACD (ở vùng 80 / 20 là MUA MẠNH / BÁN MẠNH), ngược chiều MACD thì đứng ngoài. Ghi giá trị trong dữ liệu.",
   "3. Tín hiệu theo quy tắc: đã có hay chưa, thuộc quy tắc nào, còn thiếu điều kiện gì.",
   "4. Kế hoạch: BUY, SELL hoặc ĐỨNG NGOÀI. Nếu vào lệnh thì ghi vùng entry, SL, TP1, TP2, TP3, mỗi mức ghi khoảng cách bằng giá và pip (10 giá = 100 pip).",
   "5. Điều kiện huỷ kế hoạch.",
@@ -482,7 +482,7 @@ const LIVE_PROMPT = [
   "bias: BUY, SELL hoặc SIDEWAY. resistance, support: tối đa 2 mức chính mỗi loại, lấy từ đỉnh/đáy hoặc EMA trong dữ liệu. entry, sl để null và tp để [] nếu ĐỨNG NGOÀI."
 ].join("\n");
 
-const ANALYZE_QUERY = "phân tích biểu đồ XAUUSD, xu hướng chính MACD, TRIX xác nhận, Stoch RSI vượt 80 mua mạnh xuống 20 bán mạnh, entry, SL, TP";
+const ANALYZE_QUERY = "phân tích biểu đồ XAUUSD, xu hướng chính MACD, TRIX xác nhận, Stoch RSI vượt 80 mua mạnh, rời 80 đang bán, xuống 20 bán mạnh, lên qua 50 đang mua, entry, SL, TP";
 
 const SQL = `create table if not exists public.rules (
   id text primary key,
@@ -1192,13 +1192,25 @@ function powerBox(w, el) {
   box.appendChild(el("small", "", "Cột MACD vừa đóng cao hơn " + w.pct + "% số cột trong 200 nến gần nhất · " + how + " · MACD ở " + (up ? "trên" : "dưới") + " đường tín hiệu " + w.age + " nến."));
   return box;
 }
-// Stoch RSI như ô MACD: K trên thang 0–100 (từ 80 lực mua mạnh, tới 20 lực bán mạnh) và đường K 40 nến gần nhất
+// Trạng thái Stoch RSI (giống srState trong biểu đồ): 2 mua mạnh, 1 đang mua, −1 đang bán, −2 bán mạnh, −3 chưa qua 50, 0 chưa rõ
+const SR_WORD = { 2: "mua mạnh", 1: "đang mua", 0: "chưa rõ", "-1": "đang bán", "-2": "bán mạnh", "-3": "chưa qua 50" };
+const SR_TAG2 = { 2: "Mua mạnh", 1: "Đang mua", 0: "Chưa rõ", "-1": "Đang bán", "-2": "Bán mạnh", "-3": "Chưa qua 50" };
+function srTextO(c, run) {
+  const v = run === 1;
+  if (c === 2) return (v ? "K vừa vượt lên trên 80" : "K trên 80 được " + run + " nến") + ": lực mua mạnh";
+  if (c === -2) return (v ? "K vừa xuống dưới 20" : "K dưới 20 được " + run + " nến") + ": lực bán mạnh";
+  if (c === -1) return (v ? "K từ trên 80 vừa xuống dưới 80" : "K từ trên 80 xuống dưới 80 được " + run + " nến") + ": đang bán";
+  if (c === 1) return (v ? "K từ dưới 20 vừa lên qua 50" : "K từ dưới 20 lên qua 50 được " + run + " nến") + ": đang mua";
+  if (c === -3) return "K từ dưới 20 đã lên nhưng chưa qua 50: chưa phải đang mua";
+  return "Chưa đủ nến để biết";
+}
+// Stoch RSI như ô MACD: K trên thang 0–100 (vạch 20 / 50 / 80), đường K 40 nến gần nhất, trạng thái theo luật của bạn
 function stochBox(st, trend, el) {
-  const hot = st.hot, box = el("div", "vd-pow vd-srsi");
+  const c = st.c, pos = c > 0, neg = c === -1 || c === -2, box = el("div", "vd-pow vd-srsi");
   const head = el("div", "vd-pow-h");
-  head.appendChild(el("span", "", "Stoch RSI · lực mua / bán"));
+  head.appendChild(el("span", "", "Stoch RSI · mua / bán"));
   const num = el("b", "vd-pow-n");
-  num.append(el("i", hot > 0 ? "up" : hot < 0 ? "down" : "", hot > 0 ? "Mua mạnh" : hot < 0 ? "Bán mạnh" : "Bình thường"), document.createTextNode("K " + Math.round(st.k)));
+  num.append(el("i", pos ? "up" : neg ? "down" : "", SR_TAG2[c]), document.createTextNode("K " + Math.round(st.k)));
   head.appendChild(num);
   box.appendChild(head);
   const bar = el("div", "vd-zone");
@@ -1206,14 +1218,14 @@ function stochBox(st, trend, el) {
   bar.setAttribute("aria-valuemin", "0");
   bar.setAttribute("aria-valuemax", "100");
   bar.setAttribute("aria-valuenow", String(Math.round(st.k)));
-  bar.setAttribute("aria-label", "Stoch RSI K " + Math.round(st.k));
-  bar.append(el("span", "lo"), el("span", "mid"), el("span", "hi"));
-  const pin = el("em", hot > 0 ? "up" : hot < 0 ? "down" : "");
+  bar.setAttribute("aria-label", "Stoch RSI K " + Math.round(st.k) + ", " + SR_WORD[c]);
+  bar.append(el("span", "lo"), el("span", "mid"), el("span", "hi"), el("b", "half"));
+  const pin = el("em", pos ? "up" : neg ? "down" : "");
   pin.style.left = "calc(" + Math.max(0, Math.min(100, st.k)).toFixed(1) + "% - 3px)";
   bar.appendChild(pin);
   box.appendChild(bar);
   const sc = el("div", "vd-scale vd-scale3");
-  sc.append(el("span", hot < 0 ? "on" : "", "Bán mạnh ≤ 20"), el("span", !hot ? "on" : "", "Bình thường"), el("span", hot > 0 ? "on" : "", "Mua mạnh ≥ 80"));
+  sc.append(el("span", c === -2 ? "on" : "", "≤ 20 bán mạnh"), el("span", "", "50"), el("span", c === 2 ? "on" : "", "mua mạnh ≥ 80"));
   box.appendChild(sc);
   const ks = st.ks || [];
   if (ks.filter(Number.isFinite).length >= 5) {
@@ -1225,23 +1237,26 @@ function stochBox(st, trend, el) {
     const mk = (tag, at) => { const e = document.createElementNS(NS, tag); for (const kk in at) e.setAttribute(kk, at[kk]); svg.appendChild(e); return e; };
     mk("rect", { x: 0, y: Y(100), width: W, height: Y(80) - Y(100), class: "z-hi" });
     mk("rect", { x: 0, y: Y(20), width: W, height: Y(0) - Y(20), class: "z-lo" });
-    for (const lv of [80, 20]) mk("line", { x1: 0, x2: W, y1: Y(lv), y2: Y(lv), class: "vd-guide" });
+    for (const lv of [80, 50, 20]) mk("line", { x1: 0, x2: W, y1: Y(lv), y2: Y(lv), class: "vd-guide" + (lv === 50 ? " half" : "") });
     const pts = ks.map((x, j) => (Number.isFinite(x) ? X(j).toFixed(1) + "," + Y(x).toFixed(1) : null)).filter(Boolean).join(" ");
     mk("polyline", { points: pts, class: "vd-kline" });
     const last = ks[n - 1];
     if (Number.isFinite(last)) {                    // chấm tròn bằng nét dài 0, đầu tròn: không bị méo khi giãn ngang
       const at = { x1: X(n - 1), x2: X(n - 1), y1: Y(last), y2: Y(last) };
       mk("line", Object.assign({ class: "vd-kring" }, at));
-      mk("line", Object.assign({ class: "vd-kdot " + (hot > 0 ? "up" : hot < 0 ? "down" : "") }, at));
+      mk("line", Object.assign({ class: "vd-kdot " + (pos ? "up" : neg ? "down" : "") }, at));
     }
     const hb = el("div", "vd-hist");
     hb.appendChild(svg);
     box.appendChild(hb);
   }
-  const where = !hot ? "K giữa 20 và 80: chưa có tín hiệu mạnh. Vượt lên 80 là lực mua mạnh, xuống dưới 20 là lực bán mạnh."
-    : (st.run === 1 ? "K " + (hot > 0 ? "vừa vượt lên trên 80" : "vừa xuống dưới 20") + " ở nến vừa đóng" : "K " + (hot > 0 ? "trên 80" : "dưới 20") + " được " + st.run + " nến") +
-      ": lực " + (hot > 0 ? "mua" : "bán") + " mạnh · " + (hot === trend ? "cùng chiều MACD: " + (hot > 0 ? "MUA" : "BÁN") + " MẠNH." : "ngược chiều MACD: đứng ngoài.");
-  box.appendChild(el("small", "", where));
+  const sd = c > 0 ? 1 : c < 0 ? -1 : 0;
+  const vs = !c ? "" : c === -3 ? (trend > 0 ? " · MACD tăng: đứng ngoài, chờ K lên qua 50." : " · MACD giảm: Kết quả theo MACD (BÁN).")
+    : sd === trend ? " · cùng chiều MACD: " + (sd > 0 ? "MUA" : "BÁN") + (Math.abs(c) === 2 ? " MẠNH." : ".") : " · ngược chiều MACD: đứng ngoài.";
+  const next = c === 2 ? " Xuống lại dưới 80 là đang bán." : c === -1 ? " Lại vượt 80 là mua mạnh, xuống dưới 20 là bán mạnh."
+    : c === -2 ? " Lên qua 50 là đang mua." : c === -3 ? " Lên qua 50 là đang mua, xuống lại dưới 20 là bán mạnh."
+      : c === 1 ? " Vượt 80 là mua mạnh, xuống dưới 20 là bán mạnh." : "";
+  box.appendChild(el("small", "", srTextO(c, st.run) + vs + next));
   return box;
 }
 function verdictCard(v) {
@@ -1253,7 +1268,7 @@ function verdictCard(v) {
   card.appendChild(top);
   card.appendChild(el("div", "vd-act", (kind === "buy" ? "MUA" : kind === "sell" ? "BÁN" : "ĐỨNG NGOÀI") + (kind !== "wait" && v.strong ? " MẠNH" : "")));
   card.appendChild(el("div", "vd-sub", "Xu hướng (MACD): " + (v.trend > 0 ? "tăng" : v.trend < 0 ? "giảm" : "chưa rõ") + (v.power ? " " + v.power.pct + "%" : "") + ("trix" in v ? (v.trix === v.trend ? " · TRIX cùng chiều" : " · TRIX ngược chiều") : "") +
-    (v.k >= 80 ? " · Stoch RSI trên 80: mua mạnh" : v.k <= 20 ? " · Stoch RSI dưới 20: bán mạnh" : "") +
+    (v.stoch && v.stoch.c ? " · Stoch RSI " + SR_WORD[v.stoch.c] : "") +
     (kind === "wait" && v.lean ? " · chỉ báo đã đủ" + (v.strong ? " (" + (v.lean === "BUY" ? "MUA" : "BÁN") + " MẠNH)" : "") + ", đứng ngoài vì giờ cấm / tin" : "")));
   if (v.stand.length) {
     const ul = el("ul", "vd-why");
@@ -1399,7 +1414,7 @@ function btResult(r) {
   box.appendChild(el("b", "bt-sub", "So sánh trên cùng dữ liệu"));
   box.appendChild(tb);
   if (best && !best.cur) box.appendChild(el("small", "bt-range", "★ = tổng lời cao nhất trong bảng (từ 20 lệnh trở lên). Chỉ là quá khứ, có thể do may: thử thêm khung khác trước khi đổi cách làm."));
-  box.appendChild(el("p", "vd-foot", "Cách tính: tính lại Kết quả trên từng nến đã đóng, như bảng trên (hướng theo MACD, Stoch RSI từ 80 / tới 20 ngược chiều MACD thì đứng ngoài, giờ cấm). Kết quả vừa đổi sang MUA/BÁN thì vào lệnh ở giá mở nến sau, " +
+  box.appendChild(el("p", "vd-foot", "Cách tính: tính lại Kết quả trên từng nến đã đóng, như bảng trên (hướng theo MACD, Stoch RSI ngược chiều MACD thì đứng ngoài, giờ cấm). Kết quả vừa đổi sang MUA/BÁN thì vào lệnh ở giá mở nến sau, " +
     "SL 1.5 ATR, TP " + r.rr + " lần quãng SL, mỗi lúc một lệnh, giữ tối đa 100 nến. Một nến chạm cả SL lẫn TP thì tính chạm SL. Đã trừ spread; chưa tính tin tức, phí qua đêm và SL / TP theo Gann Fan."));
   return box;
 }
