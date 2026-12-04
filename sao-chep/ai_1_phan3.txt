@@ -1,49 +1,5 @@
-function loadDemo() {
-  setBase(makeDemo(8000, 4000, 60, Math.floor(Date.now() / 60000) * 60), DEMO_LABEL);
-}
-
-function saveDrawings() {
-  try { localStorage.setItem(LS_KEY, JSON.stringify(S.drawings)); } catch (err) { /* không có bộ nhớ trình duyệt */ }
-}
-
-function loadDrawings() {
-  try {
-    const v = JSON.parse(localStorage.getItem(LS_KEY) || &#x27;[]&#x27;);
-    if (Array.isArray(v)) S.drawings = v;
-  } catch (err) { /* bỏ qua dữ liệu hỏng */ }
-}
-
-function resize() {
-  if (!wrapEl || !cv) return;
-  const r = wrapEl.getBoundingClientRect();
-  view.w = Math.max(160, Math.floor(r.width));
-  view.h = Math.max(160, Math.floor(r.height));
-  cv.width = Math.floor(view.w * DPR);
-  cv.height = Math.floor(view.h * DPR);
-  cv.style.width = view.w + &#x27;px&#x27;;
-  cv.style.height = view.h + &#x27;px&#x27;;
-  LAY = layout();
-  if (hasData) clampAnchor();
-  legendKey = &#x27;&#x27;;
-  schedule();
-}
-
 /* ===== Gắn sự kiện và khởi động ===== */
 function bindUI() {
-  $(&#x27;bFile&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; $(&#x27;picker&#x27;).click());
-  $(&#x27;picker&#x27;).addEventListener(&#x27;change&#x27;, () =&gt; {
-    const f = $(&#x27;picker&#x27;).files &amp;&amp; $(&#x27;picker&#x27;).files[0];
-    if (!f) return;
-    const rd = new FileReader();
-    rd.onload = () =&gt; {
-      try { setBase(parseCSV(String(rd.result)), f.name); }
-      catch (err) { say(&#x27;Lỗi đọc file: &#x27; + err.message); }
-      $(&#x27;picker&#x27;).value = &#x27;&#x27;;
-    };
-    rd.onerror = () =&gt; say(&#x27;Không đọc được file này.&#x27;);
-    rd.readAsText(f);
-  });
-  $(&#x27;bDemo&#x27;).addEventListener(&#x27;click&#x27;, loadDemo);
   $(&#x27;bType&#x27;).addEventListener(&#x27;click&#x27;, toggleCtype);
   $(&#x27;bCur&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; setMode(&#x27;pan&#x27;));
   $(&#x27;bSig&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; { closeSheet(); try { window.parent.toggleSignals(true); } catch (err) { /* bỏ qua */ } });
@@ -1375,7 +1331,7 @@ function aiPowText(mac, sig, i, bars) {
     &#x27;. Cột Hist hiện tại cao hơn &#x27; + w.pct + &#x27;% số cột trong &#x27; + MACD_PCT_N + &#x27; nến gần nhất (từ 70% là mạnh, dưới 40% là yếu); MACD ở &#x27; + (w.dir &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; đường tín hiệu &#x27; + w.age + &#x27; nến.&#x27;;
 }
 function aiSnapshot() {
-  if (!hasData) return { error: &#x27;Chưa có nến. Kết nối nguồn dữ liệu (Twelve Data hoặc OANDA) trong Cài đặt, hoặc bấm Demo.&#x27; };
+  if (!hasData) return { error: &#x27;Chưa có nến. Kết nối nguồn giá (Exness / MT5 qua VPS, OANDA hoặc Twelve Data) trong Cài đặt → Dữ liệu.&#x27; };
   const ser = series(S.tf), bars = ser.bars, N = bars.length;
   if (N &lt; 100) return { error: &#x27;Cần ít nhất 100 nến &#x27; + S.tf + &#x27; (đang có &#x27; + N + &#x27;). Chọn khung nhỏ hơn hoặc tải thêm nến.&#x27; };
   const c = closesOf(bars), h = highsOf(bars), l = lowsOf(bars);

@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-04T23:15:31Z">
+<meta name="xike-build" content="2026-12-04T23:29:12Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <style>
@@ -914,7 +914,6 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .note { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
 
 .statusline { padding: 4px 10px; font-family: var(--f-tv) !important; background: var(--panel); border-top: 1px solid var(--line); font: 500 11px/1.2 var(--f-num); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#picker { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 
 /* Bảng chỉ báo kiểu bottom sheet */
 .scrim { position: fixed; inset: 0; z-index: 20; background: rgba(0, 0, 0, .6); }
@@ -1012,8 +1011,6 @@ body.drawing #legend [data-uid] { pointer-events: none; cursor: default; }
     &lt;button type=&quot;button&quot; id=&quot;bAuto&quot; title=&quot;Trở lại tự co giãn thang giá&quot; hidden&gt;↕ Tự động&lt;/button&gt;
     &lt;span class=&quot;sep&quot;&gt;&lt;/span&gt;
     &lt;button type=&quot;button&quot; id=&quot;bBlock&quot; class=&quot;on&quot; aria-pressed=&quot;true&quot;&gt;Giờ cấm&lt;/button&gt;
-    &lt;button type=&quot;button&quot; id=&quot;bFile&quot;&gt;Nạp file&lt;/button&gt;
-    &lt;button type=&quot;button&quot; id=&quot;bDemo&quot;&gt;Demo&lt;/button&gt;
     &lt;button type=&quot;button&quot; id=&quot;bAI&quot; title=&quot;AI phân tích dữ liệu nến đang xem&quot;&gt;🤖 AI&lt;/button&gt;
     &lt;button type=&quot;button&quot; id=&quot;bOrd&quot; aria-pressed=&quot;false&quot;&gt;Đặt lệnh&lt;/button&gt;
     &lt;button type=&quot;button&quot; id=&quot;bSet&quot; aria-pressed=&quot;false&quot;&gt;Cài đặt&lt;/button&gt;
@@ -1040,11 +1037,9 @@ body.drawing #legend [data-uid] { pointer-events: none; cursor: default; }
     &lt;label class=&quot;vchk&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;vOhlc&quot;&gt; Khi mở thông số: hiện cả giờ nến và giá O / H / L / C&lt;/label&gt;
     &lt;p class=&quot;note&quot;&gt;Kéo dọc trên biểu đồ để dời lên xuống. Kéo trên cột giá bên phải để co giãn. Chạm cột giá để trở lại tự co giãn.&lt;/p&gt;
     &lt;p class=&quot;note&quot; id=&quot;info&quot;&gt;&lt;/p&gt;
-    &lt;p class=&quot;note&quot;&gt;Nạp file: CSV hoặc TSV có cột time (hoặc date và time), open, high, low, close, volume. File TradingView xuất theo UTC, để 7 để ra giờ VN. File MT5 theo giờ server của broker, lấy 7 trừ đi lệch giờ đó.&lt;/p&gt;
     &lt;p class=&quot;note&quot;&gt;Nguồn dữ liệu (Twelve Data, OANDA) và tài khoản MT5 nằm ở tab ⚙️ Cài đặt của app.&lt;/p&gt;
   &lt;/div&gt;
   &lt;div class=&quot;statusline&quot; id=&quot;status&quot; role=&quot;status&quot;&gt;&lt;/div&gt;
-  &lt;input type=&quot;file&quot; id=&quot;picker&quot; accept=&quot;.csv,.tsv,.txt,text/csv,text/plain&quot; tabindex=&quot;-1&quot; aria-hidden=&quot;true&quot;&gt;
 &lt;/div&gt;
 
 &lt;div id=&quot;scrim&quot; class=&quot;scrim&quot; hidden&gt;&lt;/div&gt;
@@ -1505,112 +1500,6 @@ function baseStep(bars) {
   if (!d.length) return 60;
   d.sort((a, b) =&gt; a - b);
   return d[d.length &gt;&gt; 1];
-}
-
-function parseTime(raw) {
-  const s = String(raw).trim();
-  if (/^\d{9,13}(\.\d+)?$/.test(s)) {
-    let v = Number(s);
-    if (v &gt; 1e11) v /= 1000;
-    return Math.floor(v);
-  }
-  let m = s.match(/^(\d{4})[.\-\/](\d{1,2})[.\-\/](\d{1,2})(?:[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
-  if (m) return Math.floor(Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)) / 1000);
-  m = s.match(/^(\d{1,2})[.\-\/](\d{1,2})[.\-\/](\d{4})(?:[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
-  if (m) return Math.floor(Date.UTC(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)) / 1000);
-  return NaN;
-}
-
-function parseCSV(text) {
-  const lines = String(text).replace(/^﻿/, &#x27;&#x27;).split(/\r?\n/).filter(l =&gt; l.trim() !== &#x27;&#x27;);
-  if (!lines.length) return [];
-  const delim = lines[0].indexOf(&#x27;\t&#x27;) &gt;= 0 ? &#x27;\t&#x27; : (lines[0].indexOf(&#x27;;&#x27;) &gt;= 0 ? &#x27;;&#x27; : &#x27;,&#x27;);
-  let rows = lines.map(l =&gt; l.split(delim).map(c =&gt; c.trim().replace(/^&quot;|&quot;$/g, &#x27;&#x27;)));
-  let head = null;
-  if (rows[0].some(c =&gt; /^[&lt;&quot;]?[A-Za-z]/.test(c))) {
-    head = rows[0].map(c =&gt; c.toLowerCase().replace(/[&lt;&gt;\s&quot;]/g, &#x27;&#x27;));
-    rows = rows.slice(1);
-  }
-  if (!rows.length) return [];
-  const find = names =&gt; {
-    if (!head) return -1;
-    for (const nm of names) {
-      const k = head.indexOf(nm);
-      if (k &gt;= 0) return k;
-    }
-    return -1;
-  };
-  let timeOf, cO, cH, cL, cC, cV = -1;
-  if (head) {
-    cO = find([&#x27;open&#x27;]); cH = find([&#x27;high&#x27;]); cL = find([&#x27;low&#x27;]); cC = find([&#x27;close&#x27;]);
-    cV = find([&#x27;volume&#x27;, &#x27;tickvol&#x27;, &#x27;vol&#x27;]);   // MT5: VOL thường bằng 0 với CFD, TICKVOL mới có ý nghĩa
-    if (cO &lt; 0 || cH &lt; 0 || cL &lt; 0 || cC &lt; 0) return [];
-    const cDT = find([&#x27;datetime&#x27;, &#x27;timestamp&#x27;]), cD = find([&#x27;date&#x27;]), cT = find([&#x27;time&#x27;]);
-    if (cDT &gt;= 0) timeOf = r =&gt; parseTime(r[cDT]);
-    else if (cD &gt;= 0 &amp;&amp; cT &gt;= 0) timeOf = r =&gt; parseTime(r[cD] + &#x27; &#x27; + r[cT]);
-    else {
-      const k = cT &gt;= 0 ? cT : 0;
-      timeOf = r =&gt; parseTime(r[k]);
-    }
-  } else {
-    const r0 = rows[0];
-    const isPair = /^\d{4}[.\-\/]\d{1,2}[.\-\/]\d{1,2}$/.test(r0[0] || &#x27;&#x27;) &amp;&amp; /^\d{1,2}:\d{2}/.test(r0[1] || &#x27;&#x27;);
-    const off = isPair ? 2 : 1;
-    cO = off; cH = off + 1; cL = off + 2; cC = off + 3;
-    cV = r0.length &gt; off + 4 ? off + 4 : -1;
-    timeOf = isPair ? (r =&gt; parseTime(r[0] + &#x27; &#x27; + r[1])) : (r =&gt; parseTime(r[0]));
-  }
-  const numOf = s =&gt; {
-    let t = String(s == null ? &#x27;&#x27; : s).trim();
-    if (t === &#x27;&#x27;) return NaN;
-    if (delim !== &#x27;,&#x27;) t = t.replace(&#x27;,&#x27;, &#x27;.&#x27;);
-    return Number(t);
-  };
-  const out = [];
-  for (const r of rows) {
-    if (r.length &lt;= cC) continue;
-    const t = timeOf(r);
-    const o = numOf(r[cO]), h = numOf(r[cH]), l = numOf(r[cL]), c = numOf(r[cC]);
-    if (!Number.isFinite(t) || ![o, h, l, c].every(x =&gt; Number.isFinite(x))) continue;
-    const v = cV &gt;= 0 ? numOf(r[cV]) : 0;
-    out.push({ t, o, h: Math.max(h, o, c), l: Math.min(l, o, c), c, v: Number.isFinite(v) ? v : 0 });
-  }
-  out.sort((a, b) =&gt; a.t - b.t);
-  const ded = [];
-  for (const b of out) {
-    if (ded.length &amp;&amp; ded[ded.length - 1].t === b.t) ded[ded.length - 1] = b;
-    else ded.push(b);
-  }
-  return ded;
-}
-
-function mulberry32(seed) {
-  let a = seed &gt;&gt;&gt; 0;
-  return function () {
-    a = (a + 0x6d2b79f5) &gt;&gt;&gt; 0;
-    let t = a;
-    t = Math.imul(t ^ (t &gt;&gt;&gt; 15), t | 1);
-    t ^= t + Math.imul(t ^ (t &gt;&gt;&gt; 7), t | 61);
-    return ((t ^ (t &gt;&gt;&gt; 14)) &gt;&gt;&gt; 0) / 4294967296;
-  };
-}
-
-function makeDemo(n, start, stepSec, endSec) {
-  const rnd = mulberry32(20261120);
-  const out = [];
-  let p = start;
-  const t0 = endSec - (n - 1) * stepSec;
-  for (let i = 0; i &lt; n; i++) {
-    const amp = 0.35 + 0.5 * Math.abs(Math.sin(i / 260));
-    const drift = 0.03 * Math.sin(i / 1400);
-    const o = p;
-    const c = o + (rnd() - 0.5) * 2 * amp + drift;
-    const h = Math.max(o, c) + rnd() * amp * 0.7;
-    const l = Math.min(o, c) - rnd() * amp * 0.7;
-    out.push({ t: t0 + i * stepSec, o: r2(o), h: r2(h), l: r2(l), c: r2(c), v: Math.round(40 + rnd() * 260) });
-    p = c;
-  }
-  return out;
 }
 
 function pickPeriod(tfSec, barW) {

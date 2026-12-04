@@ -127,7 +127,6 @@ function applyState(st) {
 // Các ô kết nối (nguồn dữ liệu, tài khoản MT5) nằm ở tab Cài đặt của trang app: tìm thêm ở trang cha
 const XK_HOST = (() =&gt; { try { return window.parent !== window &amp;&amp; window.parent.document ? window.parent.document : null; } catch (err) { return null; } })();
 const $ = id =&gt; document.getElementById(id) || (XK_HOST ? XK_HOST.getElementById(id) : null);
-const DEMO_LABEL = &#x27;Demo (mô phỏng, không phải giá thật)&#x27;;
 const LS_KEY = &#x27;xau-chart-drawings-v1&#x27;;
 const IND_KEY = &#x27;xau-chart-indicators-v2&#x27;;
 const COL = {
@@ -545,8 +544,8 @@ function drawEmpty() {
   cx.fillStyle = COL.muted;
   cx.textAlign = &#x27;center&#x27;;
   cx.font = &#x27;14px &#x27; + FONT.ui;
-  cx.fillText(&#x27;Chưa có dữ liệu&#x27;, LAY.w / 2, LAY.h / 2 - 12);
-  cx.fillText(&#x27;Bấm Nạp file hoặc Demo&#x27;, LAY.w / 2, LAY.h / 2 + 12);
+  cx.fillText(&#x27;Chưa có nến giá thật&#x27;, LAY.w / 2, LAY.h / 2 - 12);
+  cx.fillText(&#x27;Vào Cài đặt → Dữ liệu → Lưu và tải nến&#x27;, LAY.w / 2, LAY.h / 2 + 12);
 }
 
 function updateReadout(cur, prv) {
@@ -1028,7 +1027,7 @@ function updateLegend(li) {
   const b = series(S.tf).bars[li];
   const up = b.c &gt;= b.o;
   const parts = [];
-  const src = /Demo/.test(baseName) ? &#x27;Demo&#x27; : (baseName.match(/OANDA|Twelve Data|Exness\/MT5/) || [&#x27;Live&#x27;])[0];
+  const src = (baseName.match(/OANDA|Twelve Data|Exness\/MT5/) || [&#x27;Live&#x27;])[0];
   const cc = up ? COL.up : COL.down;
   const bars0 = series(S.tf).bars, pb = bars0[li &gt; 0 ? li - 1 : li];
   const dch = b.c - pb.c, dpc = pb.c ? dch / pb.c * 100 : 0;
@@ -2377,6 +2376,32 @@ function setBase(bars, name) {
   updateInfo();
   say(&#x27;Đã nạp &#x27; + bars.length + &#x27; nến từ &#x27; + name + &#x27;, khung gốc &#x27; + Math.round(step / 60) + &#x27; phút.&#x27;);
   xkSaveBars();
+  schedule();
+}
+
+function saveDrawings() {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(S.drawings)); } catch (err) { /* không có bộ nhớ trình duyệt */ }
+}
+
+function loadDrawings() {
+  try {
+    const v = JSON.parse(localStorage.getItem(LS_KEY) || &#x27;[]&#x27;);
+    if (Array.isArray(v)) S.drawings = v;
+  } catch (err) { /* bỏ qua dữ liệu hỏng */ }
+}
+
+function resize() {
+  if (!wrapEl || !cv) return;
+  const r = wrapEl.getBoundingClientRect();
+  view.w = Math.max(160, Math.floor(r.width));
+  view.h = Math.max(160, Math.floor(r.height));
+  cv.width = Math.floor(view.w * DPR);
+  cv.height = Math.floor(view.h * DPR);
+  cv.style.width = view.w + &#x27;px&#x27;;
+  cv.style.height = view.h + &#x27;px&#x27;;
+  LAY = layout();
+  if (hasData) clampAnchor();
+  legendKey = &#x27;&#x27;;
   schedule();
 }
 

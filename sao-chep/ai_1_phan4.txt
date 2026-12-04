@@ -1557,8 +1557,7 @@ function start(st) {
   setInterval(() =&gt; { if (hasData &amp;&amp; /^Live/.test(baseName) &amp;&amp; !document.hidden) schedule(); }, 1000);   // đồng hồ đếm ngược nến
   setInterval(tickWatch, 1000);                                                                       // tick trực tiếp từ VPS
   document.addEventListener(&#x27;visibilitychange&#x27;, tickWatch);
-  if (!XK_APP) loadDemo();                       // bản artifact: dữ liệu mô phỏng
-  else if (!xkLoadBars()) { updateInfo(); say(&#x27;Chưa có nến. Bấm Nạp file để nạp CSV, hoặc Demo.&#x27;); }
+  if (!xkLoadBars()) { updateInfo(); say(&#x27;Chưa có nến. Vào Cài đặt → Dữ liệu, chọn nguồn giá rồi bấm Lưu và tải nến.&#x27;); }
   tdAutoStart();                                  // đã có khoá Twelve Data: tự tải nến thật
 }
 
@@ -1608,6 +1607,7 @@ function xkSaveBars() {
 function xkLoadBars() {
   try {
     const v = JSON.parse(localStorage.getItem(XK_STORE) || &#x27;null&#x27;);
+    if (v &amp;&amp; !/^Live/.test(String(v.name || &#x27;Live&#x27;))) { localStorage.removeItem(XK_STORE); return false; }   // nến Demo / file cũ: bỏ
     const bars = v &amp;&amp; Array.isArray(v.bars) ? v.bars.map(xkBarFrom).filter(Boolean) : [];
     if (!bars.length) return false;
     setBase(bars, v.name || &#x27;Live XAUUSD&#x27;);
