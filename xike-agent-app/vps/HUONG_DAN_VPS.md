@@ -285,11 +285,10 @@ VPS tắt đúng giờ gửi thì gửi bù khi chạy lại (trong tuần đó)
 ## 📱 Widget màn hình chính
 Widget kiểu Viễn tưởng (giống màn hình Hệ thống: góc khung xanh neon, logo lục giác, chữ phát sáng): giá vàng MT5, giá tăng/giảm so với đầu ngày, Kết quả XIKE trên nến vừa đóng kèm thanh sức mạnh xu hướng 10 vạch, số lệnh mở và tổng lãi/lỗ. Cập nhật **mỗi giây** khi màn hình sáng, màn hình tắt thì ngừng để đỡ tốn pin. Chạm vào widget là mở app. Widget chỉ để xem, không đặt lệnh.
 
-Cài một lần (cần build lại APK):
-1. Mở trang **Sao chép XIKE** → nhóm 📱 Android → chép đủ 8 tệp vào đúng chỗ ghi dưới tên mỗi tệp (3 tệp Kotlin, AndroidManifest.xml, 4 tệp giao diện trong `res`: `layout/xike_widget.xml`, `xml/xike_widget_info.xml`, `drawable/xike_widget_bg.xml`, `drawable/xike_widget_logo.xml`). Tên tệp phải đúng y như vậy: Code On the Go hay tự thêm chữ `layout_` vào đầu tên tệp mới, có thì đổi tên lại.
-2. Build lại APK và cài đè.
-3. Mở app XIKE một lần (để app gửi địa chỉ VPS và token cho widget).
-4. Nhấn giữ chỗ trống trên màn hình chính → **Tiện ích** (Widgets) → **AI XIKE** → kéo widget ra.
+Cài một lần (cần APK mới):
+1. Tải APK mới nhất GitHub tự build: https://github.com/nguyenthanhtuyen14qn-maker/XIKE-/releases/download/aixike-apk/AIXIKE.apk → cài đè (xem `aixike-android/README.md`). Hoặc build trong Code On the Go với code trong thư mục `aixike-android`.
+2. Mở app XIKE một lần (để app gửi địa chỉ VPS và token cho widget).
+3. Nhấn giữ chỗ trống trên màn hình chính → **Tiện ích** (Widgets) → **AI XIKE** → kéo widget ra.
 
 Trong app: ⚙️ Cài đặt → 🏦 Tài khoản → 📱 **Widget màn hình chính** cho biết widget đã chạy chưa, và có ô **Ẩn số tiền lãi/lỗ**. Nên để AI XIKE ở chế độ pin **Không hạn chế** để Android không tắt phần chạy ngầm. Khi VPS đổi địa chỉ, widget tự nhận địa chỉ mới nếu đang bật 📲 thông báo trong app (tin địa chỉ mới có chữ ký bằng token).
 

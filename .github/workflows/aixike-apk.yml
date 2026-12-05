@@ -1,0 +1,89 @@
+# Tự build APK của app AI XIKE (thư mục aixike-android) mỗi khi code app hoặc trang web thay đổi.
+# APK ký bằng khoá debug của Code On the Go (mục bí mật AIXIKE_KEYSTORE, dạng base64) để cài đè lên app đang dùng.
+# Bản mới nhất luôn ở cùng một link:
+#   https://github.com/<chủ repo>/<repo>/releases/download/aixike-apk/AIXIKE.apk
+name: Build AI XIKE APK
+
+on:
+  push:
+    branches: [claude/new-session-seevus]
+    paths:
+      - "aixike-android/**"
+      - "xike-agent-app/web/ai_1.html"
+      - "xike-agent-app/web/nhat_ky.html"
+      - ".github/workflows/aixike-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: aixike-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: aixike-android
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.6.1"
+
+      # Trang AI Cloud và Nhật Ký mới nhất trong repo vào APK (app vẫn tự cập nhật trang từ GitHub sau đó)
+      - name: Chép trang web vào APK
+        run: |
+          mkdir -p app/src/main/assets
+          cp ../xike-agent-app/web/ai_1.html app/src/main/assets/ai.html
+          cp ../xike-agent-app/web/nhat_ky.html app/src/main/assets/index.html
+
+      - name: Khoá ký
+        env:
+          KS: ${{ secrets.AIXIKE_KEYSTORE }}
+        run: |
+          if [ -n "$KS" ]; then
+            printf '%s' "$KS" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/aixike.keystore"
+            echo "AIXIKE_KS_FILE=$RUNNER_TEMP/aixike.keystore" >> "$GITHUB_ENV"
+            echo "SIGNED=1" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Chưa có mục bí mật AIXIKE_KEYSTORE: APK ký bằng khoá tạm, KHÔNG cài đè được lên app đang dùng, nên không đăng lên Releases."
+          fi
+
+      - name: Build APK
+        run: |
+          set -o pipefail
+          gradle --no-daemon --stacktrace :app:assembleDebug 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      - name: Báo lỗi build ngắn gọn
+        if: failure()
+        run: |
+          grep -E "^e: |error:|What went wrong|> .*(failed|Could not|not found)|Unresolved|Keystore|keystore" -A2 "$RUNNER_TEMP/build.log" \
+            | grep -v '^--$' | head -40 | while IFS= read -r l; do echo "::error::$l"; done
+
+      - name: Đặt tên APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/AIXIKE.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AIXIKE-apk
+          path: ${{ runner.temp }}/AIXIKE.apk
+
+      - name: Đăng lên Releases (link cố định)
+        if: env.SIGNED == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTE="Bản build ${{ github.run_number }} từ commit ${GITHUB_SHA::7}, lúc $(TZ=Asia/Ho_Chi_Minh date '+%H:%M %d/%m/%Y') giờ VN. Tải AIXIKE.apk rồi cài đè lên app đang dùng."
+          gh release view aixike-apk >/dev/null 2>&1 || gh release create aixike-apk --title "AI XIKE APK" --notes "$NOTE" --target "$GITHUB_SHA" --prerelease
+          gh release upload aixike-apk "$RUNNER_TEMP/AIXIKE.apk" --clobber
+          gh release edit aixike-apk --notes "$NOTE"
+          echo "::notice::APK mới: https://github.com/${{ github.repository }}/releases/download/aixike-apk/AIXIKE.apk"
