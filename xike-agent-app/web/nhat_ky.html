@@ -15,7 +15,7 @@
     window.addEventListener('focus', apply);
   })();
 </script>
-<script>/* 🔒 Khoá app: quyết định khoá trước khi vẽ trang để không lộ nội dung */try{(function(){var g=function(k){return localStorage.getItem(k)},m=Number(g("xike-applock-idle"))||5,a=Number(g("xike-act-v1"))||0,u=Number(g("xike-unl-v1"))||0,l=Number(g("xike-lka-v1"))||0;if(g("xike-applock-v1")!=="0"&&g("xike-applock-why2")!=="nosupport"&&(Date.now()-a>m*6e4||l>=u))document.documentElement.classList.add("xk-locked")})()}catch(e){}</script>
+<script>/* 🔒 Khoá app: quyết định khoá trước khi vẽ trang để không lộ nội dung */try{(function(){if(window.parent!==window)return;/* nằm trong AI Cloud: AI Cloud khoá thay */var g=function(k){return localStorage.getItem(k)},m=Number(g("xike-applock-idle"))||5,a=Number(g("xike-act-v1"))||0,u=Number(g("xike-unl-v1"))||0,l=Number(g("xike-lka-v1"))||0;if(g("xike-applock-v1")!=="0"&&g("xike-applock-why2")!=="nosupport"&&(Date.now()-a>m*6e4||l>=u))document.documentElement.classList.add("xk-locked")})()}catch(e){}</script>
 <style>
 html.xk-locked body{visibility:hidden}
 #xkLock{position:fixed;inset:0;z-index:2147483000;display:none;visibility:visible;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px max(24px,env(safe-area-inset-right,0px)) 24px max(24px,env(safe-area-inset-left,0px));background:#07090d radial-gradient(90% 55% at 50% 0,#1c1708,transparent 70%);color:#eef1f5;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:center;-webkit-user-select:none;user-select:none}
@@ -1044,10 +1044,35 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   function saveState(){
     if(loadFailed) return Promise.reject(new Error('Chưa đọc được dữ liệu cũ nên tạm khoá ghi. Hãy đóng app rồi mở lại.'));
     var text = JSON.stringify(state);
-    var p = saveChain.then(function(){ return Store.save(text); });
+    var p = saveChain.then(function(){ return Store.save(text); }).then(function(r){ nkPing(); return r; });
     saveChain = p.catch(function(){});
     return p;
   }
+
+  // Hai nơi cùng mở Nhật Ký (tab cũ của app và trang trong AI Cloud): lưu xong báo nơi kia đọc lại, khỏi ghi đè lên nhau
+  var NK_ME = Math.random().toString(36).slice(2, 8), NK_SAVED = 'xike-nk-saved';
+  function nkPing(){ try { localStorage.setItem(NK_SAVED, NK_ME + ':' + Date.now()); } catch(e) {} }
+  function nkBusy(){
+    return ['imgModal', 'ask', 'resultDialog'].some(function(id){ var el = $(id); return el && el.style.display === 'flex'; });
+  }
+  async function nkReload(){
+    if(!ready || loadFailed || nkBusy()) return false;
+    var raw = '';
+    try { await saveChain; raw = await Store.load(); } catch(e) { return false; }
+    if(!raw) return false;
+    var parsed;
+    try { parsed = JSON.parse(raw); } catch(e) { return false; }
+    if(JSON.stringify(state) === JSON.stringify(normalizeState(parsed))) return true;
+    state = normalizeState(parsed);
+    writeInputs();
+    renderAll();
+    return true;
+  }
+  window.__nkReload = nkReload;
+  window.addEventListener('storage', function(e){
+    if(e.key === NK_SAVED && e.newValue && e.newValue.indexOf(NK_ME + ':') !== 0) nkReload();
+  });
+  document.addEventListener('visibilitychange', function(){ if(document.visibilityState === 'visible') nkReload(); });
 
   function saveQuiet(){
     saveState().catch(function(e){ toast('Không lưu được: ' + e.message, 4000, true); });
@@ -2301,7 +2326,12 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   (function(){
     var b = $('btnGoAi'), hold = 0, long = false;
     if(!b) return;
-    var go = function(n){ try { location.href = 'aixike://tab?name=' + n; } catch(e) {} };
+    var EMB = window.parent !== window;
+    var go = function(n){
+      // Nằm trong AI Cloud: gọi thẳng trang cha; app bản cũ (hai tab): đổi tab qua link aixike://tab
+      if(EMB && n === 'ai'){ try { window.parent.show('home'); return; } catch(e) {} }
+      try { (EMB ? window.parent : window).location.href = 'aixike://tab?name=' + n; } catch(e) {}
+    };
     b.addEventListener('pointerdown', function(){ long = false; clearTimeout(hold); hold = setTimeout(function(){ long = true; go('version'); }, 700); });
     ['pointerup','pointerleave','pointercancel'].forEach(function(ev){ b.addEventListener(ev, function(){ clearTimeout(hold); }); });
     b.addEventListener('contextmenu', function(e){ e.preventDefault(); });
@@ -2358,6 +2388,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
    xike-act-v1 lần cuối có trang đang mở khoá hiện trên màn hình · xike-unl-v1 lần mở khoá cuối · xike-lka-v1 lần khoá cuối.
    Mở khoá ở trang này thì trang kia cũng mở; khoá ở trang này thì trang kia cũng khoá. */
 (function () {
+  if (window.parent !== window) return;               // Nhật Ký nằm trong AI Cloud: khoá app do AI Cloud lo
   var EN = "xike-applock-v1", IDL = "xike-applock-idle", ACT = "xike-act-v1", UNL = "xike-unl-v1", LKA = "xike-lka-v1", PRM = "xike-prm-v1";
   // WHY: "nosupport" = APK không hiện được bảng quét 2 lần liền → thôi khoá. ST: kết quả lần quét gần nhất (để Cài đặt báo).
   var WHY = "xike-applock-why2", ST = "xike-applock-st", NS = "xike-applock-ns";

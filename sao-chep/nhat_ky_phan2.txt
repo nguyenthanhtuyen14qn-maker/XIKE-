@@ -1,3 +1,17 @@
+    });
+  }
+
+  async function applyDays(v){
+    var snapshot = JSON.stringify(state);
+    state.daysPerTier = v;
+    state.tierDays = {}; state.tierDayAmt = {}; state.tierDayDate = {}; state.images = {}; state.shots = {};
+    state.currentTier = 1; state.viewTier = 1;
+    try {
+      await saveState();
+    } catch(e) {
+      state = JSON.parse(snapshot);
+      toast('Không lưu được: ' + e.message, 4000, true);
+      writeInputs(); renderAll();
       return;
     }
     if(HAS_BRIDGE) api('imgPrune', { keep: [] }).catch(function(){});
@@ -1027,7 +1041,12 @@
   (function(){
     var b = $('btnGoAi'), hold = 0, long = false;
     if(!b) return;
-    var go = function(n){ try { location.href = 'aixike://tab?name=' + n; } catch(e) {} };
+    var EMB = window.parent !== window;
+    var go = function(n){
+      // Nằm trong AI Cloud: gọi thẳng trang cha; app bản cũ (hai tab): đổi tab qua link aixike://tab
+      if(EMB && n === 'ai'){ try { window.parent.show('home'); return; } catch(e) {} }
+      try { (EMB ? window.parent : window).location.href = 'aixike://tab?name=' + n; } catch(e) {}
+    };
     b.addEventListener('pointerdown', function(){ long = false; clearTimeout(hold); hold = setTimeout(function(){ long = true; go('version'); }, 700); });
     ['pointerup','pointerleave','pointercancel'].forEach(function(ev){ b.addEventListener(ev, function(){ clearTimeout(hold); }); });
     b.addEventListener('contextmenu', function(e){ e.preventDefault(); });
@@ -1084,6 +1103,7 @@
    xike-act-v1 lần cuối có trang đang mở khoá hiện trên màn hình · xike-unl-v1 lần mở khoá cuối · xike-lka-v1 lần khoá cuối.
    Mở khoá ở trang này thì trang kia cũng mở; khoá ở trang này thì trang kia cũng khoá. */
 (function () {
+  if (window.parent !== window) return;               // Nhật Ký nằm trong AI Cloud: khoá app do AI Cloud lo
   var EN = "xike-applock-v1", IDL = "xike-applock-idle", ACT = "xike-act-v1", UNL = "xike-unl-v1", LKA = "xike-lka-v1", PRM = "xike-prm-v1";
   // WHY: "nosupport" = APK không hiện được bảng quét 2 lần liền → thôi khoá. ST: kết quả lần quét gần nhất (để Cài đặt báo).
   var WHY = "xike-applock-why2", ST = "xike-applock-st", NS = "xike-applock-ns";

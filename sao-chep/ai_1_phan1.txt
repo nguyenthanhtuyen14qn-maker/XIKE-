@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-05T04:35:00Z">
+<meta name="xike-build" content="2026-12-05T05:15:00Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -870,6 +870,7 @@ html.scifi .composer-hint { color: #9eefff; }
 <style>
 /* 🛰️ Màn hình Hệ thống: màn hình đầu tiên khi mở app. Lõi giá ở giữa, bảng Kết quả chỉ báo đưa ra ngoài, tín hiệu gần đây, nhật ký lõi */
 #view-home .scroll { padding: 0 12px 24px; }
+.nk-frame { flex: 1; min-height: 0; width: 100%; border: 0; display: block; background: var(--bg); }
 .hm-top { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 10px; margin: 0 -12px; padding: calc(8px + env(safe-area-inset-top, 0px)) 14px 8px; background: var(--bg); border-bottom: 1px solid var(--line); }
 .hm-logo { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 18px; letter-spacing: .12em; }
 .hm-logo svg { width: 28px; height: 28px; fill: none; stroke: var(--accent); stroke-width: 1.6; }
@@ -1017,917 +1018,1939 @@ html:not(.scifi) .hm-ring, html:not(.scifi) .hm-glow { display: none; }
   </div>
 </section>
 
-<!-- PHÂN TÍCH VÀ TRÒ CHUYỆN -->
-<section id="view-chat" class="view">
-  <div id="log" class="log"></div>
-  <div class="composer">
-    <div id="attach" class="attach" hidden>
-      <img id="attachImg" alt="Ảnh biểu đồ đã chọn">
-      <span class="grow">Ảnh biểu đồ đã chọn</span>
-      <button id="attachRemove" class="link danger">Bỏ ảnh</button>
-    </div>
-    <textarea id="msg" rows="2" placeholder="Hỏi AI, hoặc ghi chú cho lần phân tích (ví dụ: M30, đang chờ SELL P)"></textarea>
-    <div class="row">
-      <button id="pickChat" class="tool">📎 Ảnh</button>
-      <label class="chk" title="Gửi kèm tóm tắt nhật ký gấp thếp để AI nhận xét"><input id="withJournal" type="checkbox"> Nhật ký</label>
-      <button id="btnAnalyze" class="btn gold push">📈 Phân tích</button>
-      <button id="btnSend" class="btn">Gửi</button>
-    </div>
-    <p id="composerHint" class="composer-hint" hidden></p>
-    <input id="fileChat" type="file" accept="image/*" hidden>
-  </div>
-</section>
+<!-- 📒 NHẬT KÝ XAUUSD: trang Nhật Ký gộp vào AI Cloud (mở từ ô Nhật ký XAUUSD ở màn hình Hệ thống) -->
+<section id="view-journal" class="view">
+  <iframe id="nkFrame" class="nk-frame" title="Nhật ký XAUUSD"></iframe>
+  <textarea id="nkSrc" hidden aria-hidden="true">&lt;!DOCTYPE html>
+&lt;html lang="vi">
+&lt;head>
+&lt;meta charset="UTF-8">
+&lt;meta name="xike-build" content="2026-12-05T04:35:00Z">
+&lt;meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+&lt;title>Nhật Ký Gấp Thếp Vàng XIKE GOLD · 10 Bậc&lt;/title>
+&lt;script>
+  // ✨ Giao diện Viễn tưởng: dùng chung lựa chọn với AI Cloud (cùng bộ nhớ trong app), đổi bên đó thì bên này đổi theo
+  (function(){
+    function apply(){ var on = true; try { on = localStorage.getItem('xike-skin-v1') !== 'classic'; } catch(e) {} document.documentElement.classList.toggle('scifi', on); }
+    apply();
+    window.addEventListener('storage', function(e){ if(!e.key || e.key === 'xike-skin-v1') apply(); });
+    document.addEventListener('visibilitychange', apply);
+    window.addEventListener('focus', apply);
+  })();
+&lt;/script>
+&lt;script>/* 🔒 Khoá app: quyết định khoá trước khi vẽ trang để không lộ nội dung */try{(function(){if(window.parent!==window)return;/* nằm trong AI Cloud: AI Cloud khoá thay */var g=function(k){return localStorage.getItem(k)},m=Number(g("xike-applock-idle"))||5,a=Number(g("xike-act-v1"))||0,u=Number(g("xike-unl-v1"))||0,l=Number(g("xike-lka-v1"))||0;if(g("xike-applock-v1")!=="0"&amp;&amp;g("xike-applock-why2")!=="nosupport"&amp;&amp;(Date.now()-a>m*6e4||l>=u))document.documentElement.classList.add("xk-locked")})()}catch(e){}&lt;/script>
+&lt;style>
+html.xk-locked body{visibility:hidden}
+#xkLock{position:fixed;inset:0;z-index:2147483000;display:none;visibility:visible;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px max(24px,env(safe-area-inset-right,0px)) 24px max(24px,env(safe-area-inset-left,0px));background:#07090d radial-gradient(90% 55% at 50% 0,#1c1708,transparent 70%);color:#eef1f5;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:center;-webkit-user-select:none;user-select:none}
+html.xk-locked #xkLock{display:flex}
+#xkLock .xl-ic{width:68px;height:68px;fill:none;stroke:#f0b90b;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#xkLock h2{margin:4px 0 0;font-size:22px;font-weight:700;letter-spacing:.01em}
+#xkLock p{margin:0;color:#9aa4b1;max-width:30ch;font-size:15px}
+#xkLock button{margin-top:10px;min-width:220px;min-height:48px;padding:12px 22px;border-radius:12px;border:1px solid #f0b90b;background:#f0b90b;color:#181200;font-weight:700;font-size:16px;line-height:1.1;font-family:inherit;cursor:pointer}
+#xkLock button:active{transform:translateY(1px)}
+#xkLock .xl-msg{min-height:1.5em;color:#ff8b8b;font-size:14px;max-width:32ch}
+html.scifi #xkLock{background:#02070e linear-gradient(rgba(46,230,255,.05) 1px,transparent 1px) 0 0/100% 24px,linear-gradient(90deg,rgba(46,230,255,.05) 1px,transparent 1px) 0 0/24px 100%;font-family:"Chakra Petch",system-ui,sans-serif}
+html.scifi #xkLock .xl-ic{stroke:#2ee6ff;filter:drop-shadow(0 0 8px rgba(46,230,255,.6))}
+html.scifi #xkLock h2{color:#e4f8ff;text-shadow:0 0 12px rgba(46,230,255,.45);text-transform:uppercase;letter-spacing:.08em}
+html.scifi #xkLock p{color:#86a7ba}
+html.scifi #xkLock button{background:rgba(46,230,255,.12);border-color:#2ee6ff;color:#2ee6ff;border-radius:4px;box-shadow:inset 0 0 14px rgba(46,230,255,.3),0 0 14px rgba(46,230,255,.25);letter-spacing:.06em;text-transform:uppercase}
+html.scifi #xkLock .xl-msg{color:#ff3d6e}
+&lt;/style>
+&lt;link rel="preconnect" href="https://fonts.googleapis.com">
+&lt;link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+&lt;link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800;900&amp;family=Chakra+Petch:wght@500;600;700&amp;family=JetBrains+Mono:wght@600;700;800&amp;display=swap" rel="stylesheet">
+&lt;style>
+  :root {
+    --bg-deep: #030712;
+    --card-surface: rgba(13, 22, 41, 0.85);
+    --card-border: rgba(255, 255, 255, 0.09);
+    --card-border-gold: rgba(255, 215, 0, 0.4);
 
-<!-- BIỂU ĐỒ XAUUSD: chạy trong khung riêng, không lẫn với code của app -->
-<section id="view-chart" class="view">
-  <!-- Biểu đồ XIKE: nến, chỉ báo, vẽ, AI và giá đặt lệnh -->
-  <div class="chart-stage" id="chartStage">
-    <iframe id="xauFrame" class="xau-frame" title="Biểu đồ XAUUSD" srcdoc="&lt;!DOCTYPE html&gt;
-&lt;html lang=&quot;vi&quot;&gt;
-&lt;head&gt;
-&lt;meta charset=&quot;utf-8&quot;&gt;
-&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;
-&lt;title&gt;XAUUSD Chart&lt;/title&gt;
-&lt;script&gt;try { if (localStorage.getItem(&quot;xike-skin-v1&quot;) !== &quot;classic&quot;) document.documentElement.classList.add(&quot;scifi&quot;); } catch (e) { document.documentElement.classList.add(&quot;scifi&quot;); }&lt;/script&gt;
-&lt;link rel=&quot;preconnect&quot; href=&quot;https://fonts.gstatic.com&quot; crossorigin&gt;
-&lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&amp;family=Barlow+Condensed:wght@600;700&amp;family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap&quot;&gt;
-&lt;style&gt;
-/* Terminal giao dịch toàn màn hình: một biểu đồ nến, số giá lớn là thứ duy nhất nổi bật.
-   Chỉ báo chọn ở bảng dưới, kiểu Trung tâm phân tích của TradingView. */
-:root {
-  --bg: #000000;
-  --panel: #000000;
-  --line: #2a2e39;
-  --text: #d1d4dc;
-  --muted: #787b86;
-  --accent: #e8b84a;        /* vàng XIKE cho nút/tab đang chọn (đường chỉ báo vẫn giữ màu riêng) */
-  --up: #089981;            /* mặc định: xanh = tăng, đỏ = giảm */
-  --down: #f23645;
-  --ok: #089981;            /* trạng thái: ổn / lỗi (không đổi theo kiểu màu) */
-  --bad: #f23645;
-  --f-tv: -apple-system, BlinkMacSystemFont, &quot;Trebuchet MS&quot;, Roboto, Ubuntu, sans-serif;
-  --f-display: &quot;Barlow Condensed&quot;, &quot;Arial Narrow&quot;, Arial, sans-serif;
-  --f-ui: &quot;IBM Plex Sans&quot;, system-ui, -apple-system, &quot;Segoe UI&quot;, Roboto, Arial, sans-serif;
-  --f-num: &quot;IBM Plex Mono&quot;, ui-monospace, Menlo, Consolas, monospace;
-}
-*, *::before, *::after { box-sizing: border-box; }
-[hidden] { display: none !important; }
-html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden; color-scheme: dark; }
-body { font: 400 13px/1.4 var(--f-ui); -webkit-font-smoothing: antialiased; -webkit-user-select: none; user-select: none; }
-input { -webkit-user-select: text; user-select: text; }
-#app { position: relative; height: 100%; display: flex; flex-direction: column; }
-/* ===== Giao diện kiểu TradingView ===== */
-body { font-family: var(--f-tv); }
-.topbar { gap: 10px !important; padding: 8px 10px 6px !important; }
-.symbol { font: 600 17px/1.15 var(--f-tv) !important; letter-spacing: 0 !important; }
-.symbol small { margin-top: 3px !important; font: 400 11.5px/1.2 var(--f-tv) !important; letter-spacing: 0 !important; }
-#px { font: 600 21px/1 var(--f-tv) !important; font-variant-numeric: tabular-nums; }
-#chg { margin-top: 3px !important; font: 500 12px/1 var(--f-tv) !important; font-variant-numeric: tabular-nums; }
-.toolbar { gap: 2px !important; padding: 3px 6px !important; }
-.toolbar button, .topbar button, .dtb button { border: 0 !important; border-radius: 4px; background: transparent; color: var(--text); font: 500 13px/1 var(--f-tv); }
-.toolbar button { padding: 8px 8px; }
-.toolbar button:hover, .dtb button:hover { background: #1e222d; }
-.toolbar button.on, .dtb button.on { background: rgba(232, 184, 74, .16) !important; color: #e8b84a !important; }
-.toolbar .seg { border: 0 !important; gap: 0; }
-.toolbar .seg button + button { border-left: 0 !important; }
-.toolbar .seg button.on { background: #1e1d24 !important; color: #ffffff !important; font-weight: 700; border-radius: 6px; }
-.toolbar .badge { background: #e8b84a; color: #111111; }
-.toolbar .fx { font: italic 600 14px/1 Georgia, &quot;Times New Roman&quot;, serif; }
-.toolbar .sep { background: var(--line); }
-.toolbar button svg { display: block; }
-#bType { padding: 6px 7px; }
-/* Thanh công cụ vẽ bên trái như TradingView (ẩn bằng nút ✏️ Ẩn vẽ) */
-#wrap { display: flex; }
-.dtb { flex: none; width: 40px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0; border-right: 1px solid var(--line); background: var(--bg); overflow-y: auto; scrollbar-width: none; }
-.dtb::-webkit-scrollbar { display: none; }
-.dtb button { width: 32px; height: 32px; padding: 0; display: flex; align-items: center; justify-content: center; flex: none; }
-.dtb .dsep { width: 22px; height: 1px; flex: none; background: var(--line); margin: 2px 0; }
-body.nodtb .dtb { display: none; }
-#plot { position: relative; flex: 1 1 auto; min-width: 0; }
+    --gold: #ffd700;
+    --gold-bright: #fff066;
+    --gold-glow: rgba(255, 215, 0, 0.45);
+    --gold-gradient: linear-gradient(135deg, #fff275 0%, #ffd700 50%, #cca100 100%);
 
-.topbar { display: flex; align-items: center; gap: 12px; padding: 10px 12px 8px; background: var(--panel); border-bottom: 1px solid var(--line); }
-.symbol { font: 700 22px/1 var(--f-display); letter-spacing: .05em; min-width: 0; }
-.symbol small { display: block; margin-top: 4px; font: 500 10px/1 var(--f-num); letter-spacing: .06em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
-.readout { margin-left: auto; text-align: right; }
-#px { font: 700 34px/1 var(--f-display); letter-spacing: .01em; color: var(--text); }
-#chg { margin-top: 4px; font: 500 11px/1 var(--f-num); color: var(--muted); }
+    --green: #00e676;
+    --green-glow: rgba(0, 230, 118, 0.45);
+    --green-bg: rgba(0, 230, 118, 0.16);
+    --green-border: #00e676;
 
-.toolbar { display: flex; align-items: center; gap: 6px; padding: 6px 8px; background: var(--panel); border-bottom: 1px solid var(--line); overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
-.toolbar::-webkit-scrollbar { display: none; }
-.sep { flex: 0 0 auto; width: 1px; height: 18px; background: var(--line); }
-button { font: 500 12px/1 var(--f-ui); color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; cursor: pointer; flex: 0 0 auto; }
-button:hover { border-color: var(--muted); }
-button.on { background: var(--accent); border-color: var(--accent); color: #111111; }
-button:disabled { opacity: .35; cursor: default; }
-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.seg { display: inline-flex; flex: 0 0 auto; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
-.seg button { border: 0; border-radius: 0; padding: 7px 8px; background: transparent; }
-.seg button + button { border-left: 1px solid var(--line); }
-.seg button.on { background: var(--accent); }
-.ind-btn { display: inline-flex; align-items: center; gap: 6px; }
-.badge { min-width: 18px; padding: 3px 5px; border-radius: 9px; background: var(--accent); color: #111111; font: 600 10px/1 var(--f-num); text-align: center; }
-.danger { color: var(--bad); border-color: rgba(239, 100, 113, .45); }
+    --red: #ff1744;
+    --red-glow: rgba(255, 23, 68, 0.45);
+    --red-bg: rgba(255, 23, 68, 0.16);
+    --red-border: #ff1744;
 
-#wrap { position: relative; flex: 1; min-height: 0; }
-#cv { position: absolute; left: 0; top: 0; display: block; touch-action: none; -webkit-touch-callout: none; }
-#legend { position: absolute; left: 6px; top: 4px; right: 70px; bottom: 26px; z-index: 1; pointer-events: none; font: 400 12px/1.55 var(--f-tv); font-variant-numeric: tabular-nums; color: var(--text); text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg); }
-#legend .lg { display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; }
-#legend .lg b { color: var(--text); font-weight: 400; }
-#legend .lg .k { color: var(--text); }
-#legend .lg .sym { font-weight: 600; }
-#legend .lg .src { color: var(--muted); }
-#legend .plg { position: absolute; left: 0; right: 0; }
-#legend .blk { color: var(--bad); }
-#legend .sw { display: none; }
-#legend [data-uid] { pointer-events: auto; cursor: pointer; }
-/* Nút thu gọn / mở thông số chỉ báo, kiểu TradingView */
-#legend .lg-tog { pointer-events: auto; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 22px; margin-top: 2px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: rgba(0, 0, 0, .6); color: var(--text); cursor: pointer; }
-#legend .lg-tog svg { display: block; }
-#legend .lg-max { position: absolute; top: 0; right: 0; z-index: 2; pointer-events: auto; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: rgba(0, 0, 0, .7); color: var(--text); cursor: pointer; }
-#legend .lg-max svg { display: block; }
-#legend.maxd .plg { right: 38px; }
-#legend.maxd &gt; .lg:nth-child(-n+2) { margin-right: 38px; }
+    --cyan: #00e5ff;
+    --cyan-glow: rgba(0, 229, 255, 0.35);
 
-#settings { display: grid; gap: 10px; padding: 12px; background: var(--panel); border-top: 1px solid var(--line); }
-/* Cài đặt có khung cuộn: phần tài khoản MT5 không làm biểu đồ quá thấp */
-#settings { max-height: 45vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
-.acct { display: grid; gap: 8px; }
-.acct-title { margin: 4px 0 0; font: 700 16px/1.2 var(--f-display); letter-spacing: .04em; color: var(--text); }
-.acct-row { display: flex; gap: 8px; }
-.acct-row button { flex: 1 1 0; }
-.acct-bridges { display: grid; gap: 4px; }
-.acct-br-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); font-size: 12px; }
-.acct-br-row span { flex: none; color: var(--muted); }
-.acct-br-row b { min-width: 0; font: 600 12px/1.3 var(--f-num); color: var(--muted); text-align: right; overflow-wrap: anywhere; }
-.acct-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.acct-grid &gt; div { display: flex; flex-direction: column; gap: 3px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
-.acct-grid span { font-size: 11px; color: var(--muted); }
-.acct-grid b { font: 600 14px/1.2 var(--f-num); color: var(--text); overflow-wrap: anywhere; }
-.acct-sub { margin: 6px 0 0; font: 600 13px/1.2 var(--f-ui); color: var(--text); }
-.acct-pos { display: grid; gap: 4px; max-height: 18vh; overflow-y: auto; }
-.acct-pos-row { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; font: 500 12px/1.4 var(--f-num); overflow-wrap: anywhere; }
-/* Nguồn dữ liệu (Twelve Data, OANDA) trong Cài đặt */
-#feed { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
-.ord-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.fd-msg { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); }
-.fd-msg.err { border-color: rgba(239, 100, 113, .6); color: #fecaca; }
-.fd-msg.ok { border-color: rgba(43, 179, 154, .6); color: #bbf7d0; }
-.vchk { flex-direction: row !important; align-items: center; gap: 8px !important; color: var(--text) !important; font-size: 13px !important; }
-.vchk input { width: 18px !important; height: 18px; margin: 0; padding: 0 !important; }
-.td-sel { font: 500 14px/1 var(--f-num); color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 8px; width: 100%; }
-/* Khung đặt lệnh ngay dưới biểu đồ: tắt sẵn, phải bật và bấm xác nhận lần hai mới gửi */
-#trade { display: grid; gap: 8px; padding: 8px 10px 10px; background: var(--panel); border-top: 1px solid var(--line); max-height: 46vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
-#trade input { font: 500 14px/1 var(--f-num); color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; width: 100%; min-width: 0; }
-.tr-row { display: flex; gap: 8px; align-items: center; }
-.tr-sym { flex: 1 1 0; }
-.tr-lot { flex: 1.3 1 0; display: flex; min-width: 0; }
-.tr-lot input { text-align: center; border-radius: 0 !important; border-left: 0 !important; border-right: 0 !important; }
-.tr-lot button { flex: none; width: 38px; padding: 0; font: 600 18px/1 var(--f-ui); }
-.tr-lot button:first-child { border-radius: 8px 0 0 8px; }
-.tr-lot button:last-child { border-radius: 0 8px 8px 0; }
-.tr-on { flex: none; display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text); }
-.tr-on input { width: 18px !important; height: 18px; margin: 0; padding: 0 !important; }
-.tr-f { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--muted); }
-.tr-side { display: flex; gap: 8px; }
-.tr-side button { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px; }
-.tr-side b { font: 700 16px/1 var(--f-ui); }
-.tr-side small { font: 500 11px/1 var(--f-num); opacity: .85; }
-#ordBuy { color: var(--up); border-color: rgba(43, 179, 154, .55); }
-#ordSell { color: var(--down); border-color: rgba(239, 100, 113, .55); }
-#ordBuy.arm { background: var(--up); color: #04140f; }
-#ordSell.arm { background: var(--down); color: #1d0508; }
-.tr-more summary { cursor: pointer; font-size: 12px; color: var(--muted); padding: 2px 0; }
-.tr-more[open] summary { margin-bottom: 8px; }
-.tr-more .note { margin-top: 8px; }
-.ord-msg.ok { color: var(--ok); }
-.ord-msg.err { color: var(--bad); }
-.acct-pos-row .ord-close { float: right; margin: -3px -4px 0 8px; padding: 4px 8px; font-size: 11px; }
-#settings label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
-#settings input, .fields input { font: 500 14px/1 var(--f-num); color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; width: 100%; }
-.note { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
+    --gray-col: #1e293b;
+    --text-main: #f8fafc;
+    --text-sub: #94a3b8;
+    --text-dim: #64748b;
 
-.statusline { padding: 4px 10px; font-family: var(--f-tv) !important; background: var(--panel); border-top: 1px solid var(--line); font: 500 11px/1.2 var(--f-num); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-/* Bảng chỉ báo kiểu bottom sheet */
-.scrim { position: fixed; inset: 0; z-index: 20; background: rgba(0, 0, 0, .6); }
-.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 21; display: flex; flex-direction: column; max-height: 82vh; background: var(--panel); border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; box-shadow: 0 -10px 30px rgba(0, 0, 0, .45); }
-.grip { flex: 0 0 auto; width: 40px; height: 4px; margin: 8px auto 0; border-radius: 2px; background: var(--line); }
-.sheet-head { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 8px 12px 10px; border-bottom: 1px solid var(--line); }
-.sheet-head h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 20px/1.1 var(--f-display); letter-spacing: .04em; }
-.icon-btn { width: 34px; height: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; }
-.icon-btn svg { display: block; }
-.sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 10px 12px 18px; }
-#indSearch { width: 100%; font: 500 14px/1.2 var(--f-ui); color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
-.chips { display: flex; gap: 6px; margin: 10px 0 2px; overflow-x: auto; scrollbar-width: none; }
-.chips::-webkit-scrollbar { display: none; }
-.chip { padding: 6px 11px; border-radius: 16px; font-size: 12px; }
-.sect { margin: 14px 0 4px; font: 600 11px/1 var(--f-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-.ilist { list-style: none; margin: 0; padding: 0; }
-.irow { display: flex; align-items: center; gap: 10px; padding: 6px 2px; border-bottom: 1px solid var(--line); }
-.ibody { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 6px 0; border: 0; border-radius: 0; background: none; text-align: left; color: inherit; }
-.ibody &gt; div { min-width: 0; }
-.iname { font: 600 14px/1.3 var(--f-ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.icode { margin-left: 6px; font: 500 11px/1 var(--f-num); color: var(--muted); }
-.idesc { margin-top: 3px; font: 400 12px/1.4 var(--f-ui); color: var(--muted); }
-.iswatch { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 3px; }
-.iactions { flex: 0 0 auto; display: flex; gap: 2px; }
-.sig-open { width: 100%; margin-bottom: 10px; padding: 10px; color: #f2b04a; border-color: rgba(242, 176, 74, .5); }
-.empty { margin: 18px 0; text-align: center; font-size: 13px; color: var(--muted); }
-.fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
-.fields label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
-.ed-actions { display: flex; gap: 8px; margin-top: 16px; }
-.ed-actions button { flex: 1 1 0; padding: 10px 6px; }
-/* Bản vẽ: ô tìm kiếm và lưới công cụ xu hướng */
-#drawSearch { width: 100%; font: 500 14px/1.2 var(--f-ui); color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
-.dgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
-.dtool { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 84px; padding: 8px 6px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: 500 12px/1.25 var(--f-ui); text-align: center; }
-.dtool svg { flex: none; }
-.dtool.on { border-color: #f2b04a; color: #f2b04a; }
-/* Đang vẽ: dòng chỉ báo trên chú giải không chặn chạm; ở chế độ xem vẫn bấm để sửa */
-body.drawing #legend [data-uid] { pointer-events: none; cursor: default; }
-
-/* Nút BUY/SELL trên từng dòng chỉ báo (ƒx Chỉ báo → Đang dùng) */
-.icon-btn.sig-tag { width: auto; min-width: 66px; padding: 0 8px; font: 700 11.5px/1 var(--f-ui); letter-spacing: .2px; color: var(--muted); }
-.icon-btn.sig-tag.on { background: rgba(232, 184, 74, .16); border-color: var(--accent); color: var(--accent); }
-/* Chấm điểm tín hiệu BUY/SELL */
-.iscore { margin-top: 4px; font: 500 12px/1.4 var(--f-ui); color: var(--muted); }
-.iscore .good, .sc-legend .g { color: var(--up); }
-.iscore .bad, .sc-legend .b { color: var(--down); }
-.sc-legend .f { color: #9598a1; }
-.sc-opts { display: grid; grid-template-columns: auto 1fr; gap: 8px 10px; align-items: center; margin: 12px 0 4px; color: var(--muted); font-size: 12px; }
-.sc-seg { display: flex; gap: 6px; }
-.sc-seg button { flex: 1; min-height: 34px; padding: 0 6px; }
-.sc-table { margin-top: 10px; overflow-x: auto; }
-.sc-row { display: grid; grid-template-columns: minmax(104px, 1.5fr) repeat(var(--n, 5), minmax(50px, 1fr)); border-bottom: 1px solid var(--line); }
-.sc-row.head span { padding: 8px 2px; text-align: center; font: 600 11.5px/1 var(--f-ui); color: var(--muted); }
-.sc-row.head span.cur { color: var(--accent); }
-.sc-name { display: flex; align-items: center; gap: 6px; padding: 8px 4px 8px 0; font: 600 12.5px/1.3 var(--f-ui); overflow-wrap: anywhere; }
-.sc-name i { flex: none; width: 8px; height: 8px; border-radius: 2px; }
-.sc-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 48px; padding: 6px 2px; border: 0; border-radius: 0; background: none; }
-.sc-cell b { font: 700 14px/1 var(--f-num); color: var(--text); }
-.sc-cell small { font: 400 10.5px/1 var(--f-ui); color: var(--muted); white-space: nowrap; }
-.sc-cell.good b { color: var(--up); }
-.sc-cell.bad b { color: var(--down); }
-.sc-cell.few b { color: #9598a1; font-weight: 500; }
-.sc-cell.cur { background: rgba(232, 184, 74, .07); }
-.sc-cell.sel { outline: 1px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
-.sc-cell:disabled { cursor: default; }
-.sc-detail { margin-top: 10px; color: var(--text); font-size: 12.5px; }
-/* Xác nhận sửa SL/TP sau khi kéo nhãn trên biểu đồ */
-.pos-cf { position: absolute; left: 8px; right: 64px; bottom: 10px; z-index: 6; background: rgba(21, 21, 23, .97); border: 1px solid #2a2a31; border-radius: 12px; padding: 10px 12px; font: 13px/1.45 var(--f-ui); color: #fff; box-shadow: 0 8px 28px rgba(0, 0, 0, .55); }
-.pos-cf .t { font-weight: 700; font-size: 14px; }
-.pos-cf .px { font: 700 16px/1.4 var(--f-num, var(--f-ui)); margin-top: 2px; }
-.pos-cf .sub { color: #a3a3ad; font-size: 12.5px; margin-top: 2px; }
-.pos-cf .row { display: flex; gap: 8px; margin-top: 10px; }
-.pos-cf button { flex: 1; min-height: 40px; border-radius: 10px; border: 1px solid #2a2a31; background: #1f1f25; color: #fff; font: 700 14px var(--f-ui); }
-.pos-cf button.ok { background: var(--accent); border-color: var(--accent); color: #111; }
-.pos-cf button:disabled { opacity: .6; }
-/* ===== ✨ Giao diện Viễn tưởng (HUD), theo Cài đặt → Dữ liệu → Giao diện của app ===== */
-html.scifi { --bg: #02070e; --panel: #02070e; --line: #11303f; --text: #d6f4ff; --muted: #6f95a8; --accent: #2ee6ff; --hud: rgba(46, 230, 255, .75); }
-html.scifi .topbar { background: linear-gradient(180deg, rgba(46, 230, 255, .08), rgba(46, 230, 255, 0)) var(--panel) !important; border-bottom-color: rgba(46, 230, 255, .3); }
-html.scifi .toolbar { border-bottom-color: rgba(46, 230, 255, .2); }
-html.scifi .symbol { font-family: &quot;Chakra Petch&quot;, var(--f-tv) !important; letter-spacing: .08em !important; }
-html.scifi .symbol small { font-family: var(--f-tv) !important; letter-spacing: .02em !important; }
-html.scifi #px { font-family: &quot;Chakra Petch&quot;, var(--f-tv) !important; font-weight: 700 !important; text-shadow: 0 0 14px currentColor; }
-html.scifi .toolbar button, html.scifi .dtb button { color: #bfe9f7; }
-html.scifi .toolbar button:hover, html.scifi .dtb button:hover { background: rgba(46, 230, 255, .1); }
-html.scifi .toolbar button.on, html.scifi .dtb button.on { background: rgba(46, 230, 255, .14) !important; color: #2ee6ff !important; box-shadow: inset 0 0 0 1px rgba(46, 230, 255, .45); }
-html.scifi .toolbar .seg button.on { background: rgba(46, 230, 255, .16) !important; color: #e4f8ff !important; box-shadow: 0 0 10px rgba(46, 230, 255, .35), inset 0 0 0 1px rgba(46, 230, 255, .5); }
-html.scifi .toolbar .badge { background: #2ee6ff; color: #001219; }
-html.scifi .dtb { border-right-color: rgba(46, 230, 255, .22); }
-html.scifi .statusline { border-top-color: rgba(46, 230, 255, .2); }
-html.scifi #legend .lg-tog, html.scifi #legend .lg-max { background: rgba(2, 12, 22, .78); border-color: rgba(46, 230, 255, .4); color: #bfe9f7; }
-html.scifi .sheet { border-top: 1px solid rgba(46, 230, 255, .6); border-radius: 6px 6px 0 0; box-shadow: 0 -10px 30px rgba(46, 230, 255, .14); }
-html.scifi .sheet-head h2 { font-family: &quot;Chakra Petch&quot;, var(--f-display); color: #c4f5ff; }
-/* Góc sáng quanh khung biểu đồ */
-html.scifi #plot::after { content: &quot;&quot;; position: absolute; inset: 2px; z-index: 2; pointer-events: none; background:
-    linear-gradient(var(--hud), var(--hud)) left top / 10px 2px no-repeat,
-    linear-gradient(var(--hud), var(--hud)) left top / 2px 10px no-repeat,
-    linear-gradient(var(--hud), var(--hud)) right top / 10px 2px no-repeat,
-    linear-gradient(var(--hud), var(--hud)) right top / 2px 10px no-repeat,
-    linear-gradient(var(--hud), var(--hud)) left bottom / 10px 2px no-repeat,
-    linear-gradient(var(--hud), var(--hud)) left bottom / 2px 10px no-repeat,
-    linear-gradient(var(--hud), var(--hud)) right bottom / 10px 2px no-repeat,
-    linear-gradient(var(--hud), var(--hud)) right bottom / 2px 10px no-repeat; }
-&lt;/style&gt;
-&lt;script&gt;window.XiKeLive = true;&lt;/script&gt;
-&lt;/head&gt;
-&lt;body&gt;
-&lt;div id=&quot;app&quot;&gt;
-  &lt;header class=&quot;topbar&quot;&gt;
-    &lt;div class=&quot;symbol&quot;&gt;XAUUSD&lt;small id=&quot;tfinfo&quot;&gt;Đang tải&lt;/small&gt;&lt;/div&gt;
-    &lt;div class=&quot;readout&quot;&gt;
-      &lt;div id=&quot;px&quot;&gt;—&lt;/div&gt;
-      &lt;div id=&quot;chg&quot;&gt;&amp;nbsp;&lt;/div&gt;
-    &lt;/div&gt;
-    &lt;button type=&quot;button&quot; id=&quot;bFull&quot; class=&quot;icon-btn xk-full&quot; title=&quot;Phóng to biểu đồ&quot; aria-label=&quot;Phóng to biểu đồ&quot; hidden&gt;&lt;/button&gt;
-  &lt;/header&gt;
-  &lt;div class=&quot;toolbar&quot; role=&quot;toolbar&quot; aria-label=&quot;Khung thời gian và công cụ&quot;&gt;
-    &lt;div class=&quot;seg&quot; id=&quot;tfs&quot; role=&quot;group&quot; aria-label=&quot;Khung thời gian&quot;&gt;&lt;/div&gt;
-    &lt;span class=&quot;sep&quot;&gt;&lt;/span&gt;
-    &lt;button type=&quot;button&quot; id=&quot;bType&quot; title=&quot;Kiểu nến&quot; aria-label=&quot;Kiểu nến&quot;&gt;&lt;/button&gt;
-    &lt;button type=&quot;button&quot; id=&quot;bInd&quot; class=&quot;ind-btn&quot; aria-haspopup=&quot;dialog&quot;&gt;&lt;span class=&quot;fx&quot;&gt;ƒx&lt;/span&gt; Chỉ báo &lt;span class=&quot;badge&quot; id=&quot;indCount&quot; hidden&gt;0&lt;/span&gt;&lt;/button&gt;
-    &lt;button type=&quot;button&quot; id=&quot;bLegend&quot; aria-pressed=&quot;true&quot; title=&quot;Ẩn/hiện thông số chỉ báo trên biểu đồ&quot;&gt;Thông số&lt;/button&gt;
-    &lt;button type=&quot;button&quot; id=&quot;bAuto&quot; title=&quot;Trở lại tự co giãn thang giá&quot; hidden&gt;↕ Tự động&lt;/button&gt;
-    &lt;span class=&quot;sep&quot;&gt;&lt;/span&gt;
-    &lt;button type=&quot;button&quot; id=&quot;bBlock&quot; class=&quot;on&quot; aria-pressed=&quot;true&quot;&gt;Giờ cấm&lt;/button&gt;
-    &lt;button type=&quot;button&quot; id=&quot;bAI&quot; title=&quot;AI phân tích dữ liệu nến đang xem&quot;&gt;🤖 AI&lt;/button&gt;
-    &lt;button type=&quot;button&quot; id=&quot;bOrd&quot; aria-pressed=&quot;false&quot;&gt;Đặt lệnh&lt;/button&gt;
-    &lt;button type=&quot;button&quot; id=&quot;bSet&quot; aria-pressed=&quot;false&quot;&gt;Cài đặt&lt;/button&gt;
-  &lt;/div&gt;
-  &lt;div id=&quot;wrap&quot;&gt;
-    &lt;nav id=&quot;dtb&quot; class=&quot;dtb&quot; aria-label=&quot;Công cụ vẽ&quot;&gt;
-      &lt;button type=&quot;button&quot; id=&quot;bCur&quot; title=&quot;Con trỏ: kéo, xem giá&quot; aria-label=&quot;Con trỏ&quot; aria-pressed=&quot;true&quot;&gt;&lt;/button&gt;
-      &lt;span class=&quot;dsep&quot;&gt;&lt;/span&gt;
-      &lt;button type=&quot;button&quot; id=&quot;bDraw&quot; title=&quot;Đường xu hướng và công cụ vẽ&quot; aria-label=&quot;Công cụ vẽ&quot; aria-pressed=&quot;false&quot;&gt;&lt;/button&gt;
-      &lt;button type=&quot;button&quot; id=&quot;bHl&quot; title=&quot;Đường nằm ngang&quot; aria-label=&quot;Đường nằm ngang&quot; aria-pressed=&quot;false&quot;&gt;&lt;/button&gt;
-      &lt;button type=&quot;button&quot; id=&quot;bFan&quot; title=&quot;Gann Fan&quot; aria-label=&quot;Gann Fan&quot; aria-pressed=&quot;false&quot;&gt;&lt;/button&gt;
-      &lt;span class=&quot;dsep&quot;&gt;&lt;/span&gt;
-      &lt;button type=&quot;button&quot; id=&quot;bClr&quot; title=&quot;Xóa toàn bộ hình vẽ&quot; aria-label=&quot;Xóa toàn bộ hình vẽ&quot;&gt;&lt;/button&gt;
-    &lt;/nav&gt;
-    &lt;div id=&quot;plot&quot;&gt;
-      &lt;canvas id=&quot;cv&quot; role=&quot;img&quot; aria-label=&quot;Biểu đồ nến XAUUSD&quot;&gt;&lt;/canvas&gt;
-      &lt;div id=&quot;legend&quot;&gt;&lt;/div&gt;
-      &lt;div id=&quot;posCf&quot; class=&quot;pos-cf&quot; hidden&gt;&lt;/div&gt;
-    &lt;/div&gt;
-  &lt;/div&gt;
-  &lt;div id=&quot;settings&quot; hidden&gt;
-    &lt;label&gt;Lệch giờ hiển thị (so với UTC)&lt;input id=&quot;iTz&quot; type=&quot;number&quot; inputmode=&quot;numeric&quot; min=&quot;-12&quot; max=&quot;14&quot; value=&quot;7&quot;&gt;&lt;/label&gt;
-    &lt;label class=&quot;vchk&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;vInds&quot;&gt; Hiện thông số trên biểu đồ (tắt = thu gọn hết, như nút ˄)&lt;/label&gt;
-    &lt;label class=&quot;vchk&quot;&gt;&lt;input type=&quot;checkbox&quot; id=&quot;vOhlc&quot;&gt; Khi mở thông số: hiện cả giờ nến và giá O / H / L / C&lt;/label&gt;
-    &lt;p class=&quot;note&quot;&gt;Kéo dọc trên biểu đồ để dời lên xuống. Kéo trên cột giá bên phải để co giãn. Chạm cột giá để trở lại tự co giãn.&lt;/p&gt;
-    &lt;p class=&quot;note&quot; id=&quot;info&quot;&gt;&lt;/p&gt;
-    &lt;p class=&quot;note&quot;&gt;Nguồn dữ liệu (Twelve Data, OANDA) và tài khoản MT5 nằm ở tab ⚙️ Cài đặt của app.&lt;/p&gt;
-  &lt;/div&gt;
-  &lt;div class=&quot;statusline&quot; id=&quot;status&quot; role=&quot;status&quot;&gt;&lt;/div&gt;
-&lt;/div&gt;
-
-&lt;div id=&quot;scrim&quot; class=&quot;scrim&quot; hidden&gt;&lt;/div&gt;
-&lt;section id=&quot;sheet&quot; class=&quot;sheet&quot; role=&quot;dialog&quot; aria-modal=&quot;true&quot; aria-labelledby=&quot;sheetTitle&quot; hidden&gt;
-  &lt;div class=&quot;grip&quot; aria-hidden=&quot;true&quot;&gt;&lt;/div&gt;
-  &lt;header class=&quot;sheet-head&quot;&gt;
-    &lt;button type=&quot;button&quot; id=&quot;sheetBack&quot; class=&quot;icon-btn&quot; aria-label=&quot;Quay lại&quot; hidden&gt;&lt;/button&gt;
-    &lt;h2 id=&quot;sheetTitle&quot;&gt;Chỉ báo&lt;/h2&gt;
-    &lt;button type=&quot;button&quot; id=&quot;sheetClose&quot; class=&quot;icon-btn&quot; aria-label=&quot;Đóng&quot;&gt;&lt;/button&gt;
-  &lt;/header&gt;
-  &lt;div id=&quot;libView&quot; class=&quot;sheet-body&quot;&gt;
-    &lt;button type=&quot;button&quot; id=&quot;bSig&quot; class=&quot;sig-open&quot; hidden&gt;📋 Bảng tín hiệu các chỉ báo (nến mới nhất)&lt;/button&gt;
-    &lt;button type=&quot;button&quot; id=&quot;bScore&quot; class=&quot;sig-open&quot;&gt;🎯 Chấm điểm tín hiệu BUY/SELL: đúng hướng bao nhiêu %&lt;/button&gt;
-    &lt;input id=&quot;indSearch&quot; type=&quot;search&quot; placeholder=&quot;Tìm chỉ báo, ví dụ EMA, RSI, MACD&quot; autocomplete=&quot;off&quot;&gt;
-    &lt;div class=&quot;chips&quot; id=&quot;indChips&quot; role=&quot;group&quot; aria-label=&quot;Nhóm chỉ báo&quot;&gt;&lt;/div&gt;
-    &lt;div id=&quot;activeBox&quot; hidden&gt;
-      &lt;div class=&quot;sect&quot;&gt;Đang dùng&lt;/div&gt;
-      &lt;ul class=&quot;ilist&quot; id=&quot;activeList&quot;&gt;&lt;/ul&gt;
-    &lt;/div&gt;
-    &lt;div class=&quot;sect&quot;&gt;Thư viện&lt;/div&gt;
-    &lt;ul class=&quot;ilist&quot; id=&quot;libList&quot;&gt;&lt;/ul&gt;
-    &lt;p class=&quot;empty&quot; id=&quot;libEmpty&quot; hidden&gt;Không có chỉ báo nào khớp.&lt;/p&gt;
-  &lt;/div&gt;
-  &lt;div id=&quot;scoreView&quot; class=&quot;sheet-body&quot; hidden&gt;
-    &lt;p class=&quot;note&quot; id=&quot;scHow&quot;&gt;&lt;/p&gt;
-    &lt;div class=&quot;sc-opts&quot;&gt;
-      &lt;span&gt;Khoảng giá&lt;/span&gt;
-      &lt;div class=&quot;sc-seg&quot; id=&quot;scK&quot;&gt;&lt;button type=&quot;button&quot; data-k=&quot;0.5&quot;&gt;0.5 ATR&lt;/button&gt;&lt;button type=&quot;button&quot; data-k=&quot;1&quot;&gt;1 ATR&lt;/button&gt;&lt;button type=&quot;button&quot; data-k=&quot;2&quot;&gt;2 ATR&lt;/button&gt;&lt;/div&gt;
-      &lt;span&gt;Chờ tối đa&lt;/span&gt;
-      &lt;div class=&quot;sc-seg&quot; id=&quot;scH&quot;&gt;&lt;button type=&quot;button&quot; data-h=&quot;10&quot;&gt;10 nến&lt;/button&gt;&lt;button type=&quot;button&quot; data-h=&quot;20&quot;&gt;20 nến&lt;/button&gt;&lt;button type=&quot;button&quot; data-h=&quot;50&quot;&gt;50 nến&lt;/button&gt;&lt;/div&gt;
-    &lt;/div&gt;
-    &lt;div class=&quot;sc-table&quot; id=&quot;scTable&quot;&gt;&lt;/div&gt;
-    &lt;p class=&quot;note sc-legend&quot;&gt;Số nhỏ dưới mỗi ô: số tín hiệu đã có kết quả (đúng + sai). &lt;span class=&quot;g&quot;&gt;Xanh&lt;/span&gt;: từ 55% đúng · &lt;span class=&quot;b&quot;&gt;Đỏ&lt;/span&gt;: từ 45% trở xuống (đi ngược nhiều hơn) · &lt;span class=&quot;f&quot;&gt;Xám&lt;/span&gt;: dưới 20 tín hiệu, chưa đủ để tin&lt;/p&gt;
-    &lt;p class=&quot;note sc-detail&quot; id=&quot;scDetail&quot;&gt;&lt;/p&gt;
-    &lt;p class=&quot;note&quot; id=&quot;scMsg&quot;&gt;&lt;/p&gt;
-  &lt;/div&gt;
-  &lt;div id=&quot;editView&quot; class=&quot;sheet-body&quot; hidden&gt;
-    &lt;p class=&quot;note&quot; id=&quot;edNote&quot;&gt;&lt;/p&gt;
-    &lt;div class=&quot;fields&quot; id=&quot;edFields&quot;&gt;&lt;/div&gt;
-    &lt;div class=&quot;ed-actions&quot;&gt;
-      &lt;button type=&quot;button&quot; id=&quot;edReset&quot;&gt;Mặc định&lt;/button&gt;
-      &lt;button type=&quot;button&quot; id=&quot;edRemove&quot; class=&quot;danger&quot;&gt;Xóa khỏi biểu đồ&lt;/button&gt;
-      &lt;button type=&quot;button&quot; id=&quot;edSave&quot; class=&quot;on&quot;&gt;Áp dụng&lt;/button&gt;
-    &lt;/div&gt;
-  &lt;/div&gt;
-&lt;/section&gt;
-
-&lt;section id=&quot;drawSheet&quot; class=&quot;sheet&quot; role=&quot;dialog&quot; aria-modal=&quot;true&quot; aria-labelledby=&quot;drawTitle&quot; hidden&gt;
-  &lt;div class=&quot;grip&quot; aria-hidden=&quot;true&quot;&gt;&lt;/div&gt;
-  &lt;header class=&quot;sheet-head&quot;&gt;
-    &lt;h2 id=&quot;drawTitle&quot;&gt;Bản vẽ&lt;/h2&gt;
-    &lt;button type=&quot;button&quot; id=&quot;drawClose&quot; class=&quot;icon-btn&quot; aria-label=&quot;Đóng&quot;&gt;&lt;/button&gt;
-  &lt;/header&gt;
-  &lt;div class=&quot;sheet-body&quot;&gt;
-    &lt;input id=&quot;drawSearch&quot; type=&quot;search&quot; placeholder=&quot;Tìm công cụ, ví dụ kênh, tia&quot; autocomplete=&quot;off&quot;&gt;
-    &lt;div class=&quot;sect&quot;&gt;Công cụ xu hướng&lt;/div&gt;
-    &lt;div class=&quot;dgrid&quot; id=&quot;drawGrid&quot;&gt;&lt;/div&gt;
-    &lt;p class=&quot;empty&quot; id=&quot;drawEmpty&quot; hidden&gt;Không có công cụ nào khớp.&lt;/p&gt;
-    &lt;div class=&quot;ed-actions&quot;&gt;
-      &lt;button type=&quot;button&quot; id=&quot;drawUndo&quot;&gt;Hoàn tác&lt;/button&gt;
-      &lt;button type=&quot;button&quot; id=&quot;drawExit&quot;&gt;Thoát vẽ&lt;/button&gt;
-    &lt;/div&gt;
-  &lt;/div&gt;
-&lt;/section&gt;
-
-&lt;script id=&quot;core&quot;&gt;
-/* ===== Lõi: dữ liệu, chỉ báo, khung nhìn. Không dùng DOM. ===== */
-const TFS = [
-  { id: &#x27;M1&#x27;, sec: 60 }, { id: &#x27;M5&#x27;, sec: 300 }, { id: &#x27;M15&#x27;, sec: 900 }, { id: &#x27;M30&#x27;, sec: 1800 },
-  { id: &#x27;H1&#x27;, sec: 3600 }, { id: &#x27;H4&#x27;, sec: 14400 }, { id: &#x27;D1&#x27;, sec: 86400 }
-];
-const PERIODS = [60, 300, 900, 1800, 3600, 7200, 14400, 86400, 604800, 2592000];
-const FAN_RATIOS = [8, 4, 3, 2, 1, 0.5, 1 / 3, 0.25, 0.125];
-const FAN_LABELS = [&#x27;8x1&#x27;, &#x27;4x1&#x27;, &#x27;3x1&#x27;, &#x27;2x1&#x27;, &#x27;1x1&#x27;, &#x27;1x2&#x27;, &#x27;1x3&#x27;, &#x27;1x4&#x27;, &#x27;1x8&#x27;];
-const SQ9_DEG = [45, 90, 180, 270, 360];
-const BLOCK_FROM = 18, BLOCK_TO = 22;   // khung cấm vào lệnh, giờ VN (luật trong app)
-const VN_SHIFT = 7 * 3600;
-const MAX_INDS = 20;
-const PAL = {
-  blue: &#x27;#2962ff&#x27;, amber: &#x27;#ff9800&#x27;, violet: &#x27;#7e57c2&#x27;, cyan: &#x27;#00bcd4&#x27;, gold: &#x27;#fdd835&#x27;,
-  green: &#x27;#089981&#x27;, red: &#x27;#f23645&#x27;, orange: &#x27;#ff6d00&#x27;, slate: &#x27;#787b86&#x27;
-};
-const STATE_KEYS = [&#x27;tf&#x27;, &#x27;showBlock&#x27;, &#x27;tz&#x27;, &#x27;drawings&#x27;];
-
-const S = {
-  tf: &#x27;M15&#x27;, anchor: 0, barW: 8, mode: &#x27;pan&#x27;, pendingFan: null, drawings: [], cross: null, pendingDraw: [], tool: &#x27;tl&#x27;,
-  showBlock: true, tz: 7, inds: []
-};
-let BASE = [], baseSec = 60, baseName = &#x27;&#x27;, hasData = false, cache = {}, dataGen = 0, UID = 0;
-let baseGen = 0;   // tăng mỗi lần nạp cả bộ nến mới (đổi khung, tải lại), không tăng theo tick
-let VP = { pMin: 0, pMax: 1 };
-let XK_FIT = null;
-// Thang giá chỉnh tay: null = tự co giãn theo nến; { pMin, pMax } = đã kéo lên/xuống hoặc co giãn trục giá
-let Y_LOCK = null;
-// Phóng to một ô (chạm 2 lần): null = bình thường; { id: &#x27;main&#x27; (vùng giá) hoặc uid chỉ báo, sig: các ô lúc phóng to }
-let MAXP = null;
-// Hiển thị thông số trên biểu đồ (lưu trong máy)
-const VIEW_KEY = &#x27;xau-chart-view-v1&#x27;;
-const VIEW = { ohlc: true, inds: true };
-function loadView() {
-  try { const v = JSON.parse(localStorage.getItem(VIEW_KEY) || &#x27;null&#x27;); if (v) { VIEW.ohlc = v.ohlc !== false; VIEW.inds = v.inds !== false; } }
-  catch (err) { /* bỏ qua */ }
-}
-function saveView() { try { localStorage.setItem(VIEW_KEY, JSON.stringify(VIEW)); } catch (err) { /* bỏ qua */ } }   // khi chụp cho AI: mở rộng thang giá để đủ các mức AI đưa ra
-let view = { w: 360, h: 600 };
-let LAY = { w: 360, h: 600, axisR: 64, axisB: 22, plotW: 296, totalH: 578, mainH: 578, paneH: 0, nPanes: 0, volH: 0, panes: [], hideMain: false, candleTop: 8, candleBottom: 570 };
-
-function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
-function clampInt(v, lo, hi, def) { const x = parseInt(v, 10); return clamp(Number.isFinite(x) ? x : def, lo, hi); }
-function pad2(n) { return n &lt; 10 ? &#x27;0&#x27; + n : &#x27;&#x27; + n; }
-function r2(x) { return Math.round(x * 100) / 100; }
-function newUid() { UID += 1; return UID; }
-function normText(s) {
-  return String(s).normalize(&#x27;NFD&#x27;).replace(/[̀-ͯ]/g, &#x27;&#x27;).replace(/đ/g, &#x27;d&#x27;).replace(/Đ/g, &#x27;D&#x27;).toLowerCase();
-}
-function fmtVal(v, dec) { return Number.isFinite(v) ? v.toFixed(dec) : &#x27;–&#x27;; }
-function fmtCompact(v) {
-  if (!Number.isFinite(v)) return &#x27;–&#x27;;
-  const a = Math.abs(v);
-  if (a &gt;= 1e6) return (v / 1e6).toFixed(2) + &#x27;M&#x27;;
-  if (a &gt;= 1e3) return (v / 1e3).toFixed(1) + &#x27;K&#x27;;
-  return String(Math.round(v));
-}
-
-function fmtTs(t, mode) {
-  const d = new Date((t + S.tz * 3600) * 1000);
-  const hm = pad2(d.getUTCHours()) + &#x27;:&#x27; + pad2(d.getUTCMinutes());
-  const dm = pad2(d.getUTCDate()) + &#x27;/&#x27; + pad2(d.getUTCMonth() + 1);
-  if (mode === &#x27;hm&#x27;) return hm;
-  if (mode === &#x27;dm&#x27;) return dm;
-  if (mode === &#x27;dhm&#x27;) return dm + &#x27; &#x27; + hm;
-  return dm + &#x27;/&#x27; + d.getUTCFullYear() + &#x27; &#x27; + hm;
-}
-
-function inBlock(t) {
-  const h = Math.floor(((t + VN_SHIFT) % 86400) / 3600);
-  return h &gt;= BLOCK_FROM &amp;&amp; h &lt; BLOCK_TO;
-}
-
-function aggregate(base, sec) {
-  const out = [];
-  let cur = null, key = null;
-  for (let i = 0; i &lt; base.length; i++) {
-    const b = base[i];
-    const k = Math.floor(b.t / sec) * sec;
-    if (k !== key) {
-      if (cur) out.push(cur);
-      key = k;
-      cur = { t: k, o: b.o, h: b.h, l: b.l, c: b.c, v: b.v };
-    } else {
-      if (b.h &gt; cur.h) cur.h = b.h;
-      if (b.l &lt; cur.l) cur.l = b.l;
-      cur.c = b.c;
-      cur.v += b.v;
-    }
+    --warn-bg: linear-gradient(135deg, rgba(88, 14, 25, 0.95), rgba(45, 6, 12, 0.98));
+    --warn-border: rgba(255, 23, 68, 0.55);
+    --warn-text: #fecdd3;
   }
-  if (cur) out.push(cur);
-  return out;
-}
 
-/* ----- Hàm toán cho chỉ báo. Mảng kết quả dài bằng số nến, ô chưa đủ dữ liệu là NaN. ----- */
-const NAN_ARR = n =&gt; new Float64Array(n).fill(NaN);
-const closesOf = bars =&gt; Float64Array.from(bars, b =&gt; b.c);
-const highsOf = bars =&gt; Float64Array.from(bars, b =&gt; b.h);
-const lowsOf = bars =&gt; Float64Array.from(bars, b =&gt; b.l);
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; margin: 0; padding: 0; }
+  html, body { width: 100%; max-width: 100%; overflow-x: hidden; background-color: var(--bg-deep); }
 
-// Trung bình động số mũ, giá trị đầu là SMA của n ô đầu tiên có số (như ta.ema của TradingView).
-function smoothSeed(a, n, al) {
-  const N = a.length, out = NAN_ARR(N);
-  let cnt = 0, sum = 0, prev = NaN;
-  for (let i = 0; i &lt; N; i++) {
-    const x = a[i];
-    if (!Number.isFinite(x)) continue;
-    if (Number.isFinite(prev)) {
-      prev += al * (x - prev);
-      out[i] = prev;
-    } else {
-      sum += x;
-      cnt++;
-      if (cnt === n) { prev = sum / n; out[i] = prev; }
-    }
+  body {
+    padding-top: max(16px, env(safe-area-inset-top));
+    padding-left: 8px;
+    padding-right: 8px;
+    padding-bottom: 115px;
+    font-family: 'Plus Jakarta Sans', -apple-system, sans-serif;
+    background: radial-gradient(circle at 50% 0%, #15274d 0%, #030712 65%);
+    background-attachment: fixed;
+    color: var(--text-main);
+    min-height: 100vh;
   }
-  return out;
-}
-const ema = (a, n) =&gt; smoothSeed(a, n, 2 / (n + 1));
-const rma = (a, n) =&gt; smoothSeed(a, n, 1 / n);
 
-// Trung bình đơn trượt, ô nào trong cửa sổ thiếu số thì ô đó là NaN.
-function smaArr(a, n) {
-  const N = a.length, out = NAN_ARR(N);
-  let sum = 0, bad = 0;
-  for (let i = 0; i &lt; N; i++) {
-    const x = a[i];
-    if (Number.isFinite(x)) sum += x; else bad++;
-    if (i &gt;= n) {
-      const y = a[i - n];
-      if (Number.isFinite(y)) sum -= y; else bad--;
-    }
-    if (i &gt;= n - 1 &amp;&amp; bad === 0) out[i] = sum / n;
-  }
-  return out;
-}
+  .font-mono { font-family: 'JetBrains Mono', monospace; }
 
-// Max hoặc min trượt bằng hàng đợi đơn điệu, chạy trong O(N).
-function rollExt(a, n, wantMax) {
-  const N = a.length, out = NAN_ARR(N), dq = new Int32Array(N);
-  let head = 0, tail = 0;
-  for (let i = 0; i &lt; N; i++) {
-    const x = a[i];
-    while (tail &gt; head &amp;&amp; (wantMax ? a[dq[tail - 1]] &lt;= x : a[dq[tail - 1]] &gt;= x)) tail--;
-    dq[tail++] = i;
-    if (dq[head] &lt;= i - n) head++;
-    if (i &gt;= n - 1) out[i] = a[dq[head]];
+  /* Top Control Row */
+  .control-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 6px 12px 6px;
   }
-  return out;
-}
-const rollMax = (a, n) =&gt; rollExt(a, n, true);
-const rollMin = (a, n) =&gt; rollExt(a, n, false);
+  .live-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11px;
+    font-weight: 800;
+    color: var(--green);
+    letter-spacing: 0.6px;
+    background: rgba(0, 230, 118, 0.12);
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(0, 230, 118, 0.35);
+    box-shadow: 0 0 12px var(--green-glow);
+  }
+  .pulse-dot {
+    width: 7px;
+    height: 7px;
+    background: var(--green);
+    border-radius: 50%;
+    box-shadow: 0 0 10px var(--green);
+    animation: livePulse 1.8s infinite;
+  }
+  @keyframes livePulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.35; transform: scale(0.8); }
+  }
 
-// TRIX theo script TRIX 25-15: 10000 × thay đổi tương đối của EMA ba lần (phần vạn), đường tín hiệu là SMA của TRIX.
-function trixCalc(closes, n, m) {
-  const e3 = ema(ema(ema(closes, n), n), n);
-  const t = NAN_ARR(closes.length);
-  for (let i = 1; i &lt; closes.length; i++) {
-    const a = e3[i], b = e3[i - 1];
-    if (Number.isFinite(a) &amp;&amp; Number.isFinite(b) &amp;&amp; b !== 0) t[i] = 10000 * (a - b) / b;
+  .quick-btns { display: flex; gap: 8px; }
+  .mini-btn {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--card-border);
+    color: var(--text-sub);
+    border-radius: 10px;
+    padding: 6px 12px;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s;
   }
-  return { t, s: smaArr(t, m) };
-}
+  .mini-btn:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+  .mini-btn:active { transform: scale(0.95); }
 
-// Đường MACD như ta.macd: EMA nhanh trừ EMA chậm, ô chưa đủ dữ liệu là NaN.
-function macdLineArr(c, f, s) {
-  const fast = ema(c, f), slow = ema(c, s), N = c.length, m = NAN_ARR(N);
-  for (let i = 0; i &lt; N; i++) if (Number.isFinite(fast[i]) &amp;&amp; Number.isFinite(slow[i])) m[i] = fast[i] - slow[i];
-  return m;
-}
-/* Sức mạnh xu hướng theo cột MACD (hist = MACD − đường tín hiệu).
-   pct: cột ở nến i cao hơn hoặc bằng bao nhiêu % số cột (so độ cao, không kể màu) trong n nến gần nhất.
-   grow 1 = cột cao dần (mạnh lên), -1 = thấp dần (yếu đi), 0 = vừa cắt hoặc bằng cột trước; run = số nến liền cao dần / thấp dần;
-   age = số nến MACD đã ở phía này. Hướng giống Kết quả: hist &gt; 0 là tăng, còn lại là giảm. VPS tính y hệt (canh_bao.macd_power). */
-const MACD_PCT_N = 200;
-function macdPower(hist, i, n) {
-  n = n || MACD_PCT_N;
-  if (!(i &gt;= 1) || i &gt;= hist.length || !Number.isFinite(hist[i])) return null;
-  const h = hist[i], a = Math.abs(h), dir = h &gt; 0 ? 1 : -1, side = x =&gt; (x &gt; 0 ? 1 : -1);
-  let tot = 0, le = 0;
-  for (let j = Math.max(0, i - n + 1); j &lt;= i; j++) {
-    const v = hist[j];
-    if (!Number.isFinite(v)) continue;
-    tot++;
-    if (Math.abs(v) &lt;= a) le++;
+  /* App Title */
+  .app-header { text-align: center; margin: 2px 0 14px 0; }
+  h1.app-title {
+    font-size: 19px;
+    font-weight: 900;
+    background: var(--gold-gradient);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    filter: drop-shadow(0 2px 12px var(--gold-glow));
+    line-height: 1.3;
   }
-  if (tot &lt; 20) return null;
-  const pct = Math.floor(100 * le / tot + 0.5);
-  let age = 1;
-  while (i - age &gt;= 0 &amp;&amp; Number.isFinite(hist[i - age]) &amp;&amp; side(hist[i - age]) === dir) age++;
-  let grow = 0, run = 0;
-  if (age &gt; 1) {
-    const p = Math.abs(hist[i - 1]);
-    grow = a &gt; p ? 1 : a &lt; p ? -1 : 0;
-    if (grow) {
-      run = 1;
-      while (run &lt; age - 1) {
-        const x = Math.abs(hist[i - run]), y = Math.abs(hist[i - run - 1]);
-        if (grow &gt; 0 ? x &gt; y : x &lt; y) run++; else break;
+  .app-sub-title {
+    font-size: 14px;
+    font-weight: 900;
+    color: var(--cyan);
+    text-shadow: 0 0 12px var(--cyan-glow);
+    letter-spacing: 2px;
+    margin-top: 3px;
+  }
+
+  /* Full-bleed Glass Card */
+  .card {
+    background: var(--card-surface);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid var(--card-border);
+    border-radius: 20px;
+    padding: 14px 12px;
+    margin-bottom: 12px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+    position: relative;
+    overflow: hidden;
+  }
+  .card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0; height: 1.5px;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.22), transparent);
+  }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .input-group { display: flex; flex-direction: column; gap: 5px; }
+  .input-group label { font-size: 11px; font-weight: 700; color: var(--text-sub); }
+  .input-group input {
+    background: rgba(3, 7, 18, 0.75);
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    padding: 11px 10px;
+    color: #fff;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13.5px;
+    font-weight: 800;
+    outline: none;
+    width: 100%;
+    transition: all 0.2s ease;
+  }
+  .input-group input:focus {
+    border-color: var(--gold);
+    box-shadow: 0 0 0 2px rgba(255, 215, 0, 0.28);
+    background: rgba(5, 12, 30, 0.95);
+  }
+
+  .warn-box {
+    background: var(--warn-bg);
+    border: 1px solid var(--warn-border);
+    color: var(--warn-text);
+    border-radius: 16px;
+    padding: 12px 14px;
+    font-size: 12px;
+    line-height: 1.5;
+    margin-bottom: 12px;
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    box-shadow: 0 4px 25px rgba(255, 23, 68, 0.25);
+  }
+  .warn-box .warn-icon { font-size: 18px; flex-shrink: 0; filter: drop-shadow(0 0 8px var(--red-glow)); }
+
+  /* 10-Bar Chart */
+  .chart-wrapper { width: 100%; overflow-x: auto; padding-bottom: 6px; scrollbar-width: none; }
+  .chart-wrapper::-webkit-scrollbar { display: none; }
+  .chart-container {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    height: 160px;
+    padding: 26px 2px 4px 2px;
+    gap: 3px;
+    min-width: 100%;
+  }
+  .bar-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    flex: 1 1 0;
+    min-width: 0;
+    height: 100%;
+    justify-content: flex-end;
+    cursor: pointer;
+    padding: 2px 1px;
+    border-radius: 10px;
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .bar-col:active { transform: scale(0.93); }
+
+  .bar-val {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8.5px;
+    font-weight: 800;
+    color: var(--text-dim);
+    white-space: nowrap;
+    text-align: center;
+    margin-bottom: 5px;
+  }
+  .bar {
+    width: 100%;
+    max-width: 22px;
+    border-radius: 6px 6px 0 0;
+    transition: height 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.3s ease;
+  }
+  .bar-idx {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9.5px;
+    color: var(--text-dim);
+    margin-top: 6px;
+    font-weight: 700;
+  }
+  .bar-idx.on { color: var(--gold); font-weight: 900; transform: scale(1.25); text-shadow: 0 0 8px var(--gold-glow); }
+
+  .legend-row {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--text-sub);
+    margin: 12px 0 10px 0;
+  }
+  .legend-item { display: flex; align-items: center; gap: 5px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; }
+
+  .progress-bg {
+    background: rgba(255, 255, 255, 0.06);
+    border-radius: 999px;
+    height: 7px;
+    overflow: hidden;
+    margin-top: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.04);
+  }
+  .progress-fill {
+    background: var(--gold-gradient);
+    box-shadow: 0 0 14px var(--gold-glow);
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    transition: width 0.4s ease;
+  }
+
+  /* Tier Detail */
+  .tier-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .tier-nav-wrap { display: flex; align-items: center; gap: 8px; }
+  .nav-btn {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--card-border);
+    color: var(--text-main);
+    border-radius: 10px;
+    width: 32px; height: 32px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; cursor: pointer;
+    transition: all 0.2s;
+  }
+  .nav-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.15); border-color: var(--gold); }
+  .nav-btn:disabled { opacity: 0.2; cursor: not-allowed; }
+  .tier-title { font-size: 17px; font-weight: 900; color: var(--gold); text-shadow: 0 0 10px var(--gold-glow); }
+  .tier-sub { font-size: 11px; font-weight: 600; color: var(--text-sub); }
+
+  .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+  .stat {
+    background: rgba(4, 9, 22, 0.65);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    border-radius: 14px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .stat.wide {
+    grid-column: span 2;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 14px;
+    background: rgba(255, 215, 0, 0.06);
+    border-color: rgba(255, 215, 0, 0.25);
+    box-shadow: inset 0 0 15px rgba(255, 215, 0, 0.05);
+  }
+  .stat .k { font-size: 11px; font-weight: 700; color: var(--text-sub); }
+  .stat .v { font-family: 'JetBrains Mono', monospace; font-size: 14.5px; font-weight: 800; }
+
+  .section-subtitle {
+    font-size: 11px;
+    font-weight: 900;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  /* 20 Days Heatmap */
+  .days-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .day {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    aspect-ratio: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    user-select: none;
+    padding: 2px;
+    position: relative;
+    overflow: hidden;
+    background-size: cover;
+    background-position: center;
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .day:active { transform: scale(0.92); }
+
+  .day .overlay {
+    position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(3, 7, 18, 0.7);
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 1; width: 100%; height: 100%;
+  }
+  .day .symbol { font-size: 14px; line-height: 1; z-index: 2; font-weight: 900; }
+  .day .amount-sub { font-family: 'JetBrains Mono', monospace; font-size: 9px; margin-top: 3px; z-index: 2; font-weight: 800; }
+  .day .date-sub { font-size: 7.5px; font-weight: 600; margin-top: 2px; color: var(--text-dim); line-height: 1; text-align: center; z-index: 2; }
+
+  /* Current Active Day Glowing */
+  .day.current-day-pulse {
+    border-color: var(--gold);
+    animation: goldPulse 2s infinite ease-in-out;
+  }
+  @keyframes goldPulse {
+    0%, 100% { box-shadow: 0 0 8px var(--gold-glow), inset 0 0 8px var(--gold-glow); }
+    50% { box-shadow: 0 0 16px var(--gold-glow), inset 0 0 12px var(--gold-glow); }
+  }
+
+  .day.win {
+    border-color: var(--green-border);
+    box-shadow: 0 0 12px var(--green-glow), inset 0 0 12px var(--green-glow);
+  }
+  .day.win .symbol { color: var(--green); text-shadow: 0 0 8px var(--green); }
+  .day.win .overlay { background: var(--green-bg); }
+  .day.win .amount-sub { color: #fff; text-shadow: 0 0 6px var(--green); }
+  .day.win .date-sub { color: rgba(255,255,255,0.85); font-weight: 700; }
+
+  .day.loss {
+    border-color: var(--red-border);
+    box-shadow: 0 0 12px var(--red-glow), inset 0 0 12px var(--red-glow);
+  }
+  .day.loss .symbol { color: var(--red); text-shadow: 0 0 8px var(--red); }
+  .day.loss .overlay { background: var(--red-bg); }
+  .day.loss .amount-sub { color: #fff; text-shadow: 0 0 6px var(--red); }
+  .day.loss .date-sub { color: rgba(255,255,255,0.85); font-weight: 700; }
+
+  /* Icon Camera trên từng ô ngày - Nhấp vào để xem ảnh phóng to ngay */
+  .day .cam-ic {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    font-size: 10px;
+    z-index: 3;
+    background: rgba(255, 215, 0, 0.25);
+    border: 1px solid var(--gold);
+    border-radius: 4px;
+    padding: 1px 2px;
+    line-height: 1;
+    cursor: pointer;
+    filter: drop-shadow(0 0 4px rgba(0,0,0,0.8));
+    transition: transform 0.2s;
+  }
+  .day .cam-ic:hover { transform: scale(1.2); }
+
+  /* Finance Summary */
+  .fin-summary { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+  .fin { flex: 1; background: rgba(4, 9, 22, 0.65); border: 1px solid rgba(255, 255, 255, 0.05); border-radius: 14px; padding: 11px 12px; }
+  .fin.pos .v { color: var(--green); text-shadow: 0 0 12px var(--green-glow); }
+  .fin.neg .v { color: var(--red); text-shadow: 0 0 12px var(--red-glow); }
+
+  .btn-reset {
+    background: transparent; border: 1px solid rgba(255, 23, 68, 0.35); color: var(--red);
+    padding: 11px; border-radius: 12px; font-size: 11.5px; font-weight: 800; width: 100%; cursor: pointer;
+    transition: all 0.2s;
+  }
+  .btn-reset:hover { background: rgba(255, 23, 68, 0.12); }
+
+  /* Bottom Bar */
+  .bottom-bar {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    background: rgba(3, 7, 18, 0.94);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 12px 14px env(safe-area-inset-bottom, 12px) 14px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; z-index: 100;
+    box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.7);
+  }
+  .bottom-btn {
+    background: var(--gold-gradient); color: #050811; font-weight: 900; font-size: 14px;
+    letter-spacing: 0.3px;
+    border: none; border-radius: 14px; padding: 13px 22px; cursor: pointer;
+    box-shadow: 0 4px 22px var(--gold-glow);
+    transition: all 0.2s;
+  }
+  .bottom-btn:active { transform: scale(0.96); filter: brightness(1.1); }
+
+  /* Dialog Nhập Kết Quả Nâng Cấp */
+  .dialog-overlay {
+    display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+    background: rgba(0, 0, 0, 0.82); backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px); z-index: 999;
+    align-items: center; justify-content: center; padding: 12px;
+  }
+  .dialog-card {
+    background: #0d1527; border: 1px solid var(--card-border-gold); border-radius: 24px;
+    padding: 18px 16px; width: 100%; max-width: 340px; box-shadow: 0 20px 50px rgba(0,0,0,0.85);
+    max-height: 92vh; overflow-y: auto;
+  }
+  .dialog-title { font-size: 16px; font-weight: 900; color: var(--gold); text-align: center; margin-bottom: 14px; }
+  .type-selector { display: flex; gap: 8px; margin-bottom: 12px; }
+  .type-btn {
+    flex: 1; padding: 12px 6px; border-radius: 12px; border: 1px solid var(--card-border);
+    background: rgba(255,255,255,0.04); color: var(--text-sub); font-weight: 800; font-size: 13px;
+    cursor: pointer; text-align: center;
+    transition: all 0.2s;
+  }
+  .type-btn.active-win { background: var(--green-bg); border-color: var(--green); color: var(--green); box-shadow: 0 0 14px var(--green-glow); }
+  .type-btn.active-loss { background: var(--red-bg); border-color: var(--red); color: var(--red); box-shadow: 0 0 14px var(--red-glow); }
+
+  /* Khu Vực Quản Lý Ảnh Bằng Chứng Trong Dialog */
+  .dlg-image-box {
+    margin-top: 12px;
+    background: rgba(3, 7, 18, 0.65);
+    border: 1.5px dashed var(--card-border-gold);
+    border-radius: 16px;
+    padding: 12px;
+  }
+  .dlg-image-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11.5px;
+    font-weight: 800;
+    margin-bottom: 8px;
+  }
+  .dlg-image-preview-wrap {
+    position: relative;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #000;
+    border: 1px solid var(--card-border);
+    margin-bottom: 8px;
+    cursor: pointer;
+  }
+  .dlg-image-preview-wrap img {
+    width: 100%;
+    height: 140px;
+    object-fit: cover;
+    display: block;
+    transition: opacity 0.2s;
+  }
+  .dlg-image-preview-wrap:hover img { opacity: 0.85; }
+  .dlg-image-preview-hint {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    background: linear-gradient(0deg, rgba(0,0,0,0.85) 0%, transparent 100%);
+    color: var(--gold);
+    font-size: 10.5px;
+    font-weight: 700;
+    text-align: center;
+    padding: 6px 4px;
+    pointer-events: none;
+  }
+  .dlg-img-actions {
+    display: flex;
+    gap: 6px;
+  }
+  .dlg-img-btn {
+    flex: 1;
+    padding: 8px 6px;
+    border-radius: 10px;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    border: 1px solid var(--card-border);
+    text-align: center;
+    transition: all 0.2s;
+  }
+  .dlg-img-btn.primary {
+    background: rgba(255, 215, 0, 0.12);
+    border-color: var(--gold);
+    color: var(--gold);
+  }
+  .dlg-img-btn.danger {
+    background: rgba(255, 23, 68, 0.15);
+    border-color: var(--red);
+    color: var(--red);
+  }
+  .dlg-img-upload-btn {
+    width: 100%;
+    background: rgba(255, 215, 0, 0.08);
+    border: 1.5px dashed var(--gold);
+    color: var(--gold);
+    padding: 12px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .dialog-actions { display: flex; gap: 8px; margin-top: 16px; }
+  .btn-confirm { flex: 1; background: var(--gold-gradient); color: #080c14; font-weight: 900; border: none; padding: 12px; border-radius: 12px; cursor: pointer; }
+  .btn-cancel { background: rgba(255,255,255,0.06); border: 1px solid var(--card-border); color: var(--text-sub); padding: 12px 14px; border-radius: 12px; font-weight: 700; cursor: pointer; }
+  .btn-clear { background: rgba(255, 23, 68, 0.12); border: 1px solid var(--red); color: var(--red); padding: 12px 12px; border-radius: 12px; font-weight: 700; cursor: pointer; }
+
+  /* Modal Image Viewer Phóng To Toàn Màn Hình Cực Nét */
+  .modal-viewer {
+    display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+    background: rgba(0, 0, 0, 0.96); z-index: 99999;
+    flex-direction: column; align-items: center; justify-content: center; padding: 14px;
+    backdrop-filter: blur(14px);
+  }
+  .modal-viewer-header {
+    width: 100%;
+    max-width: 500px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+  .modal-viewer-title {
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--gold);
+  }
+  .modal-close {
+    font-size: 24px; color: #fff;
+    background: rgba(255,255,255,0.18); width: 38px; height: 38px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+  }
+  .modal-viewer img {
+    max-width: 98%; max-height: 82vh; border-radius: 14px; border: 1.5px solid var(--gold);
+    object-fit: contain; box-shadow: 0 15px 50px rgba(0,0,0,0.9);
+  }
+
+  /* Confetti Canvas */
+  #confettiCanvas { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 9999; }
+
+  /* ===== Bổ sung khi đưa vào app AI XIKE (các kiểu ở trên giữ nguyên bản gốc) ===== */
+  [hidden] { display: none !important; }
+  .backup-row { display: flex; gap: 8px; margin-bottom: 6px; }
+  .backup-row .mini-btn { flex: 1; padding: 10px 8px; font-size: 12px; }
+  .backup-note { font-size: 10.5px; font-weight: 600; color: var(--text-dim); line-height: 1.45; text-align: center; margin-bottom: 12px; }
+  .bottom-bar { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .btn-confirm:disabled, .mini-btn:disabled { opacity: 0.6; }
+  @media (max-width: 345px) {
+    .bottom-btn { padding: 12px 14px; font-size: 13px; white-space: nowrap; }
+  }
+  .dialog-text { font-size: 13px; color: var(--text-main); line-height: 1.55; }
+  #askText { white-space: pre-line; max-height: 50vh; overflow-y: auto; }
+  .chk-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700; color: var(--text-sub); margin-top: 12px; }
+  .chk-row input { width: 18px; height: 18px; accent-color: #ffd700; }
+  .viewer-scroll { width: 100%; max-width: 500px; max-height: 84vh; overflow: auto; display: flex; align-items: center; justify-content: center; }
+  .viewer-scroll.zoom { display: block; max-width: none; }
+  .viewer-scroll.zoom img { max-width: none; max-height: none; border-radius: 0; }
+  .viewer-hint { color: var(--text-sub); font-size: 11px; font-weight: 600; margin-top: 10px; text-align: center; }
+  /* Xem từng ảnh lệnh (lúc vào / lúc đóng): vuốt ngang hoặc bấm ‹ › */
+  .viewer-cap { width: 100%; max-width: 500px; margin: -4px 0 8px; font-size: 12.5px; font-weight: 700; color: var(--text-main); line-height: 1.45; }
+  .viewer-cap .buy { color: var(--green); }
+  .viewer-cap .sell { color: var(--red); }
+  .viewer-cap .pos { color: var(--green); }
+  .viewer-cap .neg { color: var(--red); }
+  .viewer-cap .kind { color: var(--gold); font-size: 12px; margin-top: 2px; }
+  .modal-viewer.gallery img { max-height: 66vh; }
+  .modal-viewer.gallery .viewer-scroll { max-height: 70vh; }
+  .viewer-nav { width: 100%; max-width: 500px; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
+  .viewer-btn { flex: 1; text-align: center; padding: 11px 8px; border-radius: 12px; font-size: 14px; font-weight: 800; color: #fff;
+    background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.18); cursor: pointer; user-select: none; }
+  .viewer-btn.off { opacity: 0.3; pointer-events: none; }
+  .viewer-count { min-width: 64px; text-align: center; font-size: 13px; font-weight: 800; color: var(--gold); }
+  .toast {
+    position: fixed; left: 50%; bottom: 92px; z-index: 100000; max-width: 92vw; width: max-content;
+    transform: translate(-50%, 12px); opacity: 0; pointer-events: none;
+    background: rgba(13, 21, 39, 0.97); border: 1px solid var(--card-border-gold); color: var(--text-main);
+    border-radius: 14px; padding: 10px 14px; font-size: 12.5px; font-weight: 700; line-height: 1.45; text-align: center;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6); transition: opacity 0.2s, transform 0.2s;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .toast.top { top: 14px; bottom: auto; }
+  .toast.err { border-color: var(--warn-border); color: var(--warn-text); }
+
+  /* ===== NỀN ĐEN TUYỀN (thêm sau, ghi đè màu nền xanh đậm ở trên; giữ màu vàng, xanh thắng, đỏ thua) ===== */
+  :root {
+    --bg-deep: #000000;
+    --card-surface: #000000;
+    --gray-col: #333333;
+    --card-border: rgba(255, 255, 255, 0.12);
+    --warn-bg: #000000;
+  }
+  html, body { background: #000000 !important; background-image: none !important; }
+  .card { background: #000000; backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none; }
+  .card::before { display: none; }
+  .input-group input, .input-group input:focus { background: #000000; }
+  .stat, .fin, .stat.wide { background: #000000; box-shadow: none; }
+  .mini-btn, .nav-btn, .type-btn, .btn-cancel, .btn-reset { background: #000000; }
+  .day { background-color: #000000; }
+  .day .overlay { background: rgba(0, 0, 0, 0.7); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .day.win .overlay { background: var(--green-bg); }
+  .day.loss .overlay { background: var(--red-bg); }
+  .warn-box { background: #000000; box-shadow: none; }
+  .bottom-bar { background: #000000; backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none; }
+  .dialog-overlay { background: rgba(0, 0, 0, 0.92); }
+  .dialog-card, .dlg-image-box { background: #000000; }
+  .modal-viewer { background: #000000; }
+  .progress-bg { background: #161616; }
+  .toast { background: #000000; }
+
+  /* ===== ✨ Giao diện Viễn tưởng (HUD): theo lựa chọn ở AI Cloud → Cài đặt → Dữ liệu → Giao diện ===== */
+  html.scifi {
+    --bg-deep: #02070e;
+    --card-surface: rgba(6, 20, 34, 0.88);
+    --card-border: rgba(46, 230, 255, 0.26);
+    --green: #00f0a0; --green-glow: rgba(0, 240, 160, 0.42); --green-bg: rgba(0, 240, 160, 0.13); --green-border: #00f0a0;
+    --red: #ff3d6e; --red-glow: rgba(255, 61, 110, 0.42); --red-bg: rgba(255, 61, 110, 0.13); --red-border: #ff3d6e;
+    --cyan: #2ee6ff; --cyan-glow: rgba(46, 230, 255, 0.4);
+    --gray-col: #12344a;
+    --text-main: #e4f8ff; --text-sub: #86a7ba; --text-dim: #5d7d90;
+    --warn-bg: linear-gradient(135deg, rgba(70, 10, 30, 0.9), rgba(30, 4, 14, 0.95));
+    --hud: rgba(46, 230, 255, 0.9);
+    --hud-line: rgba(46, 230, 255, 0.26);
+    --hud-font: 'Chakra Petch', 'Plus Jakarta Sans', -apple-system, sans-serif;
+  }
+  html.scifi, html.scifi body {
+    background:
+      radial-gradient(120% 50% at 50% -6%, rgba(46, 230, 255, 0.13), transparent 60%),
+      linear-gradient(rgba(46, 230, 255, 0.035) 1px, transparent 1px) 0 0 / 100% 30px,
+      linear-gradient(90deg, rgba(46, 230, 255, 0.035) 1px, transparent 1px) 0 0 / 30px 100%,
+      #02070e !important;
+    background-attachment: fixed !important;
+  }
+  /* Vạch quét màn hình rất mờ và một dải sáng quét chậm */
+  html.scifi body::before { content: ''; position: fixed; inset: 0; z-index: 120; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(160, 240, 255, 0.022) 0 1px, transparent 1px 3px); }
+  html.scifi body::after { content: ''; position: fixed; left: 0; right: 0; top: 0; height: 140px; z-index: 120; pointer-events: none; background: linear-gradient(180deg, transparent, rgba(46, 230, 255, 0.05) 50%, transparent); animation: xkScan 9s linear infinite; }
+  @keyframes xkScan { from { transform: translateY(-140px); } to { transform: translateY(100vh); } }
+  @media (prefers-reduced-motion: reduce) { html.scifi body::after { display: none; } }
+  /* Khung có góc sáng */
+  html.scifi .card, html.scifi .dialog-card, html.scifi .dlg-image-box {
+    border: 1px solid var(--hud-line);
+    border-radius: 6px;
+    background:
+      linear-gradient(var(--hud), var(--hud)) left top / 12px 2px no-repeat,
+      linear-gradient(var(--hud), var(--hud)) left top / 2px 12px no-repeat,
+      linear-gradient(var(--hud), var(--hud)) right top / 12px 2px no-repeat,
+      linear-gradient(var(--hud), var(--hud)) right top / 2px 12px no-repeat,
+      linear-gradient(var(--hud), var(--hud)) left bottom / 12px 2px no-repeat,
+      linear-gradient(var(--hud), var(--hud)) left bottom / 2px 12px no-repeat,
+      linear-gradient(var(--hud), var(--hud)) right bottom / 12px 2px no-repeat,
+      linear-gradient(var(--hud), var(--hud)) right bottom / 2px 12px no-repeat,
+      linear-gradient(180deg, rgba(9, 32, 52, 0.84), rgba(3, 12, 22, 0.94));
+    box-shadow: inset 0 0 24px rgba(46, 230, 255, 0.05), 0 0 18px rgba(46, 230, 255, 0.05);
+  }
+  html.scifi .card::before { display: none; }
+  html.scifi h1.app-title, html.scifi .app-sub-title, html.scifi .tier-title, html.scifi .section-subtitle, html.scifi .dialog-title,
+  html.scifi .bottom-btn, html.scifi .btn-confirm, html.scifi .mini-btn, html.scifi .live-tag, html.scifi .viewer-count { font-family: var(--hud-font); letter-spacing: 0.06em; }
+  html.scifi h1.app-title { font-weight: 700; letter-spacing: 0.08em; }
+  html.scifi .app-sub-title { letter-spacing: 0.3em; }
+  html.scifi .section-subtitle { color: #9eefff; text-shadow: 0 0 8px rgba(46, 230, 255, 0.4); }
+  html.scifi .stat, html.scifi .stat.wide, html.scifi .fin { background: rgba(2, 10, 18, 0.82); border: 1px solid var(--hud-line); border-radius: 4px; box-shadow: inset 0 0 14px rgba(46, 230, 255, 0.04); }
+  html.scifi .input-group input, html.scifi .input-group input:focus { background: rgba(2, 10, 18, 0.88); border: 1px solid var(--hud-line); border-radius: 4px; }
+  html.scifi .input-group input:focus { outline: none; border-color: var(--cyan); box-shadow: 0 0 0 1px var(--cyan), 0 0 12px rgba(46, 230, 255, 0.35); }
+  html.scifi .mini-btn, html.scifi .nav-btn, html.scifi .type-btn, html.scifi .btn-cancel, html.scifi .dlg-img-btn, html.scifi .viewer-btn { background: rgba(8, 26, 44, 0.75); border: 1px solid var(--hud-line); border-radius: 4px; }
+  html.scifi .type-btn.active-win { background: var(--green-bg); border-color: var(--green); }
+  html.scifi .type-btn.active-loss { background: var(--red-bg); border-color: var(--red); }
+  html.scifi .btn-reset, html.scifi .btn-clear { border-radius: 4px; }
+  html.scifi .warn-box { border-radius: 4px; }
+  html.scifi .day { background-color: rgba(4, 14, 24, 0.9); border-color: var(--hud-line); border-radius: 4px; }
+  html.scifi .day .overlay { background: rgba(2, 8, 16, 0.72); }
+  html.scifi .day.win .overlay { background: var(--green-bg); }
+  html.scifi .day.loss .overlay { background: var(--red-bg); }
+  html.scifi .bar { border-radius: 3px 3px 0 0; }
+  html.scifi .progress-bg { background: #0a2233; border-radius: 2px; }
+  html.scifi .bottom-bar { background: linear-gradient(180deg, rgba(4, 16, 28, 0.96), rgba(2, 7, 14, 0.98)); border-top: 1px solid rgba(46, 230, 255, 0.4); box-shadow: 0 -8px 24px rgba(46, 230, 255, 0.08); }
+  html.scifi .bottom-btn, html.scifi .btn-confirm { border-radius: 4px; }
+  html.scifi .dialog-overlay { background: rgba(1, 5, 10, 0.9); }
+  html.scifi .modal-viewer { background: #02070e; }
+  html.scifi .toast { background: #04101c; border: 1px solid rgba(46, 230, 255, 0.45); border-radius: 4px; box-shadow: 0 0 18px rgba(46, 230, 255, 0.2); }
+  html.scifi .chk-row input { accent-color: #2ee6ff; }
+&lt;/style>
+&lt;/head>
+&lt;body>
+
+  &lt;canvas id="confettiCanvas">&lt;/canvas>
+
+  &lt;!-- Top Action Bar -->
+  &lt;div class="control-row">
+    &lt;div class="live-tag">
+      &lt;div class="pulse-dot">&lt;/div> LIVE MODE
+    &lt;/div>
+    &lt;div class="quick-btns">
+      &lt;button class="mini-btn" id="btnGoAi" title="Nhấn giữ: phiên bản trang">🧠 AI Cloud&lt;/button>
+      &lt;button class="mini-btn" id="btnCopySignal">📋 Copy Lệnh&lt;/button>
+      &lt;button class="mini-btn" id="btnTopReset">🔄 Reset&lt;/button>
+    &lt;/div>
+  &lt;/div>
+
+  &lt;!-- Header -->
+  &lt;div class="app-header">
+    &lt;h1 class="app-title">NHẬT KÝ GẤP THẾP VÀNG&lt;/h1>
+    &lt;div class="app-sub-title">XIKE GOLD · 10 BẬC&lt;/div>
+  &lt;/div>
+
+  &lt;div class="card">
+    &lt;div class="grid-2">
+      &lt;div class="input-group">&lt;label>Ngày bắt đầu&lt;/label>&lt;input type="date" id="inStartDate">&lt;/div>
+      &lt;div class="input-group">&lt;label>Vốn ban đầu ($)&lt;/label>&lt;input type="number" id="inCapital" value="1000">&lt;/div>
+      &lt;div class="input-group">&lt;label>% Vốn / lệnh&lt;/label>&lt;input type="number" id="inPercent" value="5" step="0.5">&lt;/div>
+      &lt;div class="input-group">&lt;label>TP (Giá Vàng)&lt;/label>&lt;input type="number" id="inTpPrices" value="10" step="1">&lt;/div>
+      &lt;div class="input-group" style="grid-column: span 2;">&lt;label>Số ngày / bậc&lt;/label>&lt;input type="number" id="inDaysPerTier" value="20">&lt;/div>
+    &lt;/div>
+  &lt;/div>
+
+  &lt;div class="warn-box" id="warnBox">&lt;/div>
+
+  &lt;div class="card">
+    &lt;div class="chart-wrapper">&lt;div class="chart-container" id="chart">&lt;/div>&lt;/div>
+    &lt;div class="legend-row">
+      &lt;div class="legend-item">&lt;div class="dot" style="background:var(--green)">&lt;/div> Completed&lt;/div>
+      &lt;div class="legend-item">&lt;div class="dot" style="background:var(--gold)">&lt;/div> Current&lt;/div>
+      &lt;div class="legend-item">&lt;div class="dot" style="background:var(--gray-col)">&lt;/div> Not Yet&lt;/div>
+      &lt;div class="legend-item">&lt;div class="dot" style="background:var(--red)">&lt;/div> High Risk&lt;/div>
+    &lt;/div>
+    &lt;div style="font-size: 11px; text-align: center; color: var(--text-sub); font-weight: 700;" id="progressLabel">&lt;/div>
+    &lt;div class="progress-bg">&lt;div class="progress-fill" id="progressFill">&lt;/div>&lt;/div>
+  &lt;/div>
+
+  &lt;div class="card">
+    &lt;div class="tier-header">
+      &lt;div class="tier-nav-wrap">
+        &lt;button class="nav-btn" id="prevTierBtn">◀&lt;/button>
+        &lt;div class="tier-title" id="tierTitle">Bậc 1&lt;/div>
+        &lt;button class="nav-btn" id="nextTierBtn">▶&lt;/button>
+      &lt;/div>
+      &lt;div class="tier-sub" id="tierSub">0/20 ngày · 0% hoàn thành&lt;/div>
+    &lt;/div>
+    &lt;div class="stats-grid" id="tierStats">&lt;/div>
+    &lt;div class="section-subtitle" id="daysTitle">CHI TIẾT KẾT QUẢ NGÀY — BẬC 1&lt;/div>
+    &lt;div class="days-grid" id="daysGrid">&lt;/div>
+  &lt;/div>
+
+  &lt;div class="card">
+    &lt;div class="section-subtitle">📊 TỔNG HỢP TÀI CHÍNH TẤT CẢ CÁC BẬC&lt;/div>
+    &lt;div class="fin-summary">
+      &lt;div class="fin" id="finProfit">
+        &lt;div style="font-size:11px; color:var(--text-sub); font-weight:700">Lợi Nhuận Tích Lũy&lt;/div>
+        &lt;div class="v font-mono" style="font-size:15px; font-weight:800; margin-top:3px;">+$ 0&lt;/div>
+      &lt;/div>
+      &lt;div class="fin" id="finLoss">
+        &lt;div style="font-size:11px; color:var(--text-sub); font-weight:700">Thua Lỗ Lớn Nhất&lt;/div>
+        &lt;div class="v font-mono" style="font-size:15px; font-weight:800; margin-top:3px;">—&lt;/div>
+      &lt;/div>
+    &lt;/div>
+    &lt;div class="backup-row">
+      &lt;button class="mini-btn" id="btnBackup">💾 Sao lưu&lt;/button>
+      &lt;button class="mini-btn" id="btnRestore">📂 Khôi phục&lt;/button>
+      &lt;button class="mini-btn" id="btnImportMt5">⬇️ Nhập lệnh từ MT5&lt;/button>
+    &lt;/div>
+    &lt;div class="backup-note" id="backupNote">Sao lưu tạo một file .zip gồm kết quả và ảnh trong thư mục Download/AIXIKE. Cài lại app hoặc đổi máy thì bấm Khôi phục và chọn file đó.&lt;/div>
+    &lt;button class="btn-reset" id="resetBtn">🔄 Reset Lịch Sử Về Ban Đầu&lt;/button>
+  &lt;/div>
+
+  &lt;div class="bottom-bar">
+    &lt;div>
+      &lt;div id="bottomDayLbl" style="font-weight:900; font-size:13.5px; color:var(--gold)">Ngày 1 (Bậc 1)&lt;/div>
+      &lt;input type="date" id="bottomDate" style="background:transparent; border:none; color:var(--text-sub); font-size:11.5px; outline:none; font-family:'JetBrains Mono'; font-weight:700;">
+    &lt;/div>
+    &lt;button class="bottom-btn" id="bottomOk">XÁC NHẬN KẾT QUẢ&lt;/button>
+  &lt;/div>
+
+  &lt;!-- Dialog Nhập Kết Quả Nâng Cấp -->
+  &lt;div class="dialog-overlay" id="resultDialog">
+    &lt;div class="dialog-card">
+      &lt;div class="dialog-title" id="dlgTitle">Cập Nhật Ngày&lt;/div>
+
+      &lt;div class="type-selector">
+        &lt;div class="type-btn active-win" id="btnTypeWin" onclick="selectType(1)">Thắng (Win)&lt;/div>
+        &lt;div class="type-btn" id="btnTypeLoss" onclick="selectType(-1)">Thua (Loss)&lt;/div>
+      &lt;/div>
+
+      &lt;div class="input-group" style="margin-bottom: 10px;">
+        &lt;label>Số tiền ($):&lt;/label>
+        &lt;input type="number" id="dlgAmount" step="1" placeholder="Nhập số tiền">
+      &lt;/div>
+
+      &lt;div class="input-group">
+        &lt;label>Ngày thực hiện:&lt;/label>
+        &lt;input type="date" id="dlgDate">
+      &lt;/div>
+
+      &lt;!-- Khu vực ảnh trong Dialog -->
+      &lt;div class="dlg-image-box">
+        &lt;div class="dlg-image-header">
+          &lt;span style="color:var(--text-sub)">📷 Ảnh Chart / Lệnh&lt;/span>
+          &lt;span id="dlgImgStatus" style="color:var(--text-dim); font-size:10.5px;">Chưa có ảnh&lt;/span>
+        &lt;/div>
+
+        &lt;div id="dlgImgPreviewContainer" style="display:none;">
+          &lt;div class="dlg-image-preview-wrap" onclick="viewCurrentImageFullscreen()">
+            &lt;img id="dlgImgPreview" src="" alt="Bằng chứng">
+            &lt;div class="dlg-image-preview-hint">🔍 Chạm vào ảnh để phóng to toàn màn hình&lt;/div>
+          &lt;/div>
+          &lt;div class="dlg-img-actions">
+            &lt;div class="dlg-img-btn primary" onclick="viewCurrentImageFullscreen()">🔍 Xem Lớn&lt;/div>
+            &lt;div class="dlg-img-btn" onclick="triggerPickDayImage()">🔄 Đổi Ảnh&lt;/div>
+            &lt;div class="dlg-img-btn vps-only" onclick="pickVpsShots()">📈 Từ VPS&lt;/div>
+            &lt;div class="dlg-img-btn danger" onclick="removeCurrentImage()">🗑️ Xóa&lt;/div>
+          &lt;/div>
+        &lt;/div>
+
+        &lt;div id="dlgImgUploadContainer">
+          &lt;button type="button" class="dlg-img-upload-btn" onclick="triggerPickDayImage()">
+            &lt;span>➕ Chọn Hoặc Chụp Ảnh Sàn&lt;/span>
+          &lt;/button>
+          &lt;button type="button" class="dlg-img-upload-btn vps-only" style="margin-top:8px" onclick="pickVpsShots()">
+            &lt;span>📈 Lấy ảnh biểu đồ các lệnh ngày này từ VPS&lt;/span>
+          &lt;/button>
+        &lt;/div>
+      &lt;/div>
+
+      &lt;div class="dialog-actions">
+        &lt;button class="btn-clear" id="dlgClearBtn" onclick="clearDayResult()">Reset&lt;/button>
+        &lt;button class="btn-cancel" onclick="closeDialog()">Hủy&lt;/button>
+        &lt;button class="btn-confirm" id="dlgSaveBtn" onclick="confirmDialog()">Lưu&lt;/button>
+      &lt;/div>
+    &lt;/div>
+  &lt;/div>
+
+  &lt;input type="file" id="dayFileInput" accept="image/*" style="display:none">
+
+  &lt;!-- Modal Phóng To Ảnh Nét Cao Cấp -->
+  &lt;div class="modal-viewer" id="imgModal" onclick="closeModal()">
+    &lt;div class="modal-viewer-header" onclick="event.stopPropagation()">
+      &lt;div class="modal-viewer-title" id="modalImgTitle">BẰNG CHỨNG GIAO DỊCH&lt;/div>
+      &lt;div class="modal-close" onclick="closeModal()">&amp;times;&lt;/div>
+    &lt;/div>
+    &lt;div class="viewer-cap" id="modalCap" onclick="event.stopPropagation()" hidden>&lt;/div>
+    &lt;div class="viewer-scroll" id="modalScroll" onclick="event.stopPropagation()">&lt;img id="modalImg" alt="">&lt;/div>
+    &lt;div class="viewer-nav" id="modalNav" onclick="event.stopPropagation()" hidden>
+      &lt;div class="viewer-btn" id="modalPrev">‹ Trước&lt;/div>
+      &lt;div class="viewer-count" id="modalCount">&lt;/div>
+      &lt;div class="viewer-btn" id="modalNext">Sau ›&lt;/div>
+    &lt;/div>
+    &lt;div class="viewer-hint" id="modalHint" onclick="event.stopPropagation()">&lt;/div>
+  &lt;/div>
+
+  &lt;!-- Thêm cho app: hộp hỏi lại trước khi xoá, thông báo nhỏ -->
+  &lt;div class="dialog-overlay" id="ask">
+    &lt;div class="dialog-card">
+      &lt;div class="dialog-title" id="askTitle">&lt;/div>
+      &lt;div class="dialog-text" id="askText">&lt;/div>
+      &lt;label class="chk-row" id="askChkRow" hidden>&lt;input type="checkbox" id="askChk">&lt;span id="askChkLabel">&lt;/span>&lt;/label>
+      &lt;div class="dialog-actions">
+        &lt;button class="btn-cancel" id="askCancel">Hủy&lt;/button>
+        &lt;button class="btn-confirm" id="askOk">&lt;/button>
+      &lt;/div>
+    &lt;/div>
+  &lt;/div>
+
+  &lt;div class="toast" id="toast">&lt;/div>
+
+&lt;script>
+(function(){
+  'use strict';
+  var TIER_COUNT = 10;
+  // Tên cũ trong bộ nhớ trình duyệt, chỉ dùng khi mở trang ngoài app
+  var STORAGE_KEY = 'xike_gold_journal_app_data_10tiers';
+  var IMG_BASE = 'https://aixike.local/img/';
+  var MAX_DAYS = 60;
+
+  var currentEditDayIdx = null;
+  var currentEditTier = null;
+  var selectedResultType = 1;
+  // Ảnh trong hộp nhập: ref là file đã lưu, data là ảnh mới chọn chưa lưu
+  // newShots: ảnh từng lệnh vừa lấy từ VPS, chưa lưu (null = giữ ảnh từng lệnh đã lưu, [] = bỏ)
+  var dlgImage = { ref: '', data: null, removed: false, newShots: null };
+  var bottomIdx = 0;
+  var ready = false;
+  var loadFailed = false;
+  var busy = false;
+
+  function $(id){ return document.getElementById(id); }
+  function pad(n){ return n &lt; 10 ? '0'+n : ''+n; }
+  function todayISO(){
+    var d = new Date();
+    return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate());
+  }
+  function isISO(s){
+    return typeof s === 'string' &amp;&amp; /^\d{4}-\d{2}-\d{2}$/.test(s) &amp;&amp; !isNaN(new Date(s + 'T00:00:00').getTime());
+  }
+
+  function defaultState(){
+    return {
+      startDate: todayISO(),
+      capital: 1000,
+      percent: 5,
+      tpPrices: 10,
+      daysPerTier: 20,
+      currentTier: 1,
+      viewTier: 1,
+      tierDays: {}, tierDayAmt: {}, tierDayDate: {},
+      // Tên file ảnh của từng ngày, khoá "bậc_ngày" giống khoá ảnh của bản gốc
+      images: {},
+      // Ảnh từng lệnh của ngày (lúc vào, lúc đóng) lấy từ VPS: khoá "bậc_ngày" -> [{ref, cap}]; images giữ ảnh ghép
+      shots: {}
+    };
+  }
+  var state = defaultState();
+
+  // ===== CẦU NỐI VỚI APP =====
+  // Trang gọi AndroidBridge.call(tên, dữ liệu, mã); app làm xong gọi lại window.__resolve(mã, kết quả)
+  var HAS_BRIDGE = !!window.AndroidBridge;
+  var pending = {};
+  var seq = 0;
+
+  function api(method, args){
+    return new Promise(function(resolve, reject){
+      if(!window.AndroidBridge){ reject(new Error('Chức năng này chỉ chạy trong app AI XIKE.')); return; }
+      var id = 'g' + (++seq);
+      pending[id] = { resolve: resolve, reject: reject };
+      try {
+        window.AndroidBridge.call(method, JSON.stringify(args || {}), id);
+      } catch(e) {
+        delete pending[id];
+        reject(new Error('Không gọi được app: ' + e.message));
       }
+    });
+  }
+
+  window.__resolve = function(id, raw){
+    var p = pending[id];
+    if(!p) return;
+    delete pending[id];
+    var r;
+    try { r = JSON.parse(raw); } catch(e) { p.reject(new Error('Không đọc được phản hồi.')); return; }
+    if(r.ok) p.resolve(r.data);
+    else p.reject(new Error(r.error || 'Lỗi không rõ'));
+  };
+
+  // ===== LƯU TRỮ =====
+  // Trong app: dữ liệu ở file gapthep.json, mỗi ảnh là một file riêng (thay cho localStorage và IndexedDB của bản gốc)
+  var Store = {
+    load: async function(){
+      if(HAS_BRIDGE) return (await api('load', { name: 'gapthep' })) || '';
+      try { return localStorage.getItem(STORAGE_KEY) || ''; } catch(e) { return ''; }
+    },
+    loadBak: async function(){
+      if(!HAS_BRIDGE) return '';
+      return (await api('loadBak', { name: 'gapthep' })) || '';
+    },
+    save: async function(text){
+      if(HAS_BRIDGE){ await api('save', { name: 'gapthep', data: text }); return; }
+      localStorage.setItem(STORAGE_KEY, text);
+    },
+    putImage: async function(dataUrl, base){
+      if(!HAS_BRIDGE) return dataUrl;
+      var name = base + '.jpg';
+      await api('imgSave', { name: name, b64: dataUrl.slice(dataUrl.indexOf(',') + 1) });
+      return name;
+    },
+    url: function(ref){
+      if(!ref) return '';
+      return ref.indexOf('data:') === 0 ? ref : IMG_BASE + encodeURIComponent(ref);
+    },
+    delImage: function(ref){
+      if(HAS_BRIDGE &amp;&amp; ref &amp;&amp; ref.indexOf('data:') !== 0) api('imgDelete', { name: ref }).catch(function(){});
+    }
+  };
+
+  // Lưu lần lượt, lần sau chờ lần trước xong
+  var saveChain = Promise.resolve();
+  function saveState(){
+    if(loadFailed) return Promise.reject(new Error('Chưa đọc được dữ liệu cũ nên tạm khoá ghi. Hãy đóng app rồi mở lại.'));
+    var text = JSON.stringify(state);
+    var p = saveChain.then(function(){ return Store.save(text); }).then(function(r){ nkPing(); return r; });
+    saveChain = p.catch(function(){});
+    return p;
+  }
+
+  // Hai nơi cùng mở Nhật Ký (tab cũ của app và trang trong AI Cloud): lưu xong báo nơi kia đọc lại, khỏi ghi đè lên nhau
+  var NK_ME = Math.random().toString(36).slice(2, 8), NK_SAVED = 'xike-nk-saved';
+  function nkPing(){ try { localStorage.setItem(NK_SAVED, NK_ME + ':' + Date.now()); } catch(e) {} }
+  function nkBusy(){
+    return ['imgModal', 'ask', 'resultDialog'].some(function(id){ var el = $(id); return el &amp;&amp; el.style.display === 'flex'; });
+  }
+  async function nkReload(){
+    if(!ready || loadFailed || nkBusy()) return false;
+    var raw = '';
+    try { await saveChain; raw = await Store.load(); } catch(e) { return false; }
+    if(!raw) return false;
+    var parsed;
+    try { parsed = JSON.parse(raw); } catch(e) { return false; }
+    if(JSON.stringify(state) === JSON.stringify(normalizeState(parsed))) return true;
+    state = normalizeState(parsed);
+    writeInputs();
+    renderAll();
+    return true;
+  }
+  window.__nkReload = nkReload;
+  window.addEventListener('storage', function(e){
+    if(e.key === NK_SAVED &amp;&amp; e.newValue &amp;&amp; e.newValue.indexOf(NK_ME + ':') !== 0) nkReload();
+  });
+  document.addEventListener('visibilitychange', function(){ if(document.visibilityState === 'visible') nkReload(); });
+
+  function saveQuiet(){
+    saveState().catch(function(e){ toast('Không lưu được: ' + e.message, 4000, true); });
+  }
+
+  function imgKey(t, idx){ return t + '_' + idx; }
+
+  function imageNames(){
+    var out = Object.keys(state.images).map(function(k){ return state.images[k]; });
+    Object.keys(state.shots || {}).forEach(function(k){ state.shots[k].forEach(function(x){ out.push(x.ref); }); });
+    return out.filter(function(v){ return v &amp;&amp; v.indexOf('data:') !== 0; });
+  }
+  function dropShots(list){
+    (list || []).forEach(function(x){ Store.delImage(x.ref); });
+  }
+  // Lưu ảnh từng lệnh thành file; lỗi giữa chừng thì xoá các file vừa lưu
+  async function putShots(items, base){
+    var out = [];
+    try {
+      for(var i = 0; i &lt; items.length; i++) out.push({ ref: await Store.putImage(items[i].data, base + '-' + i), cap: items[i].cap });
+    } catch(e) { dropShots(out); throw e; }
+    return out;
+  }
+
+  // ===== ĐỌC DỮ LIỆU ĐÃ LƯU =====
+  function posNum(v, d){ v = Number(v); return isFinite(v) &amp;&amp; v > 0 ? v : d; }
+  function clampTier(v){ v = parseInt(v, 10); return v >= 1 &amp;&amp; v &lt;= TIER_COUNT ? v : 1; }
+  function clampDays(v, d){ v = parseInt(v, 10); return v >= 1 ? Math.min(MAX_DAYS, v) : d; }
+  function fit(list, n, clean){
+    var out = [];
+    for(var i=0; i&lt;n; i++) out.push(clean(Array.isArray(list) ? list[i] : undefined));
+    return out;
+  }
+
+  function ensureTierIn(s, t){
+    if(!s.tierDays[t]){
+      s.tierDays[t] = new Array(s.daysPerTier).fill(0);
+      s.tierDayAmt[t] = new Array(s.daysPerTier).fill(0);
+      s.tierDayDate[t] = new Array(s.daysPerTier).fill(null);
     }
   }
-  return { pct, dir, grow, run, age };
-}
-function powWord(p) { return p &gt;= 70 ? &#x27;mạnh&#x27; : p &gt;= 40 ? &#x27;vừa&#x27; : &#x27;yếu&#x27;; }
-/* Trạng thái Stoch RSI K theo luật của bạn, tính lần lượt từ nến đầu tới nến n − 1 (VPS tính giống: canh_bao.sr_state):
-    2 = K từ 80 trở lên: lực mua mạnh
-   -1 = đã lên từ 80 rồi xuống dưới 80: đang bán (giữ tới khi K lại từ 80 hoặc tới 20)
-   -2 = K tới 20 trở xuống: lực bán mạnh
-   -3 = từ dưới 20 đã lên nhưng chưa qua 50: chưa phải đang mua
-    1 = từ dưới 20 lên qua 50: đang mua (giữ tới khi K lại tới 20 hoặc từ 80)
-    0 = chưa đủ nến để biết
-   Với Kết quả: dấu âm (−1, −2, −3) chặn MUA, dấu dương (1, 2) chặn BÁN; 2 / −2 cùng chiều MACD là MUA MẠNH / BÁN MẠNH. */
-function srState(kArr, n) {
-  n = Math.min(kArr.length, n === undefined ? kArr.length : n);
-  const st = new Int8Array(n);
-  let cur = 0;
-  for (let j = 0; j &lt; n; j++) {
-    const k = kArr[j];
-    if (Number.isFinite(k)) {
-      if (k &gt;= 80) cur = 2;
-      else if (k &lt;= 20) cur = -2;
-      else if (cur === 2) cur = -1;
-      else if (cur === -2 || cur === -3) cur = k &gt; 50 ? 1 : -3;
+  function ensureTier(t){ ensureTierIn(state, t); }
+
+  // Bậc hiện tại = bậc đầu tiên chưa ghi đủ ngày (giống checkTierCompletion của bản gốc)
+  function highestTierOf(s){
+    var highest = 1;
+    for(var t = 1; t &lt;= TIER_COUNT; t++){
+      ensureTierIn(s, t);
+      if(s.tierDays[t].every(function(v){ return v !== 0; }) &amp;&amp; t &lt; TIER_COUNT) highest = t + 1;
+      else break;
     }
-    st[j] = cur;
+    return highest;
   }
-  return st;
-}
-function srRun(st, i) { let r = 1; while (i - r &gt;= 0 &amp;&amp; st[i - r] === st[i]) r++; return r; }
-const SR_TAG = { 2: &#x27;Mua mạnh&#x27;, 1: &#x27;Đang mua&#x27;, 0: &#x27;Chưa rõ&#x27;, &#x27;-1&#x27;: &#x27;Đang bán&#x27;, &#x27;-2&#x27;: &#x27;Bán mạnh&#x27;, &#x27;-3&#x27;: &#x27;Chưa qua 50&#x27; };
-function srText(c, run) {
-  const v = run === 1;
-  if (c === 2) return (v ? &#x27;vừa vượt lên trên 80&#x27; : &#x27;trên 80 được &#x27; + run + &#x27; nến&#x27;) + &#x27;: lực mua mạnh&#x27;;
-  if (c === -2) return (v ? &#x27;vừa xuống dưới 20&#x27; : &#x27;dưới 20 được &#x27; + run + &#x27; nến&#x27;) + &#x27;: lực bán mạnh&#x27;;
-  if (c === -1) return (v ? &#x27;từ trên 80 vừa xuống dưới 80&#x27; : &#x27;từ trên 80 xuống dưới 80 được &#x27; + run + &#x27; nến&#x27;) + &#x27;: đang bán&#x27;;
-  if (c === 1) return (v ? &#x27;từ dưới 20 vừa lên qua 50&#x27; : &#x27;từ dưới 20 lên qua 50 được &#x27; + run + &#x27; nến&#x27;) + &#x27;: đang mua&#x27;;
-  if (c === -3) return &#x27;từ dưới 20 đã lên nhưng chưa qua 50: chưa phải đang mua&#x27;;
-  return &#x27;chưa đủ nến để biết&#x27;;
-}
-function powText(w) {
-  if (!w) return &#x27;&#x27;;
-  return (w.dir &gt; 0 ? &#x27;tăng &#x27; : &#x27;giảm &#x27;) + w.pct + &#x27;% (&#x27; + powWord(w.pct) + &#x27;)&#x27; +
-    (w.grow ? &#x27;, &#x27; + growText(w) : w.age === 1 ? &#x27;, vừa cắt&#x27; : &#x27;&#x27;);
-}
-function growText(w) {
-  const hi = w.grow &gt; 0;
-  return w.run &gt; 1 ? &#x27;cột &#x27; + (hi ? &#x27;cao&#x27; : &#x27;thấp&#x27;) + &#x27; dần &#x27; + w.run + &#x27; nến liền&#x27; : &#x27;cột &#x27; + (hi ? &#x27;cao&#x27; : &#x27;thấp&#x27;) + &#x27; hơn cột trước&#x27;;
-}
 
-// Nhãn tín hiệu của EMA 34/80 theo script XÌ KE V8, tính trên nến đã đóng:
-// cắt EMA có lọc MACD (BUY, SELL) và hồi về vùng EMA sau nb nến (BUY P, SELL P).
-// Trả về [{ i, text, up }]: up = true thì nhãn nằm dưới nến, false thì nằm trên nến.
-function zoneMarks(h, l, c, e34, e80, mac, nb, bt, st) {
-  const out = [];
-  let bCnt = 0, bLock = false, sCnt = 0, sLock = false;
-  for (let i = 0; i &lt; c.length; i++) {
-    const f = e34[i], s = e80[i], m = mac[i], hi = h[i], lo = l[i], cl = c[i];
-    const pf = i &gt; 0 ? e34[i - 1] : NaN, ps = i &gt; 0 ? e80[i - 1] : NaN;
-    const bull = f &gt; s, bear = f &lt; s, macdUp = m &gt; 0, macdDn = m &lt; 0;
-    if (f &gt; s &amp;&amp; pf &lt;= ps &amp;&amp; macdUp) out.push({ i, text: &#x27;BUY&#x27;, up: true });
-    if (f &lt; s &amp;&amp; pf &gt;= ps &amp;&amp; macdDn) out.push({ i, text: &#x27;SELL&#x27;, up: false });
-
-    const bOK = bull &amp;&amp; cl &gt; s &amp;&amp; macdUp;
-    const bTouch = bOK &amp;&amp; lo &lt;= f &amp;&amp; !bLock;
-    const bNext = bCnt &gt; 0 ? (bOK ? bCnt + 1 : 0) : (bTouch ? 1 : 0);
-    const bFinal = bCnt === nb - 1;
-    const buyLive = bFinal &amp;&amp; lo &lt;= f &amp;&amp; hi &gt;= s &amp;&amp; !bLock &amp;&amp; m &gt; bt;
-    if (buyLive) out.push({ i, text: &#x27;BUY P&#x27;, up: true });
-    bCnt = bFinal ? 0 : bNext;
-    bLock = buyLive ? true : ((lo &gt; f || !bull) ? false : bLock);
-
-    const sOK = bear &amp;&amp; cl &lt; s &amp;&amp; macdDn;
-    const sTouch = sOK &amp;&amp; hi &gt;= f &amp;&amp; !sLock;
-    const sNext = sCnt &gt; 0 ? (sOK ? sCnt + 1 : 0) : (sTouch ? 1 : 0);
-    const sFinal = sCnt === nb - 1;
-    const sellLive = sFinal &amp;&amp; hi &gt;= f &amp;&amp; lo &lt;= s &amp;&amp; !sLock &amp;&amp; m &lt; st;
-    if (sellLive) out.push({ i, text: &#x27;SELL P&#x27;, up: false });
-    sCnt = sFinal ? 0 : sNext;
-    sLock = sellLive ? true : ((hi &lt; f || !bear) ? false : sLock);
+  function normalizeState(src){
+    if(src &amp;&amp; src.cfg &amp;&amp; Array.isArray(src.results)) return fromV4(src);
+    var s = defaultState();
+    if(!src || typeof src !== 'object') return s;
+    if(isISO(src.startDate)) s.startDate = src.startDate;
+    s.capital = posNum(src.capital, s.capital);
+    s.percent = posNum(src.percent, s.percent);
+    s.tpPrices = posNum(src.tpPrices, s.tpPrices);
+    s.daysPerTier = clampDays(src.daysPerTier, s.daysPerTier);
+    s.currentTier = clampTier(src.currentTier);
+    s.viewTier = clampTier(src.viewTier || s.currentTier);
+    var n = s.daysPerTier;
+    for(var t=1; t&lt;=TIER_COUNT; t++){
+      var days = src.tierDays &amp;&amp; src.tierDays[t];
+      if(!Array.isArray(days)) continue;
+      s.tierDays[t] = fit(days, n, function(v){ return v === 1 || v === -1 ? v : 0; });
+      s.tierDayAmt[t] = fit(src.tierDayAmt &amp;&amp; src.tierDayAmt[t], n, function(v){ return typeof v === 'number' &amp;&amp; isFinite(v) ? v : 0; });
+      s.tierDayDate[t] = fit(src.tierDayDate &amp;&amp; src.tierDayDate[t], n, function(v){ return isISO(v) ? v : null; });
+    }
+    if(src.images &amp;&amp; typeof src.images === 'object'){
+      Object.keys(src.images).forEach(function(k){
+        var v = src.images[k];
+        if(/^\d+_\d+$/.test(k) &amp;&amp; typeof v === 'string' &amp;&amp; v) s.images[k] = v;
+      });
+    }
+    if(src.shots &amp;&amp; typeof src.shots === 'object'){
+      Object.keys(src.shots).forEach(function(k){
+        var v = src.shots[k];
+        if(!s.images[k] || !Array.isArray(v)) return;
+        var list = v.filter(function(x){ return x &amp;&amp; typeof x.ref === 'string' &amp;&amp; x.ref; }).slice(0, 60)
+          .map(function(x){ return { ref: x.ref, cap: x.cap &amp;&amp; typeof x.cap === 'object' ? x.cap : {} }; });
+        if(list.length) s.shots[k] = list;
+      });
+    }
+    return s;
   }
-  return out;
-}
 
-// Nhãn Buy / Sell của TRIX: TRIX cắt lên đường tín hiệu (Buy, nằm đáy ô) hoặc cắt xuống (Sell, nằm đỉnh ô).
-// Tín hiệu chung: a cắt lên b → BUY, a cắt xuống b → SELL (b là mảng hoặc một số)
-function crossMarks(a, b) {
-  const out = [], at = (x, i) =&gt; (typeof x === &#x27;number&#x27; ? x : x[i]);
-  for (let i = 1; i &lt; a.length; i++) {
-    const x0 = a[i - 1], x1 = a[i], y0 = at(b, i - 1), y1 = at(b, i);
-    if (!(Number.isFinite(x0) &amp;&amp; Number.isFinite(x1) &amp;&amp; Number.isFinite(y0) &amp;&amp; Number.isFinite(y1))) continue;
-    if (x1 &gt; y1 &amp;&amp; x0 &lt;= y0) out.push({ i, text: &#x27;BUY&#x27;, up: true });
-    else if (x1 &lt; y1 &amp;&amp; x0 &gt;= y0) out.push({ i, text: &#x27;SELL&#x27;, up: false });
+  // Dữ liệu của bản v4 trước (dạng cfg/results) đổi về dạng của bảng gốc
+  function fromV4(src){
+    var c = src.cfg || {};
+    var s = defaultState();
+    if(isISO(c.start)) s.startDate = c.start;
+    s.capital = posNum(c.capital, s.capital);
+    s.percent = posNum(c.pct, s.percent);
+    s.tpPrices = posNum(c.tp, s.tpPrices);
+    s.daysPerTier = clampDays(c.days, s.daysPerTier);
+    var n = s.daysPerTier;
+    src.results.forEach(function(r, i){
+      if(!r || (r.r !== 'win' &amp;&amp; r.r !== 'loss')) return;
+      var t = Math.floor(i / n) + 1, idx = i % n;
+      if(t > TIER_COUNT) return;
+      ensureTierIn(s, t);
+      s.tierDays[t][idx] = r.r === 'win' ? 1 : -1;
+      s.tierDayAmt[t][idx] = Number(r.pnl) || 0;
+      s.tierDayDate[t][idx] = isISO(r.date) ? r.date : null;
+      if(typeof r.img === 'string' &amp;&amp; r.img) s.images[imgKey(t, idx)] = r.img;
+    });
+    s.currentTier = highestTierOf(s);
+    s.viewTier = s.currentTier;
+    return s;
   }
-  return out;
-}
-// Thoát vùng: cắt lên mức dưới lo → BUY, cắt xuống mức trên hi → SELL (RSI, Stochastic, CCI, %R)
-function exitMarks(a, lo, hi) {
-  return crossMarks(a, lo).filter(m =&gt; m.up).concat(crossMarks(a, hi).filter(m =&gt; !m.up)).sort((x, y) =&gt; x.i - y.i);
-}
-function shiftArr(a, k) { const out = NAN_ARR(a.length); for (let i = k; i &lt; a.length; i++) out[i] = a[i - k]; return out; }
-const sigOn = p =&gt; Number(p &amp;&amp; p.sig) === 1;
 
-function trixMarks(t, s) {
-  const out = [];
-  for (let i = 1; i &lt; t.length; i++) {
-    const a = t[i], b = s[i], pa = t[i - 1], pb = s[i - 1];
-    if (a &gt; b &amp;&amp; pa &lt;= pb) out.push({ i, text: &#x27;Buy&#x27;, up: true });
-    if (a &lt; b &amp;&amp; pa &gt;= pb) out.push({ i, text: &#x27;Sell&#x27;, up: false });
+  // ===== TÍNH TOÁN (giữ nguyên công thức bản gốc) =====
+  function fmtFullDate(isoStr){
+    if(!isoStr) return '';
+    var parts = isoStr.split('-');
+    if(parts.length === 3) return parts[2] + '/' + parts[1] + '/' + parts[0];
+    return '';
   }
-  return out;
-}
 
-// RSI theo Wilder: RMA của tăng và giảm, ô đầu không có thay đổi nên bị bỏ qua.
-function rsiArr(c, n) {
-  const N = c.length, g = NAN_ARR(N), l = NAN_ARR(N), out = NAN_ARR(N);
-  for (let i = 1; i &lt; N; i++) {
-    const d = c[i] - c[i - 1];
-    g[i] = d &gt; 0 ? d : 0;
-    l[i] = d &lt; 0 ? -d : 0;
-  }
-  const ag = rma(g, n), al = rma(l, n);
-  for (let i = 0; i &lt; N; i++) {
-    const a = ag[i], b = al[i];
-    if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
-    out[i] = b === 0 ? (a === 0 ? 50 : 100) : 100 - 100 / (1 + a / b);
-  }
-  return out;
-}
+  function totalDaysLimit(){ return TIER_COUNT * state.daysPerTier; }
+  function vonTier(t){ return state.capital * Math.pow(2, t-1); }
+  function winTier(t){ return vonTier(t) * state.percent / 100; }
 
-// Stoch RSI PRO (theo script Pine của người dùng): K = SMA(Stoch(RSI, RSI, RSI, stochLen), kSmooth), D = SMA(K, dSmooth)
-function stochRsiCalc(c, rl, sl, ks, ds) {
-  const N = c.length, r = rsiArr(c, rl), hh = rollMax(r, sl), ll = rollMin(r, sl), raw = NAN_ARR(N);
-  for (let i = sl - 1; i &lt; N; i++) {
-    let ok = true;
-    for (let j = i - sl + 1; j &lt;= i; j++) if (!Number.isFinite(r[j])) { ok = false; break; }
-    if (!ok) continue;
-    const d = hh[i] - ll[i];
-    if (d &gt; 0) raw[i] = 100 * (r[i] - ll[i]) / d;
+  function lotTier(t){
+    var winAmt = winTier(t);
+    var tp = state.tpPrices || 10;
+    var lot = winAmt / (tp * 100);
+    return Math.max(0.01, Math.round(lot * 100) / 100);
   }
-  const k = smaArr(raw, ks);
-  return { k, d: smaArr(k, ds) };
-}
-// BUY: K vượt lên trên mức quá bán; SELL: K cắt xuống dưới mức quá mua (ta.crossover / ta.crossunder)
-function stochRsiMarks(k, ob, os) {
-  const out = [];
-  for (let i = 1; i &lt; k.length; i++) {
-    const a = k[i], b = k[i - 1];
-    if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
-    if (a &gt; os &amp;&amp; b &lt;= os) out.push({ i, text: &#x27;BUY&#x27;, up: true });
-    if (a &lt; ob &amp;&amp; b &gt;= ob) out.push({ i, text: &#x27;SELL&#x27;, up: false });
-  }
-  return out;
-}
 
-/* ----- Sq9, thang bậc, tìm nến, đọc file ----- */
-function sq9Levels(price, degrees) {
-  const s = Math.sqrt(price), out = [];
-  for (const d of degrees) {
-    const k = d / 180;
-    out.push({ deg: d, up: true, price: (s + k) * (s + k) });
-    out.push({ deg: d, up: false, price: (s - k) * (s - k) });
+  function fmtVND(n){ return Math.round(n).toLocaleString('vi-VN'); }
+  function fmtLot(n){ return n.toLocaleString('vi-VN', {minimumFractionDigits:2, maximumFractionDigits:2}); }
+  function fmtShort(n){
+    if(n >= 1e6) return (Math.round((n/1e6)*10)/10) + 'M';
+    if(n >= 1e3) return (Math.round((n/1e3)*10)/10).toString().replace('.0','') + 'K';
+    return Math.round(n).toString();
   }
-  return out;
-}
 
-function niceStep(range, targets) {
-  if (!(range &gt; 0)) return 1;
-  const raw = range / targets;
-  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
-  const f = raw / mag;
-  return (f &lt; 1.5 ? 1 : f &lt; 3 ? 2 : f &lt; 7 ? 5 : 10) * mag;
-}
-
-function nearestIndex(bars, t) {
-  let lo = 0, hi = bars.length - 1;
-  while (lo &lt; hi) {
-    const mid = (lo + hi) &gt;&gt; 1;
-    if (bars[mid].t &lt; t) lo = mid + 1;
-    else hi = mid;
+  function addDays(iso, n){
+    if(!iso) iso = todayISO();
+    var d = new Date(iso + 'T00:00:00');
+    if(isNaN(d.getTime())) d = new Date();
+    d.setDate(d.getDate() + n);
+    return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate());
   }
-  if (lo &gt; 0 &amp;&amp; Math.abs(bars[lo - 1].t - t) &lt;= Math.abs(bars[lo].t - t)) return lo - 1;
-  return lo;
-}
 
-function baseStep(bars) {
-  const d = [];
-  for (let i = 1; i &lt; bars.length; i++) {
-    const x = bars[i].t - bars[i - 1].t;
-    if (x &gt; 0) d.push(x);
+  function totalCompletedDays(){
+    var sum = 0;
+    for(var t=1; t&lt;=TIER_COUNT; t++){
+      ensureTier(t);
+      state.tierDays[t].forEach(function(v){ if(v !== 0) sum++; });
+    }
+    return sum;
   }
-  if (!d.length) return 60;
-  d.sort((a, b) =&gt; a - b);
-  return d[d.length &gt;&gt; 1];
-}
 
-function pickPeriod(tfSec, barW) {
-  for (const P of PERIODS) {
-    if (P &gt;= tfSec &amp;&amp; (P / tfSec) * barW &gt;= 58) return P;
+  function computeTotals(){
+    var profit = 0, maxLoss = 0;
+    Object.keys(state.tierDayAmt).forEach(function(t){
+      if(state.tierDayAmt[t] &amp;&amp; parseInt(t, 10) &lt;= TIER_COUNT){
+        state.tierDayAmt[t].forEach(function(a){
+          profit += a;
+          if(a &lt; 0 &amp;&amp; Math.abs(a) > maxLoss) maxLoss = Math.abs(a);
+        });
+      }
+    });
+    return { profit: profit, maxLoss: maxLoss };
   }
-  return PERIODS[PERIODS.length - 1];
-}
 
-function timeAtIdx(bars, sec, idx) {
-  const n = bars.length;
-  if (idx &lt;= n - 1) return bars[clamp(Math.round(idx), 0, n - 1)].t;
-  return bars[n - 1].t + Math.round(idx - (n - 1)) * sec;
-}
+  // ===== Ô CÀI ĐẶT =====
+  function writeInputs(){
+    $('inStartDate').value = state.startDate;
+    $('inCapital').value = state.capital;
+    $('inPercent').value = state.percent;
+    $('inTpPrices').value = state.tpPrices || 10;
+    $('inDaysPerTier').value = state.daysPerTier;
+  }
 
-function series(tf) {
-  if (!cache[tf]) {
-    const def = TFS.find(x =&gt; x.id === tf) || TFS[0];
-    const bars = aggregate(BASE, def.sec);
-    cache[tf] = { sec: def.sec, bars, hasVol: bars.some(b =&gt; b.v &gt; 0), ind: {} };
+  function onSettingChange(id){
+    if(!ready) return;
+    var v = $(id).value;
+    if(id === 'inStartDate'){ if(isISO(v)) state.startDate = v; }
+    if(id === 'inCapital') state.capital = posNum(parseFloat(v), 1);
+    if(id === 'inPercent') state.percent = posNum(parseFloat(v), 0.1);
+    if(id === 'inTpPrices') state.tpPrices = posNum(parseFloat(v), 10);
+    saveQuiet();
+    writeInputs();
+    renderAll();
   }
-  return cache[tf];
-}
 
-/* ----- Gann Fan + Sq9 tự động, theo script XÌ KE + Gann Fan + TRIX Trend + Sq9 Auto (Pine v5). ----- */
-// Gốc là đáy khi TRIX cắt lên, đỉnh khi TRIX cắt xuống, lấy cực trị từ lần cắt trước đến nay.
-// Như bản Pine, chỉ vẽ fan, TP, SL và vùng entry của gốc gần nhất, tính theo nến cuối cùng.
-function gannAutoCalc(bars, p) {
-  const N = bars.length, none = { lines: [], levels: [], info: &#x27;Chưa có giao cắt TRIX&#x27;, fit: true };
-  if (N &lt; 2) return none;
-  const c = closesOf(bars), h = highsOf(bars), l = lowsOf(bars);
-  const tr = NAN_ARR(N);
-  for (let i = 0; i &lt; N; i++) {
-    tr[i] = i === 0 ? h[0] - l[0] : Math.max(h[i] - l[i], Math.abs(h[i] - c[i - 1]), Math.abs(l[i] - c[i - 1]));
+  // Bản gốc đổi số ngày / bậc là xoá hết kết quả. Giữ cách đó nhưng hỏi lại trước khi xoá.
+  function onDaysChange(){
+    if(!ready) return;
+    var input = $('inDaysPerTier');
+    var v = parseInt(input.value, 10) || 1;
+    if(v &lt; 1) v = 1;
+    if(v > MAX_DAYS){ v = MAX_DAYS; toast('Số ngày / bậc tối đa ' + MAX_DAYS + '.', 3000, true); }
+    if(v === state.daysPerTier){ input.value = v; return; }
+    if(totalCompletedDays() === 0){ applyDays(v); return; }
+    ask({
+      title: '⚠️ Đổi số ngày / bậc',
+      text: 'Đổi từ ' + state.daysPerTier + ' sang ' + v + ' ngày sẽ xoá toàn bộ kết quả và ảnh đã ghi, bắt đầu lại từ Bậc 1. Nên bấm 💾 Sao lưu trước.',
+      ok: 'Đổi và xoá',
+      danger: true,
+      action: function(){ applyDays(v); },
+      cancel: function(){ input.value = state.daysPerTier; }
+    });
   }
-  const atr = rma(tr, 14);
-  const tx = trixCalc(c, p.tl, p.ts), T = tx.t, SG = tx.s;
-  let runHigh = NaN, runHighBar = NaN, runLow = NaN, runLowBar = NaN, anchor = NaN, anchorBar = NaN;
-  const gmarks = [];   // điểm gốc mỗi quạt: đáy (BUY) khi TRIX cắt lên, đỉnh (SELL) khi cắt xuống
-  for (let i = 0; i &lt; N; i++) {
-    const t = T[i], s = SG[i], pt = i &gt; 0 ? T[i - 1] : NaN, ps = i &gt; 0 ? SG[i - 1] : NaN;
-    const bull = t &gt; s &amp;&amp; pt &lt;= ps, bear = t &lt; s &amp;&amp; pt &gt;= ps, up = t &gt; s;
-    const hi = h[i], lo = l[i];
-    const hPrev = Number.isNaN(runHigh) ? hi : runHigh, lPrev = Number.isNaN(runLow) ? lo : runLow;
-    const newHigh = Math.max(hPrev, hi), newHighBar = hi &gt;= hPrev ? i : runHighBar;
-    const newLow = Math.min(lPrev, lo), newLowBar = lo &lt;= lPrev ? i : runLowBar;
-    if (bull) { anchor = runLow; anchorBar = runLowBar; if (Number.isFinite(runLowBar)) gmarks.push({ i: runLowBar, at: i, text: &#x27;BUY&#x27;, up: true }); }
-    else if (bear) { anchor = runHigh; anchorBar = runHighBar; if (Number.isFinite(runHighBar)) gmarks.push({ i: runHighBar, at: i, text: &#x27;SELL&#x27;, up: false }); }
-    if (bull) { runHigh = hi; runHighBar = i; }
-    else if (up) { runHigh = newHigh; runHighBar = newHighBar; }
-    else { runHigh = NaN; runHighBar = NaN; }
-    if (bear) { runLow = lo; runLowBar = i; }
-    else if (up) { runLow = NaN; runLowBar = NaN; }
-    else { runLow = newLow; runLowBar = newLowBar; }
+
+  async function applyDays(v){
+    var snapshot = JSON.stringify(state);
+    state.daysPerTier = v;
+    state.tierDays = {}; state.tierDayAmt = {}; state.tierDayDate = {}; state.images = {}; state.shots = {};
+    state.currentTier = 1; state.viewTier = 1;
+    try {
+      await saveState();
+    } catch(e) {
+      state = JSON.parse(snapshot);
+      toast('Không lưu được: ' + e.message, 4000, true);
+      writeInputs(); renderAll();
+      return;
+    }
+    if(HAS_BRIDGE) api('imgPrune', { keep: [] }).catch(function(){});
+    writeInputs(); renderAll();
   }
-  if (Number.isNaN(anchor)) return none;
-  const k = N - 1, a = atr[k], cl = c[k], t = T[k], s = SG[k];
-  if (!Number.isFinite(a) || !(cl &gt; 0)) return { lines: [], levels: [], info: &#x27;Chưa đủ nến&#x27;, fit: true };
-  const up = t &gt; s, dir = up ? 1 : -1;
-  const inc = p.ai &gt; 0 ? a / cl * p.ai : p.sm / 1000;
-  const unit = a * p.fs;
-  const fan = (slope, color, w, dash) =&gt; {
-    const v = NAN_ARR(N);
-    for (let i = anchorBar; i &lt; N; i++) v[i] = anchor + dir * slope * (i - anchorBar);
-    return { name: &#x27;Fan&#x27;, v, color, w, dash, nofit: true, legend: false };
+
+  // ===== VẼ GIAO DIỆN =====
+  function renderWarning(){
+    var totDays = totalDaysLimit();
+    $('warnBox').innerHTML = '&lt;div class="warn-icon">⚠️&lt;/div> &lt;div>Cứ ' + state.daysPerTier + ' ngày vốn gấp đôi. Bảng đủ ' + totDays + ' ngày (' + TIER_COUNT + ' bậc). Đến bậc 10 vốn > $' + fmtShort(vonTier(10)) + ', bậc 10 cần $' + fmtVND(vonTier(10)) + '.&lt;/div>';
+  }
+
+  function renderChart(){
+    var maxVal = vonTier(TIER_COUNT), minVal = vonTier(1);
+    var chart = $('chart');
+    chart.innerHTML = '';
+    for(var t=1; t&lt;=TIER_COUNT; t++){
+      var val = vonTier(t);
+      var frac = (Math.log(val) - Math.log(minVal)) / (Math.log(maxVal) - Math.log(minVal) || 1);
+      var h = 14 + frac * 85;
+      var risky = t >= TIER_COUNT - 1;
+      var color = t &lt; state.currentTier ? 'var(--green)' : (t === state.currentTier ? 'var(--gold)' : (risky ? 'var(--red)' : 'var(--gray-col)'));
+      var isViewing = (t === state.viewTier);
+
+      var col = document.createElement('div');
+      col.className = 'bar-col';
+      col.style.border = isViewing ? '1px solid var(--gold)' : '1px solid transparent';
+      col.style.background = isViewing ? 'rgba(255, 215, 0, 0.15)' : 'transparent';
+
+      var glowStyle = (t === state.currentTier) ? 'box-shadow: 0 0 12px var(--gold-glow);' : (risky &amp;&amp; t > state.currentTier ? 'box-shadow: 0 0 10px var(--red-glow);' : '');
+
+      col.innerHTML = '&lt;div class="bar-val font-mono" style="' + (isViewing ? 'color:var(--gold);font-weight:900;' : '') + '">' + fmtShort(val) + '&lt;/div>' +
+                      '&lt;div class="bar" style="height:' + h + 'px;background:' + color + ';' + glowStyle + '">&lt;/div>' +
+                      '&lt;div class="bar-idx' + (t===state.currentTier ? ' on' : '') + '">' + t + '&lt;/div>';
+      (function(idx){ col.addEventListener('click', function(){ state.viewTier = idx; saveQuiet(); renderAll(); }); })(t);
+      chart.appendChild(col);
+    }
+    $('progressLabel').textContent = 'Bậc ' + state.viewTier + ' / ' + TIER_COUNT + ' · Đang xem chi tiết';
+    $('progressFill').style.width = Math.min(100, totalCompletedDays()/totalDaysLimit()*100) + '%';
+  }
+
+  function renderTierCard(){
+    var t = state.viewTier || state.currentTier;
+    var von = vonTier(t), win = winTier(t);
+    $('prevTierBtn').disabled = (t &lt;= 1);
+    $('nextTierBtn').disabled = (t >= TIER_COUNT);
+    $('tierTitle').textContent = 'Bậc ' + t + (t === state.currentTier ? '' : (t &lt; state.currentTier ? ' (Đã qua)' : ' (Chưa tới)'));
+
+    var doneInTier = 0;
+    ensureTier(t);
+    var totalProfitInTier = 0;
+    state.tierDays[t].forEach(function(v, idx){
+      if(v !== 0){
+        doneInTier++;
+        totalProfitInTier += (state.tierDayAmt[t][idx] || 0);
+      }
+    });
+
+    $('tierSub').textContent = doneInTier + '/' + state.daysPerTier + ' ngày · ' + Math.round(doneInTier/state.daysPerTier*100) + '% hoàn thành';
+    var pipsVal = (state.tpPrices || 10) * 10;
+    // Bản gốc hiện vốn + 1 ngày thắng khi bậc chưa có ngày nào; ở đây hiện đúng vốn bậc
+    var currentRealCap = von + totalProfitInTier;
+
+    $('tierStats').innerHTML =
+      '&lt;div class="stat wide">&lt;span class="k">Bậc ' + t + ' — Vốn ban đầu&lt;/span>&lt;span class="v" style="color:var(--gold)">$ ' + fmtVND(von) + '&lt;/span>&lt;/div>' +
+      '&lt;div class="stat">&lt;div class="k">%Vốn&lt;/div>&lt;div class="v">' + state.percent.toFixed(1) + '%&lt;/div>&lt;/div>' +
+      '&lt;div class="stat">&lt;div class="k">Lô&lt;/div>&lt;div class="v" style="color:var(--gold)">' + fmtLot(lotTier(t)) + '&lt;/div>&lt;/div>' +
+      '&lt;div class="stat">&lt;div class="k">TP (Giá Vàng)&lt;/div>&lt;div class="v" style="color:var(--gold)">' + state.tpPrices + ' giá (' + pipsVal + ' pips)&lt;/div>&lt;/div>' +
+      '&lt;div class="stat">&lt;div class="k">Win / ngày&lt;/div>&lt;div class="v" style="color:var(--green)">$ ' + fmtVND(win) + '&lt;/div>&lt;/div>' +
+      '&lt;div class="stat wide">&lt;span class="k">Vốn hiện tại (Thực tế)&lt;/span>&lt;span class="v" style="color:' + (currentRealCap >= von ? 'var(--gold)' : 'var(--red)') + '">$ ' + fmtVND(currentRealCap) + '&lt;/span>&lt;/div>';
+
+    $('daysTitle').textContent = 'CHI TIẾT KẾT QUẢ NGÀY — BẬC ' + t;
+  }
+
+  function renderDays(){
+    var t = state.viewTier || state.currentTier;
+    ensureTier(t);
+    var grid = $('daysGrid');
+    grid.innerHTML = '';
+
+    var currentPendingIdx = state.tierDays[t].findIndex(function(v){ return v === 0; });
+    var prevDaysCount = 0;
+    for(var p = 1; p &lt; t; p++){
+      ensureTier(p);
+      state.tierDays[p].forEach(function(val){ if(val !== 0) prevDaysCount++; });
+    }
+
+    for(var i=0; i&lt;state.daysPerTier; i++){
+      var v = state.tierDays[t][i];
+      var amt = state.tierDayAmt[t][i] || 0;
+      var computedDateISO = addDays(state.startDate, prevDaysCount + i);
+      var dateISO = state.tierDayDate[t][i] || computedDateISO;
+      var dateFormatted = fmtFullDate(dateISO);
+
+      var isCurrentActive = (t === state.currentTier &amp;&amp; i === currentPendingIdx);
+      var el = document.createElement('div');
+      el.className = 'day' + (v===1 ? ' win' : v===-1 ? ' loss' : '') + (isCurrentActive ? ' current-day-pulse' : '');
+
+      var symHtml = '&lt;span class="symbol">' + (v===1 ? '✓' : v===-1 ? '✕' : (i+1)) + '&lt;/span>';
+      var amtHtml = v !== 0 ? '&lt;span class="amount-sub font-mono">' + (v===1 ? '+' : '-') + '$' + Math.abs(Math.round(amt)) + '&lt;/span>' : '';
+      var dateHtml = dateFormatted ? '&lt;span class="date-sub font-mono">' + dateFormatted + '&lt;/span>' : '';
+
+      el.innerHTML = '&lt;div class="overlay">' + symHtml + amtHtml + dateHtml + '&lt;/div>';
+
+      var ref = state.images[imgKey(t, i)];
+      if(ref){
+        el.style.backgroundImage = 'url("' + Store.url(ref) + '")';
+        var cam = document.createElement('div');
+        cam.className = 'cam-ic';
+        cam.textContent = '📷';
+        cam.title = 'Xem ảnh lớn';
+        // Chạm vào biểu tượng máy ảnh để xem phóng to ngay
+        (function(idx){
+          cam.onclick = function(e){
+            e.stopPropagation();
+            openDayGallery(t, idx);
+          };
+        })(i);
+        el.appendChild(cam);
+      }
+
+      (function(idx){ el.onclick = function(){ openResultDialog(idx); }; })(i);
+      grid.appendChild(el);
+    }
+  }
+
+  function renderFinance(){
+    var totals = computeTotals();
+    $('finProfit').className = 'fin' + (totals.profit >= 0 ? ' pos' : ' neg');
+    $('finProfit').querySelector('.v').textContent = (totals.profit >= 0 ? '+' : '-') + '$ ' + fmtVND(Math.abs(totals.profit));
+    $('finLoss').querySelector('.v').textContent = totals.maxLoss > 0 ? '-$ ' + fmtVND(totals.maxLoss) : '—';
+  }
+
+  function renderBottomBar(){
+    var t = state.viewTier || state.currentTier;
+    ensureTier(t);
+    var idx = state.tierDays[t].findIndex(function(v){ return v === 0; });
+    if(idx === -1) idx = state.daysPerTier - 1;
+    $('bottomDayLbl').textContent = 'Ngày ' + (idx+1) + ' (Bậc ' + t + ')';
+    var existing = state.tierDayDate[t] ? state.tierDayDate[t][idx] : null;
+    $('bottomDate').value = existing || todayISO();
+    bottomIdx = idx;
+  }
+
+  function renderAll(){
+    renderWarning(); renderChart(); renderTierCard(); renderDays();
+    renderFinance(); renderBottomBar();
+  }
+
+  // ===== HỘP NHẬP KẾT QUẢ NGÀY &amp; ẢNH =====
+  window.openResultDialog = function(idx){
+    if(!ready) return;
+    var t = state.viewTier || state.currentTier;
+    ensureTier(t);
+    currentEditDayIdx = idx;
+    currentEditTier = t;
+
+    var curStatus = state.tierDays[t][idx];
+    var curAmt = state.tierDayAmt[t][idx];
+    // Ngày mặc định: ngày đã ghi, hoặc ngày đang chọn ở thanh dưới, hoặc hôm nay
+    var bottomDate = $('bottomDate').value;
+    var curDate = state.tierDayDate[t][idx] || (idx === bottomIdx &amp;&amp; isISO(bottomDate) ? bottomDate : todayISO());
+
+    $('dlgTitle').textContent = 'BẬC ' + t + ' — NGÀY ' + (idx + 1);
+    $('dlgDate').value = curDate;
+
+    if (curStatus === -1) {
+      selectType(-1);
+      $('dlgAmount').value = Math.abs(curAmt);
+    } else {
+      selectType(1);
+      $('dlgAmount').value = curAmt ? Math.abs(curAmt) : Math.round(winTier(t));
+    }
+
+    dlgImage = { ref: state.images[imgKey(t, idx)] || '', data: null, removed: false, newShots: null };
+    updateDlgImageUI();
+    disarm($('dlgClearBtn'));
+    hideToast();
+    $('resultDialog').style.display = 'flex';
   };
-  const sq = Math.sqrt(anchor);
-  const tp = j =&gt; { const x = up ? sq + j * inc : sq - j * inc; return x * x; };
-  const sl = up ? anchor - a * p.sb : anchor + a * p.sb;
-  const edge = up ? anchor + a * p.ez : anchor - a * p.ez;
-  return {
-    marks: gmarks,
-    lines: [fan(unit, PAL.cyan, 2, []), fan(unit * 2, PAL.blue, 1, [5, 4]), fan(unit * 0.5, PAL.violet, 1, [5, 4])],
-    levels: [
-      { v: tp(1), text: &#x27;TP1&#x27;, color: PAL.orange, right: true },
-      { v: tp(2), text: &#x27;TP2&#x27;, color: PAL.orange, right: true },
-      { v: tp(3), text: &#x27;TP3&#x27;, color: PAL.orange, right: true },
-      { v: sl, text: &#x27;SL&#x27;, color: PAL.red, right: true },
-      { v: anchor, text: &#x27;Entry&#x27;, color: PAL.gold, right: true },
-      { v: edge, text: &#x27;Biên entry&#x27;, color: PAL.gold, right: true }
-    ],
-    info: (up ? &#x27;TĂNG · Buy&#x27; : &#x27;GIẢM · Sell&#x27;) + &#x27; · inc &#x27; + inc.toFixed(4),
-    fit: true
-  };
-}
 
-/* ----- Danh mục chỉ báo. Mỗi mục khai báo cách hiển thị, tham số và hàm tính. ----- */
-const IND_ALL = [
-  {
-    id: &#x27;ema_zone&#x27;, name: &#x27;EMA 34/80 vùng xu hướng&#x27;, code: &#x27;EMA&#x27;, group: &#x27;trend&#x27;, pane: false, color: PAL.blue, dec: 2,
-    desc: &#x27;Hai EMA, vùng tô xanh khi EMA nhanh nằm trên EMA chậm, đỏ khi nằm dưới. Nút BUY/SELL bật / tắt nhãn tín hiệu (hoặc chỉnh riêng ở 2 tham số cuối): BUY / SELL khi EMA cắt nhau (lọc MACD), BUY P / SELL P khi giá hồi về vùng EMA.&#x27;,
-    keys: &#x27;ema zone vung xu huong ema34 ema80 34 80 buy sell&#x27;,
-    params: [
-      { k: &#x27;f&#x27;, label: &#x27;EMA nhanh&#x27;, def: 34, min: 2, max: 500 },
-      { k: &#x27;s&#x27;, label: &#x27;EMA chậm&#x27;, def: 80, min: 2, max: 500 },
-      { k: &#x27;mf&#x27;, label: &#x27;MACD nhanh (lọc)&#x27;, def: 12, min: 2, max: 500 },
-      { k: &#x27;ms&#x27;, label: &#x27;MACD chậm (lọc)&#x27;, def: 26, min: 2, max: 500 },
-      { k: &#x27;nb&#x27;, label: &#x27;Số nến hồi (BUY P / SELL P)&#x27;, def: 3, min: 2, max: 10 },
-      { k: &#x27;bt&#x27;, label: &#x27;Ngưỡng MACD cho BUY P (&gt;)&#x27;, def: 0.5, min: -100, max: 100, float: true },
-      { k: &#x27;st&#x27;, label: &#x27;Ngưỡng MACD cho SELL P (&lt;)&#x27;, def: 1, min: -100, max: 100, float: true },
-      { k: &#x27;cross&#x27;, label: &#x27;Hiện BUY / SELL khi EMA cắt nhau (1 = hiện, 0 = ẩn)&#x27;, def: 0, min: 0, max: 1 },
-      { k: &#x27;pull&#x27;, label: &#x27;Hiện BUY P / SELL P khi giá hồi (1 = hiện, 0 = ẩn)&#x27;, def: 0, min: 0, max: 1 }
-    ],
-    label: p =&gt; &#x27;EMA &#x27; + p.f + &#x27;/&#x27; + p.s,
-    calc: (bars, p) =&gt; {
-      const c = closesOf(bars), h = highsOf(bars), l = lowsOf(bars);
-      const e34 = ema(c, p.f), e80 = ema(c, p.s), mac = macdLineArr(c, p.mf, p.ms);
-      return {
-        lines: [
-          { name: &#x27;EMA&#x27; + p.f, v: e34, color: PAL.amber },
-          { name: &#x27;EMA&#x27; + p.s, v: e80, color: PAL.blue }
+  function dlgImageSrc(){
+    if(dlgImage.data) return dlgImage.data;
+    if(dlgImage.ref &amp;&amp; !dlgImage.removed) return Store.url(dlgImage.ref);
+    return '';
+  }
+
+  function updateDlgImageUI(){
+    var src = dlgImageSrc();
+    var previewWrap = $('dlgImgPreviewContainer');
+    var uploadWrap = $('dlgImgUploadContainer');
+    var statusText = $('dlgImgStatus');
+    var previewImg = $('dlgImgPreview');
+
+    var vps = !!vpsStored();
+    Array.prototype.forEach.call(document.querySelectorAll('.vps-only'), function(el){ el.style.display = vps ? '' : 'none'; });
+    if(src){
+      previewImg.src = src;
+      previewWrap.style.display = 'block';
+      uploadWrap.style.display = 'none';
+      statusText.textContent = 'Đã có ảnh đính kèm';
+      statusText.style.color = 'var(--green)';
+    } else {
+      previewImg.removeAttribute('src');
+      previewWrap.style.display = 'none';
+      uploadWrap.style.display = 'block';
+      statusText.textContent = 'Chưa có ảnh';
+      statusText.style.color = 'var(--text-dim)';
+    }
+  }
+
+  window.triggerPickDayImage = function(){
+    $('dayFileInput').click();
+  };
+
+  // Đổi ảnh về JPEG (cạnh dài tối đa 2600 điểm ảnh, vẫn nét để đọc chữ trên ảnh chụp sàn)
+  function readFile(file){
+    return new Promise(function(resolve, reject){
+      var reader = new FileReader();
+      reader.onload = function(){ resolve(reader.result); };
+      reader.onerror = function(){ reject(new Error('Không đọc được ảnh.')); };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function loadImage(src){
+    return new Promise(function(resolve, reject){
+      var img = new Image();
+      img.onload = function(){ resolve(img); };
+      img.onerror = function(){ reject(new Error('Không mở được ảnh này. Hãy chọn ảnh khác.')); };
+      img.src = src;
+    });
+  }
+
+  async function shrink(src, maxSide, quality){
+    var img = await loadImage(src);
+    var scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+    var canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    var ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', quality);
+  }
+
+  $('dayFileInput').addEventListener('change', async function(e){
+    var file = e.target.files[0];
+    e.target.value = '';
+    if(!file || currentEditDayIdx === null) return;
+    var session = currentEditTier + '_' + currentEditDayIdx;
+    $('dlgImgStatus').textContent = 'Đang xử lý ảnh…';
+    try {
+      var dataUrl = await shrink(await readFile(file), 2600, 0.9);
+      if(session !== currentEditTier + '_' + currentEditDayIdx) return;
+      dlgImage.data = dataUrl;
+      dlgImage.removed = false;
+      dlgImage.newShots = [];            // ảnh tự chọn: bỏ ảnh từng lệnh cũ
+    } catch(err) {
+      toast(err.message, 3500, true);
+    }
+    updateDlgImageUI();
+  });
+
+  window.removeCurrentImage = function(){
+    dlgImage.data = null;
+    dlgImage.removed = true;
+    dlgImage.newShots = [];
+    updateDlgImageUI();
+  };
+
+  window.viewCurrentImageFullscreen = function(){
+    var src = dlgImageSrc();
+    if(!src) return;
+    var title = 'BẬC ' + currentEditTier + ' — NGÀY ' + (currentEditDayIdx + 1);
+    var items;
+    if(dlgImage.newShots !== null) items = dlgImage.newShots.map(function(x){ return { src: x.data, cap: x.cap }; });
+    else items = (state.shots[imgKey(currentEditTier, currentEditDayIdx)] || []).map(function(x){ return { src: Store.url(x.ref), cap: x.cap }; });
+    openGallery(withMerged(items, src), 0, title);
+  };
+
+  window.selectType = function(type){
+    selectedResultType = type;
+    var btnWin = $('btnTypeWin');
+    var btnLoss = $('btnTypeLoss');
+    var t = currentEditTier || state.viewTier || state.currentTier;
+
+    if (type === 1) {
+      btnWin.className = 'type-btn active-win';
+      btnLoss.className = 'type-btn';
+      $('dlgAmount').value = Math.round(winTier(t));
+    } else {
+      btnWin.className = 'type-btn';
+      btnLoss.className = 'type-btn active-loss';
+      $('dlgAmount').value = Math.round(vonTier(t));
+    }
+  };
+
+  window.closeDialog = function(){
+    if(busy) return;
+    $('resultDialog').style.display = 'none';
+    $('dlgImgPreview').removeAttribute('src');
+    currentEditDayIdx = null;
+  };
+
+  window.confirmDialog = async function(){
+    if (currentEditDayIdx === null || busy) return;
+    var t = currentEditTier, idx = currentEditDayIdx;
+    ensureTier(t);
+
+    var amtVal = parseFloat($('dlgAmount').value) || 0;
+    var dateVal = isISO($('dlgDate').value) ? $('dlgDate').value : todayISO();
+    var key = imgKey(t, idx);
+    var oldRef = state.images[key] || '';
+    var oldShots = state.shots[key] || null;
+    var snapshot = JSON.stringify(state);
+    var type = selectedResultType;
+    var newShots = null;
+    var btn = $('dlgSaveBtn');
+    busy = true;
+    btn.disabled = true;
+    btn.textContent = 'Đang lưu…';
+    var newRef = '';
+    var advanced = false;
+    try {
+      // Lưu ảnh trước, xong mới ghi kết quả, để không có kết quả trỏ tới ảnh chưa lưu
+      if(dlgImage.data) newRef = await Store.putImage(dlgImage.data, 't' + t + 'd' + idx + '-' + Date.now());
+      if(dlgImage.newShots &amp;&amp; dlgImage.newShots.length) newShots = await putShots(dlgImage.newShots, 't' + t + 'd' + idx + '-' + Date.now() + 's');
+      state.tierDays[t][idx] = type;
+      state.tierDayAmt[t][idx] = type === 1 ? Math.abs(amtVal) : -Math.abs(amtVal);
+      state.tierDayDate[t][idx] = dateVal;
+      if(newRef) state.images[key] = newRef;
+      else if(dlgImage.removed) delete state.images[key];
+      if(dlgImage.newShots !== null){
+        if(newShots) state.shots[key] = newShots;
+        else delete state.shots[key];
+      }
+      advanced = checkTierCompletion();
+      await saveState();
+    } catch(e) {
+      state = JSON.parse(snapshot);
+      if(newRef) Store.delImage(newRef);
+      dropShots(newShots);
+      toast('Không lưu được: ' + e.message, 4000, true);
+      return;
+    } finally {
+      busy = false;
+      btn.disabled = false;
+      btn.textContent = 'Lưu';
+    }
+    // Ảnh cũ chỉ xoá sau khi kết quả mới đã lưu xong
+    if(oldRef &amp;&amp; oldRef !== (state.images[key] || '')) Store.delImage(oldRef);
+    if(oldShots &amp;&amp; oldShots !== state.shots[key]) dropShots(oldShots);
+    closeDialog();
+    renderAll();
+    if(advanced){
+      launchConfetti();
+      var from = state.currentTier - 1;
+      toast('🎉 Hoàn thành Bậc ' + from + '! Lên Bậc ' + state.currentTier + ': vốn $' + fmtVND(vonTier(state.currentTier)) + ', lô ' + fmtLot(lotTier(state.currentTier)) + '.', 6000);
+    } else if(type === 1) {
+      launchConfetti();
+    }
+  };
+
+  window.clearDayResult = async function(){
+    if (currentEditDayIdx === null || busy) return;
+    var t = currentEditTier, idx = currentEditDayIdx;
+    ensureTier(t);
+    var key = imgKey(t, idx);
+    var oldRef = state.images[key] || '';
+    var oldShots = state.shots[key] || null;
+    var btn = $('dlgClearBtn');
+    // Ngày đã có kết quả hoặc ảnh thì bấm hai lần mới xoá
+    if((state.tierDays[t][idx] !== 0 || oldRef) &amp;&amp; !arm(btn, 'Bấm lần nữa')) return;
+    disarm(btn);
+    var snapshot = JSON.stringify(state);
+
+    state.tierDays[t][idx] = 0;
+    state.tierDayAmt[t][idx] = 0;
+    state.tierDayDate[t][idx] = null;
+    delete state.images[key];
+    delete state.shots[key];
+    checkTierCompletion();
+    try {
+      await saveState();
+    } catch(e) {
+      state = JSON.parse(snapshot);
+      toast('Không xoá được: ' + e.message, 4000, true);
+      return;
+    }
+    if(oldRef) Store.delImage(oldRef);
+    dropShots(oldShots);
+    closeDialog();
+    renderAll();
+  };
+
+  // Trả về true khi vừa lên bậc mới
+  function checkTierCompletion(){
+    var highest = highestTierOf(state);
+    if(highest > state.currentTier){
+      state.currentTier = highest;
+      state.viewTier = highest;
+      return true;
+    }
+    return false;
+  }
+
+  // ===== XEM ẢNH TOÀN MÀN HÌNH =====
+  // Một ngày có thể có nhiều ảnh: ảnh từng lệnh (lúc vào, lúc đóng) rồi tới ảnh ghép cả ngày. Vuốt ngang hoặc bấm ‹ › để chuyển.
+  var gal = { items: [], i: 0 };
+  function galHint(){
+    return gal.items.length > 1 ? 'Vuốt ngang hoặc bấm ‹ › để xem ảnh khác · chạm ảnh để phóng to' : 'Chạm vào ảnh để phóng to';
+  }
+  function setCap(cap){
+    var el = $('modalCap');
+    el.textContent = '';
+    if(!cap || !cap.line){ el.hidden = true; return; }
+    el.hidden = false;
+    if(cap.n){
+      var b = document.createElement('span');
+      b.textContent = 'Lệnh ' + cap.n + '/' + cap.of + ' · ';
+      el.appendChild(b);
+    }
+    var l = document.createElement('span');
+    if(cap.n) l.className = cap.buy ? 'buy' : 'sell';
+    l.textContent = cap.line;
+    el.appendChild(l);
+    if(typeof cap.net === 'number'){
+      var m = document.createElement('span');
+      m.className = cap.net >= 0 ? 'pos' : 'neg';
+      m.textContent = ' · ' + (cap.net >= 0 ? '+' : '') + cap.net.toFixed(2) + ' $';
+      el.appendChild(m);
+    }
+    if(cap.k){
+      var k = document.createElement('div');
+      k.className = 'kind';
+      k.textContent = cap.k === 'in' ? '📥 Lúc vào lệnh' : '📤 Lúc đóng lệnh';
+      el.appendChild(k);
+    }
+  }
+  function galShow(i){
+    var n = gal.items.length;
+    if(!n) return;
+    gal.i = Math.max(0, Math.min(n - 1, i));
+    var it = gal.items[gal.i], img = $('modalImg');
+    img.onerror = function(){ $('modalHint').textContent = 'Không mở được ảnh này.'; };
+    img.src = it.src;
+    img.style.width = '';
+    $('modalScroll').classList.remove('zoom');
+    $('modalScroll').scrollTop = 0;
+    setCap(it.cap);
+    $('modalNav').hidden = n &lt; 2;
+    $('imgModal').classList.toggle('gallery', n > 1 || !!(it.cap &amp;&amp; it.cap.line));
+    $('modalCount').textContent = (gal.i + 1) + ' / ' + n;
+    $('modalPrev').classList.toggle('off', gal.i === 0);
+    $('modalNext').classList.toggle('off', gal.i === n - 1);
+    $('modalHint').textContent = galHint();
+  }
+  window.openGallery = function(items, start, title){
+    gal.items = items.filter(function(x){ return x &amp;&amp; x.src; });
+    if(!gal.items.length) return;
+    $('modalImgTitle').textContent = title || 'BẰNG CHỨNG GIAO DỊCH';
+    hideToast();
+    $('imgModal').style.display = 'flex';
+    galShow(start || 0);
+  };
+  window.openModal = function(url, title){ openGallery([{ src: url }], 0, title); };
+  // Ảnh từng lệnh + ảnh ghép cả ngày (ở cuối)
+  function withMerged(items, mergedSrc){
+    if(!items.length) return [{ src: mergedSrc }];
+    return items.concat([{ src: mergedSrc, cap: { line: 'Ảnh ghép cả ngày' } }]);
+  }
+  window.openDayGallery = function(t, idx){
+    var key = imgKey(t, idx), ref = state.images[key];
+    if(!ref) return;
+    var items = (state.shots[key] || []).map(function(x){ return { src: Store.url(x.ref), cap: x.cap }; });
+    openGallery(withMerged(items, Store.url(ref)), 0, 'BẬC ' + t + ' — NGÀY ' + (idx + 1));
+  };
+
+  window.closeModal = function(){
+    $('imgModal').style.display = 'none';
+    $('modalImg').removeAttribute('src');
+    gal.items = [];
+  };
+  $('modalPrev').addEventListener('click', function(){ galShow(gal.i - 1); });
+  $('modalNext').addEventListener('click', function(){ galShow(gal.i + 1); });
+  // Vuốt ngang (khi chưa phóng to) để chuyển ảnh
+  var swipe = null, swipedAt = 0;
+  $('modalScroll').addEventListener('touchstart', function(e){
+    if(e.touches.length !== 1 || $('modalScroll').classList.contains('zoom')){ swipe = null; return; }
+    swipe = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  }, { passive: true });
+  $('modalScroll').addEventListener('touchend', function(e){
+    if(!swipe || gal.items.length &lt; 2) return;
+    var dx = e.changedTouches[0].clientX - swipe.x, dy = e.changedTouches[0].clientY - swipe.y;
+    swipe = null;
+    if(Math.abs(dx) &lt; 50 || Math.abs(dx) &lt; Math.abs(dy) * 1.5) return;
+    swipedAt = Date.now();
+    galShow(gal.i + (dx &lt; 0 ? 1 : -1));
+  });
+
+  function toggleZoom(ev){
+    ev.stopPropagation();
+    if(Date.now() - swipedAt &lt; 400) return;       // vừa vuốt chuyển ảnh: không tính là chạm
+    var box = $('modalScroll');
+    var img = $('modalImg');
+    if(box.classList.contains('zoom')){
+      box.classList.remove('zoom');
+      img.style.width = '';
+      $('modalHint').textContent = galHint();
+      return;
+    }
+    var rect = img.getBoundingClientRect();
+    var fx = rect.width ? (ev.clientX - rect.left) / rect.width : 0.5;
+    var fy = rect.height ? (ev.clientY - rect.top) / rect.height : 0.5;
+    box.classList.add('zoom');
+    img.style.width = Math.round(Math.max(img.naturalWidth, box.clientWidth * 2.2)) + 'px';
+    // Giữ chỗ vừa chạm ở giữa màn hình
+    requestAnimationFrame(function(){
+      box.scrollLeft = fx * img.offsetWidth - box.clientWidth / 2;
+      box.scrollTop = fy * img.offsetHeight - box.clientHeight / 2;
+    });
+    $('modalHint').textContent = 'Vuốt để xem, chạm lần nữa để thu nhỏ';
+  }
+  $('modalImg').addEventListener('click', toggleZoom);
+
+  // ===== THÔNG BÁO NHỎ (thay cho alert) =====
+  var toastTimer = null;
+  function toast(msg, ms, isErr){
+    var t = $('toast');
+    var overlay = ['resultDialog', 'ask', 'imgModal'].some(function(id){ return $(id).style.display === 'flex'; });
+    var cls = 'toast' + (isErr ? ' err' : '') + (overlay ? ' top' : '');
+    t.textContent = msg;
+    t.className = cls + ' show';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ t.className = cls; }, ms || 2600);
+  }
+
+  function hideToast(){
+    clearTimeout(toastTimer);
+    $('toast').className = 'toast';
+  }
+
+  // Bấm hai lần để xác nhận
+  function arm(btn, label){
+    if(btn.dataset.armed === '1') return true;
+    btn.dataset.idle = btn.textContent;
+    btn.dataset.armed = '1';
+    btn.textContent = label;
+    btn._timer = setTimeout(function(){ disarm(btn); }, 3000);
+    return false;
+  }
+
+  function disarm(btn){
+    clearTimeout(btn._timer);
+    if(btn.dataset.armed === '1') btn.textContent = btn.dataset.idle;
+    btn.dataset.armed = '';
+  }
+
+  // ===== HỘP HỎI LẠI (thay cho confirm) =====
+  var askAction = null;
+  var askCancelAction = null;
+
+  function ask(opts){
+    $('askTitle').textContent = opts.title;
+    $('askText').textContent = opts.text;
+    $('askChkRow').hidden = !opts.checkbox;
+    if(opts.checkbox){
+      $('askChkLabel').textContent = opts.checkbox.label;
+      $('askChk').checked = !!opts.checkbox.checked;
+    }
+    var ok = $('askOk');
+    ok.textContent = opts.ok;
+    ok.className = opts.danger ? 'btn-clear' : 'btn-confirm';
+    ok.style.flex = '1';
+    askAction = opts.action || null;
+    askCancelAction = opts.cancel || null;
+    hideToast();
+    $('ask').style.display = 'flex';
+  }
+
+  function closeAsk(runCancel){
+    var cancel = askCancelAction;
+    $('ask').style.display = 'none';
+    askAction = null;
+    askCancelAction = null;
+    if(runCancel &amp;&amp; cancel) cancel();
+  }
+
+  $('askCancel').addEventListener('click', function(){ closeAsk(true); });
+  $('ask').addEventListener('click', function(ev){ if(ev.target === $('ask')) closeAsk(true); });
+  $('askOk').addEventListener('click', function(){
+    var action = askAction;
+    var checked = $('askChk').checked;
+    closeAsk(false);
+    if(action) action(checked);
+  });
+
+  // ===== RESET =====
+  function handleReset(){
+    if(!ready) return;
+    ask({
+      title: '🔄 Reset Lịch Sử',
+      text: 'Xóa toàn bộ lịch sử và ảnh? Không hoàn tác được. Nên bấm 💾 Sao lưu trước. Vốn, % vốn, TP và số ngày / bậc được giữ lại.',
+      ok: 'Xóa hết',
+      danger: true,
+      checkbox: { label: 'Đặt ngày bắt đầu là hôm nay', checked: true },
+      action: doReset
+    });
+  }
+
+  async function doReset(startToday){
+    var snapshot = JSON.stringify(state);
+    var keep = {
+      startDate: startToday ? todayISO() : state.startDate,
+      capital: state.capital, percent: state.percent, tpPrices: state.tpPrices, daysPerTier: state.daysPerTier
+    };
+    state = defaultState();
+    Object.keys(keep).forEach(function(k){ state[k] = keep[k]; });
+    try {
+      await saveState();
+    } catch(e) {
+      state = JSON.parse(snapshot);
+      toast('Không xóa được: ' + e.message, 4000, true);
+      return;
+    }
+    if(HAS_BRIDGE) api('imgPrune', { keep: [] }).catch(function(){});
+    writeInputs();
+    renderAll();
+    toast('Đã xóa lịch sử. Bắt đầu lại từ Ngày 1 · Bậc 1.');
+  }
+  $('resetBtn').onclick = handleReset;
+  $('btnTopReset').onclick = handleReset;

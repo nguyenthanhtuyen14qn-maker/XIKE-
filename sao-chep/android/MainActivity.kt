@@ -262,8 +262,8 @@ class MainActivity : Activity() {
 
         journalView.addJavascriptInterface(Bridge(this, journalView), "AndroidBridge")
         aiView.addJavascriptInterface(Bridge(this, aiView), "AndroidBridge")
-        // Tab Nhật Ký là bảng gấp thếp XIKE GOLD 10 bậc (assets/index.html)
-        loadPage(journalView, "index.html")
+        // Nhật Ký (bảng gấp thếp XIKE GOLD 10 bậc) đã gộp vào trang AI Cloud: không nạp trang riêng nữa,
+        // để hai nơi không cùng ghi một file dữ liệu
         loadPage(aiView, "ai.html")
 
         // Cảnh báo XIKE trên màn hình: chạy dịch vụ nếu đã bật trong thẻ 🔔 Cảnh báo
@@ -306,7 +306,7 @@ class MainActivity : Activity() {
                 // Nhấn giữ thanh tab cũ để xem phiên bản nay là aixike://tab?name=version
                 if (url.scheme == "aixike" && url.host == "tab") {
                     when (url.getQueryParameter("name")) {
-                        "journal" -> showTab(false)
+                        "journal" -> { showTab(true); aiView.evaluateJavascript("window.show && show('journal')", null) }
                         "ai" -> showTab(true)
                         "version" -> showVersionDialog()
                     }
@@ -595,7 +595,7 @@ class MainActivity : Activity() {
         val view = if (showingAi) aiView else journalView
         view.evaluateJavascript("(window.onBack && window.onBack()) ? 'yes' : 'no'") { result ->
             if (result == "\"yes\"") return@evaluateJavascript
-            if (!showingAi) showTab(true)          // đang ở Nhật Ký: quay lại AI Cloud
+            if (!showingAi) showTab(true)
             else moveTaskToBack(true)
         }
     }
