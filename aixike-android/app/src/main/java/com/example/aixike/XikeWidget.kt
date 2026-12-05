@@ -24,8 +24,8 @@ import kotlin.math.abs
 // 📱 Widget màn hình chính: giá vàng MT5, Kết quả XIKE, số lệnh đang mở và lãi/lỗ, cập nhật mỗi giây khi màn hình sáng.
 // Số liệu lấy từ cầu nối VPS (GET /widget). Vòng hỏi mỗi giây chạy trong AlertService (dịch vụ chạy ngầm của app),
 // màn hình tắt thì ngừng hỏi. Địa chỉ VPS và token do trang AI Cloud gửi qua link aixike://widget (MainActivity chuyển tới).
-// Cần thêm 4 file giao diện: res/layout/xike_widget.xml, res/xml/xike_widget_info.xml,
-// res/drawable/xike_widget_bg.xml, res/drawable/xike_widget_logo.xml (giao diện Viễn tưởng giống màn hình Hệ thống)
+// Giao diện: res/layout/xike_widget.xml (lõi vòng tròn xoay như màn Hệ thống), res/xml/xike_widget_info.xml,
+// res/drawable/xike_widget_bg.xml, xike_widget_logo.xml, xike_core_base.xml, xike_ring_*.xml, xike_spin_*.xml
 private const val W_PREFS = "xike_widget"
 private const val C_UP = "#00F0A0"
 private const val C_DOWN = "#FF3D6E"
@@ -213,7 +213,8 @@ class XikeWidget : AppWidgetProvider() {
                 val fresh = now - lastAt < 6000 && lastErr.isEmpty()
                 val open1 = j.optBoolean("mk", true)
                 v.setTextViewText(R.id.wSym, j.optString("sym", "XAUUSD"))
-                v.setTextViewText(R.id.wPrice, num(bid, dg))
+                // Trong lõi xoay: giá 2 số lẻ, không dấu cách (giống "3794.64" ở màn Hệ thống)
+                v.setTextViewText(R.id.wPrice, if (bid.isNaN()) "—" else String.format(Locale.US, "%.2f", bid))
                 v.setTextColor(R.id.wPrice, Color.parseColor(if (fresh) "#FFFFFF" else C_MUTED))
                 val o = j.optDouble("o", Double.NaN)
                 if (o > 0 && !bid.isNaN()) {
