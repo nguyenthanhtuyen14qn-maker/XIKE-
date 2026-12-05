@@ -440,6 +440,8 @@ def sl_better(side, new, cur, point=0.001):
 
 # ===== Cấu hình và gửi thông báo =====
 TF_SEC = {"M1": 60, "M5": 300, "M15": 900, "M30": 1800, "H1": 3600, "H4": 14400, "D1": 86400}
+# Đồng thuận nhiều khung: 2 khung lớn hơn của mỗi khung (giống app)
+HTF2 = {"M1": ("M5", "M15"), "M5": ("M15", "H1"), "M15": ("H1", "H4"), "M30": ("H1", "H4"), "H1": ("H4", "D1"), "H4": ("D1",)}
 
 
 def default_config():
@@ -728,6 +730,7 @@ class Alerts:
         self._vd_leg = {}                           # (mã, khung) -> [hướng MACD, đã báo MUA/BÁN, đã báo MẠNH trong đợt này]
         self.verdict_now = {}     # mã -> kết quả gần nhất để app hiện
         self._wd = {}             # (mã, khung) -> (nến đã đóng, hướng, chi tiết): Kết quả XIKE cho widget
+        self._htf = {}            # (mã, khung lớn) -> (lúc tính, {tf, d, strong}): đồng thuận nhiều khung
         self._wk_at = 0.0
         self._wk_sent = set()     # (lúc đóng cửa, giai đoạn) đã nhắc
         self._wk_try = {}         # ticket -> số lần thử tự đóng
@@ -1425,6 +1428,50 @@ class Alerts:
                 leg[1] = True
                 self._verdict_push(sym, tf, bars, idx, dirs, d, final, prev, tk, bool(strong))
 
+    def htf_dirs(self, sym, tf):
+        """Kết quả trên 2 khung lớn hơn tf (nến đã đóng gần nhất, theo MACD + Stoch RSI, chưa tính tin):
+        [{tf, d: 1 / -1 / 0 / None (chưa đủ nến), strong}]. Mỗi khung tính lại tối đa 1 lần mỗi phút. Gọi khi KHÔNG giữ lock."""
+        out, now, m = [], time.time(), self.mt5
+        for h in HTF2.get(tf, ()):
+            c = self._htf.get((sym, h))
+            if not c or now - c[0] > 60:
+                r = None
+                try:
+                    with self.lock:
+                        rates = m.copy_rates_from_pos(sym, getattr(m, "TIMEFRAME_" + h), 0, 400)
+                    if rates is not None and len(rates) >= BT_WARM + 10:
+                        bars = [(int(x["time"]), float(x["open"]), float(x["high"]), float(x["low"]), float(x["close"])) for x in rates]
+                        idx = len(bars) - 2
+                        dirs, info = verdict_dirs(bars, detail_from=idx)
+                        r = {"tf": h, "d": dirs[idx], "strong": bool(dirs[idx] and (info.get(idx) or {}).get("strong"))}
+                except Exception:
+                    r = None
+                c = self._htf[(sym, h)] = (now, r)
+            out.append(c[1] or {"tf": h, "d": None, "strong": False})
+        return out
+
+    @staticmethod
+    def htf_text(htf, side):
+        """Chữ đồng thuận nhiều khung cho thông báo, vd "H1 MUA ✓ · H4 BÁN ✗ (thuận 1/2 khung lớn)"."""
+        parts, ok, n, opp = [], 0, 0, 0
+        for h in htf:
+            d = h.get("d")
+            if d is None:
+                continue
+            w = ("MUA" if d > 0 else "BÁN" if d < 0 else "ĐỨNG NGOÀI") + (" MẠNH" if d and h.get("strong") else "")
+            mark = " ✓" if side and d == side else " ✗" if side and d == -side else ""
+            parts.append(h["tf"] + " " + w + mark)
+            if side:
+                n += 1
+                ok += d == side
+                opp += d == -side
+        if not parts:
+            return ""
+        tail = (" (thuận cả " + str(n) + " khung lớn)" if ok == n else " (ngược cả " + str(n) + " khung lớn)" if opp == n else
+                " (ngược khung lớn)" if not ok and opp else " (khung lớn đứng ngoài)" if not ok else
+                " (thuận " + str(ok) + "/" + str(n) + " khung lớn)") if side and n else ""
+        return " · ".join(parts) + tail
+
     def verdict_for(self, sym, tf=None):
         """Kết quả XIKE trên nến vừa đóng cho widget màn hình chính (cùng cách bảng Chỉ báo XIKE, kể cả tin mạnh).
         Mỗi nến chỉ tính một lần. Gọi khi KHÔNG giữ lock. Trả dict gọn hoặc None khi chưa đủ nến."""
@@ -1461,7 +1508,7 @@ class Alerts:
         final = 0 if stand else lean
         pw = d.get("pow") or {}
         return {"tf": tf, "final": final, "strong": bool(final and d.get("strong")), "trend": d.get("trend", 0),
-                "pct": pw.get("pct"), "stand": stand, "bar": closed}
+                "pct": pw.get("pct"), "stand": stand, "bar": closed, "htf": self.htf_dirs(sym, tf)}
 
     def _verdict_push(self, sym, tf, bars, idx, dirs, d, side, prev, tk, strong=False):
         buy = side > 0
@@ -1477,6 +1524,10 @@ class Alerts:
             why.append(pow_word(pw["pct"]) + ": cột MACD cao hơn " + str(pw["pct"]) + "% số cột trong " + str(MACD_PCT_N) + " nến gần nhất")
         if _fin(d.get("hist", math.nan)):
             why.append("hist " + format(d["hist"], ".2f"))
+        try:
+            htf = self.htf_text(self.htf_dirs(sym, tf), side)
+        except Exception:
+            htf = ""
         lines = ["Nến " + tf + " đóng " + _fmt(bars[idx][4]) + ".",
                  "MACD " + ("trên" if buy else "dưới") + " đường tín hiệu: xu hướng " + ("tăng" if buy else "giảm")
                  + (" " + str(pw["pct"]) + "%" if pw else "") + (" (" + ", ".join(why) + ")" if why else "") + ".",
@@ -1487,6 +1538,8 @@ class Alerts:
             lines.append("Stoch RSI K " + str(round(d["k"])) + ": " + sr_text(sc, d.get("srun", 1))
                          + (", cùng chiều MACD." if sc and sc != -3 and (sc > 0) == buy else
                             "." + (" Vượt lên 80 là MUA MẠNH." if buy else " Xuống dưới 20 là BÁN MẠNH.")))
+        if htf:
+            lines.append("Khung lớn: " + htf + ".")
         if pw and pw["grow"]:
             g = grow_text(pw)
             lines.append("Cột MACD" + g[3:] + (": xu hướng đang mạnh lên." if pw["grow"] > 0 else

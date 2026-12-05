@@ -240,6 +240,7 @@ EMA 34/80 và khung lớn không tính vào Kết quả. Phần 🧪 Kiểm tra 
 - có tính tin mạnh không.
 
 Mỗi khi nến của khung đã chọn đóng mà Kết quả vừa đổi sang MUA hoặc BÁN, VPS báo kèm:
+- **Khung lớn**: Kết quả của 2 khung lớn hơn (vd M30 thì H1, H4), ✓ cùng hướng, ✗ ngược hướng, và tóm tắt thuận / ngược khung lớn (thẻ Kết quả trong app và widget cũng hiện);
 - MACD ở phía nào và **% sức mạnh xu hướng** theo cột MACD, cột cao dần hay thấp dần; TRIX cùng chiều hay chưa;
 - Stoch RSI K bao nhiêu và đang ở trạng thái nào (mua mạnh, đang mua, đang bán, bán mạnh);
 - SL / TP gợi ý: SL 1.5 ATR, TP gấp 1.5 lần quãng SL;

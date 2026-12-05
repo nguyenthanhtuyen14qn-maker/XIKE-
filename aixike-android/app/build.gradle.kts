@@ -61,7 +61,8 @@ android {
         targetSdk = 36  
         // Số bản tăng theo giờ build (phút kể từ 11/2023): bản build sau luôn cài đè được bản trước,
         // dù build trên GitHub hay trong Code On the Go
-        versionCode = ((System.currentTimeMillis() / 60000L) - 28_300_000L).toInt()
+        // GitHub tự build: dùng đúng số workflow ghi vào ghi chú bản phát hành (để app so sánh, báo có APK mới)
+        versionCode = System.getenv("AIXIKE_VERSION_CODE")?.toIntOrNull() ?: ((System.currentTimeMillis() / 60000L) - 28_300_000L).toInt()
         versionName = "1.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "local")
         
         vectorDrawables { 

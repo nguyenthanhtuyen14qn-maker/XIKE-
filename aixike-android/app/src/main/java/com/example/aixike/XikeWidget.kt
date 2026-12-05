@@ -8,6 +8,9 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
@@ -166,6 +169,34 @@ class XikeWidget : AppWidgetProvider() {
             v.setTextViewText(show, text)
         }
 
+        // Đồng thuận nhiều khung: "H1 MUA ✓  H4 BÁN ✗", mỗi chữ đúng màu; VPS bản cũ không gửi htf thì ẩn
+        private fun htfLine(v: RemoteViews, vd: JSONObject?, f: Int) {
+            val arr = vd?.optJSONArray("htf")
+            if (arr == null || arr.length() == 0) {
+                v.setViewVisibility(R.id.wHtf, View.GONE)
+                return
+            }
+            val sb = SpannableStringBuilder()
+            fun add(t: String, c: String) = sb.append(t, ForegroundColorSpan(Color.parseColor(c)), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            add("KHUNG LỚN ", C_MUTED)
+            for (k in 0 until arr.length()) {
+                val h = arr.optJSONObject(k) ?: continue
+                val d = if (h.isNull("d")) null else h.optInt("d")
+                val w = when {
+                    d == null -> "…"
+                    d > 0 -> "MUA"
+                    d < 0 -> "BÁN"
+                    else -> "ĐỨNG NGOÀI"
+                }
+                val mark = if (f != 0 && d != null) (if (d == f) " ✓" else if (d == -f) " ✗" else "") else ""
+                if (k > 0) add("  ", C_MUTED)
+                add(h.optString("tf") + " ", C_TEXT)
+                add(w + mark, if (d == null || d == 0) C_GOLD else if (d > 0) C_UP else C_DOWN)
+            }
+            v.setTextViewText(R.id.wHtf, sb)
+            v.setViewVisibility(R.id.wHtf, View.VISIBLE)
+        }
+
         // Thanh sức mạnh xu hướng 10 vạch: lit vạch sáng màu color, còn lại tối
         private fun bars(v: RemoteViews, lit: Int, color: String) {
             for (i in BARS.indices) v.setInt(BARS[i], "setBackgroundColor", Color.parseColor(if (i < lit) color else C_DIM))
@@ -205,6 +236,7 @@ class XikeWidget : AppWidgetProvider() {
                 verdict(v, 0, "—")
                 v.setTextViewText(R.id.wVdPct, "")
                 bars(v, 0, C_CYAN)
+                htfLine(v, null, 0)
                 v.setTextViewText(R.id.wPos, "")
                 state = if (base.isEmpty()) "Mở app XIKE → Cài đặt → 🏦 Tài khoản để kết nối VPS" else lastErr.ifEmpty { "Đang kết nối VPS…" }
             } else {
@@ -229,6 +261,7 @@ class XikeWidget : AppWidgetProvider() {
                     verdict(v, 0, "CHƯA ĐỦ NẾN")
                     v.setTextViewText(R.id.wVdPct, "")
                     bars(v, 0, C_CYAN)
+                    htfLine(v, null, 0)
                 } else {
                     val f = vd.optInt("final")
                     val pct = if (vd.isNull("pct")) -1 else vd.optInt("pct").coerceIn(0, 100)
@@ -245,6 +278,7 @@ class XikeWidget : AppWidgetProvider() {
                         v.setTextViewTextSize(R.id.wVdPct, TypedValue.COMPLEX_UNIT_SP, 15f)
                         v.setTextColor(R.id.wVdPct, Color.parseColor(C_TEXT))
                     }
+                    htfLine(v, vd, f)
                     val lit = if (pct < 0) 0 else maxOf(1, (pct + 5) / 10)
                     bars(v, lit, if (f > 0) C_UP else if (f < 0) C_DOWN else if (vd.optInt("trend") != 0) C_GOLD else C_CYAN)
                 }

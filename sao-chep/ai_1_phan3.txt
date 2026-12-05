@@ -2582,6 +2582,25 @@ function xkHtfBars(id) {
   }
   return agg;
 }
+/* ===== Đồng thuận nhiều khung: Kết quả (MACD + Stoch RSI, chưa tính tin) trên 2 khung lớn hơn khung đang xem ===== */
+const HTF2 = { M1: [&#x27;M5&#x27;, &#x27;M15&#x27;], M5: [&#x27;M15&#x27;, &#x27;H1&#x27;], M15: [&#x27;H1&#x27;, &#x27;H4&#x27;], M30: [&#x27;H1&#x27;, &#x27;H4&#x27;], H1: [&#x27;H4&#x27;, &#x27;D1&#x27;], H4: [&#x27;D1&#x27;], D1: [] };
+// Kết quả trên nến đã đóng gần nhất: { d: 1 Mua / -1 Bán / 0 đứng ngoài, strong }; null khi chưa đủ nến
+function xkDirAt(bars) {
+  const N = bars ? bars.length : 0, i = N - 2;
+  if (N &lt; 80) return null;
+  const c = closesOf(bars), mac = macdLineArr(c, 12, 26), sg = ema(mac, 9), sr = stochRsiCalc(c, 14, 14, 3, 3);
+  const hist = mac[i] - sg[i];
+  if (!Number.isFinite(hist)) return null;
+  const trend = hist &gt; 0 ? 1 : -1, sk = srState(sr.k, i + 1)[i], sd = sk &gt; 0 ? 1 : sk &lt; 0 ? -1 : 0;
+  return { d: sd === -trend ? 0 : trend, strong: sk === 2 * trend };
+}
+function xkHtfAgree(tf) {
+  return (HTF2[tf] || []).map(id =&gt; {
+    let r = null;
+    try { r = xkDirAt(xkHtfBars(id)); } catch (err) { r = null; }   // chưa có nến khung đó: VPS đang tải, lần làm mới sau sẽ có
+    return { tf: id, d: r ? r.d : null, strong: !!(r &amp;&amp; r.strong) };
+  });
+}
 function xkNewsHard() {
   const list = (alCfg &amp;&amp; alCfg.news_list) || [], now = Date.now() / 1000;
   const e = list.filter(x =&gt; x.impact === &#x27;High&#x27; &amp;&amp; x.t &gt;= now - 900 &amp;&amp; x.t &lt;= now + 1800).sort((a, b) =&gt; a.t - b.t)[0];

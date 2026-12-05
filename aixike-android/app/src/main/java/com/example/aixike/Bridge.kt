@@ -59,6 +59,11 @@ class Bridge(private val activity: MainActivity, private val view: WebView) {
                 true
             }
             "copy" -> copy(a.str("text"))
+            // Số bản app Android đang cài: trang so với bản GitHub vừa build để báo có APK mới
+            "appInfo" -> {
+                val pi = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+                JSONObject().put("code", pi.longVersionCode).put("name", pi.versionName ?: "")
+            }
             // Ảnh chụp lệnh của nhật ký gấp thếp
             "imgSave" -> {
                 ImageStore.save(ctx, a.str("name"), a.str("b64"))

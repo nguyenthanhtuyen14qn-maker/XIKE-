@@ -7,6 +7,7 @@ Project Android đầy đủ của app AI XIKE (gói `com.example.aixike`). Mỗ
 https://github.com/nguyenthanhtuyen14qn-maker/XIKE-/releases/download/aixike-apk/AIXIKE.apk
 
 Mở link trên điện thoại → tải → cài đè lên app đang dùng (Nhật Ký, cài đặt giữ nguyên).
+Có bản mới thì màn Hệ thống của app hiện dòng **📲 Có bản app Android mới** (app so số bản của mình với `[code:…]` trong ghi chú bản phát hành), bấm **⬇️ Tải APK**. Chỉ build khi phần Android thay đổi.
 
 ## Khoá ký (làm một lần)
 APK phải ký bằng đúng khoá debug mà Code On the Go đã dùng thì mới cài đè được. Khoá cất trong mục bí mật

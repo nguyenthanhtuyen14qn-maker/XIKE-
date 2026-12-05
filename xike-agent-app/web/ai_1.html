@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-05T14:39:35Z">
+<meta name="xike-build" content="2026-12-05T15:31:55Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -376,6 +376,15 @@ html.scifi .rp-text { border-color: var(--hud-line); border-radius: 4px; backgro
 .vd.sell .vd-act { color: var(--sell); }
 .vd.wait .vd-act { color: var(--gold); }
 .vd-sub { color: var(--muted); font-size: 13px; }
+.vd-htf { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 4px; font-size: 12.5px; }
+.vd-htf .lb { color: var(--muted); font-weight: 600; }
+.vd-htf b { padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; font-weight: 700; color: var(--muted); }
+.vd-htf b.up { color: var(--up); border-color: color-mix(in srgb, var(--up) 45%, var(--line)); }
+.vd-htf b.down { color: var(--down); border-color: color-mix(in srgb, var(--down) 45%, var(--line)); }
+.vd-htf b.wait { color: var(--amber, #ffb020); }
+.vd-htf em { font-style: normal; font-weight: 700; color: var(--muted); }
+.vd-htf em.up { color: var(--up); } .vd-htf em.down { color: var(--down); }
+html.scifi .vd-htf b { border-radius: 3px; font-family: var(--hud-font); }
 .vd ul { margin: 8px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.5; }
 .vd-why li { color: var(--text); }
 .vd-notes li { color: #ffb020; }
@@ -990,6 +999,14 @@ html:not(.scifi) .hm-ring, html:not(.scifi) .hm-glow { display: none; }
       <div class="row">
         <button type="button" id="updBarGo" class="btn gold grow">⬇️ Cập nhật ngay</button>
         <button type="button" id="updBarLater" class="btn">Để sau</button>
+      </div>
+    </div>
+    <div id="apkBar" class="upd-bar" hidden role="status">
+      <div class="upd-bar-t"><b>📲 Có bản app Android mới</b><span id="apkBarWhen"></span></div>
+      <p id="apkBarMsg"></p>
+      <div class="row">
+        <button type="button" id="apkBarGo" class="btn gold grow">⬇️ Tải APK</button>
+        <button type="button" id="apkBarLater" class="btn">Để sau</button>
       </div>
     </div>
     <div class="hm-core">
@@ -8666,6 +8683,25 @@ function xkHtfBars(id) {
   }
   return agg;
 }
+/* ===== Đồng thuận nhiều khung: Kết quả (MACD + Stoch RSI, chưa tính tin) trên 2 khung lớn hơn khung đang xem ===== */
+const HTF2 = { M1: [&#x27;M5&#x27;, &#x27;M15&#x27;], M5: [&#x27;M15&#x27;, &#x27;H1&#x27;], M15: [&#x27;H1&#x27;, &#x27;H4&#x27;], M30: [&#x27;H1&#x27;, &#x27;H4&#x27;], H1: [&#x27;H4&#x27;, &#x27;D1&#x27;], H4: [&#x27;D1&#x27;], D1: [] };
+// Kết quả trên nến đã đóng gần nhất: { d: 1 Mua / -1 Bán / 0 đứng ngoài, strong }; null khi chưa đủ nến
+function xkDirAt(bars) {
+  const N = bars ? bars.length : 0, i = N - 2;
+  if (N &lt; 80) return null;
+  const c = closesOf(bars), mac = macdLineArr(c, 12, 26), sg = ema(mac, 9), sr = stochRsiCalc(c, 14, 14, 3, 3);
+  const hist = mac[i] - sg[i];
+  if (!Number.isFinite(hist)) return null;
+  const trend = hist &gt; 0 ? 1 : -1, sk = srState(sr.k, i + 1)[i], sd = sk &gt; 0 ? 1 : sk &lt; 0 ? -1 : 0;
+  return { d: sd === -trend ? 0 : trend, strong: sk === 2 * trend };
+}
+function xkHtfAgree(tf) {
+  return (HTF2[tf] || []).map(id =&gt; {
+    let r = null;
+    try { r = xkDirAt(xkHtfBars(id)); } catch (err) { r = null; }   // chưa có nến khung đó: VPS đang tải, lần làm mới sau sẽ có
+    return { tf: id, d: r ? r.d : null, strong: !!(r &amp;&amp; r.strong) };
+  });
+}
 function xkNewsHard() {
   const list = (alCfg &amp;&amp; alCfg.news_list) || [], now = Date.now() / 1000;
   const e = list.filter(x =&gt; x.impact === &#x27;High&#x27; &amp;&amp; x.t &gt;= now - 900 &amp;&amp; x.t &lt;= now + 1800).sort((a, b) =&gt; a.t - b.t)[0];
@@ -9133,6 +9169,7 @@ function xikeReadout() {
   } catch (err) { gann = null; }
   let verdict = null;
   try { verdict = xkVerdict(bars, graw); } catch (err) { verdict = null; }
+  if (verdict) { try { verdict.htf = xkHtfAgree(S.tf); } catch (err) { verdict.htf = null; } }
   return {
     tf: S.tf, src: baseName, rows, verdict,
     marks: marks.slice(0, 6).map(m =&gt; ({ t: m.t, up: m.up, when: fmtTs(bars[m.i].t, &#x27;dhm&#x27;), ago: N - 1 - m.i })),
@@ -12052,6 +12089,13 @@ else xkBoot();
       <p id="updMsg" class="note" hidden></p>
       <p class="hint tail">Bản mới bị lỗi, không vào được trang này: nhấn giữ chữ 🧠 AI Cloud ở thanh trên cùng → Quay về bản cài sẵn.</p>
       <button id="updReset" type="button" class="btn block" hidden>↩️ Quay về bản cài sẵn trong APK</button>
+      <h3 class="acct-sub">📲 App Android (APK)</h3>
+      <p class="hint">Phần Android (widget, thông báo, vân tay…) GitHub tự build mỗi khi tôi sửa. Có bản mới thì màn Hệ thống hiện dòng báo. Tải xong bấm vào tệp → <b>Cập nhật</b> (cài đè, giữ nguyên dữ liệu).</p>
+      <p class="note" id="apkStat">Đang kiểm tra…</p>
+      <div class="row">
+        <button type="button" id="apkCheckBtn" class="btn">🔍 Kiểm tra APK mới</button>
+        <button type="button" id="apkGet" class="btn gold">⬇️ Tải APK</button>
+      </div>
     </div>
     </div>
 
@@ -12975,6 +13019,62 @@ async function updReset() {
   updSay("Đã xoá bản tải về. Trang tự mở lại bản cài sẵn trong APK…", "ok");
 }
 
+// 📲 App Android mới: GitHub tự build APK (Releases, tag aixike-apk); ghi chú bản phát hành có [code:số bản].
+// App báo số bản đang cài qua api("appInfo") (APK cũ không có: cài APK mới một lần).
+const APK_REPO = "nguyenthanhtuyen14qn-maker/XIKE-";
+const APK_URL = "https://github.com/" + APK_REPO + "/releases/download/aixike-apk/AIXIKE.apk";
+const APK_KEY = "xike-apk-v1";          // { last, code, msg, at, later }
+let apkCur, apkBusy = false;           // apkCur: { code, name } app đang cài; null = APK cũ chưa báo được
+function apkState() { try { return JSON.parse(localStorage.getItem(APK_KEY) || "{}") || {}; } catch (e) { return {}; } }
+function apkPut(v) { try { localStorage.setItem(APK_KEY, JSON.stringify(v)); } catch (e) { /* bỏ qua */ } }
+async function apkInfo() {
+  if (apkCur !== undefined) return apkCur;
+  try {
+    const r = await Promise.race([api("appInfo"), new Promise((_, no) => setTimeout(() => no(new Error("chậm")), 4000))]);
+    apkCur = r && Number(r.code) > 0 ? { code: Number(r.code), name: String(r.name || "") } : null;
+  } catch (e) { apkCur = null; }
+  return apkCur;
+}
+function apkNew() { const st = apkState(); return !!(apkCur && st.code && st.code > apkCur.code); }
+function apkRender(err) {
+  const st = apkState(), isNew = apkNew();
+  const bar = document.getElementById("apkBar");
+  if (bar) {
+    bar.hidden = !(isNew && !st.later);
+    $("apkBarWhen").textContent = updTime(st.at);
+    $("apkBarMsg").textContent = st.msg ? "Thay đổi: " + st.msg : "GitHub vừa build bản app Android mới.";
+  }
+  if (isNew) updBadge(true);
+  const el = document.getElementById("apkStat");
+  if (!el) return;
+  const cur = apkCur ? "Đang dùng bản " + (apkCur.name || "?") + " (số " + apkCur.code + ")." : window.AndroidBridge ? "App đang dùng là bản cũ, chưa báo được số bản: cài APK mới một lần, từ đó app tự báo khi có bản mới." : "Chỉ kiểm tra được trong app Android.";
+  const last = st.code ? " Bản mới nhất trên GitHub: build " + updTime(st.at) + " (số " + st.code + ")" + (isNew ? " · CÓ BẢN MỚI, bấm ⬇️ Tải APK." : apkCur ? " · bạn đang dùng bản mới nhất." : ".") : "";
+  el.textContent = cur + last + (err ? " Lỗi kiểm tra: " + err : "");
+  el.className = "note" + (err ? " warn" : isNew ? " info" : apkCur ? " ok" : "");
+}
+async function apkCheck(force) {
+  if (apkBusy) return;
+  const st = apkState();
+  await apkInfo();
+  if (!force && Date.now() - (st.last || 0) < 3600e3) { apkRender(); return; }
+  apkBusy = true;
+  try {
+    const res = await fetch("https://api.github.com/repos/" + APK_REPO + "/releases/tags/aixike-apk", { headers: { Accept: "application/vnd.github+json" }, cache: "no-store" });
+    if (!res.ok) throw new Error(res.status === 404 ? "chưa có bản APK nào trên GitHub" : res.status === 403 ? "GitHub tạm giới hạn lượt kiểm tra, thử lại sau" : "GitHub trả lỗi " + res.status);
+    const rel = await res.json(), body = String(rel.body || "");
+    const m = /\[code:(\d+)\]/.exec(body), msg = ((/Thay đổi: (.*)/.exec(body) || [])[1] || "").trim();
+    const asset = (rel.assets || []).find((a) => a.name === "AIXIKE.apk");
+    const code = m ? Number(m[1]) : 0;
+    apkPut({ last: Date.now(), code, msg: msg.slice(0, 200), at: asset ? asset.updated_at : rel.published_at, later: st.code === code ? !!st.later : false });
+    apkRender();
+  } catch (e) {
+    apkRender(e.message || "lỗi mạng");
+  } finally { apkBusy = false; }
+}
+function apkDownload() {
+  try { location.href = APK_URL; } catch (e) { /* bỏ qua */ }      // app mở trình duyệt để tải
+}
+
 // 📲 Bật/tắt thông báo hệ thống của app (AlertService.kt trong app Android).
 // MainActivity.kt bắt link aixike://alerts?...; app bản cũ không bắt thì link không làm gì.
 function nativeAlerts(on, topic, server) {
@@ -13262,6 +13362,22 @@ function verdictCard(v) {
   card.appendChild(el("div", "vd-sub", "Xu hướng (MACD): " + (v.trend > 0 ? "tăng" : v.trend < 0 ? "giảm" : "chưa rõ") + (v.power ? " " + v.power.pct + "%" : "") + ("trix" in v ? (v.trix === v.trend ? " · TRIX cùng chiều" : " · TRIX ngược chiều") : "") +
     (v.stoch && v.stoch.c ? " · Stoch RSI " + SR_WORD[v.stoch.c] : "") +
     (kind === "wait" && v.lean ? " · chỉ báo đã đủ (" + (v.lean === "BUY" ? "MUA" : "BÁN") + (v.strong ? " MẠNH" : "") + ")" + ", đứng ngoài vì sắp có tin mạnh" : "")));
+  // Đồng thuận nhiều khung: Kết quả của 2 khung lớn hơn, ✓ cùng hướng, ✗ ngược hướng
+  if (v.htf && v.htf.length) {
+    const g = v.final === "BUY" || (!v.final || v.final === "WAIT") && v.lean === "BUY" ? 1 : v.final === "SELL" || (!v.final || v.final === "WAIT") && v.lean === "SELL" ? -1 : 0;
+    const row = el("div", "vd-htf");
+    row.appendChild(el("span", "lb", "Khung lớn"));
+    let ok = 0, n = 0, opp = 0;
+    for (const h of v.htf) {
+      const w = h.d === null ? "đang tải…" : h.d > 0 ? "MUA" + (h.strong ? " MẠNH" : "") : h.d < 0 ? "BÁN" + (h.strong ? " MẠNH" : "") : "ĐỨNG NGOÀI";
+      const mark = g && h.d !== null ? (h.d === g ? " ✓" : h.d === -g ? " ✗" : "") : "";
+      if (g && h.d !== null) { n++; if (h.d === g) ok++; if (h.d === -g) opp++; }
+      row.appendChild(el("b", h.d === null ? "" : h.d > 0 ? "up" : h.d < 0 ? "down" : "wait", h.tf + " " + w + mark));
+    }
+    if (g && n) row.appendChild(el("em", ok === n ? "up" : !ok && opp ? "down" : "", ok === n ? "thuận cả " + n + " khung lớn" : opp === n ? "ngược cả " + n + " khung lớn"
+      : !ok && opp ? "ngược khung lớn" : !ok ? "khung lớn đứng ngoài" : "thuận " + ok + "/" + n + " khung lớn"));
+    card.appendChild(row);
+  }
   if (v.stand.length) {
     const ul = el("ul", "vd-why");
     for (const t of v.stand) ul.appendChild(el("li", "", t));
@@ -14745,6 +14861,13 @@ function bind() {
   };
   setTimeout(updAuto, 6000);
   setInterval(updAuto, 10 * 60e3);
+  // 📲 APK mới: kiểm tra cùng nhịp với trang (tối đa 1 giờ một lần)
+  $("apkBarGo").addEventListener("click", apkDownload);
+  $("apkGet").addEventListener("click", apkDownload);
+  $("apkBarLater").addEventListener("click", () => { const st = apkState(); st.later = true; apkPut(st); apkRender(); });
+  $("apkCheckBtn").addEventListener("click", () => { $("apkStat").textContent = "Đang kiểm tra trên GitHub…"; apkCheck(true); });
+  apkRender();
+  if (window.AndroidBridge) { setTimeout(() => apkCheck(false), 9000); setInterval(() => { if (!document.hidden) apkCheck(false); }, 10 * 60e3); }
   document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(updAuto, 3000); });
   $("ordMt5").addEventListener("click", openMt5);
   $("actDraw").addEventListener("click", toggleDrawBar);
