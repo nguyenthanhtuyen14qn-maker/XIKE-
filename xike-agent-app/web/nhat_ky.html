@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-05T00:54:10Z">
+<meta name="xike-build" content="2026-12-05T02:50:24Z">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Nhật Ký Gấp Thếp Vàng XIKE GOLD · 10 Bậc</title>
 <script>
@@ -15,6 +15,24 @@
     window.addEventListener('focus', apply);
   })();
 </script>
+<script>/* 🔒 Khoá app: quyết định khoá trước khi vẽ trang để không lộ nội dung */try{(function(){var g=function(k){return localStorage.getItem(k)},w=g("xike-applock-why"),m=Number(g("xike-applock-idle"))||5,a=Number(g("xike-act-v1"))||0,u=Number(g("xike-unl-v1"))||0,l=Number(g("xike-lka-v1"))||0;if(g("xike-applock-v1")!=="0"&&w!=="none"&&w!=="nosupport"&&(Date.now()-a>m*6e4||l>=u))document.documentElement.classList.add("xk-locked")})()}catch(e){}</script>
+<style>
+html.xk-locked body{visibility:hidden}
+#xkLock{position:fixed;inset:0;z-index:2147483000;display:none;visibility:visible;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px max(24px,env(safe-area-inset-right,0px)) 24px max(24px,env(safe-area-inset-left,0px));background:#07090d radial-gradient(90% 55% at 50% 0,#1c1708,transparent 70%);color:#eef1f5;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:center;-webkit-user-select:none;user-select:none}
+html.xk-locked #xkLock{display:flex}
+#xkLock .xl-ic{width:68px;height:68px;fill:none;stroke:#f0b90b;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#xkLock h2{margin:4px 0 0;font-size:22px;font-weight:700;letter-spacing:.01em}
+#xkLock p{margin:0;color:#9aa4b1;max-width:30ch;font-size:15px}
+#xkLock button{margin-top:10px;min-width:220px;min-height:48px;padding:12px 22px;border-radius:12px;border:1px solid #f0b90b;background:#f0b90b;color:#181200;font-weight:700;font-size:16px;line-height:1.1;font-family:inherit;cursor:pointer}
+#xkLock button:active{transform:translateY(1px)}
+#xkLock .xl-msg{min-height:1.5em;color:#ff8b8b;font-size:14px;max-width:32ch}
+html.scifi #xkLock{background:#02070e linear-gradient(rgba(46,230,255,.05) 1px,transparent 1px) 0 0/100% 24px,linear-gradient(90deg,rgba(46,230,255,.05) 1px,transparent 1px) 0 0/24px 100%;font-family:"Chakra Petch",system-ui,sans-serif}
+html.scifi #xkLock .xl-ic{stroke:#2ee6ff;filter:drop-shadow(0 0 8px rgba(46,230,255,.6))}
+html.scifi #xkLock h2{color:#e4f8ff;text-shadow:0 0 12px rgba(46,230,255,.45);text-transform:uppercase;letter-spacing:.08em}
+html.scifi #xkLock p{color:#86a7ba}
+html.scifi #xkLock button{background:rgba(46,230,255,.12);border-color:#2ee6ff;color:#2ee6ff;border-radius:4px;box-shadow:inset 0 0 14px rgba(46,230,255,.3),0 0 14px rgba(46,230,255,.25);letter-spacing:.06em;text-transform:uppercase}
+html.scifi #xkLock .xl-msg{color:#ff3d6e}
+</style>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800;900&family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet">
@@ -2319,6 +2337,152 @@
   }
 
   init();
+})();
+</script>
+<script>
+/* ===== 🔒 Khoá app: quét vân tay / mã khoá màn hình khi mở app và khi quay lại sau N phút =====
+   Dùng chung cho AI Cloud và Nhật Ký (hai trang chung localStorage):
+   xike-act-v1 lần cuối có trang đang mở khoá hiện trên màn hình · xike-unl-v1 lần mở khoá cuối · xike-lka-v1 lần khoá cuối.
+   Mở khoá ở trang này thì trang kia cũng mở; khoá ở trang này thì trang kia cũng khoá. */
+(function () {
+  var EN = "xike-applock-v1", IDL = "xike-applock-idle", ACT = "xike-act-v1", UNL = "xike-unl-v1", LKA = "xike-lka-v1", PRM = "xike-prm-v1", WHY = "xike-applock-why";
+  var root = document.documentElement;
+  function g(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function s(k, v) { try { localStorage.setItem(k, String(v)); } catch (e) { /* bỏ qua */ } }
+  function n(k) { return Number(g(k)) || 0; }
+  function on() { return g(EN) !== "0"; }
+  function usable() { var w = g(WHY); return on() && w !== "none" && w !== "nosupport"; }
+  function idle() { var m = Number(g(IDL)); return (m > 0 ? m : 5) * 60000; }
+  function vis() { return document.visibilityState !== "hidden"; }
+  function stale() { return Date.now() - n(ACT) > idle(); }
+  var locked = root.classList.contains("xk-locked"), since = 0, okAt = n(UNL), away = false, auto = false, busy = false;
+  var me = Math.random().toString(36).slice(2, 8);      // phân biệt trang này với trang kia khi cùng muốn hỏi vân tay
+  if (locked) { since = Date.now(); s(LKA, since); }
+
+  // Hỏi vân tay: trang AI Cloud đã có window.xkAuth; Nhật Ký thì tự gắn cầu nối aixike://auth
+  var waits = {};
+  function ownAuth(reason, title) {
+    if (!window.__xkAuth) window.__xkAuth = function (id, st) { var w = waits[id]; if (w) w(st); };
+    return new Promise(function (resolve) {
+      var id = "l" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), shown = false, done = false, t1 = 0, t2 = 0;
+      function fin(r) { if (done) return; done = true; delete waits[id]; clearTimeout(t1); clearTimeout(t2); resolve(r); }
+      waits[id] = function (st) { if (st === "shown") shown = true; else fin(st); };
+      t1 = setTimeout(function () { if (!shown) fin("nosupport"); }, 2500);
+      t2 = setTimeout(function () { fin("timeout"); }, 120000);
+      try { location.href = "aixike://auth?id=" + id + "&reason=" + encodeURIComponent(String(reason || "").slice(0, 80)) + (title ? "&title=" + encodeURIComponent(String(title).slice(0, 40)) : ""); }
+      catch (e) { fin("nosupport"); }
+    });
+  }
+  if (typeof window.xkAuth !== "function") window.xkAuth = ownAuth;
+  function ask(reason, title) {
+    try { return Promise.resolve(window.xkAuth(reason, title)).catch(function () { return "nosupport"; }); }
+    catch (e) { return Promise.resolve("nosupport"); }
+  }
+
+  var box = null;
+  function msg(t) { var m = document.getElementById("xkLockMsg"); if (m) m.textContent = t || ""; }
+  function build() {
+    if (box || !document.body) return;
+    box = document.createElement("div");
+    box.id = "xkLock";
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-modal", "true");
+    box.setAttribute("aria-label", "App đang khoá");
+    box.innerHTML = '<svg class="xl-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><path d="M12 14.6v2.4"/></svg>' +
+      '<h2>AI XIKE đang khoá</h2><p>Quét vân tay hoặc nhập mã khoá màn hình để mở.</p>' +
+      '<button type="button" id="xkLockBtn">Mở khoá</button><div class="xl-msg" id="xkLockMsg" role="status"></div>';
+    document.body.appendChild(box);
+    document.getElementById("xkLockBtn").addEventListener("click", function () { auto = true; prompt(); });
+  }
+  function notify() { try { var f = window.xkAppLock && window.xkAppLock.onchange; if (typeof f === "function") f(locked); } catch (e) { /* bỏ qua */ } }
+  function beat() { if (!locked && !away && vis()) s(ACT, Date.now()); }
+  function unlock(t) {
+    locked = false; okAt = t || Date.now(); auto = false;
+    root.classList.remove("xk-locked");
+    msg("");
+    beat();
+    notify();
+  }
+  function lock() {
+    if (locked) return;
+    locked = true; since = Date.now(); auto = false;
+    s(LKA, since);
+    build();
+    root.classList.add("xk-locked");
+    try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e) { /* bỏ qua */ }
+    msg("");
+    notify();
+    maybePrompt();
+  }
+  function prompt() {
+    if (busy || !locked) return;
+    busy = true;
+    s(PRM, me + ":" + Date.now());
+    msg("");
+    ask("Mở khoá app XIKE", "XIKE: mở khoá").then(function (r) {
+      busy = false;
+      if (String(g(PRM) || "").split(":")[0] === me) s(PRM, "");   // xong lượt hỏi của trang này
+      if (r === "ok" || r === "none" || r === "nosupport") {
+        // none: máy chưa cài khoá màn hình · nosupport: APK chưa có vân tay. Không khoá được thì không nhốt người dùng ngoài app.
+        s(WHY, r === "ok" ? "" : r);
+        var t = Date.now();
+        s(UNL, t); s(ACT, t);
+        unlock(t);
+        return;
+      }
+      if (locked) msg(r === "timeout" ? "Hết thời gian quét. Bấm Mở khoá để thử lại." : "Chưa mở khoá. Bấm Mở khoá để thử lại.");
+    });
+  }
+  // Tự hiện bảng quét một lần cho mỗi lần khoá, chỉ ở trang đang hiện; huỷ thì chờ bấm nút (tránh hỏi lặp)
+  function maybePrompt() {
+    if (!locked || auto || busy || away || !vis()) return;
+    if (other()) return;
+    auto = true;
+    // Lệch giờ ngẫu nhiên rồi xem lại: hai trang cùng mở lúc khởi động thì chỉ một trang hỏi
+    setTimeout(function () { if (other()) { auto = false; return; } prompt(); }, 150 + Math.floor(Math.random() * 250));
+  }
+  function other() {                                   // trang kia đang hỏi vân tay
+    var p = String(g(PRM) || "").split(":");
+    return p[0] !== me && p[0] !== "" && Date.now() - (Number(p[1]) || 0) < 4000;
+  }
+  function check() {
+    if (!usable()) { if (locked) unlock(n(UNL)); return; }
+    if (locked) {
+      if (n(UNL) > since && !stale()) { unlock(n(UNL)); return; }
+      maybePrompt();
+      return;
+    }
+    if (n(LKA) > okAt || stale()) { lock(); return; }
+    beat();
+  }
+
+  document.addEventListener("visibilitychange", function () {
+    if (vis()) check();
+    else if (!locked) s(ACT, Date.now());
+  });
+  window.addEventListener("pageshow", check);
+  window.addEventListener("storage", function (e) { if (!e.key || [EN, IDL, UNL, LKA, WHY].indexOf(e.key) >= 0) check(); });
+  setInterval(check, 5000);
+  // APK bản mới gọi khi app ra nền / quay lại (MainActivity onPause / onResume)
+  window.__xkAway = function () { if (!locked) s(ACT, Date.now()); away = true; };
+  window.__xkBack = function () { away = false; check(); };
+
+  window.xkAppLock = {
+    on: on,
+    why: function () { return g(WHY) || ""; },
+    idle: function () { return idle() / 60000; },
+    setIdle: function (m) { s(IDL, m); },
+    setOn: function (v) {
+      // Bật: ghi giờ mở khoá trước rồi mới bật, để trang kia không thấy "bật + lâu không dùng" mà khoá ngay
+      if (v) { var t = Date.now(); s(WHY, ""); s(UNL, t); s(ACT, t); okAt = t; }
+      s(EN, v ? "1" : "0");
+      check();
+    },
+    lockNow: function () { if (!on()) return false; s(WHY, ""); auto = false; lock(); return true; }
+  };
+
+  function start() { build(); if (locked) maybePrompt(); else beat(); }
+  if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
 })();
 </script>
 </body>

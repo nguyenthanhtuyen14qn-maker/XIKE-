@@ -339,9 +339,9 @@ class MainActivity : Activity() {
                     openOtherApp(url.getQueryParameter("package") ?: "", url.getQueryParameter("fallback") ?: "")
                     return true
                 }
-                // Khoá vân tay trước khi gửi lệnh: aixike://auth?id=...&reason=...
+                // Khoá vân tay (gửi lệnh, mở app, đổi cài đặt): aixike://auth?id=...&reason=...&title=...
                 if (url.scheme == "aixike" && url.host == "auth") {
-                    askBiometric(view, url.getQueryParameter("id") ?: "", url.getQueryParameter("reason") ?: "")
+                    askBiometric(view, url.getQueryParameter("id") ?: "", url.getQueryParameter("reason") ?: "", url.getQueryParameter("title") ?: "")
                     return true
                 }
                 // Cập nhật trang từ GitHub: aixike://update?do=info|check|apply|reset&id=...
@@ -420,7 +420,7 @@ class MainActivity : Activity() {
     }
 
     // Hiện bảng quét vân tay (hoặc mã khoá màn hình) của Android trước khi gửi lệnh
-    private fun askBiometric(view: WebView?, id: String, reason: String) {
+    private fun askBiometric(view: WebView?, id: String, reason: String, title: String = "") {
         val allowed = BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
         val bm = getSystemService(BiometricManager::class.java)
         if (bm == null || bm.canAuthenticate(allowed) != BiometricManager.BIOMETRIC_SUCCESS) {
@@ -430,7 +430,7 @@ class MainActivity : Activity() {
         authReply(view, id, "shown")
         try {
             val prompt = BiometricPrompt.Builder(this)
-                .setTitle("XIKE: xác nhận lệnh")
+                .setTitle(title.ifEmpty { "XIKE: xác nhận lệnh" }.take(40))
                 .setSubtitle(reason.ifEmpty { "Gửi lệnh tới MT5" }.take(80))
                 .setAllowedAuthenticators(allowed)
                 .build()
@@ -643,6 +643,24 @@ class MainActivity : Activity() {
                 pick.latch.countDown()
             }
         }
+    }
+
+    // 🔒 Khoá app: báo hai trang biết app ra nền / quay lại để tính thời gian rời app.
+    // APK cũ không có đoạn này thì trang tự dựa vào sự kiện ẩn/hiện của WebView.
+    override fun onPause() {
+        super.onPause()
+        pageHook("__xkAway")
+    }
+
+    override fun onResume() {
+        super.onResume()
+        pageHook("__xkBack")
+    }
+
+    private fun pageHook(fn: String) {
+        val js = "window.$fn && window.$fn()"
+        if (::journalView.isInitialized) journalView.evaluateJavascript(js, null)
+        if (::aiView.isInitialized) aiView.evaluateJavascript(js, null)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
