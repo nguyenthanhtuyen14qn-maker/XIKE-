@@ -3,7 +3,7 @@
 canh_bao.py gọi: mặc định gửi 9:00 sáng Chủ nhật giờ VN (chỉnh trong app: Cài đặt → Cảnh báo → 📊 Báo cáo tuần)
 qua ntfy, và qua Gmail nếu đã bật. Tuần tính từ 00:00 thứ Hai giờ VN. Không cần mở app.
 
-Lỗi hay mắc tìm trong chính các lệnh: vào lệnh không có SL, vào giờ cấm 18h–22h, vào lại ngay sau lệnh thua,
+Lỗi hay mắc tìm trong chính các lệnh: vào lệnh không có SL, vào lại ngay sau lệnh thua,
 tăng lot sau lệnh thua, giữ lệnh thua lâu hơn lệnh thắng, lãi trung bình nhỏ hơn lỗ trung bình, ngày vào quá nhiều lệnh,
 vào ngược Kết quả XIKE, bị sàn cắt lệnh.
 """
@@ -85,7 +85,7 @@ def fetch(mt5, lock, frm, to, off):
 
 def xike_at(mt5, lock, trades, off, tf, tf_sec, dirs_fn, warm, now=None):
     """Kết quả XIKE (1 Mua, -1 Bán, 0 đứng ngoài) trên nến đã đóng ngay trước lúc vào từng lệnh: {id lệnh: hướng}.
-    dirs_fn: canh_bao.verdict_dirs (cùng cách bảng Chỉ báo XIKE, chưa tính giờ cấm và tin)."""
+    dirs_fn: canh_bao.verdict_dirs (cùng cách bảng Chỉ báo XIKE, chưa tính tin mạnh)."""
     need = [t for t in trades if t["tin"] > 0]
     if not need:
         return {}
@@ -162,7 +162,7 @@ def summary(trades):
             "dd": round(dd, 2), "streak": streak}
 
 
-def mistakes(trades, xk, block=(18, 22)):
+def mistakes(trades, xk):
     """Lỗi hay mắc: [(điểm nặng, chữ, lời khuyên)], nặng nhất trước. xk: {id lệnh: hướng XIKE lúc vào}."""
     out = []
 
@@ -177,8 +177,6 @@ def mistakes(trades, xk, block=(18, 22)):
     add(so, "Bị sàn cắt lệnh vì hết ký quỹ", "Giảm lot, giữ ký quỹ dư nhiều, luôn có SL.", 1000)
     no_sl = [t for t in trades if not (t["sl"] > 0 or t["reason"] == REASON_SL)]
     add(no_sl, "Vào lệnh không có SL", "Đặt SL ngay lúc vào lệnh (bật 🛡️ Bảo vệ tài khoản → bắt buộc SL).", 50)
-    inb = [t for t in trades if t["tin"] and block[0] <= _hour(t["tin"]) < block[1]]
-    add(inb, "Vào lệnh trong giờ cấm " + str(block[0]) + "h–" + str(block[1]) + "h", "Không vào lệnh " + str(block[0]) + "h–" + str(block[1]) + "h giờ VN.", 20)
     # vào lại ngay sau lệnh thua / tăng lot sau lệnh thua (so với lệnh đóng gần nhất trước lúc vào)
     by_out = sorted(trades, key=lambda t: t["tout"])
     outs = [t["tout"] for t in by_out]
@@ -228,7 +226,7 @@ def mistakes(trades, xk, block=(18, 22)):
     return out
 
 
-def build(trades, prev, balance, currency, cash, ws, to, xk, tf="M15", block=(18, 22)):
+def build(trades, prev, balance, currency, cash, ws, to, xk, tf="M15"):
     """Chữ báo cáo: (tiêu đề, nội dung). trades: lệnh tuần này; prev: lệnh tuần trước (để so sánh)."""
     d0 = datetime.fromtimestamp(ws, VN)
     d1 = datetime.fromtimestamp(min(to, ws + 7 * 86400) - 1, VN)
@@ -297,7 +295,7 @@ def build(trades, prev, balance, currency, cash, ws, to, xk, tf="M15", block=(18
                          ("Lúc XIKE đứng ngoài", [t for t in known if xk[t["id"]] == 0])):
             if ts:
                 L.append("• " + _group_line(name, ts))
-    mk = mistakes(trades, xk, block)
+    mk = mistakes(trades, xk)
     L.append("")
     if mk:
         L.append("⚠️ Lỗi hay mắc:")

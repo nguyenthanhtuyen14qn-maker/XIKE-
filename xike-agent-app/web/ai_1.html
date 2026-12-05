@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-05T14:34:51Z">
+<meta name="xike-build" content="2026-12-05T14:39:35Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -3703,7 +3703,6 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #legend .lg .sym { font-weight: 600; }
 #legend .lg .src { color: var(--muted); }
 #legend .plg { position: absolute; left: 0; right: 0; }
-#legend .blk { color: var(--bad); }
 #legend .sw { display: none; }
 #legend [data-uid] { pointer-events: auto; cursor: pointer; }
 /* Nút thu gọn / mở thông số chỉ báo, kiểu TradingView */
@@ -3896,7 +3895,6 @@ html.scifi #plot::after { content: &quot;&quot;; position: absolute; inset: 2px;
     &lt;button type=&quot;button&quot; id=&quot;bLegend&quot; aria-pressed=&quot;true&quot; title=&quot;Ẩn/hiện thông số chỉ báo trên biểu đồ&quot;&gt;Thông số&lt;/button&gt;
     &lt;button type=&quot;button&quot; id=&quot;bAuto&quot; title=&quot;Trở lại tự co giãn thang giá&quot; hidden&gt;↕ Tự động&lt;/button&gt;
     &lt;span class=&quot;sep&quot;&gt;&lt;/span&gt;
-    &lt;button type=&quot;button&quot; id=&quot;bBlock&quot; class=&quot;on&quot; aria-pressed=&quot;true&quot;&gt;Giờ cấm&lt;/button&gt;
     &lt;button type=&quot;button&quot; id=&quot;bAI&quot; title=&quot;AI phân tích dữ liệu nến đang xem&quot;&gt;🤖 AI&lt;/button&gt;
     &lt;button type=&quot;button&quot; id=&quot;bOrd&quot; aria-pressed=&quot;false&quot;&gt;Đặt lệnh&lt;/button&gt;
     &lt;button type=&quot;button&quot; id=&quot;bSet&quot; aria-pressed=&quot;false&quot;&gt;Cài đặt&lt;/button&gt;
@@ -4001,18 +3999,16 @@ const PERIODS = [60, 300, 900, 1800, 3600, 7200, 14400, 86400, 604800, 2592000];
 const FAN_RATIOS = [8, 4, 3, 2, 1, 0.5, 1 / 3, 0.25, 0.125];
 const FAN_LABELS = [&#x27;8x1&#x27;, &#x27;4x1&#x27;, &#x27;3x1&#x27;, &#x27;2x1&#x27;, &#x27;1x1&#x27;, &#x27;1x2&#x27;, &#x27;1x3&#x27;, &#x27;1x4&#x27;, &#x27;1x8&#x27;];
 const SQ9_DEG = [45, 90, 180, 270, 360];
-const BLOCK_FROM = 18, BLOCK_TO = 22;   // khung cấm vào lệnh, giờ VN (luật trong app)
-const VN_SHIFT = 7 * 3600;
 const MAX_INDS = 20;
 const PAL = {
   blue: &#x27;#2962ff&#x27;, amber: &#x27;#ff9800&#x27;, violet: &#x27;#7e57c2&#x27;, cyan: &#x27;#00bcd4&#x27;, gold: &#x27;#fdd835&#x27;,
   green: &#x27;#089981&#x27;, red: &#x27;#f23645&#x27;, orange: &#x27;#ff6d00&#x27;, slate: &#x27;#787b86&#x27;
 };
-const STATE_KEYS = [&#x27;tf&#x27;, &#x27;showBlock&#x27;, &#x27;tz&#x27;, &#x27;drawings&#x27;];
+const STATE_KEYS = [&#x27;tf&#x27;, &#x27;tz&#x27;, &#x27;drawings&#x27;];
 
 const S = {
   tf: &#x27;M15&#x27;, anchor: 0, barW: 8, mode: &#x27;pan&#x27;, pendingFan: null, drawings: [], cross: null, pendingDraw: [], tool: &#x27;tl&#x27;,
-  showBlock: true, tz: 7, inds: []
+  tz: 7, inds: []
 };
 let BASE = [], baseSec = 60, baseName = &#x27;&#x27;, hasData = false, cache = {}, dataGen = 0, UID = 0;
 let baseGen = 0;   // tăng mỗi lần nạp cả bộ nến mới (đổi khung, tải lại), không tăng theo tick
@@ -4060,10 +4056,6 @@ function fmtTs(t, mode) {
   return dm + &#x27;/&#x27; + d.getUTCFullYear() + &#x27; &#x27; + hm;
 }
 
-function inBlock(t) {
-  const h = Math.floor(((t + VN_SHIFT) % 86400) / 3600);
-  return h &gt;= BLOCK_FROM &amp;&amp; h &lt; BLOCK_TO;
-}
 
 function aggregate(base, sec) {
   const out = [];
@@ -4915,7 +4907,6 @@ function snapshotState() {
 function applyState(st) {
   if (!st || typeof st !== &#x27;object&#x27;) return;
   if (TFS.some(t =&gt; t.id === st.tf)) S.tf = st.tf;
-  if (typeof st.showBlock === &#x27;boolean&#x27;) S.showBlock = st.showBlock;
   S.tz = clampInt(st.tz, -12, 14, S.tz);
   if (Array.isArray(st.drawings)) S.drawings = st.drawings;
   if (Array.isArray(st.inds)) S.inds = sanitizeInds(st.inds);
@@ -5017,7 +5008,7 @@ function iconBtn(name, label) {
   return bt;
 }
 
-let cv = null, cx = null, wrapEl = null, statusEl = null, DPR = 1, raf = 0, blockPat = null;
+let cv = null, cx = null, wrapEl = null, statusEl = null, DPR = 1, raf = 0;
 let libGroup = &#x27;all&#x27;, libQuery = &#x27;&#x27;, editUid = null, legendKey = &#x27;&#x27;, indsVer = 0;
 let legendBot = 0;        // mép dưới phần chú thích góc trái trên (toạ độ CSS của biểu đồ), để nhãn lệnh không nằm dưới nó
 
@@ -5394,24 +5385,6 @@ function readTokens() {
   FONT.ui = g(&#x27;--f-ui&#x27;) || FONT.ui;
 }
 
-function makeHatch() {
-  try {
-    const c = document.createElement(&#x27;canvas&#x27;);
-    c.width = 8; c.height = 8;
-    const g = c.getContext(&#x27;2d&#x27;);
-    g.strokeStyle = &#x27;rgba(239,100,113,0.24)&#x27;;
-    g.lineWidth = 2;
-    g.beginPath();
-    g.moveTo(0, 8); g.lineTo(8, 0);
-    g.moveTo(-2, 2); g.lineTo(2, -2);
-    g.moveTo(6, 10); g.lineTo(10, 6);
-    g.stroke();
-    return cx.createPattern(c, &#x27;repeat&#x27;);
-  } catch (err) {
-    return null;
-  }
-}
-
 // Nút ↕ Tự động chỉ hiện khi đã kéo thang giá bằng tay
 function syncAutoBtn() {
   const b = $(&#x27;bAuto&#x27;);
@@ -5540,16 +5513,6 @@ function render() {
     leftEdge = t.x - t.w / 2;
   }
 
-  // Giờ cấm: cột chéo đỏ phủ cả vùng giá lẫn vùng chỉ báo
-  cx.save();
-  cx.beginPath(); cx.rect(0, 0, L.plotW, L.totalH); cx.clip();
-  if (S.showBlock &amp;&amp; blockPat) {
-    cx.fillStyle = blockPat;
-    for (let i = iL; i &lt;= iR; i++) {
-      if (inBlock(bars[i].t)) cx.fillRect(xOf(i) - S.barW / 2, 0, S.barW, L.totalH);
-    }
-  }
-  cx.restore();
 
   // Vùng giá: khối lượng, dải tô, nến, đường, mức, hình vẽ, giá cuối, con trỏ
   // Đang phóng to một ô chỉ báo: bỏ hẳn vùng giá (cả vùng chạm nhãn SL / TP)
@@ -5847,7 +5810,7 @@ function updateLegend(li) {
     if (legendKey !== &#x27;empty&#x27;) { box.textContent = &#x27;&#x27;; legendKey = &#x27;empty&#x27;; }
     return;
   }
-  const key = [li, S.tf, dataGen, indsVer, S.showBlock, S.tz, VIEW.ohlc, VIEW.inds, LAY.mainH, LAY.paneH, MAXP ? MAXP.id : &#x27;&#x27;].join(&#x27;|&#x27;);
+  const key = [li, S.tf, dataGen, indsVer, S.tz, VIEW.ohlc, VIEW.inds, LAY.mainH, LAY.paneH, MAXP ? MAXP.id : &#x27;&#x27;].join(&#x27;|&#x27;);
   if (key === legendKey) return;
   legendKey = key;
   const b = series(S.tf).bars[li];
@@ -5858,7 +5821,7 @@ function updateLegend(li) {
   const bars0 = series(S.tf).bars, pb = bars0[li &gt; 0 ? li - 1 : li];
   const dch = b.c - pb.c, dpc = pb.c ? dch / pb.c * 100 : 0;
   if (VIEW.inds &amp;&amp; !LAY.hideMain) parts.push(&#x27;&lt;div class=&quot;lg&quot;&gt;&lt;span class=&quot;sym&quot;&gt;XAUUSD · &#x27; + tfLabel(S.tf) + &#x27;&lt;/span&gt;&lt;span class=&quot;src&quot;&gt;· &#x27; + src + &#x27;&lt;/span&gt;&#x27; +
-    (S.showBlock &amp;&amp; inBlock(b.t) ? &#x27; &lt;span class=&quot;blk&quot;&gt;Giờ cấm 18–22h VN&lt;/span&gt;&#x27; : &#x27;&#x27;) + &#x27;&lt;/div&gt;&#x27;);
+    &#x27;&lt;/div&gt;&#x27;);
   if (VIEW.ohlc &amp;&amp; VIEW.inds &amp;&amp; !LAY.hideMain) parts.push(&#x27;&lt;div class=&quot;lg&quot; style=&quot;color:&#x27; + cc + &#x27;&quot;&gt;&lt;span class=&quot;k&quot;&gt;O&lt;/span&gt;&#x27; + b.o.toFixed(2) +
     &#x27; &lt;span class=&quot;k&quot;&gt;H&lt;/span&gt;&#x27; + b.h.toFixed(2) + &#x27; &lt;span class=&quot;k&quot;&gt;L&lt;/span&gt;&#x27; + b.l.toFixed(2) +
     &#x27; &lt;span class=&quot;k&quot;&gt;C&lt;/span&gt;&#x27; + b.c.toFixed(2) + &#x27; &#x27; + (dch &gt;= 0 ? &#x27;+&#x27; : &#x27;&#x27;) + dch.toFixed(2) +
@@ -7251,12 +7214,6 @@ function bindUI() {
     say(&#x27;Đã xóa toàn bộ hình vẽ.&#x27;);
     schedule();
   });
-  $(&#x27;bBlock&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; {
-    S.showBlock = !S.showBlock;
-    setOn(&#x27;bBlock&#x27;, S.showBlock);
-    legendKey = &#x27;&#x27;;
-    schedule();
-  });
   $(&#x27;bSet&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; {
     const panel = $(&#x27;settings&#x27;);
     panel.hidden = !panel.hidden;
@@ -7738,7 +7695,7 @@ function hstCalc(list) {
     all: hstAgg(), side: { BUY: hstAgg(), SELL: hstAgg() }, ses: HST_SES.map(hstAgg),
     hour: Array.from({ length: 24 }, hstAgg), dow: Array.from({ length: 7 }, hstAgg), day: new Map(),
     why: { tp: hstAgg(), sl: hstAgg(), hand: hstAgg(), so: hstAgg(), other: hstAgg() }, hasWhy: false,
-    sym: new Map(), block: hstAgg(), eq: [], gw: 0, gl: 0, best: null, worst: null,
+    sym: new Map(), eq: [], gw: 0, gl: 0, best: null, worst: null,
     runW: 0, runL: 0, runLAt: 0, holdW: [], holdL: [], fee: 0, hasFee: false, hasIn: false, dd: 0
   };
   let cum = 0, peak = 0, rw = 0, rl = 0;
@@ -7750,7 +7707,6 @@ function hstCalc(list) {
     HST_SES.forEach((s, k) =&gt; { if (s.has(hr)) hstAdd(R.ses[k], v); });
     hstAdd(R.hour[hr], v);
     hstAdd(R.dow[d.getDay()], v);
-    if (hr &gt;= BLOCK_FROM &amp;&amp; hr &lt; BLOCK_TO) hstAdd(R.block, v);
     const dc = hstLocal(x.out), key = dc.getFullYear() + &#x27;-&#x27; + hstP2(dc.getMonth() + 1) + &#x27;-&#x27; + hstP2(dc.getDate());
     if (!R.day.has(key)) R.day.set(key, hstAgg());
     hstAdd(R.day.get(key), v);
@@ -7795,7 +7751,6 @@ function hstNotes(R, c) {
   const m = v =&gt; (v &gt; 0 ? &#x27;+&#x27; : &#x27;&#x27;) + acctNum(v, c);
   const out = [];
   if (R.all.n &lt; 5) return [{ tone: &#x27;&#x27;, text: &#x27;Cần ít nhất 5 lệnh đã đóng để có nhận xét. Chọn khoảng dài hơn (30 ngày hoặc 3 tháng).&#x27; }];
-  if (R.block.n) out.push({ tone: R.block.net &lt; 0 ? &#x27;down&#x27; : &#x27;&#x27;, text: R.block.n + &#x27; lệnh vào trong giờ cấm &#x27; + BLOCK_FROM + &#x27;h–&#x27; + BLOCK_TO + &#x27;h, ròng &#x27; + m(R.block.net) + &#x27;, thắng &#x27; + hstPct(R.block.w, R.block.n) + &#x27;%.&#x27; });
   if (R.all.w &amp;&amp; R.all.l &amp;&amp; R.be !== null) {
     const wr = hstPct(R.all.w, R.all.n), be = Math.round(R.be * 100);
     out.push({ tone: wr &gt;= be ? &#x27;up&#x27; : &#x27;down&#x27;, text: &#x27;Lãi TB mỗi lệnh thắng &#x27; + m(R.avgW) + &#x27;, lỗ TB mỗi lệnh thua &#x27; + m(-R.avgL) +
@@ -8675,7 +8630,7 @@ function xkSetTf(id) {
    TRIX chỉ để xác nhận: cùng chiều MACD là tín hiệu mạnh hơn, ngược chiều thì chỉ ghi lưu ý (không đổi Kết quả).
    Stoch RSI K (srState): vượt lên 80 lực mua mạnh, từ trên 80 xuống dưới 80 đang bán, xuống dưới 20 lực bán mạnh,
    từ dưới 20 lên qua 50 đang mua. Cùng chiều MACD thì theo MACD (vùng 80 / 20 là MUA MẠNH / BÁN MẠNH); ngược chiều MACD thì ĐỨNG NGOÀI.
-   Sắp có tin mạnh thì ĐỨNG NGOÀI. Giờ 18h–22h (chỉ báo đã đủ) thì ghi GIẢM LOT.
+   Sắp có tin mạnh thì ĐỨNG NGOÀI.
    (Khung lớn để lọc: các hàm htfFor / xkHtfBars chỉ còn dùng cho dòng &quot;Cách cũ&quot; trong phần kiểm tra dữ liệu cũ.) */
 const HTF_OF = { M1: &#x27;M15&#x27;, M5: &#x27;H1&#x27;, M15: &#x27;H1&#x27;, M30: &#x27;H4&#x27;, H1: &#x27;H4&#x27;, H4: &#x27;D1&#x27; };
 // Khung lớn để lọc do người dùng chọn cho từng khung: &#x27;auto&#x27; (theo bảng trên), một khung lớn hơn, hoặc &#x27;off&#x27; (tắt)
@@ -8755,8 +8710,6 @@ function xkVerdict(bars, gann) {
   const lean = blockSr ? &#x27;&#x27; : trend &gt; 0 ? &#x27;BUY&#x27; : trend &lt; 0 ? &#x27;SELL&#x27; : &#x27;&#x27;;
   const stand = [];
   const vnNow = Math.floor(Date.now() / 1000);
-  const blk = inBlock(vnNow);
-  if (blk) stand.push(&#x27;Đang giờ &#x27; + BLOCK_FROM + &#x27;h–&#x27; + BLOCK_TO + &#x27;h (giờ VN): giảm lot theo luật của bạn.&#x27;);
   let nh = &#x27;&#x27;;
   try { nh = xkNewsHard(); } catch (err) { nh = &#x27;&#x27;; }
   if (nh) stand.push(nh);
@@ -8797,11 +8750,11 @@ function xkVerdict(bars, gann) {
     plan = { bias: lean, entry: r2(px), sl: r2(sl), tp: r2(tp), rr: (Math.abs(tp - px) / Math.abs(px - sl)).toFixed(1), src };
   }
   const stoch = Number.isFinite(k) ? { k, c: sk, run: srun, ks: Array.from(sr.k.slice(Math.max(0, i - 39), i + 1)) } : null;
-  return { tf: S.tf, at: fmtTs(bars[i].t, &#x27;dhm&#x27;), final, lean, strong, trend, trix: t, k, power, stoch, up, dn, n: votes.length, votes, stand, notes, plan, blk };
+  return { tf: S.tf, at: fmtTs(bars[i].t, &#x27;dhm&#x27;), final, lean, strong, trend, trix: t, k, power, stoch, up, dn, n: votes.length, votes, stand, notes, plan };
 }
 /* ===== 🧪 Kiểm tra Kết quả MUA/BÁN trên dữ liệu cũ =====
    Tính lại Kết quả trên từng nến đã đóng trong quá khứ, cùng cách với bảng Chỉ báo XIKE:
-   hướng theo MACD, Stoch RSI (vượt 80, rời 80, xuống 20, lên qua 50) ngược chiều MACD thì đứng ngoài, giờ cấm.
+   hướng theo MACD, Stoch RSI (vượt 80, rời 80, xuống 20, lên qua 50) ngược chiều MACD thì đứng ngoài.
    Kết quả vừa đổi sang MUA/BÁN thì vào lệnh ở giá mở nến kế tiếp, SL 1.5 ATR, TP 1.5 lần quãng SL (như gợi ý theo ATR).
    Mỗi lúc chỉ một lệnh. Một nến chạm cả SL lẫn TP thì tính chạm SL (thận trọng). Có trừ spread.
    Chưa tính tin tức và SL/TP theo Gann Fan (quá khứ không có lịch tin đầy đủ). */
@@ -8864,7 +8817,6 @@ function btDirs(bars, sec, o, hbars, hsec) {
     else if (mode === &#x27;zone&#x27;) lean = trend &amp;&amp; hot === -trend ? 0 : trend;          // bản trước: chỉ vùng 80 / 20
     else if (mode === &#x27;ob&#x27;) lean = trend &amp;&amp; hot === trend ? 0 : trend;            // cách cũ hơn: chặn quá mua / quá bán
     else lean = trend &amp;&amp; sd === -trend ? 0 : trend;                                // &#x27;&#x27; và &#x27;both&#x27;
-    if (lean &amp;&amp; o.block &amp;&amp; inBlock(bars[i].t + sec)) lean = 0;
     dirs[i] = lean;
   }
   return dirs;
@@ -8931,7 +8883,7 @@ async function xkBacktest() {
     const r = btTrades(bars, dirs, atr, o);
     return Object.assign(btStats(r.trades), { trades: r.trades, open: r.open });
   };
-  const base = { rr: 1.5, block: true, mode: &#x27;&#x27;, spread };
+  const base = { rr: 1.5, mode: &#x27;&#x27;, spread };
   const v = x =&gt; Object.assign({}, base, x);
   const main = run(base);
   const vars = [{ name: &#x27;Như Kết quả hiện tại&#x27;, s: main, cur: true }];
@@ -8942,7 +8894,6 @@ async function xkBacktest() {
   vars.push({ name: &#x27;Bỏ Stoch RSI (chỉ MACD)&#x27;, s: run(v({ mode: &#x27;trend&#x27; })) });
   vars.push({ name: &#x27;Cần TRIX cùng chiều MACD&#x27;, s: run(v({ mode: &#x27;both&#x27; })) });
   vars.push({ name: &#x27;Cách cũ: thêm EMA 34/80&#x27; + (hOld ? &#x27;, khung &#x27; + hOld.id : &#x27;&#x27;), s: run(v({ mode: &#x27;old&#x27; })) });
-  vars.push({ name: &#x27;Bỏ giờ cấm 18h–22h&#x27;, s: run(v({ block: false })) });
   vars.push({ name: &#x27;TP bằng SL (1 : 1)&#x27;, s: run(v({ rr: 1 })) });
   vars.push({ name: &#x27;TP gấp đôi SL (1 : 2)&#x27;, s: run(v({ rr: 2 })) });
   const from = bars[BT_WARM].t, to = bars[bars.length - 1].t;
@@ -9030,7 +8981,7 @@ async function wrLoad() {
   if (bars.length &lt; 400) { B.short = true; return (wrBase = B); }
   B.bars = bars;
   B.atr = scAtr(bars);
-  B.dirs = btDirs(bars, sec, { block: false });   // giống thẻ Kết quả trên biểu đồ
+  B.dirs = btDirs(bars, sec, {});   // giống thẻ Kết quả trên biểu đồ
   B.from = bars[BT_WARM].t;
   B.to = bars[bars.length - 1].t;
   return (wrBase = B);
@@ -10557,7 +10508,6 @@ function alExtraRender() {
   const v = alCfg.verdict || {};
   $(&#x27;alVd&#x27;).checked = !!v.on;
   $(&#x27;alVdTf&#x27;).value = v.tf || &#x27;M15&#x27;;
-  $(&#x27;alVdBlock&#x27;).checked = v.block !== false;
   $(&#x27;alVdNews&#x27;).checked = v.news !== false;
   const vn = alCfg.verdict_now &amp;&amp; Object.values(alCfg.verdict_now)[0];
   const word = x =&gt; (x &gt; 0 ? &#x27;MUA&#x27; : x &lt; 0 ? &#x27;BÁN&#x27; : &#x27;ĐỨNG NGOÀI&#x27;);
@@ -10654,8 +10604,8 @@ function alExtraBind() {
   emBind();
   rpBind();
   if (!$(&#x27;alVd&#x27;)) return;
-  const vdBody = () =&gt; ({ verdict: { on: $(&#x27;alVd&#x27;).checked, tf: $(&#x27;alVdTf&#x27;).value, block: $(&#x27;alVdBlock&#x27;).checked, news: $(&#x27;alVdNews&#x27;).checked } });
-  for (const id of [&#x27;alVd&#x27;, &#x27;alVdTf&#x27;, &#x27;alVdBlock&#x27;, &#x27;alVdNews&#x27;]) {
+  const vdBody = () =&gt; ({ verdict: { on: $(&#x27;alVd&#x27;).checked, tf: $(&#x27;alVdTf&#x27;).value, block: false, news: $(&#x27;alVdNews&#x27;).checked } });
+  for (const id of [&#x27;alVd&#x27;, &#x27;alVdTf&#x27;, &#x27;alVdNews&#x27;]) {
     $(id).addEventListener(&#x27;change&#x27;, () =&gt; alPost(vdBody(), $(&#x27;alVd&#x27;).checked ? &#x27;Đã lưu: báo khi Kết quả XIKE khung &#x27; + $(&#x27;alVdTf&#x27;).value + &#x27; đổi sang MUA / BÁN.&#x27; : &#x27;Đã tắt báo Kết quả đổi chiều.&#x27;));
   }
   for (const id of [&#x27;alWk&#x27;, &#x27;alWkMin&#x27;, &#x27;alWkOrd&#x27;]) {
@@ -11191,7 +11141,7 @@ function gdStatHtml(s) {
   const ccy = esc(s.currency || &#x27;USD&#x27;), h = [];
   if (!s.cfg.on) h.push(&#x27;&lt;p&gt;Đang tắt: VPS không chặn lệnh theo luật.&lt;/p&gt;&#x27;);
   if (s.why) h.push(&#x27;&lt;div class=&quot;gd-lock&quot;&gt;🛑 &#x27; + esc(s.why) + &#x27;&lt;/div&gt;&#x27;);
-  else if (s.cfg.on &amp;&amp; s.cfg.block &amp;&amp; s.block_now) h.push(&#x27;&lt;div class=&quot;gd-lock&quot;&gt;🛑 Đang giờ cấm 18h–22h (giờ VN): VPS không mở lệnh mới.&lt;/div&gt;&#x27;);
+  else if (s.cfg.on &amp;&amp; s.cfg.block &amp;&amp; s.block_now) h.push(&#x27;&lt;div class=&quot;gd-lock&quot;&gt;🛑 VPS còn bật luật cũ chặn lệnh 18h–22h: chạy lại cai_dat.ps1 trên VPS (hoặc bấm Lưu luật bảo vệ) để bỏ.&lt;/div&gt;&#x27;);
   if (s.limit != null) {
     const L = s.limit, r = Math.max(0, -s.realized), w = Math.max(0, -s.worst);
     const rp = Math.min(100, r / L * 100), op = Math.max(0, Math.min(100, w / L * 100) - rp);
@@ -11207,7 +11157,7 @@ function gdStatHtml(s) {
   if (s.cfg.streak) h.push(&#x27;&lt;p&gt;Thua liên tiếp hôm nay: &lt;b&gt;&#x27; + s.streak + &#x27; / &#x27; + s.cfg.streak + &#x27;&lt;/b&gt; lệnh (đã đóng &#x27; + s.closed + &#x27; lệnh, thua &#x27; + s.losses + &#x27;)&lt;/p&gt;&#x27;);
   if (s.nosl &amp;&amp; s.nosl.length) h.push(&#x27;&lt;p class=&quot;gd-pend&quot;&gt;⚠️ Lệnh không có SL: #&#x27; + s.nosl.map(esc).join(&#x27;, #&#x27;) + &#x27;. Không tính được lỗ tối đa của lệnh này, nên đặt SL.&lt;/p&gt;&#x27;);
   if (s.pending &amp;&amp; s.pending.cfg) {
-    const nm = { on: v =&gt; (v ? &#x27;bật&#x27; : &#x27;tắt&#x27;) + &#x27; bảo vệ&#x27;, day_pct: v =&gt; &#x27;lỗ ngày &#x27; + (v || &#x27;không giới hạn&#x27;) + (v ? &#x27;%&#x27; : &#x27;&#x27;), risk_pct: v =&gt; &#x27;mỗi lệnh &#x27; + (v || &#x27;không giới hạn&#x27;) + (v ? &#x27;%&#x27; : &#x27;&#x27;), streak: v =&gt; &#x27;thua liên tiếp &#x27; + (v || &#x27;không giới hạn&#x27;), block: v =&gt; (v ? &#x27;chặn&#x27; : &#x27;bỏ chặn&#x27;) + &#x27; giờ cấm&#x27; };
+    const nm = { on: v =&gt; (v ? &#x27;bật&#x27; : &#x27;tắt&#x27;) + &#x27; bảo vệ&#x27;, day_pct: v =&gt; &#x27;lỗ ngày &#x27; + (v || &#x27;không giới hạn&#x27;) + (v ? &#x27;%&#x27; : &#x27;&#x27;), risk_pct: v =&gt; &#x27;mỗi lệnh &#x27; + (v || &#x27;không giới hạn&#x27;) + (v ? &#x27;%&#x27; : &#x27;&#x27;), streak: v =&gt; &#x27;thua liên tiếp &#x27; + (v || &#x27;không giới hạn&#x27;), block: v =&gt; (v ? &#x27;chặn&#x27; : &#x27;bỏ chặn&#x27;) + &#x27; lệnh 18h–22h&#x27; };
     const t = Object.keys(s.pending.cfg).map(k =&gt; (nm[k] ? nm[k](s.pending.cfg[k]) : k)).join(&#x27;, &#x27;);
     h.push(&#x27;&lt;p class=&quot;gd-pend&quot;&gt;⏳ Đã hẹn nới lỏng: &#x27; + esc(t) + &#x27;. Có hiệu lực từ &#x27; + gdT(s.pending.from) + &#x27; (giờ VN).&lt;/p&gt;&#x27;);
   }
@@ -11225,7 +11175,6 @@ function gdRender() {
     $(&#x27;gdDay&#x27;).value = String(want.day_pct);
     $(&#x27;gdRisk&#x27;).value = String(want.risk_pct);
     $(&#x27;gdStreak&#x27;).value = String(want.streak);
-    $(&#x27;gdBlock&#x27;).checked = !!want.block;
   }
   ordSummary();
 }
@@ -11238,7 +11187,7 @@ function gdOrdLine(risk, perLot) {
   if (!s || !s.cfg || !s.cfg.on || !vpsConn()) { put(&#x27;&#x27;); return; }
   const ccy = s.currency || &#x27;USD&#x27;;
   if (s.why) { put(&#x27;🛑 &#x27; + s.why, &#x27;err&#x27;); return; }
-  if (s.cfg.block &amp;&amp; s.block_now) { put(&#x27;🛑 Đang giờ cấm 18h–22h (giờ VN): VPS không mở lệnh mới.&#x27;, &#x27;err&#x27;); return; }
+  if (s.cfg.block &amp;&amp; s.block_now) { put(&#x27;🛑 VPS còn bật luật cũ chặn lệnh 18h–22h: chạy lại cai_dat.ps1 trên VPS để bỏ.&#x27;, &#x27;err&#x27;); return; }
   const cap = gdCap();
   if (cap == null) { put(&#x27;&#x27;); return; }
   if (risk &gt; 0 &amp;&amp; risk &gt; cap * 1.005 + 0.005) {
@@ -11256,7 +11205,7 @@ async function gdSave() {
   if (!c) { gdSay(&#x27;Chưa kết nối VPS.&#x27;, &#x27;err&#x27;); return; }
   if (gdBusy) return;
   const n = id =&gt; Number(String($(id).value || &#x27;&#x27;).trim().replace(&#x27;,&#x27;, &#x27;.&#x27;));
-  const body = { on: $(&#x27;gdOn&#x27;).checked, day_pct: n(&#x27;gdDay&#x27;), risk_pct: n(&#x27;gdRisk&#x27;), streak: n(&#x27;gdStreak&#x27;), block: $(&#x27;gdBlock&#x27;).checked };
+  const body = { on: $(&#x27;gdOn&#x27;).checked, day_pct: n(&#x27;gdDay&#x27;), risk_pct: n(&#x27;gdRisk&#x27;), streak: n(&#x27;gdStreak&#x27;), block: false };
   for (const k of [&#x27;day_pct&#x27;, &#x27;risk_pct&#x27;, &#x27;streak&#x27;]) if (!Number.isFinite(body[k]) || body[k] &lt; 0) { gdSay(&#x27;Nhập số cho các ô (0 = tắt mức đó).&#x27;, &#x27;err&#x27;); return; }
   gdBusy = true;
   if (!(await secCheck(&#x27;Đổi Bảo vệ tài khoản&#x27;, gdSay))) { gdBusy = false; return; }
@@ -11275,7 +11224,7 @@ async function gdSave() {
 }
 function gdBind() {
   if (!$(&#x27;gdBox&#x27;)) return;
-  for (const id of [&#x27;gdOn&#x27;, &#x27;gdDay&#x27;, &#x27;gdRisk&#x27;, &#x27;gdStreak&#x27;, &#x27;gdBlock&#x27;]) {
+  for (const id of [&#x27;gdOn&#x27;, &#x27;gdDay&#x27;, &#x27;gdRisk&#x27;, &#x27;gdStreak&#x27;]) {
     $(id).addEventListener(&#x27;input&#x27;, () =&gt; { gdDirty = true; });
     $(id).addEventListener(&#x27;change&#x27;, () =&gt; { gdDirty = true; });
   }
@@ -11396,7 +11345,6 @@ function start(st) {
   try { SKIN = localStorage.getItem(&#x27;xike-skin-v1&#x27;) === &#x27;classic&#x27; ? &#x27;classic&#x27; : &#x27;scifi&#x27;; } catch (err) { SKIN = &#x27;scifi&#x27;; }
   document.documentElement.classList.toggle(&#x27;scifi&#x27;, SKIN === &#x27;scifi&#x27;);
   try { xkColorMode(localStorage.getItem(&#x27;xike-color-v1&#x27;) === &#x27;red-up&#x27; ? &#x27;red-up&#x27; : &#x27;green-up&#x27;); } catch (err) { xkColorMode(&#x27;green-up&#x27;); }
-  blockPat = makeHatch();
   applyState(st || {});
   loadView();
   if (!st || !Array.isArray(st.drawings)) loadDrawings();
@@ -11409,7 +11357,6 @@ function start(st) {
   try { document.body.classList.toggle(&#x27;nodtb&#x27;, localStorage.getItem(DTB_KEY) === &#x27;1&#x27;); } catch (err) { /* bỏ qua */ }
   buildChips();
   buildTFButtons();
-  setOn(&#x27;bBlock&#x27;, S.showBlock);
   syncSigBtn();
   syncSettings();
   acctFill();
@@ -11634,7 +11581,6 @@ else xkBoot();
       <div class="tr-row">
         <label class="tr-f">Thua liên tiếp bao nhiêu lệnh thì nghỉ hết ngày<input id="gdStreak" type="text" inputmode="numeric" value="3"></label>
       </div>
-      <label class="tr-on"><input type="checkbox" id="gdBlock"> Không mở lệnh mới trong giờ cấm 18h–22h (giờ VN)</label>
       <div class="tr-row"><button type="button" id="gdSave" class="tr-calc">💾 Lưu lên VPS</button></div>
       <p class="note" id="gdMsg" hidden></p>
       <p class="note">Ngày giao dịch tính từ 5h sáng tới 5h sáng hôm sau (giờ VN). Lỗ trong ngày tính cả phần có thể mất: lệnh đã đóng, cộng lệnh đang mở và lệnh chờ nếu chạm SL, cộng lệnh mới nếu chạm SL. Vì vậy dù mọi lệnh cùng chạm SL, tổng lỗ cũng không vượt mức đặt. Lỗ đã đóng chạm mức, hoặc thua đủ số lệnh liên tiếp, thì VPS không nhận lệnh mới tới 5h sáng hôm sau và báo về điện thoại. Nới SL ra xa cũng bị kiểm tra. Siết luật có hiệu lực ngay. Nới luật (tắt, tăng %) chỉ có hiệu lực ngay khi hôm nay chưa thua lệnh nào; nếu không thì phải chờ sang ngày sau. Đặt 0 để tắt từng mức. Lệnh đặt tay trong app MT5 thì VPS không chặn được.</p>
@@ -11938,7 +11884,6 @@ else xkBoot();
         <div class="al-news-opt al-watch-opt">
           <label>Khung nến<select id="alVdTf"><option value="M5">M5</option><option value="M15" selected>M15</option><option value="M30">M30</option><option value="H1">H1</option><option value="H4">H4</option></select></label>
         </div>
-        <label class="vchk"><input type="checkbox" id="alVdBlock" checked> Không báo trong giờ cấm 18h–22h (giờ VN)</label>
         <label class="vchk"><input type="checkbox" id="alVdNews" checked> Không báo khi sắp có tin mạnh (30 phút trước tới 15 phút sau)</label>
       </div>
       <p class="hint" id="alVdStat">VPS tính trên nến vừa đóng, đúng cách bảng Chỉ báo XIKE trong app (hướng theo MACD, TRIX để xác nhận, Stoch RSI: vượt 80 mua mạnh, rời 80 đang bán, xuống 20 bán mạnh, lên qua 50 đang mua), rồi gửi kèm gợi ý SL 1.5 ATR, TP 1.5 lần SL và tỉ lệ thắng theo thống kê.</p>
@@ -11960,7 +11905,7 @@ else xkBoot();
         <button type="button" id="rpNow" class="btn">📊 Gửi báo cáo ngay</button>
         <button type="button" id="rpView" class="btn">Xem bản gần nhất</button>
       </div>
-      <p class="hint" id="rpStat">VPS tổng kết các lệnh đã đóng trong tuần từ lịch sử MT5: lãi/lỗ, tỉ lệ thắng, lệnh tốt và tệ nhất, giờ vào lệnh hay thua, lệnh theo hay ngược Kết quả XIKE, và lỗi hay mắc (không SL, vào giờ cấm, vào lại ngay sau lệnh thua, tăng lot, gồng lỗ…).</p>
+      <p class="hint" id="rpStat">VPS tổng kết các lệnh đã đóng trong tuần từ lịch sử MT5: lãi/lỗ, tỉ lệ thắng, lệnh tốt và tệ nhất, giờ vào lệnh hay thua, lệnh theo hay ngược Kết quả XIKE, và lỗi hay mắc (không SL, vào lại ngay sau lệnh thua, tăng lot, gồng lỗ…).</p>
       <div id="rpText" class="rp-text" hidden></div>
       <h3 class="acct-sub">📸 Ảnh lệnh</h3>
       <label class="vchk"><input type="checkbox" id="shOn" checked> VPS tự chụp biểu đồ lúc vào lệnh và lúc đóng lệnh</label>
@@ -13179,12 +13124,12 @@ function renderSignals() {
     for (const lv of r.gann.levels) row(lv.t, lv.v);
   }
 }
-// Chữ Kết quả: giờ 18h–22h mà chỉ báo đã đủ (không vướng tin mạnh) thì ghi GIẢM LOT thay cho ĐỨNG NGOÀI
+// Chữ Kết quả: MUA / BÁN (MẠNH) hoặc ĐỨNG NGOÀI (Stoch RSI ngược chiều MACD, sắp có tin mạnh)
 function vdWord(v) {
   if (v.final === "BUY" || v.final === "SELL") return (v.final === "BUY" ? "MUA" : "BÁN") + (v.strong ? " MẠNH" : "");
-  return v.lean && v.blk && v.stand.length === 1 ? "GIẢM LOT" : "ĐỨNG NGOÀI";
+  return "ĐỨNG NGOÀI";
 }
-// Phần KẾT QUẢ ở đầu bảng Chỉ báo XIKE: MUA / BÁN / GIẢM LOT / ĐỨNG NGOÀI, lý do từng chỉ báo, gợi ý SL / TP
+// Phần KẾT QUẢ ở đầu bảng Chỉ báo XIKE: MUA / BÁN / ĐỨNG NGOÀI, lý do từng chỉ báo, gợi ý SL / TP
 // Sức mạnh xu hướng theo cột MACD: số %, thanh đo (vạch ở 40% và 70%) và 40 cột MACD gần nhất, cột vừa đóng tô đậm
 function powerBox(w, el) {
   const up = w.dir > 0, box = el("div", "vd-pow");
@@ -13316,7 +13261,7 @@ function verdictCard(v) {
   card.appendChild(el("div", "vd-act", vdWord(v)));
   card.appendChild(el("div", "vd-sub", "Xu hướng (MACD): " + (v.trend > 0 ? "tăng" : v.trend < 0 ? "giảm" : "chưa rõ") + (v.power ? " " + v.power.pct + "%" : "") + ("trix" in v ? (v.trix === v.trend ? " · TRIX cùng chiều" : " · TRIX ngược chiều") : "") +
     (v.stoch && v.stoch.c ? " · Stoch RSI " + SR_WORD[v.stoch.c] : "") +
-    (kind === "wait" && v.lean ? " · chỉ báo đã đủ (" + (v.lean === "BUY" ? "MUA" : "BÁN") + (v.strong ? " MẠNH" : "") + ")" + (vdWord(v) === "GIẢM LOT" ? ", giờ 18h–22h giảm lot" : ", đứng ngoài vì giờ 18h–22h / tin") : "")));
+    (kind === "wait" && v.lean ? " · chỉ báo đã đủ (" + (v.lean === "BUY" ? "MUA" : "BÁN") + (v.strong ? " MẠNH" : "") + ")" + ", đứng ngoài vì sắp có tin mạnh" : "")));
   if (v.stand.length) {
     const ul = el("ul", "vd-why");
     for (const t of v.stand) ul.appendChild(el("li", "", t));
@@ -13461,7 +13406,7 @@ function btResult(r) {
   box.appendChild(el("b", "bt-sub", "So sánh trên cùng dữ liệu"));
   box.appendChild(tb);
   if (best && !best.cur) box.appendChild(el("small", "bt-range", "★ = tổng lời cao nhất trong bảng (từ 20 lệnh trở lên). Chỉ là quá khứ, có thể do may: thử thêm khung khác trước khi đổi cách làm."));
-  box.appendChild(el("p", "vd-foot", "Cách tính: tính lại Kết quả trên từng nến đã đóng, như bảng trên (hướng theo MACD, Stoch RSI ngược chiều MACD thì đứng ngoài, giờ cấm). Kết quả vừa đổi sang MUA/BÁN thì vào lệnh ở giá mở nến sau, " +
+  box.appendChild(el("p", "vd-foot", "Cách tính: tính lại Kết quả trên từng nến đã đóng, như bảng trên (hướng theo MACD, Stoch RSI ngược chiều MACD thì đứng ngoài). Kết quả vừa đổi sang MUA/BÁN thì vào lệnh ở giá mở nến sau, " +
     "SL 1.5 ATR, TP " + r.rr + " lần quãng SL, mỗi lúc một lệnh, giữ tối đa 100 nến. Một nến chạm cả SL lẫn TP thì tính chạm SL. Đã trừ spread; chưa tính tin tức, phí qua đêm và SL / TP theo Gann Fan."));
   return box;
 }

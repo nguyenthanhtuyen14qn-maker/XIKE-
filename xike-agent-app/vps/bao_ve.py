@@ -6,11 +6,11 @@ Luật (mỗi mức đặt 0 = tắt luật đó):
   + lệnh đang mở và lệnh chờ nếu chạm SL + lệnh mới nếu chạm SL. Lỗ đã đóng chạm mức thì nghỉ hết ngày.
 - streak: thua đủ số lệnh liên tiếp trong ngày thì nghỉ hết ngày (lệnh lỗ rất nhỏ coi như hoà vốn, không tính).
 - risk_pct: một lệnh nếu chạm SL không được lỗ quá risk_pct % số dư.
-- block: không mở lệnh mới trong giờ cấm 18h–22h giờ VN.
+- (đã bỏ luật giờ cấm 18h–22h: khoá "block" trong tệp cũ được giữ nhưng không còn tác dụng)
 Lệnh mới bắt buộc có SL (đã có sẵn ở /order). Nới SL ra xa cũng bị kiểm tra như lệnh mới.
 
 Ngày giao dịch: từ 5h sáng giờ VN tới 5h sáng hôm sau (lúc thị trường vàng nghỉ cuối phiên).
-Siết luật thì có hiệu lực ngay. Nới luật (tắt, tăng %, tăng số lệnh, tắt giờ cấm) có hiệu lực ngay nếu hôm nay
+Siết luật thì có hiệu lực ngay. Nới luật (tắt, tăng %, tăng số lệnh) có hiệu lực ngay nếu hôm nay
 chưa thua lệnh nào và không có lệnh đang lỗ; nếu không thì phải chờ tới ngày giao dịch sau.
 Các hàm *_locked: người gọi phải đang giữ khoá MT5 (LOCK của server.py)."""
 import json
@@ -22,7 +22,6 @@ from datetime import datetime, timezone
 
 VN = 7 * 3600
 DAY_HOUR = 5                      # ngày giao dịch bắt đầu lúc 5h sáng giờ VN
-BLOCK_FROM, BLOCK_TO = 18, 22     # giờ cấm (giờ VN), giống app
 DEFAULT = {"on": True, "day_pct": 10.0, "streak": 3, "risk_pct": 5.0, "block": False}
 OLD_DEFAULT = {"day_pct": 5.0, "risk_pct": 2.0}   # mặc định của bản đầu: file cũ còn giữ thì đổi sang mặc định mới
 VER = 2
@@ -36,11 +35,6 @@ def day_bounds(now=None):
     start_vn = math.floor((vn - DAY_HOUR * 3600) / 86400) * 86400 + DAY_HOUR * 3600
     start = start_vn - VN
     return start, start + 86400
-
-
-def in_block(now=None):
-    h = time.gmtime((time.time() if now is None else now) + VN).tm_hour
-    return BLOCK_FROM <= h < BLOCK_TO
 
 
 def vn_text(ts):
@@ -282,7 +276,7 @@ class Guard:
             "risk_cap": None if risk_cap == math.inf else round(risk_cap, 2),
             "streak": streak, "losses": losses, "closed": len(done), "nosl": nosl,
             "calm": losses == 0 and not open_losing,
-            "block_now": in_block(now), "lock": lock if cfg["on"] else "",
+            "block_now": False, "lock": lock if cfg["on"] else "",
             "at": int(now),
         }
         out["why"] = self._why(out)
@@ -311,8 +305,6 @@ class Guard:
             return s["why"]
         if s["balance"] <= 0 or s["start_balance"] <= 0:
             return None                              # chưa đọc được số dư: để MT5 tự kiểm tra ký quỹ
-        if cfg["block"] and s["block_now"]:
-            return f"Đang giờ cấm {BLOCK_FROM}h–{BLOCK_TO}h (giờ VN): VPS không mở lệnh mới. (Tắt trong 🛡️ Bảo vệ tài khoản nếu muốn.)"
         info = info or self.mt5.symbol_info(sym)
         risk = -self._calc(sym, buy, vol, price, sl, info)
         if risk <= 0:

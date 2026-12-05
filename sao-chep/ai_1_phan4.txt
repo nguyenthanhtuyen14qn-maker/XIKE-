@@ -24,7 +24,7 @@ async function wrLoad() {
   if (bars.length &lt; 400) { B.short = true; return (wrBase = B); }
   B.bars = bars;
   B.atr = scAtr(bars);
-  B.dirs = btDirs(bars, sec, { block: false });   // giống thẻ Kết quả trên biểu đồ
+  B.dirs = btDirs(bars, sec, {});   // giống thẻ Kết quả trên biểu đồ
   B.from = bars[BT_WARM].t;
   B.to = bars[bars.length - 1].t;
   return (wrBase = B);
@@ -1551,7 +1551,6 @@ function alExtraRender() {
   const v = alCfg.verdict || {};
   $(&#x27;alVd&#x27;).checked = !!v.on;
   $(&#x27;alVdTf&#x27;).value = v.tf || &#x27;M15&#x27;;
-  $(&#x27;alVdBlock&#x27;).checked = v.block !== false;
   $(&#x27;alVdNews&#x27;).checked = v.news !== false;
   const vn = alCfg.verdict_now &amp;&amp; Object.values(alCfg.verdict_now)[0];
   const word = x =&gt; (x &gt; 0 ? &#x27;MUA&#x27; : x &lt; 0 ? &#x27;BÁN&#x27; : &#x27;ĐỨNG NGOÀI&#x27;);
@@ -1648,8 +1647,8 @@ function alExtraBind() {
   emBind();
   rpBind();
   if (!$(&#x27;alVd&#x27;)) return;
-  const vdBody = () =&gt; ({ verdict: { on: $(&#x27;alVd&#x27;).checked, tf: $(&#x27;alVdTf&#x27;).value, block: $(&#x27;alVdBlock&#x27;).checked, news: $(&#x27;alVdNews&#x27;).checked } });
-  for (const id of [&#x27;alVd&#x27;, &#x27;alVdTf&#x27;, &#x27;alVdBlock&#x27;, &#x27;alVdNews&#x27;]) {
+  const vdBody = () =&gt; ({ verdict: { on: $(&#x27;alVd&#x27;).checked, tf: $(&#x27;alVdTf&#x27;).value, block: false, news: $(&#x27;alVdNews&#x27;).checked } });
+  for (const id of [&#x27;alVd&#x27;, &#x27;alVdTf&#x27;, &#x27;alVdNews&#x27;]) {
     $(id).addEventListener(&#x27;change&#x27;, () =&gt; alPost(vdBody(), $(&#x27;alVd&#x27;).checked ? &#x27;Đã lưu: báo khi Kết quả XIKE khung &#x27; + $(&#x27;alVdTf&#x27;).value + &#x27; đổi sang MUA / BÁN.&#x27; : &#x27;Đã tắt báo Kết quả đổi chiều.&#x27;));
   }
   for (const id of [&#x27;alWk&#x27;, &#x27;alWkMin&#x27;, &#x27;alWkOrd&#x27;]) {
@@ -2185,7 +2184,7 @@ function gdStatHtml(s) {
   const ccy = esc(s.currency || &#x27;USD&#x27;), h = [];
   if (!s.cfg.on) h.push(&#x27;&lt;p&gt;Đang tắt: VPS không chặn lệnh theo luật.&lt;/p&gt;&#x27;);
   if (s.why) h.push(&#x27;&lt;div class=&quot;gd-lock&quot;&gt;🛑 &#x27; + esc(s.why) + &#x27;&lt;/div&gt;&#x27;);
-  else if (s.cfg.on &amp;&amp; s.cfg.block &amp;&amp; s.block_now) h.push(&#x27;&lt;div class=&quot;gd-lock&quot;&gt;🛑 Đang giờ cấm 18h–22h (giờ VN): VPS không mở lệnh mới.&lt;/div&gt;&#x27;);
+  else if (s.cfg.on &amp;&amp; s.cfg.block &amp;&amp; s.block_now) h.push(&#x27;&lt;div class=&quot;gd-lock&quot;&gt;🛑 VPS còn bật luật cũ chặn lệnh 18h–22h: chạy lại cai_dat.ps1 trên VPS (hoặc bấm Lưu luật bảo vệ) để bỏ.&lt;/div&gt;&#x27;);
   if (s.limit != null) {
     const L = s.limit, r = Math.max(0, -s.realized), w = Math.max(0, -s.worst);
     const rp = Math.min(100, r / L * 100), op = Math.max(0, Math.min(100, w / L * 100) - rp);
@@ -2201,7 +2200,7 @@ function gdStatHtml(s) {
   if (s.cfg.streak) h.push(&#x27;&lt;p&gt;Thua liên tiếp hôm nay: &lt;b&gt;&#x27; + s.streak + &#x27; / &#x27; + s.cfg.streak + &#x27;&lt;/b&gt; lệnh (đã đóng &#x27; + s.closed + &#x27; lệnh, thua &#x27; + s.losses + &#x27;)&lt;/p&gt;&#x27;);
   if (s.nosl &amp;&amp; s.nosl.length) h.push(&#x27;&lt;p class=&quot;gd-pend&quot;&gt;⚠️ Lệnh không có SL: #&#x27; + s.nosl.map(esc).join(&#x27;, #&#x27;) + &#x27;. Không tính được lỗ tối đa của lệnh này, nên đặt SL.&lt;/p&gt;&#x27;);
   if (s.pending &amp;&amp; s.pending.cfg) {
-    const nm = { on: v =&gt; (v ? &#x27;bật&#x27; : &#x27;tắt&#x27;) + &#x27; bảo vệ&#x27;, day_pct: v =&gt; &#x27;lỗ ngày &#x27; + (v || &#x27;không giới hạn&#x27;) + (v ? &#x27;%&#x27; : &#x27;&#x27;), risk_pct: v =&gt; &#x27;mỗi lệnh &#x27; + (v || &#x27;không giới hạn&#x27;) + (v ? &#x27;%&#x27; : &#x27;&#x27;), streak: v =&gt; &#x27;thua liên tiếp &#x27; + (v || &#x27;không giới hạn&#x27;), block: v =&gt; (v ? &#x27;chặn&#x27; : &#x27;bỏ chặn&#x27;) + &#x27; giờ cấm&#x27; };
+    const nm = { on: v =&gt; (v ? &#x27;bật&#x27; : &#x27;tắt&#x27;) + &#x27; bảo vệ&#x27;, day_pct: v =&gt; &#x27;lỗ ngày &#x27; + (v || &#x27;không giới hạn&#x27;) + (v ? &#x27;%&#x27; : &#x27;&#x27;), risk_pct: v =&gt; &#x27;mỗi lệnh &#x27; + (v || &#x27;không giới hạn&#x27;) + (v ? &#x27;%&#x27; : &#x27;&#x27;), streak: v =&gt; &#x27;thua liên tiếp &#x27; + (v || &#x27;không giới hạn&#x27;), block: v =&gt; (v ? &#x27;chặn&#x27; : &#x27;bỏ chặn&#x27;) + &#x27; lệnh 18h–22h&#x27; };
     const t = Object.keys(s.pending.cfg).map(k =&gt; (nm[k] ? nm[k](s.pending.cfg[k]) : k)).join(&#x27;, &#x27;);
     h.push(&#x27;&lt;p class=&quot;gd-pend&quot;&gt;⏳ Đã hẹn nới lỏng: &#x27; + esc(t) + &#x27;. Có hiệu lực từ &#x27; + gdT(s.pending.from) + &#x27; (giờ VN).&lt;/p&gt;&#x27;);
   }
@@ -2219,7 +2218,6 @@ function gdRender() {
     $(&#x27;gdDay&#x27;).value = String(want.day_pct);
     $(&#x27;gdRisk&#x27;).value = String(want.risk_pct);
     $(&#x27;gdStreak&#x27;).value = String(want.streak);
-    $(&#x27;gdBlock&#x27;).checked = !!want.block;
   }
   ordSummary();
 }
@@ -2232,7 +2230,7 @@ function gdOrdLine(risk, perLot) {
   if (!s || !s.cfg || !s.cfg.on || !vpsConn()) { put(&#x27;&#x27;); return; }
   const ccy = s.currency || &#x27;USD&#x27;;
   if (s.why) { put(&#x27;🛑 &#x27; + s.why, &#x27;err&#x27;); return; }
-  if (s.cfg.block &amp;&amp; s.block_now) { put(&#x27;🛑 Đang giờ cấm 18h–22h (giờ VN): VPS không mở lệnh mới.&#x27;, &#x27;err&#x27;); return; }
+  if (s.cfg.block &amp;&amp; s.block_now) { put(&#x27;🛑 VPS còn bật luật cũ chặn lệnh 18h–22h: chạy lại cai_dat.ps1 trên VPS để bỏ.&#x27;, &#x27;err&#x27;); return; }
   const cap = gdCap();
   if (cap == null) { put(&#x27;&#x27;); return; }
   if (risk &gt; 0 &amp;&amp; risk &gt; cap * 1.005 + 0.005) {
@@ -2250,7 +2248,7 @@ async function gdSave() {
   if (!c) { gdSay(&#x27;Chưa kết nối VPS.&#x27;, &#x27;err&#x27;); return; }
   if (gdBusy) return;
   const n = id =&gt; Number(String($(id).value || &#x27;&#x27;).trim().replace(&#x27;,&#x27;, &#x27;.&#x27;));
-  const body = { on: $(&#x27;gdOn&#x27;).checked, day_pct: n(&#x27;gdDay&#x27;), risk_pct: n(&#x27;gdRisk&#x27;), streak: n(&#x27;gdStreak&#x27;), block: $(&#x27;gdBlock&#x27;).checked };
+  const body = { on: $(&#x27;gdOn&#x27;).checked, day_pct: n(&#x27;gdDay&#x27;), risk_pct: n(&#x27;gdRisk&#x27;), streak: n(&#x27;gdStreak&#x27;), block: false };
   for (const k of [&#x27;day_pct&#x27;, &#x27;risk_pct&#x27;, &#x27;streak&#x27;]) if (!Number.isFinite(body[k]) || body[k] &lt; 0) { gdSay(&#x27;Nhập số cho các ô (0 = tắt mức đó).&#x27;, &#x27;err&#x27;); return; }
   gdBusy = true;
   if (!(await secCheck(&#x27;Đổi Bảo vệ tài khoản&#x27;, gdSay))) { gdBusy = false; return; }
@@ -2269,7 +2267,7 @@ async function gdSave() {
 }
 function gdBind() {
   if (!$(&#x27;gdBox&#x27;)) return;
-  for (const id of [&#x27;gdOn&#x27;, &#x27;gdDay&#x27;, &#x27;gdRisk&#x27;, &#x27;gdStreak&#x27;, &#x27;gdBlock&#x27;]) {
+  for (const id of [&#x27;gdOn&#x27;, &#x27;gdDay&#x27;, &#x27;gdRisk&#x27;, &#x27;gdStreak&#x27;]) {
     $(id).addEventListener(&#x27;input&#x27;, () =&gt; { gdDirty = true; });
     $(id).addEventListener(&#x27;change&#x27;, () =&gt; { gdDirty = true; });
   }
@@ -2390,7 +2388,6 @@ function start(st) {
   try { SKIN = localStorage.getItem(&#x27;xike-skin-v1&#x27;) === &#x27;classic&#x27; ? &#x27;classic&#x27; : &#x27;scifi&#x27;; } catch (err) { SKIN = &#x27;scifi&#x27;; }
   document.documentElement.classList.toggle(&#x27;scifi&#x27;, SKIN === &#x27;scifi&#x27;);
   try { xkColorMode(localStorage.getItem(&#x27;xike-color-v1&#x27;) === &#x27;red-up&#x27; ? &#x27;red-up&#x27; : &#x27;green-up&#x27;); } catch (err) { xkColorMode(&#x27;green-up&#x27;); }
-  blockPat = makeHatch();
   applyState(st || {});
   loadView();
   if (!st || !Array.isArray(st.drawings)) loadDrawings();
@@ -2403,7 +2400,6 @@ function start(st) {
   try { document.body.classList.toggle(&#x27;nodtb&#x27;, localStorage.getItem(DTB_KEY) === &#x27;1&#x27;); } catch (err) { /* bỏ qua */ }
   buildChips();
   buildTFButtons();
-  setOn(&#x27;bBlock&#x27;, S.showBlock);
   syncSigBtn();
   syncSettings();
   acctFill();

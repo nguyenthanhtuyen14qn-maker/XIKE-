@@ -593,11 +593,6 @@ def vn_text(ts):
     return d.strftime("%H:%M") + " " + days[d.weekday()] + " " + d.strftime("%d/%m")
 
 
-def in_block(ts):
-    """Giờ cấm vào lệnh 18h–22h giờ VN (giống luật trong app)."""
-    return BLOCK_FROM <= datetime.fromtimestamp(ts, VN).hour < BLOCK_TO
-
-
 def _dur(sec):
     m = int(sec // 60)
     return (str(m // 60) + " giờ " + str(m % 60) + " phút") if m >= 60 else (str(max(1, m)) + " phút")
@@ -605,7 +600,6 @@ def _dur(sec):
 
 # ===== Kết quả XIKE (MUA / BÁN / ĐỨNG NGOÀI): chép từ btDirs / xkVerdict của biểu đồ =====
 BT_WARM, BT_HOLD = 150, 100
-BLOCK_FROM, BLOCK_TO = 18, 22
 
 
 def atr14(bars):
@@ -620,7 +614,7 @@ def atr14(bars):
 
 
 def verdict_dirs(bars, detail_from=None):
-    """Hướng Kết quả trên từng nến đã đóng: 1 Mua, -1 Bán, 0 đứng ngoài (chưa tính giờ cấm, tin). Giống bảng Chỉ báo XIKE.
+    """Hướng Kết quả trên từng nến đã đóng: 1 Mua, -1 Bán, 0 đứng ngoài (chưa tính tin mạnh). Giống bảng Chỉ báo XIKE.
     Xu hướng chính theo MACD: trên đường tín hiệu là Mua, dưới là Bán. TRIX chỉ để xác nhận (ghi trong thông báo).
     Stoch RSI theo trạng thái sr_state (vượt 80 mua mạnh, rời 80 đang bán, xuống 20 bán mạnh, lên qua 50 đang mua):
     ngược chiều MACD thì đứng ngoài; ở vùng 80 / 20 cùng chiều MACD là MUA MẠNH / BÁN MẠNH (vẫn là 1 / -1, info["strong"]).
@@ -1395,10 +1389,8 @@ class Alerts:
             lean = dirs[idx]
             now = time.time()
             stand = ""
-            if lean and v.get("block", True) and in_block(now):
-                stand = "giờ cấm " + str(BLOCK_FROM) + "h–" + str(BLOCK_TO) + "h"
             news = self._news_hard(now) if lean and v.get("news", True) else None
-            if news and not stand:
+            if news:
                 stand = "tin mạnh " + (news_vi(news["title"]) or news["title"])
             d = info.get(idx) or {}
             if not lean and d.get("trend") and d.get("sst"):
@@ -1434,7 +1426,7 @@ class Alerts:
                 self._verdict_push(sym, tf, bars, idx, dirs, d, final, prev, tk, bool(strong))
 
     def verdict_for(self, sym, tf=None):
-        """Kết quả XIKE trên nến vừa đóng cho widget màn hình chính (cùng cách bảng Chỉ báo XIKE, kể cả giờ cấm và tin mạnh).
+        """Kết quả XIKE trên nến vừa đóng cho widget màn hình chính (cùng cách bảng Chỉ báo XIKE, kể cả tin mạnh).
         Mỗi nến chỉ tính một lần. Gọi khi KHÔNG giữ lock. Trả dict gọn hoặc None khi chưa đủ nến."""
         with self.cfg_lock:
             v = dict(self.cfg.get("verdict") or {})
@@ -1461,10 +1453,8 @@ class Alerts:
         lean, d = c[1], c[2]
         now = time.time()
         stand = ""
-        if lean and v.get("block", True) and in_block(now):
-            stand = "giờ cấm " + str(BLOCK_FROM) + "h–" + str(BLOCK_TO) + "h"
         news = self._news_hard(now) if lean and v.get("news", True) else None
-        if news and not stand:
+        if news:
             stand = "tin mạnh"
         if not lean and d.get("trend") and d.get("sst"):
             stand = "Stoch RSI ngược MACD"
@@ -1545,7 +1535,7 @@ class Alerts:
             xk = bao_cao.xike_at(m, self.lock, trades, off, tf, TF_SEC[tf], verdict_dirs, BT_WARM)
         except Exception:
             xk = {}                                      # thiếu nến: bỏ phần Kết quả XIKE, vẫn gửi báo cáo
-        title, text = bao_cao.build(trades, prev, float(a.balance), a.currency, cash, ws, to, xk, tf, (BLOCK_FROM, BLOCK_TO))
+        title, text = bao_cao.build(trades, prev, float(a.balance), a.currency, cash, ws, to, xk, tf)
         return title, text, len(trades)
 
     def report_send(self, manual=False):

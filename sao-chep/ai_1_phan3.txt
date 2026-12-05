@@ -1130,12 +1130,6 @@ function bindUI() {
     say(&#x27;Đã xóa toàn bộ hình vẽ.&#x27;);
     schedule();
   });
-  $(&#x27;bBlock&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; {
-    S.showBlock = !S.showBlock;
-    setOn(&#x27;bBlock&#x27;, S.showBlock);
-    legendKey = &#x27;&#x27;;
-    schedule();
-  });
   $(&#x27;bSet&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; {
     const panel = $(&#x27;settings&#x27;);
     panel.hidden = !panel.hidden;
@@ -1617,7 +1611,7 @@ function hstCalc(list) {
     all: hstAgg(), side: { BUY: hstAgg(), SELL: hstAgg() }, ses: HST_SES.map(hstAgg),
     hour: Array.from({ length: 24 }, hstAgg), dow: Array.from({ length: 7 }, hstAgg), day: new Map(),
     why: { tp: hstAgg(), sl: hstAgg(), hand: hstAgg(), so: hstAgg(), other: hstAgg() }, hasWhy: false,
-    sym: new Map(), block: hstAgg(), eq: [], gw: 0, gl: 0, best: null, worst: null,
+    sym: new Map(), eq: [], gw: 0, gl: 0, best: null, worst: null,
     runW: 0, runL: 0, runLAt: 0, holdW: [], holdL: [], fee: 0, hasFee: false, hasIn: false, dd: 0
   };
   let cum = 0, peak = 0, rw = 0, rl = 0;
@@ -1629,7 +1623,6 @@ function hstCalc(list) {
     HST_SES.forEach((s, k) =&gt; { if (s.has(hr)) hstAdd(R.ses[k], v); });
     hstAdd(R.hour[hr], v);
     hstAdd(R.dow[d.getDay()], v);
-    if (hr &gt;= BLOCK_FROM &amp;&amp; hr &lt; BLOCK_TO) hstAdd(R.block, v);
     const dc = hstLocal(x.out), key = dc.getFullYear() + &#x27;-&#x27; + hstP2(dc.getMonth() + 1) + &#x27;-&#x27; + hstP2(dc.getDate());
     if (!R.day.has(key)) R.day.set(key, hstAgg());
     hstAdd(R.day.get(key), v);
@@ -1674,7 +1667,6 @@ function hstNotes(R, c) {
   const m = v =&gt; (v &gt; 0 ? &#x27;+&#x27; : &#x27;&#x27;) + acctNum(v, c);
   const out = [];
   if (R.all.n &lt; 5) return [{ tone: &#x27;&#x27;, text: &#x27;Cần ít nhất 5 lệnh đã đóng để có nhận xét. Chọn khoảng dài hơn (30 ngày hoặc 3 tháng).&#x27; }];
-  if (R.block.n) out.push({ tone: R.block.net &lt; 0 ? &#x27;down&#x27; : &#x27;&#x27;, text: R.block.n + &#x27; lệnh vào trong giờ cấm &#x27; + BLOCK_FROM + &#x27;h–&#x27; + BLOCK_TO + &#x27;h, ròng &#x27; + m(R.block.net) + &#x27;, thắng &#x27; + hstPct(R.block.w, R.block.n) + &#x27;%.&#x27; });
   if (R.all.w &amp;&amp; R.all.l &amp;&amp; R.be !== null) {
     const wr = hstPct(R.all.w, R.all.n), be = Math.round(R.be * 100);
     out.push({ tone: wr &gt;= be ? &#x27;up&#x27; : &#x27;down&#x27;, text: &#x27;Lãi TB mỗi lệnh thắng &#x27; + m(R.avgW) + &#x27;, lỗ TB mỗi lệnh thua &#x27; + m(-R.avgL) +
@@ -2554,7 +2546,7 @@ function xkSetTf(id) {
    TRIX chỉ để xác nhận: cùng chiều MACD là tín hiệu mạnh hơn, ngược chiều thì chỉ ghi lưu ý (không đổi Kết quả).
    Stoch RSI K (srState): vượt lên 80 lực mua mạnh, từ trên 80 xuống dưới 80 đang bán, xuống dưới 20 lực bán mạnh,
    từ dưới 20 lên qua 50 đang mua. Cùng chiều MACD thì theo MACD (vùng 80 / 20 là MUA MẠNH / BÁN MẠNH); ngược chiều MACD thì ĐỨNG NGOÀI.
-   Sắp có tin mạnh thì ĐỨNG NGOÀI. Giờ 18h–22h (chỉ báo đã đủ) thì ghi GIẢM LOT.
+   Sắp có tin mạnh thì ĐỨNG NGOÀI.
    (Khung lớn để lọc: các hàm htfFor / xkHtfBars chỉ còn dùng cho dòng &quot;Cách cũ&quot; trong phần kiểm tra dữ liệu cũ.) */
 const HTF_OF = { M1: &#x27;M15&#x27;, M5: &#x27;H1&#x27;, M15: &#x27;H1&#x27;, M30: &#x27;H4&#x27;, H1: &#x27;H4&#x27;, H4: &#x27;D1&#x27; };
 // Khung lớn để lọc do người dùng chọn cho từng khung: &#x27;auto&#x27; (theo bảng trên), một khung lớn hơn, hoặc &#x27;off&#x27; (tắt)
@@ -2634,8 +2626,6 @@ function xkVerdict(bars, gann) {
   const lean = blockSr ? &#x27;&#x27; : trend &gt; 0 ? &#x27;BUY&#x27; : trend &lt; 0 ? &#x27;SELL&#x27; : &#x27;&#x27;;
   const stand = [];
   const vnNow = Math.floor(Date.now() / 1000);
-  const blk = inBlock(vnNow);
-  if (blk) stand.push(&#x27;Đang giờ &#x27; + BLOCK_FROM + &#x27;h–&#x27; + BLOCK_TO + &#x27;h (giờ VN): giảm lot theo luật của bạn.&#x27;);
   let nh = &#x27;&#x27;;
   try { nh = xkNewsHard(); } catch (err) { nh = &#x27;&#x27;; }
   if (nh) stand.push(nh);
@@ -2676,11 +2666,11 @@ function xkVerdict(bars, gann) {
     plan = { bias: lean, entry: r2(px), sl: r2(sl), tp: r2(tp), rr: (Math.abs(tp - px) / Math.abs(px - sl)).toFixed(1), src };
   }
   const stoch = Number.isFinite(k) ? { k, c: sk, run: srun, ks: Array.from(sr.k.slice(Math.max(0, i - 39), i + 1)) } : null;
-  return { tf: S.tf, at: fmtTs(bars[i].t, &#x27;dhm&#x27;), final, lean, strong, trend, trix: t, k, power, stoch, up, dn, n: votes.length, votes, stand, notes, plan, blk };
+  return { tf: S.tf, at: fmtTs(bars[i].t, &#x27;dhm&#x27;), final, lean, strong, trend, trix: t, k, power, stoch, up, dn, n: votes.length, votes, stand, notes, plan };
 }
 /* ===== 🧪 Kiểm tra Kết quả MUA/BÁN trên dữ liệu cũ =====
    Tính lại Kết quả trên từng nến đã đóng trong quá khứ, cùng cách với bảng Chỉ báo XIKE:
-   hướng theo MACD, Stoch RSI (vượt 80, rời 80, xuống 20, lên qua 50) ngược chiều MACD thì đứng ngoài, giờ cấm.
+   hướng theo MACD, Stoch RSI (vượt 80, rời 80, xuống 20, lên qua 50) ngược chiều MACD thì đứng ngoài.
    Kết quả vừa đổi sang MUA/BÁN thì vào lệnh ở giá mở nến kế tiếp, SL 1.5 ATR, TP 1.5 lần quãng SL (như gợi ý theo ATR).
    Mỗi lúc chỉ một lệnh. Một nến chạm cả SL lẫn TP thì tính chạm SL (thận trọng). Có trừ spread.
    Chưa tính tin tức và SL/TP theo Gann Fan (quá khứ không có lịch tin đầy đủ). */
@@ -2743,7 +2733,6 @@ function btDirs(bars, sec, o, hbars, hsec) {
     else if (mode === &#x27;zone&#x27;) lean = trend &amp;&amp; hot === -trend ? 0 : trend;          // bản trước: chỉ vùng 80 / 20
     else if (mode === &#x27;ob&#x27;) lean = trend &amp;&amp; hot === trend ? 0 : trend;            // cách cũ hơn: chặn quá mua / quá bán
     else lean = trend &amp;&amp; sd === -trend ? 0 : trend;                                // &#x27;&#x27; và &#x27;both&#x27;
-    if (lean &amp;&amp; o.block &amp;&amp; inBlock(bars[i].t + sec)) lean = 0;
     dirs[i] = lean;
   }
   return dirs;
@@ -2810,7 +2799,7 @@ async function xkBacktest() {
     const r = btTrades(bars, dirs, atr, o);
     return Object.assign(btStats(r.trades), { trades: r.trades, open: r.open });
   };
-  const base = { rr: 1.5, block: true, mode: &#x27;&#x27;, spread };
+  const base = { rr: 1.5, mode: &#x27;&#x27;, spread };
   const v = x =&gt; Object.assign({}, base, x);
   const main = run(base);
   const vars = [{ name: &#x27;Như Kết quả hiện tại&#x27;, s: main, cur: true }];
@@ -2821,7 +2810,6 @@ async function xkBacktest() {
   vars.push({ name: &#x27;Bỏ Stoch RSI (chỉ MACD)&#x27;, s: run(v({ mode: &#x27;trend&#x27; })) });
   vars.push({ name: &#x27;Cần TRIX cùng chiều MACD&#x27;, s: run(v({ mode: &#x27;both&#x27; })) });
   vars.push({ name: &#x27;Cách cũ: thêm EMA 34/80&#x27; + (hOld ? &#x27;, khung &#x27; + hOld.id : &#x27;&#x27;), s: run(v({ mode: &#x27;old&#x27; })) });
-  vars.push({ name: &#x27;Bỏ giờ cấm 18h–22h&#x27;, s: run(v({ block: false })) });
   vars.push({ name: &#x27;TP bằng SL (1 : 1)&#x27;, s: run(v({ rr: 1 })) });
   vars.push({ name: &#x27;TP gấp đôi SL (1 : 2)&#x27;, s: run(v({ rr: 2 })) });
   const from = bars[BT_WARM].t, to = bars[bars.length - 1].t;

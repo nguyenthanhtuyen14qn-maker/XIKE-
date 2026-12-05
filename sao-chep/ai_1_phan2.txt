@@ -118,7 +118,6 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #legend .lg .sym { font-weight: 600; }
 #legend .lg .src { color: var(--muted); }
 #legend .plg { position: absolute; left: 0; right: 0; }
-#legend .blk { color: var(--bad); }
 #legend .sw { display: none; }
 #legend [data-uid] { pointer-events: auto; cursor: pointer; }
 /* Nút thu gọn / mở thông số chỉ báo, kiểu TradingView */
@@ -311,7 +310,6 @@ html.scifi #plot::after { content: &quot;&quot;; position: absolute; inset: 2px;
     &lt;button type=&quot;button&quot; id=&quot;bLegend&quot; aria-pressed=&quot;true&quot; title=&quot;Ẩn/hiện thông số chỉ báo trên biểu đồ&quot;&gt;Thông số&lt;/button&gt;
     &lt;button type=&quot;button&quot; id=&quot;bAuto&quot; title=&quot;Trở lại tự co giãn thang giá&quot; hidden&gt;↕ Tự động&lt;/button&gt;
     &lt;span class=&quot;sep&quot;&gt;&lt;/span&gt;
-    &lt;button type=&quot;button&quot; id=&quot;bBlock&quot; class=&quot;on&quot; aria-pressed=&quot;true&quot;&gt;Giờ cấm&lt;/button&gt;
     &lt;button type=&quot;button&quot; id=&quot;bAI&quot; title=&quot;AI phân tích dữ liệu nến đang xem&quot;&gt;🤖 AI&lt;/button&gt;
     &lt;button type=&quot;button&quot; id=&quot;bOrd&quot; aria-pressed=&quot;false&quot;&gt;Đặt lệnh&lt;/button&gt;
     &lt;button type=&quot;button&quot; id=&quot;bSet&quot; aria-pressed=&quot;false&quot;&gt;Cài đặt&lt;/button&gt;
@@ -416,18 +414,16 @@ const PERIODS = [60, 300, 900, 1800, 3600, 7200, 14400, 86400, 604800, 2592000];
 const FAN_RATIOS = [8, 4, 3, 2, 1, 0.5, 1 / 3, 0.25, 0.125];
 const FAN_LABELS = [&#x27;8x1&#x27;, &#x27;4x1&#x27;, &#x27;3x1&#x27;, &#x27;2x1&#x27;, &#x27;1x1&#x27;, &#x27;1x2&#x27;, &#x27;1x3&#x27;, &#x27;1x4&#x27;, &#x27;1x8&#x27;];
 const SQ9_DEG = [45, 90, 180, 270, 360];
-const BLOCK_FROM = 18, BLOCK_TO = 22;   // khung cấm vào lệnh, giờ VN (luật trong app)
-const VN_SHIFT = 7 * 3600;
 const MAX_INDS = 20;
 const PAL = {
   blue: &#x27;#2962ff&#x27;, amber: &#x27;#ff9800&#x27;, violet: &#x27;#7e57c2&#x27;, cyan: &#x27;#00bcd4&#x27;, gold: &#x27;#fdd835&#x27;,
   green: &#x27;#089981&#x27;, red: &#x27;#f23645&#x27;, orange: &#x27;#ff6d00&#x27;, slate: &#x27;#787b86&#x27;
 };
-const STATE_KEYS = [&#x27;tf&#x27;, &#x27;showBlock&#x27;, &#x27;tz&#x27;, &#x27;drawings&#x27;];
+const STATE_KEYS = [&#x27;tf&#x27;, &#x27;tz&#x27;, &#x27;drawings&#x27;];
 
 const S = {
   tf: &#x27;M15&#x27;, anchor: 0, barW: 8, mode: &#x27;pan&#x27;, pendingFan: null, drawings: [], cross: null, pendingDraw: [], tool: &#x27;tl&#x27;,
-  showBlock: true, tz: 7, inds: []
+  tz: 7, inds: []
 };
 let BASE = [], baseSec = 60, baseName = &#x27;&#x27;, hasData = false, cache = {}, dataGen = 0, UID = 0;
 let baseGen = 0;   // tăng mỗi lần nạp cả bộ nến mới (đổi khung, tải lại), không tăng theo tick
@@ -475,10 +471,6 @@ function fmtTs(t, mode) {
   return dm + &#x27;/&#x27; + d.getUTCFullYear() + &#x27; &#x27; + hm;
 }
 
-function inBlock(t) {
-  const h = Math.floor(((t + VN_SHIFT) % 86400) / 3600);
-  return h &gt;= BLOCK_FROM &amp;&amp; h &lt; BLOCK_TO;
-}
 
 function aggregate(base, sec) {
   const out = [];
@@ -1330,7 +1322,6 @@ function snapshotState() {
 function applyState(st) {
   if (!st || typeof st !== &#x27;object&#x27;) return;
   if (TFS.some(t =&gt; t.id === st.tf)) S.tf = st.tf;
-  if (typeof st.showBlock === &#x27;boolean&#x27;) S.showBlock = st.showBlock;
   S.tz = clampInt(st.tz, -12, 14, S.tz);
   if (Array.isArray(st.drawings)) S.drawings = st.drawings;
   if (Array.isArray(st.inds)) S.inds = sanitizeInds(st.inds);
@@ -1432,7 +1423,7 @@ function iconBtn(name, label) {
   return bt;
 }
 
-let cv = null, cx = null, wrapEl = null, statusEl = null, DPR = 1, raf = 0, blockPat = null;
+let cv = null, cx = null, wrapEl = null, statusEl = null, DPR = 1, raf = 0;
 let libGroup = &#x27;all&#x27;, libQuery = &#x27;&#x27;, editUid = null, legendKey = &#x27;&#x27;, indsVer = 0;
 let legendBot = 0;        // mép dưới phần chú thích góc trái trên (toạ độ CSS của biểu đồ), để nhãn lệnh không nằm dưới nó
 
@@ -1809,24 +1800,6 @@ function readTokens() {
   FONT.ui = g(&#x27;--f-ui&#x27;) || FONT.ui;
 }
 
-function makeHatch() {
-  try {
-    const c = document.createElement(&#x27;canvas&#x27;);
-    c.width = 8; c.height = 8;
-    const g = c.getContext(&#x27;2d&#x27;);
-    g.strokeStyle = &#x27;rgba(239,100,113,0.24)&#x27;;
-    g.lineWidth = 2;
-    g.beginPath();
-    g.moveTo(0, 8); g.lineTo(8, 0);
-    g.moveTo(-2, 2); g.lineTo(2, -2);
-    g.moveTo(6, 10); g.lineTo(10, 6);
-    g.stroke();
-    return cx.createPattern(c, &#x27;repeat&#x27;);
-  } catch (err) {
-    return null;
-  }
-}
-
 // Nút ↕ Tự động chỉ hiện khi đã kéo thang giá bằng tay
 function syncAutoBtn() {
   const b = $(&#x27;bAuto&#x27;);
@@ -1955,16 +1928,6 @@ function render() {
     leftEdge = t.x - t.w / 2;
   }
 
-  // Giờ cấm: cột chéo đỏ phủ cả vùng giá lẫn vùng chỉ báo
-  cx.save();
-  cx.beginPath(); cx.rect(0, 0, L.plotW, L.totalH); cx.clip();
-  if (S.showBlock &amp;&amp; blockPat) {
-    cx.fillStyle = blockPat;
-    for (let i = iL; i &lt;= iR; i++) {
-      if (inBlock(bars[i].t)) cx.fillRect(xOf(i) - S.barW / 2, 0, S.barW, L.totalH);
-    }
-  }
-  cx.restore();
 
   // Vùng giá: khối lượng, dải tô, nến, đường, mức, hình vẽ, giá cuối, con trỏ
   // Đang phóng to một ô chỉ báo: bỏ hẳn vùng giá (cả vùng chạm nhãn SL / TP)
@@ -2262,7 +2225,7 @@ function updateLegend(li) {
     if (legendKey !== &#x27;empty&#x27;) { box.textContent = &#x27;&#x27;; legendKey = &#x27;empty&#x27;; }
     return;
   }
-  const key = [li, S.tf, dataGen, indsVer, S.showBlock, S.tz, VIEW.ohlc, VIEW.inds, LAY.mainH, LAY.paneH, MAXP ? MAXP.id : &#x27;&#x27;].join(&#x27;|&#x27;);
+  const key = [li, S.tf, dataGen, indsVer, S.tz, VIEW.ohlc, VIEW.inds, LAY.mainH, LAY.paneH, MAXP ? MAXP.id : &#x27;&#x27;].join(&#x27;|&#x27;);
   if (key === legendKey) return;
   legendKey = key;
   const b = series(S.tf).bars[li];
@@ -2273,7 +2236,7 @@ function updateLegend(li) {
   const bars0 = series(S.tf).bars, pb = bars0[li &gt; 0 ? li - 1 : li];
   const dch = b.c - pb.c, dpc = pb.c ? dch / pb.c * 100 : 0;
   if (VIEW.inds &amp;&amp; !LAY.hideMain) parts.push(&#x27;&lt;div class=&quot;lg&quot;&gt;&lt;span class=&quot;sym&quot;&gt;XAUUSD · &#x27; + tfLabel(S.tf) + &#x27;&lt;/span&gt;&lt;span class=&quot;src&quot;&gt;· &#x27; + src + &#x27;&lt;/span&gt;&#x27; +
-    (S.showBlock &amp;&amp; inBlock(b.t) ? &#x27; &lt;span class=&quot;blk&quot;&gt;Giờ cấm 18–22h VN&lt;/span&gt;&#x27; : &#x27;&#x27;) + &#x27;&lt;/div&gt;&#x27;);
+    &#x27;&lt;/div&gt;&#x27;);
   if (VIEW.ohlc &amp;&amp; VIEW.inds &amp;&amp; !LAY.hideMain) parts.push(&#x27;&lt;div class=&quot;lg&quot; style=&quot;color:&#x27; + cc + &#x27;&quot;&gt;&lt;span class=&quot;k&quot;&gt;O&lt;/span&gt;&#x27; + b.o.toFixed(2) +
     &#x27; &lt;span class=&quot;k&quot;&gt;H&lt;/span&gt;&#x27; + b.h.toFixed(2) + &#x27; &lt;span class=&quot;k&quot;&gt;L&lt;/span&gt;&#x27; + b.l.toFixed(2) +
     &#x27; &lt;span class=&quot;k&quot;&gt;C&lt;/span&gt;&#x27; + b.c.toFixed(2) + &#x27; &#x27; + (dch &gt;= 0 ? &#x27;+&#x27; : &#x27;&#x27;) + dch.toFixed(2) +

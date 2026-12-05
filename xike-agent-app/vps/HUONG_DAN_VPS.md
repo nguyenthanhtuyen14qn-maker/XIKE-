@@ -160,7 +160,6 @@ Chỉnh trong app: 💼 Vị thế → 🛡️ **Bảo vệ tài khoản** (ho�
   Vì vậy dù mọi lệnh cùng chạm SL, tổng lỗ cũng không vượt 10%. Lệnh làm vượt mức bị từ chối, kèm lot tối đa còn vào được.
 - **Rủi ro mỗi lệnh tối đa 5%** số dư (lệnh nếu chạm SL).
 - **Thua 3 lệnh liên tiếp** trong ngày thì nghỉ hết ngày. Lệnh lỗ rất nhỏ (dưới 0.1% số dư) coi như hoà vốn, không tính.
-- Tuỳ chọn: **không mở lệnh mới trong giờ cấm 18h–22h** giờ VN (mặc định tắt).
 
 Cách VPS áp dụng luật:
 - **Ngày giao dịch** tính từ 5h sáng tới 5h sáng hôm sau (giờ VN). Lỗ đã đóng chạm mức ngày (10%), hoặc thua đủ số lệnh liên tiếp, thì VPS không nhận lệnh mới tới 5h sáng hôm sau và báo về điện thoại. Lỗ đã đóng quá 70% mức ngày thì VPS báo trước một lần.
@@ -238,7 +237,6 @@ EMA 34/80 và khung lớn không tính vào Kết quả. Phần 🧪 Kiểm tra 
 
 **Báo về điện thoại:** mặc định tắt. Bật trong ⚙️ Cài đặt → 🔔 Cảnh báo → 🧭 **Kết quả XIKE đổi chiều**. Chọn được:
 - khung nến (M5 tới H4);
-- có tính giờ cấm 18h–22h không;
 - có tính tin mạnh không.
 
 Mỗi khi nến của khung đã chọn đóng mà Kết quả vừa đổi sang MUA hoặc BÁN, VPS báo kèm:
@@ -247,7 +245,7 @@ Mỗi khi nến của khung đã chọn đóng mà Kết quả vừa đổi sang
 - SL / TP gợi ý: SL 1.5 ATR, TP gấp 1.5 lần quãng SL;
 - tỉ lệ thắng theo thống kê trên khoảng 1000 nến gần nhất.
 
-Nếu bật hai tuỳ chọn trên thì không báo trong giờ cấm, và không báo từ 30 phút trước tới 15 phút sau tin mạnh. Mỗi đợt MACD cùng một phía báo tối đa **hai lần**: một lần khi Kết quả đổi sang MUA / BÁN, một lần khi Stoch RSI vừa vượt 80 / xuống 20 cùng chiều thành **MUA MẠNH / BÁN MẠNH** (nếu hai việc xảy ra cùng nến thì chỉ một tin "Kết quả đổi sang MUA MẠNH"). K ra vào vùng nhiều lần trong cùng đợt thì không báo lại. Đợt mới bắt đầu lúc Stoch RSI đang ngược chiều thì báo khi Stoch RSI quay sang cùng chiều. Kết quả đổi về ĐỨNG NGOÀI thì không báo. Chỉ là gợi ý: tự kiểm tra trước khi vào lệnh.
+Nếu bật tuỳ chọn tin mạnh thì không báo từ 30 phút trước tới 15 phút sau tin mạnh (Kết quả là ĐỨNG NGOÀI). Không còn luật giờ cấm 18h–22h. Mỗi đợt MACD cùng một phía báo tối đa **hai lần**: một lần khi Kết quả đổi sang MUA / BÁN, một lần khi Stoch RSI vừa vượt 80 / xuống 20 cùng chiều thành **MUA MẠNH / BÁN MẠNH** (nếu hai việc xảy ra cùng nến thì chỉ một tin "Kết quả đổi sang MUA MẠNH"). K ra vào vùng nhiều lần trong cùng đợt thì không báo lại. Đợt mới bắt đầu lúc Stoch RSI đang ngược chiều thì báo khi Stoch RSI quay sang cùng chiều. Kết quả đổi về ĐỨNG NGOÀI thì không báo. Chỉ là gợi ý: tự kiểm tra trước khi vào lệnh.
 
 ## ⏰ Cuối tuần: nhắc hoặc tự đóng lệnh
 Vàng nghỉ từ khoảng **5h sáng thứ Bảy** tới **6h sáng thứ Hai** (giờ VN; mùa hè ở Mỹ sớm hơn 1 giờ). Chỉnh trong ⚙️ Cài đặt → 🔔 Cảnh báo → ⏰ **cuối tuần**:
@@ -278,7 +276,7 @@ Báo cáo lấy từ lịch sử lệnh thật trên MT5 (tuần tính từ 0:00
 - Lệnh tốt nhất và tệ nhất.
 - Theo giờ vào lệnh (phiên Á, Âu, Mỹ, đêm khuya): phiên nào hay thua nhất, ngày tệ nhất.
 - Lệnh vào cùng chiều / ngược chiều / lúc đứng ngoài **Kết quả XIKE** (khung của mục 🧭).
-- **Lỗi hay mắc**: vào lệnh không có SL, vào giờ cấm 18h–22h, vào lại trong 15 phút sau lệnh thua, tăng lot sau lệnh thua, giữ lệnh thua lâu hơn lệnh thắng (gồng lỗ), lãi trung bình nhỏ hơn lỗ trung bình, ngày vào từ 10 lệnh, vào ngược Kết quả XIKE mà lỗ, thua liên tiếp, bị sàn cắt lệnh. Kèm 3 việc nên làm tuần tới.
+- **Lỗi hay mắc**: vào lệnh không có SL, vào lại trong 15 phút sau lệnh thua, tăng lot sau lệnh thua, giữ lệnh thua lâu hơn lệnh thắng (gồng lỗ), lãi trung bình nhỏ hơn lỗ trung bình, ngày vào từ 10 lệnh, vào ngược Kết quả XIKE mà lỗ, thua liên tiếp, bị sàn cắt lệnh. Kèm 3 việc nên làm tuần tới.
 
 VPS tắt đúng giờ gửi thì gửi bù khi chạy lại (trong tuần đó).
 
