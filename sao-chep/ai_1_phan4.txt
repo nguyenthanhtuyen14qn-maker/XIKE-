@@ -1,86 +1,3 @@
-function aiClick() {
-  const snap = aiSnapshot();
-  if (snap.error) { say(snap.error); return; }
-  if (window.parent === window) { say(&#x27;Nút AI chỉ chạy trong app.&#x27;); return; }
-  window.parent.postMessage(Object.assign({ type: &#x27;xk-analyze&#x27; }, snap), &#x27;*&#x27;);
-  say(&#x27;AI đang phân tích dữ liệu &#x27; + snap.tf + &#x27;… Giữ tab Biểu đồ để AI vẽ lên biểu đồ.&#x27;);
-}
-
-/* ===== Đăng nhập MT5 qua VPS (POST /login, POST /logout). Mật khẩu chỉ gửi đi, không lưu. ===== */
-const MT_KEY = &#x27;xau-chart-mt5-login-v1&#x27;;   // chỉ lưu số tài khoản và server
-let mtHold = 0;   // giữ thông báo đăng nhập vừa xong, không để lần làm mới ghi đè ngay
-function mtSay(text, kind, hold) {
-  if (hold) mtHold = Date.now() + 15000;
-  const el = $(&#x27;mtMsg&#x27;);
-  el.textContent = text;
-  el.className = &#x27;note login-msg&#x27; + (kind ? &#x27; &#x27; + kind : &#x27;&#x27;);
-}
-function mtFill() {
-  let v = {};
-  try { v = JSON.parse(localStorage.getItem(MT_KEY) || &#x27;null&#x27;) || {}; } catch (err) { v = {}; }
-  $(&#x27;mtLogin&#x27;).value = v.login || &#x27;&#x27;;
-  $(&#x27;mtServer&#x27;).value = v.server || &#x27;&#x27;;
-}
-function mtShowState(h) {
-  if (!h || Date.now() &lt; mtHold) return;
-  if (h.login) mtSay(&#x27;Đang đăng nhập TK &#x27; + h.login + (h.server ? &#x27; · &#x27; + h.server : &#x27;&#x27;) + &#x27;.&#x27;, &#x27;ok&#x27;);
-  else mtSay(&#x27;MT5 trên VPS chưa đăng nhập tài khoản nào.&#x27;, &#x27;&#x27;);
-}
-function mtVps() {
-  const cfg = acctStored();
-  const base = acctBase(cfg.url), token = String(cfg.token || &#x27;&#x27;);
-  return base &amp;&amp; token ? { base, token } : null;
-}
-async function mtLoginClick() {
-  const vps = mtVps();
-  if (!vps) { mtSay(&#x27;Lưu địa chỉ VPS và token ở trên trước.&#x27;, &#x27;err&#x27;); return; }
-  const login = $(&#x27;mtLogin&#x27;).value.trim(), pass = $(&#x27;mtPass&#x27;).value, server = $(&#x27;mtServer&#x27;).value.trim();
-  if (!/^\d{3,15}$/.test(login)) { mtSay(&#x27;Số tài khoản chỉ gồm chữ số.&#x27;, &#x27;err&#x27;); return; }
-  if (!pass) { mtSay(&#x27;Nhập mật khẩu.&#x27;, &#x27;err&#x27;); return; }
-  if (!server) { mtSay(&#x27;Nhập tên server (xem trong MT5: Tệp → Mở tài khoản, hoặc email của broker).&#x27;, &#x27;err&#x27;); return; }
-  try { localStorage.setItem(MT_KEY, JSON.stringify({ login, server })); } catch (err) { /* không lưu được */ }
-  const bt = $(&#x27;mtLoginBtn&#x27;);
-  bt.disabled = true;
-  bt.textContent = &#x27;Đang đăng nhập...&#x27;;
-  mtSay(&#x27;Đang đăng nhập &#x27; + login + &#x27; @ &#x27; + server + &#x27;...&#x27;, &#x27;&#x27;);
-  try {
-    const d = await ordPost(vps.base, vps.token, &#x27;/login&#x27;, { login, password: pass, server });
-    mtSay(&#x27;Đã đăng nhập TK &#x27; + d.login + (d.name ? &#x27; (&#x27; + d.name + &#x27;)&#x27; : &#x27;&#x27;) + &#x27; · &#x27; + d.server + &#x27; · số dư &#x27; + acctNum(d.balance, d.currency) +
-      (d.algo_trading === false ? &#x27; — Lưu ý: MT5 đang tắt Algo Trading, chưa đặt lệnh được.&#x27; : &#x27;&#x27;), &#x27;ok&#x27;, true);
-  } catch (err) {
-    mtSay(String(err.message || &#x27;Lỗi không rõ.&#x27;).replace(/Lệnh CÓ THỂ đã (khớp|tới VPS): xem lại Lệnh đang mở trước khi đặt lại\./, &#x27;Thử lại sau.&#x27;), &#x27;err&#x27;, true);
-  } finally {
-    $(&#x27;mtPass&#x27;).value = &#x27;&#x27;;
-    bt.disabled = false;
-    bt.textContent = &#x27;Đăng nhập MT5&#x27;;
-    acctRefresh();
-  }
-}
-let mtOutArm = 0;
-async function mtLogoutClick() {
-  const vps = mtVps();
-  if (!vps) { mtSay(&#x27;Lưu địa chỉ VPS và token ở trên trước.&#x27;, &#x27;err&#x27;); return; }
-  const bt = $(&#x27;mtLogoutBtn&#x27;);
-  if (!mtOutArm) {
-    bt.textContent = &#x27;Xác nhận ngắt&#x27;;
-    mtOutArm = setTimeout(() =&gt; { mtOutArm = 0; bt.textContent = &#x27;Ngắt MT5&#x27;; }, 6000);
-    return;
-  }
-  clearTimeout(mtOutArm);
-  mtOutArm = 0;
-  bt.textContent = &#x27;Ngắt MT5&#x27;;
-  if (!(await secCheck(&#x27;Ngắt MT5 trên VPS&#x27;, (t, k) =&gt; mtSay(t, k, true)))) return;
-  try { await ordPost(vps.base, vps.token, &#x27;/logout&#x27;, {}); mtSay(&#x27;Đã ngắt MT5 trên VPS.&#x27;, &#x27;&#x27;, true); }
-  catch (err) { mtSay(err.message || &#x27;Lỗi không rõ.&#x27;, &#x27;err&#x27;, true); }
-  acctRefresh();
-}
-
-/* ===== Đặt lệnh MT5 qua VPS (POST /order, POST /close) =====
-   Chốt an toàn: tắt sẵn, bắt buộc SL, giới hạn lot, xác nhận hai lần, không tự gửi lại khi lỗi mạng. */
-const ORD_KEY = &#x27;xau-chart-order-v1&#x27;;      // mã, lot, lot tối đa, ghi chú (không lưu SL/TP, không lưu trạng thái bật)
-const ORD_ARM_MS = 6000;
-let ordArm = null, ordArmTimer = 0, ordBusy = false;
-
 function ordLoad() {
   let v = {};
   try { v = JSON.parse(localStorage.getItem(ORD_KEY) || &#x27;null&#x27;) || {}; } catch (err) { v = {}; }
@@ -468,6 +385,237 @@ async function lockCheck(reason, force) {
 }
 // 🔒 Khoá app hoặc khoá lệnh đang bật: đổi cài đặt quan trọng phải quét vân tay.
 // Máy chưa cài khoá màn hình / APK chưa có vân tay thì không chặn (không có gì để quét).
+/* ===== 💾 Sao lưu cài đặt VPS trong app: đổi sang VPS mới thì khôi phục lại =====
+   Bản sao lưu cất trong máy, mã hoá AES-GCM bằng khoá không xuất ra được (IndexedDB). App không hiện khoá Gemini / mật khẩu Gmail. */
+const BK_KEY = &#x27;xike-vpsbk-v1&#x27;;                 // {list: [{vps_id, at, sum, iv, ct | plain}], skip: {vps_id: 1}, gpend: {vps_id, from, at}}
+const BK_DAY = 24 * 3600e3;
+let bkInfo = null, bkInfoFor = &#x27;&#x27;, bkInfoAt = 0, bkBusy = false;
+function bkSay(t, kind) {
+  const el = $(&#x27;bkMsg&#x27;);
+  if (!el) return;
+  el.hidden = !t;
+  el.textContent = t || &#x27;&#x27;;
+  el.className = &#x27;note &#x27; + (kind || &#x27;info&#x27;);
+}
+function bkStore() {
+  try { const v = JSON.parse(localStorage.getItem(BK_KEY) || &#x27;{}&#x27;); return v &amp;&amp; typeof v === &#x27;object&#x27; ? v : {}; } catch (err) { return {}; }
+}
+function bkPut(st) {
+  try { localStorage.setItem(BK_KEY, JSON.stringify(st)); return true; } catch (err) { return false; }
+}
+function bkWho(c) { return c ? c.base + &#x27;|&#x27; + c.token : &#x27;&#x27;; }
+function bkHost(base) { try { return new URL(base).host; } catch (err) { return &#x27;&#x27;; } }
+function bkB64(u8) { let s = &#x27;&#x27;; for (let i = 0; i &lt; u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+function bkUnb64(s) { return Uint8Array.from(atob(s), ch =&gt; ch.charCodeAt(0)); }
+function bkIdb() {
+  return new Promise((res, rej) =&gt; {
+    const r = indexedDB.open(&#x27;xike-sec&#x27;, 1);
+    r.onupgradeneeded = () =&gt; r.result.createObjectStore(&#x27;k&#x27;);
+    r.onsuccess = () =&gt; res(r.result);
+    r.onerror = () =&gt; rej(r.error || new Error(&#x27;IndexedDB&#x27;));
+  });
+}
+async function bkKey(create) {
+  if (!(window.crypto &amp;&amp; crypto.subtle &amp;&amp; window.indexedDB)) throw new Error(&#x27;Máy không hỗ trợ mã hoá&#x27;);
+  const db = await bkIdb();
+  try {
+    let k = await new Promise((res, rej) =&gt; { const q = db.transaction(&#x27;k&#x27;).objectStore(&#x27;k&#x27;).get(&#x27;bk&#x27;); q.onsuccess = () =&gt; res(q.result || null); q.onerror = () =&gt; rej(q.error); });
+    if (!k &amp;&amp; create) {
+      k = await crypto.subtle.generateKey({ name: &#x27;AES-GCM&#x27;, length: 256 }, false, [&#x27;encrypt&#x27;, &#x27;decrypt&#x27;]);   // không xuất khoá ra được
+      await new Promise((res, rej) =&gt; { const tx = db.transaction(&#x27;k&#x27;, &#x27;readwrite&#x27;); tx.objectStore(&#x27;k&#x27;).put(k, &#x27;bk&#x27;); tx.oncomplete = res; tx.onerror = () =&gt; rej(tx.error); });
+    }
+    return k;
+  } finally { db.close(); }
+}
+async function bkSeal(obj) {
+  const k = await bkKey(true);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: &#x27;AES-GCM&#x27;, iv }, k, new TextEncoder().encode(JSON.stringify(obj))));
+  return { iv: bkB64(iv), ct: bkB64(ct) };
+}
+async function bkOpen(e) {
+  if (e.plain) return e.plain;
+  const k = await bkKey(false);
+  if (!k) throw new Error(&#x27;mất khoá giải mã trong app&#x27;);
+  const pt = await crypto.subtle.decrypt({ name: &#x27;AES-GCM&#x27;, iv: bkUnb64(e.iv) }, k, bkUnb64(e.ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+async function bkPost(c, path, body) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() =&gt; ctl.abort(), 25000);
+  try {
+    const res = await fetch(c.base + path, { method: &#x27;POST&#x27;, cache: &#x27;no-store&#x27;, signal: ctl.signal,
+      headers: { &#x27;X-Token&#x27;: c.token, &#x27;Content-Type&#x27;: &#x27;application/json&#x27; }, body: JSON.stringify(body) });
+    const data = await res.json().catch(() =&gt; ({}));
+    if (res.status === 401) throw new Error(&#x27;Sai token.&#x27;);
+    if (res.status === 404 || res.status === 405) throw new Error(&#x27;VPS chưa có bản mới: chạy lại cai_dat.ps1 trên VPS.&#x27;);
+    if (!res.ok || data.ok === false) throw new Error(String(data.error || (&#x27;VPS trả lỗi &#x27; + res.status)));
+    return data;
+  } catch (err) {
+    if (err.name === &#x27;AbortError&#x27;) throw new Error(&#x27;Hết thời gian chờ VPS.&#x27;);
+    if (err instanceof TypeError) throw new Error(&#x27;Không kết nối được VPS.&#x27;);
+    throw err;
+  } finally { clearTimeout(timer); }
+}
+function bkWhen(e) { return fmtTs(Math.floor(e.at / 1000), &#x27;full&#x27;); }
+function bkDesc(e) {
+  const s = e.sum || {};
+  return bkWhen(e) + (s.host ? &#x27; · &#x27; + s.host : &#x27;&#x27;) + (s.nosec ? &#x27; · không có khoá (máy không mã hoá được)&#x27;
+    : (s.has_key ? &#x27; · có khoá Gemini&#x27; : &#x27;&#x27;) + (s.has_mail ? &#x27; · có Gmail&#x27; : &#x27;&#x27;));
+}
+// Bản để khôi phục lên VPS đang kết nối: bản mới nhất của VPS khác (đổi VPS), không có thì bản của chính VPS này
+function bkPick(st, vid) {
+  const list = (st.list || []).slice().sort((a, b) =&gt; b.at - a.at);
+  return list.find(x =&gt; x.vps_id !== vid) || list[0] || null;
+}
+function bkOfferFor(st) {
+  if (!bkInfo || !bkInfo.fresh || bkInfoFor !== bkWho(vpsConn()) || (st.skip || {})[bkInfo.vps_id]) return null;
+  return (st.list || []).filter(x =&gt; x.vps_id !== bkInfo.vps_id).sort((a, b) =&gt; b.at - a.at)[0] || null;
+}
+function bkRender() {
+  if (!$(&#x27;bkLast&#x27;)) return;
+  const st = bkStore(), list = (st.list || []).slice().sort((a, b) =&gt; b.at - a.at);
+  const vid = bkInfo &amp;&amp; bkInfoFor === bkWho(vpsConn()) ? bkInfo.vps_id : &#x27;&#x27;;
+  const mine = vid &amp;&amp; list.find(x =&gt; x.vps_id === vid);
+  const top = mine || list[0];
+  $(&#x27;bkLast&#x27;).textContent = top ? (mine ? &#x27;VPS này: &#x27; : &#x27;&#x27;) + bkDesc(top) + (list.length &gt; 1 ? &#x27; (+&#x27; + (list.length - 1) + &#x27; bản VPS khác)&#x27; : &#x27;&#x27;) : &#x27;Chưa có&#x27;;
+  const off = bkOfferFor(st);
+  $(&#x27;bkOffer&#x27;).hidden = !off;
+  if (off) $(&#x27;bkOfferTxt&#x27;).textContent = &#x27;♻️ VPS này mới cài, chưa có cài đặt. Khôi phục cài đặt từ VPS cũ (sao lưu &#x27; + bkDesc(off) + &#x27;)?&#x27;;
+}
+async function bkSave(auto) {
+  const c = vpsConn();
+  if (!c) { if (!auto) bkSay(&#x27;Chưa kết nối VPS.&#x27;, &#x27;err&#x27;); return false; }
+  let r;
+  try { r = await acctGet(c.base, c.token, &#x27;/backup&#x27;); }
+  catch (err) { if (!auto) bkSay(/404|50[01]/.test(err.message || &#x27;&#x27;) ? &#x27;VPS chưa có bản mới: chạy lại cai_dat.ps1 trên VPS.&#x27; : (err.message || &#x27;Lỗi không rõ.&#x27;), &#x27;err&#x27;); return false; }
+  if (!r || !r.data || !r.vps_id) { if (!auto) bkSay(&#x27;VPS trả bản sao lưu không hợp lệ.&#x27;, &#x27;err&#x27;); return false; }
+  if (auto &amp;&amp; r.fresh) return false;                 // VPS mới chưa có cài đặt: không đè bản cũ
+  const d = r.data;
+  if (d.ai) d.ai = { cfg: d.ai.cfg || {}, rules_n: (d.ai.rules || []).length };   // quy tắc đã nằm trong app (tab 📚 Quy tắc)
+  const sum = { host: bkHost(c.base), has_key: !!d.ai_key, has_mail: !!d.mail_pass };
+  let ent;
+  try { ent = Object.assign({ vps_id: r.vps_id, at: Date.now(), sum }, await bkSeal(d)); }
+  catch (err) {                                      // máy không mã hoá được: chỉ cất phần không bí mật
+    const p = Object.assign({}, d);
+    delete p.ai_key;
+    delete p.mail_pass;
+    ent = { vps_id: r.vps_id, at: Date.now(), sum: Object.assign(sum, { has_key: false, has_mail: false, nosec: true }), plain: p };
+  }
+  const st = bkStore();
+  st.list = [ent].concat((st.list || []).filter(x =&gt; x.vps_id !== r.vps_id)).sort((a, b) =&gt; b.at - a.at).slice(0, 3);
+  if (!bkPut(st)) { if (!auto) bkSay(&#x27;Bộ nhớ app đầy: chưa cất được bản sao lưu.&#x27;, &#x27;err&#x27;); return false; }
+  if (bkInfoFor === bkWho(c)) bkInfo = { vps_id: r.vps_id, fresh: !!r.fresh };
+  bkRender();
+  if (!auto) bkSay(&#x27;Đã sao lưu: &#x27; + bkDesc(ent) + &#x27;.&#x27;, &#x27;ok&#x27;);
+  return true;
+}
+const BK_NAMES = { alerts: &#x27;kênh thông báo, cảnh báo, Gmail, Tự dời SL&#x27;, ai: &#x27;AI trên VPS&#x27;, shots: &#x27;Ảnh lệnh&#x27;, guard: &#x27;Bảo vệ tài khoản&#x27; };
+async function bkRestore(ent, say) {
+  const c = vpsConn();
+  if (!c) { say(&#x27;Chưa kết nối VPS.&#x27;, &#x27;err&#x27;); return; }
+  if (bkBusy) return;
+  if (!(await secCheck(&#x27;Khôi phục cài đặt lên VPS&#x27;, say))) return;
+  let data;
+  try { data = await bkOpen(ent); } catch (err) { say(&#x27;Không mở được bản sao lưu: &#x27; + (err.message || &#x27;lỗi giải mã&#x27;) + &#x27;.&#x27;, &#x27;err&#x27;); return; }
+  bkBusy = true;
+  say(&#x27;Đang khôi phục cài đặt lên VPS...&#x27;, &#x27;info&#x27;);
+  try {
+    const r = await bkPost(c, &#x27;/restore&#x27;, { data, from: ent.vps_id });
+    const st = bkStore();
+    const vid = bkInfo &amp;&amp; bkInfoFor === bkWho(c) ? bkInfo.vps_id : &#x27;&#x27;;
+    if (r.guard_wait &amp;&amp; data.guard) st.gpend = { vps_id: vid, from: ent.vps_id, at: ent.at };
+    else delete st.gpend;
+    if (vid) {
+      st.skip = Object.assign({}, st.skip, { [vid]: 1 });
+      const ks = Object.keys(st.skip);
+      if (ks.length &gt; 10) delete st.skip[ks[0]];
+    }
+    bkPut(st);
+    if (bkInfo) bkInfo.fresh = false;
+    const done = (r.done || []).map(k =&gt; BK_NAMES[k] || k).join(&#x27;, &#x27;);
+    const errs = r.errors || [];
+    let t = done ? &#x27;Đã khôi phục: &#x27; + done + &#x27;.&#x27; : &#x27;Chưa khôi phục được phần nào.&#x27;;
+    if (ent.sum &amp;&amp; ent.sum.nosec) t += &#x27; Bản này không có khoá Gemini và mật khẩu Gmail: nhập lại trong Cảnh báo.&#x27;;
+    if (r.guard_wait) t += &#x27; Bảo vệ tài khoản: app tự khôi phục sau khi MT5 trên VPS đăng nhập xong.&#x27;;
+    if (r.guard_msg) t += &#x27; &#x27; + r.guard_msg;
+    if (errs.length) t += &#x27; Lỗi: &#x27; + errs.join(&#x27;; &#x27;) + &#x27;.&#x27;;
+    say(t, errs.length || !done ? &#x27;warn&#x27; : &#x27;ok&#x27;);
+    alLoad(true);
+    gdLoad(true);
+    shLoad();
+    await aiLoad();
+    if (data.ai &amp;&amp; (data.ai.rules_n || (data.ai.cfg &amp;&amp; data.ai.cfg.on))) aiSendRules(true);   // quy tắc trong app gửi lại lên VPS
+    setTimeout(() =&gt; bkSave(true), 3000);           // cất bản sao lưu của VPS mới
+  } catch (err) {
+    say(&#x27;Khôi phục chưa xong: &#x27; + (err.message || &#x27;lỗi không rõ&#x27;), &#x27;err&#x27;);
+  } finally { bkBusy = false; bkRender(); }
+}
+// Bảo vệ tài khoản chờ MT5 đăng nhập: khôi phục tiếp phần đó
+async function bkGuardRetry(c, st) {
+  const p = st.gpend;
+  const ent = (st.list || []).find(x =&gt; x.vps_id === p.from &amp;&amp; x.at === p.at) || (st.list || []).find(x =&gt; x.vps_id === p.from);
+  if (!ent) { delete st.gpend; bkPut(st); return; }
+  let data;
+  try { data = await bkOpen(ent); } catch (err) { delete st.gpend; bkPut(st); return; }
+  if (!data.guard) { delete st.gpend; bkPut(st); return; }
+  try {
+    const r = await bkPost(c, &#x27;/restore&#x27;, { data: { guard: data.guard }, from: ent.vps_id });
+    if (r.guard_wait) return;
+    const s2 = bkStore();
+    delete s2.gpend;
+    bkPut(s2);
+    gdLoad(true);
+    bkSay(&#x27;Đã khôi phục Bảo vệ tài khoản.&#x27; + (r.guard_msg ? &#x27; &#x27; + r.guard_msg : &#x27;&#x27;) + ((r.errors || []).length ? &#x27; Lỗi: &#x27; + r.errors.join(&#x27;; &#x27;) : &#x27;&#x27;), (r.errors || []).length ? &#x27;warn&#x27; : &#x27;ok&#x27;);
+  } catch (err) { /* thử lại lần sau */ }
+}
+// Gọi khi kết nối VPS thành công: biết VPS nào, mới cài hay chưa; mỗi ngày tự sao lưu một lần
+async function bkCheck(force) {
+  const c = vpsConn();
+  if (!c || bkBusy || !$(&#x27;bkLast&#x27;)) return;
+  const who = bkWho(c);
+  if (!force &amp;&amp; who === bkInfoFor &amp;&amp; Date.now() - bkInfoAt &lt; 5 * 60e3) return;
+  bkInfoFor = who;
+  bkInfoAt = Date.now();
+  let info;
+  try { info = await acctGet(c.base, c.token, &#x27;/backup?info=1&#x27;); }
+  catch (err) { bkInfo = null; bkRender(); return; }      // VPS bản cũ chưa có cổng sao lưu
+  if (bkWho(vpsConn()) !== who || !info || !info.vps_id) return;
+  bkInfo = { vps_id: info.vps_id, fresh: !!info.fresh };
+  const st = bkStore();
+  if (st.gpend &amp;&amp; st.gpend.vps_id === info.vps_id &amp;&amp; acctLast.health &amp;&amp; acctLast.health.login) await bkGuardRetry(c, st);
+  const mine = (st.list || []).find(x =&gt; x.vps_id === info.vps_id);
+  if (!info.fresh &amp;&amp; (!mine || Date.now() - mine.at &gt; BK_DAY)) await bkSave(true);
+  bkRender();
+}
+function bkBind() {
+  if (!$(&#x27;bkNow&#x27;)) return;
+  $(&#x27;bkNow&#x27;).addEventListener(&#x27;click&#x27;, async () =&gt; {
+    if (bkBusy) return;
+    bkBusy = true;
+    bkSay(&#x27;Đang sao lưu...&#x27;, &#x27;info&#x27;);
+    try { await bkSave(false); } finally { bkBusy = false; }
+  });
+  $(&#x27;bkRestore&#x27;).addEventListener(&#x27;click&#x27;, async () =&gt; {
+    const st = bkStore(), c = vpsConn();
+    if (!c) { bkSay(&#x27;Chưa kết nối VPS.&#x27;, &#x27;err&#x27;); return; }
+    const vid = bkInfo &amp;&amp; bkInfoFor === bkWho(c) ? bkInfo.vps_id : &#x27;&#x27;;
+    const ent = bkPick(st, vid);
+    if (!ent) { bkSay(&#x27;Chưa có bản sao lưu nào trong app.&#x27;, &#x27;warn&#x27;); return; }
+    if (!confirm(&#x27;Ghi đè cài đặt trên VPS đang kết nối bằng bản sao lưu &#x27; + bkDesc(ent) + &#x27;?&#x27;)) return;
+    bkRestore(ent, bkSay);
+  });
+  const offSay = (t, kind) =&gt; { bkSay(t, kind); const el = $(&#x27;bkOfferTxt&#x27;); if (el &amp;&amp; kind === &#x27;err&#x27;) el.textContent = t; };
+  $(&#x27;bkOfferYes&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; { const off = bkOfferFor(bkStore()); if (off) bkRestore(off, offSay); });
+  $(&#x27;bkOfferNo&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; {
+    const st = bkStore();
+    if (bkInfo) st.skip = Object.assign({}, st.skip, { [bkInfo.vps_id]: 1 });
+    bkPut(st);
+    bkRender();
+    bkSay(&#x27;Đã bỏ qua. Muốn khôi phục sau thì bấm ♻️ Khôi phục.&#x27;, &#x27;info&#x27;);
+  });
+  bkRender();
+}
 async function secCheck(reason, say) {
   let appOn = false;
   try { appOn = localStorage.getItem(&#x27;xike-applock-v1&#x27;) !== &#x27;0&#x27;; } catch (err) { appOn = false; }

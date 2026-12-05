@@ -935,6 +935,74 @@ class Alerts:
             self.push("XIKE: thử cảnh báo", "Kênh cảnh báo hoạt động. Bạn sẽ nhận thông báo giá, tín hiệu và lệnh tại đây.", 3, "white_check_mark")
         return self.public()
 
+    # ----- sao lưu / khôi phục (chuyển sang VPS mới) -----
+    def backup(self):
+        """Cấu hình + mật khẩu ứng dụng Gmail để app cất (mã hoá) trên điện thoại. Chỉ cổng /backup dùng."""
+        with self.cfg_lock:
+            return json.loads(json.dumps(self.cfg)), self._mail_pass
+
+    def restore(self, cfg, mail_pass=""):
+        """Ghi lại cấu hình từ bản sao lưu của app. Kiểm tra từng phần như khi app sửa; trả danh sách phần lỗi."""
+        if not isinstance(cfg, dict):
+            raise ValueError("Bản sao lưu cảnh báo không hợp lệ")
+        errs = []
+
+        def part(name, fn):
+            try:
+                fn()
+            except (TypeError, ValueError, KeyError) as e:
+                errs.append(name + ": " + (str(e) or "không hợp lệ")[:160])
+
+        nobid = lambda s: None                                           # noqa: E731
+        for k in ("signals", "positions", "trail", "watch", "news", "health", "verdict", "weekend"):
+            if k in cfg:
+                part(k, lambda k=k: self.update({k: cfg[k]}, nobid))
+        pw = re.sub(r"\s+", "", str(mail_pass or ""))
+        if pw and not re.fullmatch(r"[A-Za-z]{16}", pw):
+            errs.append("email: mật khẩu ứng dụng trong bản sao lưu không đúng dạng")
+            pw = ""
+        em = cfg.get("email")
+        if isinstance(em, dict):
+            e = {k: em[k] for k in ("from", "to", "level") if k in em}
+            if pw:
+                e["pass"] = pw
+            e["on"] = bool(em.get("on")) and bool(str(em.get("from") or "").strip()) and bool(pw or self._mail_pass)
+            part("email", lambda: self.update({"email": e}, nobid))
+
+        def keep_topic():
+            t, srv = str(cfg.get("topic", "")).strip(), str(cfg.get("server", "")).strip().rstrip("/")
+            with self.cfg_lock:
+                if t:
+                    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", t):
+                        raise ValueError("tên kênh không hợp lệ")
+                    self.cfg["topic"] = t
+                if srv:
+                    if not re.fullmatch(r"https?://[A-Za-z0-9.-]{1,190}(:[0-9]{1,5})?", srv):
+                        raise ValueError("máy chủ ntfy không hợp lệ")
+                    self.cfg["server"] = srv
+                self._save()
+
+        def keep_price():
+            out = []
+            for p in (cfg.get("price") or [])[-30:]:
+                if not isinstance(p, dict):
+                    continue
+                level = float(p.get("level"))
+                if not (level > 0) or p.get("dir") not in ("up", "down"):
+                    continue
+                pid = str(p.get("id", ""))
+                out.append({"id": pid if re.fullmatch(r"[0-9a-f]{1,16}", pid) else secrets.token_hex(4),
+                            "symbol": self._sym(str(p.get("symbol", ""))), "level": level, "dir": p["dir"],
+                            "note": str(p.get("note", ""))[:60]})
+            with self.cfg_lock:
+                self.cfg["price"] = out
+                self._save()
+
+        part("topic", keep_topic)
+        if isinstance(cfg.get("price"), list):
+            part("price", keep_price)
+        return errs
+
     def _sym(self, s):
         for x in self.symbols:
             if x.lower() == s.lower():

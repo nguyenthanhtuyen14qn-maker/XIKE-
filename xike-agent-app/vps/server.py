@@ -19,6 +19,8 @@ Cổng (mọi cổng cần header X-Token, trừ OPTIONS):
   POST /modify {ticket, sl, tp}                   sửa SL/TP lệnh đang mở (hoà vốn: sl = giá vào)
   POST /close  {ticket, volume?}                  đóng lệnh, có volume thì đóng một phần
   GET/POST /alerts                                cảnh báo về điện thoại qua ntfy (canh_bao.py)
+  GET  /backup  (?info=1)                         sao lưu cài đặt để app cất trên điện thoại (chuyển sang VPS mới)
+  POST /restore {data, from}                      khôi phục cài đặt từ bản sao lưu của app
 
 Hai chế độ (biến XIKE_MODE):
   mt5     (mặc định) qua MetaTrader 5 trên VPS Windows
@@ -30,6 +32,7 @@ import hmac
 import json
 import math
 import os
+import secrets
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -881,6 +884,140 @@ def ai_img(item_id):
     return send_file(path, mimetype="image/jpeg")
 
 
+# ===== 💾 Sao lưu / khôi phục cài đặt: chuyển sang VPS mới =====
+HERE = os.path.dirname(os.path.abspath(__file__))
+MAY_PATH = os.path.join(HERE, "may_vps.json")     # mã riêng của máy này + máy mới cài chưa có cài đặt
+MAY = {"id": "", "fresh": False}
+MAY_LK = threading.Lock()
+CFG_FILES = ("canh_bao.json", "bao_ve.json", "ai_vps.json", "ai_khoa.json", "email_khoa.json", "anh_lenh.json")
+
+
+def may_write():
+    tmp = MAY_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(MAY, f)
+    os.replace(tmp, MAY_PATH)
+
+
+def may_load():
+    """Gọi trong main trước khi tạo ALERTS (vì canh_bao tự ghi canh_bao.json ngay khi chạy)."""
+    try:
+        with open(MAY_PATH, encoding="utf-8") as f:
+            d = json.load(f)
+        if isinstance(d, dict) and isinstance(d.get("id"), str) and len(d["id"]) >= 8:
+            MAY.update(id=d["id"], fresh=bool(d.get("fresh")))
+            return
+    except (OSError, ValueError):
+        pass
+    MAY.update(id=secrets.token_hex(8), fresh=not any(os.path.exists(os.path.join(HERE, f)) for f in CFG_FILES))
+    try:
+        may_write()
+    except OSError:
+        pass
+
+
+def may_used():
+    """Đã có cài đặt (bạn sửa trong app hoặc vừa khôi phục): không còn là máy mới."""
+    with MAY_LK:
+        if MAY["fresh"]:
+            MAY["fresh"] = False
+            try:
+                may_write()
+            except OSError:
+                pass
+
+
+@app.after_request
+def mark_used(resp):
+    if request.method == "POST" and resp.status_code == 200 and request.path in ("/alerts", "/guard", "/ai", "/shots", "/restore"):
+        may_used()
+    return resp
+
+
+@app.get("/backup")
+def backup():
+    """Cài đặt trên VPS để app cất (mã hoá) trên điện thoại. ?info=1: chỉ mã máy và máy mới hay chưa.
+    Có khoá Gemini và mật khẩu ứng dụng Gmail: cổng này cần token như mọi cổng khác."""
+    if ALERTS is None:
+        return err("Sao lưu chỉ có ở chế độ MT5", 501)
+    out = {"ok": True, "ver": 1, "vps_id": MAY["id"], "fresh": MAY["fresh"], "at": int(time.time())}
+    if request.args.get("info"):
+        return ok(out)
+    al, mail_pass = ALERTS.backup()
+    data = {"alerts": al, "mail_pass": mail_pass}
+    if GUARD is not None:
+        with GUARD.lk:
+            data["guard"] = dict(GUARD.cfg)
+    if AI is not None:
+        with AI.cfg_lock:
+            data["ai"] = {"cfg": dict(AI.cfg), "rules": list(AI.rules)}
+        data["ai_key"] = AI.key
+    if SHOTS is not None:
+        data["shots"] = {k: SHOTS.cfg[k] for k in ("on", "tf") if k in SHOTS.cfg}
+    out["data"] = data
+    return ok(out)
+
+
+@app.post("/restore")
+def restore():
+    """Khôi phục cài đặt từ bản sao lưu app gửi lên. Phần nào lỗi thì bỏ qua phần đó, báo lại trong errors.
+    Bảo vệ tài khoản đi đường thường: nới luật khi hôm nay đã thua thì vẫn chờ tới ngày sau. MT5 chưa đăng nhập thì để sau (guard_wait)."""
+    if ALERTS is None:
+        return err("Khôi phục chỉ có ở chế độ MT5", 501)
+    b = body()
+    d = b.get("data")
+    if not isinstance(d, dict):
+        return err("Bản sao lưu không hợp lệ")
+    done, errs, guard_wait, guard_msg = [], [], False, ""
+    if isinstance(d.get("alerts"), dict):
+        e = ALERTS.restore(d["alerts"], str(d.get("mail_pass") or ""))
+        errs += ["Cảnh báo · " + x for x in e]
+        done.append("alerts")
+    if AI is not None and (isinstance(d.get("ai"), dict) or d.get("ai_key")):
+        src = d.get("ai") if isinstance(d.get("ai"), dict) else {}
+        cfg = src.get("cfg") if isinstance(src.get("cfg"), dict) else {}
+        a = {k: cfg[k] for k in ("on", "tf", "macd", "trix", "srsi", "day_max", "model", "fallback") if k in cfg}
+        if isinstance(src.get("rules"), list) and src["rules"]:
+            a["rules"] = src["rules"]
+        if d.get("ai_key"):
+            a["key"] = str(d["ai_key"])
+        try:
+            AI.update(a)
+            done.append("ai")
+        except (TypeError, ValueError) as e:
+            errs.append("AI trên VPS · " + (str(e) or "không hợp lệ"))
+    if SHOTS is not None and isinstance(d.get("shots"), dict):
+        try:
+            SHOTS.update({k: d["shots"][k] for k in ("on", "tf") if k in d["shots"]})
+            done.append("shots")
+        except (TypeError, ValueError) as e:
+            errs.append("Ảnh lệnh · " + (str(e) or "không hợp lệ"))
+    if GUARD is not None and isinstance(d.get("guard"), dict):
+        with LOCK:
+            bad, _ = need_account()
+        if bad:
+            guard_wait = True
+        else:
+            try:
+                _, msg = GUARD.update(d["guard"])
+                done.append("guard")
+                if msg != "Đã lưu lên VPS.":
+                    guard_msg = msg
+            except (TypeError, ValueError) as e:
+                errs.append("Bảo vệ tài khoản · " + (str(e) or "không hợp lệ"))
+            except Exception as e:                       # MT5 trục trặc giữa chừng: để app thử lại sau
+                guard_wait = True
+                guard_msg = str(e)[:160]
+    try:
+        tmp = os.path.join(HERE, "khoi_phuc.json.tmp")
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"at": int(time.time()), "from": str(b.get("from") or "")[:32], "done": done}, f)
+        os.replace(tmp, os.path.join(HERE, "khoi_phuc.json"))
+    except OSError:
+        pass
+    return ok({"ok": True, "done": done, "errors": errs, "guard_wait": guard_wait, "guard_msg": guard_msg})
+
+
 def main():
     global EXN, ALERTS, AI, GUARD, SHOTS
     if len(TOKEN) < 24:
@@ -897,6 +1034,7 @@ def main():
         with LOCK:
             e = ensure_mt5()
         print("MT5:", e or "đã kết nối terminal")
+        may_load()
         import canh_bao
         ALERTS = canh_bao.Alerts(mt5, LOCK, sorted(ALLOWED), os.path.join(os.path.dirname(os.path.abspath(__file__)), "canh_bao.json"))
         ALERTS.reconnect, ALERTS.closer, ALERTS.canceller = ensure_mt5, vps_close, vps_cancel

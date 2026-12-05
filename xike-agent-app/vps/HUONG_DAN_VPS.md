@@ -269,6 +269,18 @@ Xem ảnh ở đâu:
 
 Ảnh lưu trong `C:\xike\vps\anh_lenh`, giữ 45 ngày.
 
+## 💾 Đổi sang VPS mới: khôi phục cài đặt
+
+App tự sao lưu cài đặt trên VPS mỗi ngày (khi kết nối VPS) và cất trong điện thoại, đã mã hoá: kênh thông báo, cảnh báo giá, Gmail (cả mật khẩu ứng dụng), khoá Gemini, AI trên VPS, Bảo vệ tài khoản, Tự dời SL, Ảnh lệnh. App không hiện khoá và mật khẩu ra. Xem ở **Cài đặt → 🏦 Tài khoản → 💾 Sao lưu cài đặt VPS** (có nút **Sao lưu ngay**).
+
+Khi đổi VPS:
+1. Trên VPS mới: cài như lần đầu (chạy lệnh cài một dòng, mở địa chỉ https).
+2. Trong app: nhập địa chỉ và token của VPS mới → **Lưu và kết nối**.
+3. App thấy VPS mới chưa có cài đặt sẽ hỏi **♻️ Khôi phục cài đặt từ VPS cũ?** → bấm **Khôi phục** → quét vân tay.
+4. Nếu MT5 trên VPS mới chưa đăng nhập, Bảo vệ tài khoản sẽ tự khôi phục sau khi đăng nhập MT5 xong.
+
+Bảo vệ tài khoản khôi phục theo đúng luật thường: nới luật khi hôm nay đã thua thì vẫn chờ tới ngày giao dịch sau. Quy tắc cho AI trên VPS lấy từ tab 📚 Quy tắc của app.
+
 ## Lỗi thường gặp
 | App báo | Cách sửa |
 |---|---|
