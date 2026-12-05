@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-05T06:00:00Z">
+<meta name="xike-build" content="2026-12-05T06:20:00Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -888,6 +888,7 @@ html.scifi .composer-hint { color: #9eefff; }
 .hm-ring { transform-origin: 200px 200px; animation: hmSpin 40s linear infinite; }
 .hm-ring.r2 { animation-duration: 26s; animation-direction: reverse; }
 .hm-ring.r3 { animation-duration: 70s; }
+.hm-ring.hm-orbit { animation-duration: 5s; }
 @keyframes hmSpin { to { transform: rotate(360deg); } }
 .hm-mid { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none; }
 .hm-mid small { font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: .14em; }
@@ -979,8 +980,7 @@ html:not(.scifi) .hm-ring, html:not(.scifi) .hm-glow { display: none; }
         <circle cx="200" cy="200" r="86" fill="#030d18" stroke="rgba(46,230,255,.5)" />
         <g id="hmTicks"></g>
         <g id="hmNodes"></g>
-        <circle class="hm-glow" r="4" fill="#2ee6ff" filter="url(#hmNeon)"><animateMotion dur="5s" repeatCount="indefinite"><mpath href="#hmLoop" /></animateMotion></circle>
-        <circle class="hm-glow" r="3" fill="#00f0a0" filter="url(#hmNeon)"><animateMotion dur="5s" repeatCount="indefinite" keyPoints="0.5;1;0;0.5" keyTimes="0;0.5;0.5001;1" calcMode="linear"><mpath href="#hmLoop" /></animateMotion></circle>
+        <g class="hm-ring hm-orbit"><circle class="hm-glow" cx="200" cy="52" r="4" fill="#2ee6ff" filter="url(#hmNeon)" /><circle class="hm-glow" cx="200" cy="348" r="3" fill="#00f0a0" filter="url(#hmNeon)" /></g>
       </svg>
       <div class="hm-mid"><small>XAUUSD</small><b id="hmPx">—</b><span id="hmBA">Mua —</span></div>
     </div>
@@ -12711,16 +12711,25 @@ function hmNodeGo(go) {
   // Nhật ký XAUUSD: mở trang Nhật Ký ngay trong AI Cloud
   show(go);
 }
-// Giá Bán / Mua: đọc từ nút dưới biểu đồ (khung biểu đồ cập nhật bid / ask từ MT5)
-function hmPrice() {
+// Giá Bán / Mua: hỏi thẳng khung biểu đồ (bid / ask từ MT5, không có thì giá đóng nến mới nhất),
+// không phụ thuộc nút dưới biểu đồ (nút đó chỉ cập nhật khi đã mở tab Giao dịch)
+function hmQuote() {
+  const f2 = (v) => (Number.isFinite(v) && v > 0 ? (Math.round(v * 100) / 100).toFixed(2) : "");
+  try {
+    const w = fw(), q = w && typeof w.ordQuote === "function" ? w.ordQuote() : null;
+    if (q && f2(q.bid)) return { bid: f2(q.bid), ask: f2(q.ask) || f2(q.bid), live: !!q.live };
+  } catch (e) { /* khung chưa sẵn sàng */ }
   const bid = ($("qSellPx").textContent || "").trim(), ask = ($("qBuyPx").textContent || "").trim();
-  const has = /\d/.test(bid);
-  $("hmPx").textContent = has ? bid : "—";
-  $("hmBA").textContent = "Mua " + (ask || "—");
-  $("hmSellPx").textContent = bid || "—";
-  $("hmBuyPx").textContent = ask || "—";
+  return /\d/.test(bid) ? { bid, ask, live: true } : null;
+}
+function hmPrice() {
+  const q = hmQuote(), has = !!q;
+  $("hmPx").textContent = has ? q.bid : "—";
+  $("hmBA").textContent = has ? (q.live ? "Mua " + q.ask : "giá đóng nến gần nhất") : "Đang chờ giá";
+  $("hmSellPx").textContent = has ? q.bid : "—";
+  $("hmBuyPx").textContent = has ? q.ask : "—";
   if (HM.live !== has) {
-    if (HM.live !== null || has) hmLog(has ? "g" : "a", has ? "Nhận giá XAUUSD: Bán " + bid + " · Mua " + ask : "Mất giá trực tiếp, đang chờ dữ liệu");
+    if (HM.live !== null || has) hmLog(has ? "g" : "a", has ? "Nhận giá XAUUSD: Bán " + q.bid + " · Mua " + q.ask : "Mất giá trực tiếp, đang chờ dữ liệu");
     HM.live = has;
   }
   return has;

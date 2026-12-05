@@ -1,10 +1,3 @@
-  $('btnTopReset').onclick = handleReset;
-
-  // ===== SAO LƯU VÀ KHÔI PHỤC =====
-  async function doBackup(){
-    if(!ready) return;
-    if(!HAS_BRIDGE){ toast('Sao lưu chỉ chạy trong app.', 3000, true); return; }
-    var btn = $('btnBackup');
     btn.disabled = true;
     btn.textContent = 'Đang sao lưu…';
     try {
@@ -2869,3 +2862,11 @@ function render() {
 }
 
 // Chú thích trên góc trái: nến đang trỏ tới và giá trị của từng chỉ báo. Chạm một dòng để chỉnh chỉ báo đó.
+function updateLegend(li) {
+  const box = $(&#x27;legend&#x27;);
+  if (!box) return;
+  if (!hasData) {
+    if (legendKey !== &#x27;empty&#x27;) { box.textContent = &#x27;&#x27;; legendKey = &#x27;empty&#x27;; }
+    return;
+  }
+  const key = [li, S.tf, dataGen, indsVer, S.showBlock, S.tz, VIEW.ohlc, VIEW.inds, LAY.mainH, LAY.paneH, MAXP ? MAXP.id : &#x27;&#x27;].join(&#x27;|&#x27;);

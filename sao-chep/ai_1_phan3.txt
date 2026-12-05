@@ -1,11 +1,3 @@
-function updateLegend(li) {
-  const box = $(&#x27;legend&#x27;);
-  if (!box) return;
-  if (!hasData) {
-    if (legendKey !== &#x27;empty&#x27;) { box.textContent = &#x27;&#x27;; legendKey = &#x27;empty&#x27;; }
-    return;
-  }
-  const key = [li, S.tf, dataGen, indsVer, S.showBlock, S.tz, VIEW.ohlc, VIEW.inds, LAY.mainH, LAY.paneH, MAXP ? MAXP.id : &#x27;&#x27;].join(&#x27;|&#x27;);
   if (key === legendKey) return;
   legendKey = key;
   const b = series(S.tf).bars[li];
@@ -2813,3 +2805,16 @@ window.addEventListener(&#x27;message&#x27;, e =&gt; {
 function xkSetTf(id) {
   const tf = TFS.find(t =&gt; t.id === id);
   if (hasData &amp;&amp; tf &amp;&amp; vpsLive() &amp;&amp; tf.sec !== baseSec) return vpsSwitchTf(tf.id);   // Promise: chờ tải xong
+  if (!hasData || !tf || tf.sec &lt; baseSec) return false;
+  S.tf = tf.id;
+  fitView();
+  updateTFButtons();
+  updateInfo();
+  legendKey = &#x27;&#x27;;
+  schedule();
+  return true;
+}
+/* ===== Kết quả: MUA / BÁN / ĐỨNG NGOÀI =====
+   Tính trên nến đã đóng gần nhất (không nhảy qua lại theo từng tick).
+   Xu hướng chính theo MACD: MACD trên đường tín hiệu thì MUA, dưới thì BÁN.
+   TRIX chỉ để xác nhận: cùng chiều MACD là tín hiệu mạnh hơn, ngược chiều thì chỉ ghi lưu ý (không đổi Kết quả).

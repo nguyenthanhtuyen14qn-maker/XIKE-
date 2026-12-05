@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-05T06:00:00Z">
+<meta name="xike-build" content="2026-12-05T06:20:00Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -888,6 +888,7 @@ html.scifi .composer-hint { color: #9eefff; }
 .hm-ring { transform-origin: 200px 200px; animation: hmSpin 40s linear infinite; }
 .hm-ring.r2 { animation-duration: 26s; animation-direction: reverse; }
 .hm-ring.r3 { animation-duration: 70s; }
+.hm-ring.hm-orbit { animation-duration: 5s; }
 @keyframes hmSpin { to { transform: rotate(360deg); } }
 .hm-mid { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none; }
 .hm-mid small { font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: .14em; }
@@ -979,8 +980,7 @@ html:not(.scifi) .hm-ring, html:not(.scifi) .hm-glow { display: none; }
         <circle cx="200" cy="200" r="86" fill="#030d18" stroke="rgba(46,230,255,.5)" />
         <g id="hmTicks"></g>
         <g id="hmNodes"></g>
-        <circle class="hm-glow" r="4" fill="#2ee6ff" filter="url(#hmNeon)"><animateMotion dur="5s" repeatCount="indefinite"><mpath href="#hmLoop" /></animateMotion></circle>
-        <circle class="hm-glow" r="3" fill="#00f0a0" filter="url(#hmNeon)"><animateMotion dur="5s" repeatCount="indefinite" keyPoints="0.5;1;0;0.5" keyTimes="0;0.5;0.5001;1" calcMode="linear"><mpath href="#hmLoop" /></animateMotion></circle>
+        <g class="hm-ring hm-orbit"><circle class="hm-glow" cx="200" cy="52" r="4" fill="#2ee6ff" filter="url(#hmNeon)" /><circle class="hm-glow" cx="200" cy="348" r="3" fill="#00f0a0" filter="url(#hmNeon)" /></g>
       </svg>
       <div class="hm-mid"><small>XAUUSD</small><b id="hmPx">—</b><span id="hmBA">Mua —</span></div>
     </div>
@@ -2953,3 +2953,10 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     toast('Đã xóa lịch sử. Bắt đầu lại từ Ngày 1 · Bậc 1.');
   }
   $('resetBtn').onclick = handleReset;
+  $('btnTopReset').onclick = handleReset;
+
+  // ===== SAO LƯU VÀ KHÔI PHỤC =====
+  async function doBackup(){
+    if(!ready) return;
+    if(!HAS_BRIDGE){ toast('Sao lưu chỉ chạy trong app.', 3000, true); return; }
+    var btn = $('btnBackup');

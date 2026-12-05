@@ -1,21 +1,3 @@
-  </div>
-  <!-- Bảng tín hiệu XIKE -->
-  <div id="sigSheet" class="sig-sheet" hidden>
-    <div class="sig-head">
-      <b>Chỉ báo XIKE</b>
-      <span id="sigSrc" class="sig-src"></span>
-      <button type="button" id="sigClose" class="mini">✕</button>
-    </div>
-    <div id="sigTfs" class="sig-tfs"></div>
-    <div id="sigBody" class="sig-body"></div>
-  </div>
-</section>
-
-<!-- VỊ THẾ: lệnh đang mở, lệnh chờ, lịch sử (kiểu Mitrade) -->
-<section id="view-pos" class="view">
-  <div class="pos-top">
-    <div class="pos-sum" id="posSum">
-      <div class="big"><span>Vốn (equity)</span><b id="psEq">—</b><em id="psPl"></em></div>
       <div><span>Số dư</span><b id="psBal">—</b></div>
       <div><span>Số dư khả dụng</span><b id="psFree">—</b></div>
       <div><span>Ký quỹ</span><b id="psMg">—</b></div>
@@ -1802,16 +1784,25 @@ function hmNodeGo(go) {
   // Nhật ký XAUUSD: mở trang Nhật Ký ngay trong AI Cloud
   show(go);
 }
-// Giá Bán / Mua: đọc từ nút dưới biểu đồ (khung biểu đồ cập nhật bid / ask từ MT5)
-function hmPrice() {
+// Giá Bán / Mua: hỏi thẳng khung biểu đồ (bid / ask từ MT5, không có thì giá đóng nến mới nhất),
+// không phụ thuộc nút dưới biểu đồ (nút đó chỉ cập nhật khi đã mở tab Giao dịch)
+function hmQuote() {
+  const f2 = (v) => (Number.isFinite(v) && v > 0 ? (Math.round(v * 100) / 100).toFixed(2) : "");
+  try {
+    const w = fw(), q = w && typeof w.ordQuote === "function" ? w.ordQuote() : null;
+    if (q && f2(q.bid)) return { bid: f2(q.bid), ask: f2(q.ask) || f2(q.bid), live: !!q.live };
+  } catch (e) { /* khung chưa sẵn sàng */ }
   const bid = ($("qSellPx").textContent || "").trim(), ask = ($("qBuyPx").textContent || "").trim();
-  const has = /\d/.test(bid);
-  $("hmPx").textContent = has ? bid : "—";
-  $("hmBA").textContent = "Mua " + (ask || "—");
-  $("hmSellPx").textContent = bid || "—";
-  $("hmBuyPx").textContent = ask || "—";
+  return /\d/.test(bid) ? { bid, ask, live: true } : null;
+}
+function hmPrice() {
+  const q = hmQuote(), has = !!q;
+  $("hmPx").textContent = has ? q.bid : "—";
+  $("hmBA").textContent = has ? (q.live ? "Mua " + q.ask : "giá đóng nến gần nhất") : "Đang chờ giá";
+  $("hmSellPx").textContent = has ? q.bid : "—";
+  $("hmBuyPx").textContent = has ? q.ask : "—";
   if (HM.live !== has) {
-    if (HM.live !== null || has) hmLog(has ? "g" : "a", has ? "Nhận giá XAUUSD: Bán " + bid + " · Mua " + ask : "Mất giá trực tiếp, đang chờ dữ liệu");
+    if (HM.live !== null || has) hmLog(has ? "g" : "a", has ? "Nhận giá XAUUSD: Bán " + q.bid + " · Mua " + q.ask : "Mất giá trực tiếp, đang chờ dữ liệu");
     HM.live = has;
   }
   return has;
