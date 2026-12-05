@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONObject
@@ -23,13 +24,16 @@ import kotlin.math.abs
 // 📱 Widget màn hình chính: giá vàng MT5, Kết quả XIKE, số lệnh đang mở và lãi/lỗ, cập nhật mỗi giây khi màn hình sáng.
 // Số liệu lấy từ cầu nối VPS (GET /widget). Vòng hỏi mỗi giây chạy trong AlertService (dịch vụ chạy ngầm của app),
 // màn hình tắt thì ngừng hỏi. Địa chỉ VPS và token do trang AI Cloud gửi qua link aixike://widget (MainActivity chuyển tới).
-// Cần thêm 3 file giao diện: res/layout/xike_widget.xml, res/xml/xike_widget_info.xml, res/drawable/xike_widget_bg.xml
+// Cần thêm 4 file giao diện: res/layout/xike_widget.xml, res/xml/xike_widget_info.xml,
+// res/drawable/xike_widget_bg.xml, res/drawable/xike_widget_logo.xml (giao diện Viễn tưởng giống màn hình Hệ thống)
 private const val W_PREFS = "xike_widget"
 private const val C_UP = "#00F0A0"
 private const val C_DOWN = "#FF3D6E"
 private const val C_TEXT = "#E4F8FF"
-private const val C_MUTED = "#7FA3B8"
+private const val C_MUTED = "#86A7BA"
 private const val C_GOLD = "#FFC857"
+private const val C_CYAN = "#2EE6FF"
+private const val C_DIM = "#14304A"              // vạch tắt của thanh sức mạnh
 
 class XikeWidget : AppWidgetProvider() {
 
@@ -152,6 +156,21 @@ class XikeWidget : AppWidgetProvider() {
 
         private fun signed(x: Double, dg: Int): String = (if (x > 0) "+" else if (x < 0) "−" else "") + num(abs(x), dg)
 
+        private val BARS = intArrayOf(R.id.wB0, R.id.wB1, R.id.wB2, R.id.wB3, R.id.wB4, R.id.wB5, R.id.wB6, R.id.wB7, R.id.wB8, R.id.wB9)
+        private val VERDICTS = intArrayOf(R.id.wVdUp, R.id.wVdDown, R.id.wVdFlat)
+
+        // Kết quả XIKE: hiện một trong ba chữ (xanh / đỏ / vàng), mỗi chữ phát sáng đúng màu của nó
+        private fun verdict(v: RemoteViews, dir: Int, text: String) {
+            val show = if (dir > 0) R.id.wVdUp else if (dir < 0) R.id.wVdDown else R.id.wVdFlat
+            for (id in VERDICTS) v.setViewVisibility(id, if (id == show) View.VISIBLE else View.GONE)
+            v.setTextViewText(show, text)
+        }
+
+        // Thanh sức mạnh xu hướng 10 vạch: lit vạch sáng màu color, còn lại tối
+        private fun bars(v: RemoteViews, lit: Int, color: String) {
+            for (i in BARS.indices) v.setInt(BARS[i], "setBackgroundColor", Color.parseColor(if (i < lit) color else C_DIM))
+        }
+
         // Vẽ lại mọi widget XIKE trên màn hình chính từ số liệu mới nhất
         fun render(ctx: Context) {
             val ids = ids(ctx)
@@ -177,26 +196,25 @@ class XikeWidget : AppWidgetProvider() {
             val j = last
             val now = System.currentTimeMillis()
             var state = ""
-            if (base.isEmpty()) {
+            v.setTextViewText(R.id.wVdLbl, "KẾT QUẢ")
+            if (base.isEmpty() || j == null) {
                 v.setTextViewText(R.id.wPrice, "—")
                 v.setTextViewText(R.id.wChg, "")
-                v.setTextViewText(R.id.wVerdict, "XIKE: chưa kết nối VPS")
-                v.setTextColor(R.id.wVerdict, Color.parseColor(C_GOLD))
+                v.setTextViewText(R.id.wTime, "--:--:--")
+                v.setTextViewText(R.id.wLive, "")
+                verdict(v, 0, "—")
+                v.setTextViewText(R.id.wVdPct, "")
+                bars(v, 0, C_CYAN)
                 v.setTextViewText(R.id.wPos, "")
-                v.setTextViewText(R.id.wTime, "")
-                state = "Mở app XIKE → Cài đặt → 🏦 Tài khoản để kết nối VPS"
-            } else if (j == null) {
-                v.setTextViewText(R.id.wPrice, "—")
-                v.setTextViewText(R.id.wChg, "")
-                v.setTextViewText(R.id.wVerdict, "XIKE: —")
-                v.setTextViewText(R.id.wPos, "")
-                v.setTextViewText(R.id.wTime, "")
-                state = lastErr.ifEmpty { "Đang kết nối VPS…" }
+                state = if (base.isEmpty()) "Mở app XIKE → Cài đặt → 🏦 Tài khoản để kết nối VPS" else lastErr.ifEmpty { "Đang kết nối VPS…" }
             } else {
                 val dg = j.optInt("dg", 2).coerceIn(0, 5)
                 val bid = j.optDouble("b", Double.NaN)
+                val fresh = now - lastAt < 6000 && lastErr.isEmpty()
+                val open1 = j.optBoolean("mk", true)
                 v.setTextViewText(R.id.wSym, j.optString("sym", "XAUUSD"))
                 v.setTextViewText(R.id.wPrice, num(bid, dg))
+                v.setTextColor(R.id.wPrice, Color.parseColor(if (fresh) "#FFFFFF" else C_MUTED))
                 val o = j.optDouble("o", Double.NaN)
                 if (o > 0 && !bid.isNaN()) {
                     val d = bid - o
@@ -207,30 +225,41 @@ class XikeWidget : AppWidgetProvider() {
                 }
                 val vd = j.optJSONObject("vd")
                 if (vd == null) {
-                    v.setTextViewText(R.id.wVerdict, "XIKE: chưa đủ nến")
-                    v.setTextColor(R.id.wVerdict, Color.parseColor(C_MUTED))
+                    verdict(v, 0, "CHƯA ĐỦ NẾN")
+                    v.setTextViewText(R.id.wVdPct, "")
+                    bars(v, 0, C_CYAN)
                 } else {
                     val f = vd.optInt("final")
-                    val pct = if (vd.isNull("pct")) "" else " " + vd.optInt("pct") + "%"
-                    val word = (if (f > 0) "MUA" else if (f < 0) "BÁN" else "ĐỨNG NGOÀI") + (if (f != 0 && vd.optBoolean("strong")) " MẠNH" else "")
+                    val pct = if (vd.isNull("pct")) -1 else vd.optInt("pct").coerceIn(0, 100)
+                    val strong = f != 0 && vd.optBoolean("strong")
+                    v.setTextViewText(R.id.wVdLbl, "KẾT QUẢ " + vd.optString("tf", "M15"))
+                    verdict(v, f, (if (f > 0) "MUA" else if (f < 0) "BÁN" else "ĐỨNG NGOÀI") + (if (strong) " MẠNH" else ""))
                     val why = vd.optString("stand")
-                    v.setTextViewText(R.id.wVerdict, "XIKE " + vd.optString("tf", "M15") + ": " + word + (if (f != 0) pct else if (why.isNotEmpty()) " · $why" else ""))
-                    v.setTextColor(R.id.wVerdict, Color.parseColor(if (f > 0) C_UP else if (f < 0) C_DOWN else C_GOLD))
+                    if (f == 0 && why.isNotEmpty()) {
+                        v.setTextViewText(R.id.wVdPct, why)
+                        v.setTextViewTextSize(R.id.wVdPct, TypedValue.COMPLEX_UNIT_SP, 11f)
+                        v.setTextColor(R.id.wVdPct, Color.parseColor(C_MUTED))
+                    } else {
+                        v.setTextViewText(R.id.wVdPct, if (pct >= 0) "$pct%" else "")
+                        v.setTextViewTextSize(R.id.wVdPct, TypedValue.COMPLEX_UNIT_SP, 15f)
+                        v.setTextColor(R.id.wVdPct, Color.parseColor(C_TEXT))
+                    }
+                    val lit = if (pct < 0) 0 else maxOf(1, (pct + 5) / 10)
+                    bars(v, lit, if (f > 0) C_UP else if (f < 0) C_DOWN else if (vd.optInt("trend") != 0) C_GOLD else C_CYAN)
                 }
                 val n = j.optInt("n")
                 val pl = j.optDouble("pl", 0.0)
                 if (n == 0) {
-                    v.setTextViewText(R.id.wPos, "Không có lệnh mở")
+                    v.setTextViewText(R.id.wPos, "Không có")
                     v.setTextColor(R.id.wPos, Color.parseColor(C_MUTED))
                 } else {
-                    v.setTextViewText(R.id.wPos, "$n lệnh mở · " + (if (hide) "••••" else signed(pl, 2) + " " + j.optString("cur", "USD")))
+                    v.setTextViewText(R.id.wPos, "$n lệnh · " + (if (hide) "••••" else signed(pl, 2) + " " + j.optString("cur", "USD")))
                     v.setTextColor(R.id.wPos, Color.parseColor(if (hide) C_TEXT else if (pl >= 0) C_UP else C_DOWN))
                 }
-                val fresh = now - lastAt < 6000 && lastErr.isEmpty()
-                val hhmmss = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(lastAt))
-                v.setTextViewText(R.id.wTime, (if (fresh) "● " else "○ ") + (if (j.optBoolean("mk", true)) "" else "nghỉ · ") + hhmmss)
-                v.setTextColor(R.id.wTime, Color.parseColor(if (fresh && j.optBoolean("mk", true)) C_UP else C_MUTED))
-                v.setTextColor(R.id.wPrice, Color.parseColor(if (fresh) C_TEXT else C_MUTED))
+                v.setTextViewText(R.id.wTime, SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(lastAt)))
+                v.setTextColor(R.id.wTime, Color.parseColor(if (fresh) C_CYAN else C_MUTED))
+                v.setTextViewText(R.id.wLive, if (!fresh) "○ CHỜ" else if (open1) "● LIVE" else "● NGHỈ")
+                v.setTextColor(R.id.wLive, Color.parseColor(if (!fresh) C_MUTED else if (open1) C_UP else C_GOLD))
                 if (lastErr.isNotEmpty()) state = lastErr
             }
             v.setTextViewText(R.id.wState, state)
