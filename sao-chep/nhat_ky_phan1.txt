@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-05T03:08:45Z">
+<meta name="xike-build" content="2026-12-05T04:35:00Z">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Nhật Ký Gấp Thếp Vàng XIKE GOLD · 10 Bậc</title>
 <script>
@@ -761,6 +761,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
       <div class="pulse-dot"></div> LIVE MODE
     </div>
     <div class="quick-btns">
+      <button class="mini-btn" id="btnGoAi" title="Nhấn giữ: phiên bản trang">🧠 AI Cloud</button>
       <button class="mini-btn" id="btnCopySignal">📋 Copy Lệnh</button>
       <button class="mini-btn" id="btnTopReset">🔄 Reset</button>
     </div>
@@ -1242,3 +1243,32 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   }
 
   // Bản gốc đổi số ngày / bậc là xoá hết kết quả. Giữ cách đó nhưng hỏi lại trước khi xoá.
+  function onDaysChange(){
+    if(!ready) return;
+    var input = $('inDaysPerTier');
+    var v = parseInt(input.value, 10) || 1;
+    if(v < 1) v = 1;
+    if(v > MAX_DAYS){ v = MAX_DAYS; toast('Số ngày / bậc tối đa ' + MAX_DAYS + '.', 3000, true); }
+    if(v === state.daysPerTier){ input.value = v; return; }
+    if(totalCompletedDays() === 0){ applyDays(v); return; }
+    ask({
+      title: '⚠️ Đổi số ngày / bậc',
+      text: 'Đổi từ ' + state.daysPerTier + ' sang ' + v + ' ngày sẽ xoá toàn bộ kết quả và ảnh đã ghi, bắt đầu lại từ Bậc 1. Nên bấm 💾 Sao lưu trước.',
+      ok: 'Đổi và xoá',
+      danger: true,
+      action: function(){ applyDays(v); },
+      cancel: function(){ input.value = state.daysPerTier; }
+    });
+  }
+
+  async function applyDays(v){
+    var snapshot = JSON.stringify(state);
+    state.daysPerTier = v;
+    state.tierDays = {}; state.tierDayAmt = {}; state.tierDayDate = {}; state.images = {}; state.shots = {};
+    state.currentTier = 1; state.viewTier = 1;
+    try {
+      await saveState();
+    } catch(e) {
+      state = JSON.parse(snapshot);
+      toast('Không lưu được: ' + e.message, 4000, true);
+      writeInputs(); renderAll();

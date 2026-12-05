@@ -1,32 +1,3 @@
-  function onDaysChange(){
-    if(!ready) return;
-    var input = $('inDaysPerTier');
-    var v = parseInt(input.value, 10) || 1;
-    if(v < 1) v = 1;
-    if(v > MAX_DAYS){ v = MAX_DAYS; toast('Số ngày / bậc tối đa ' + MAX_DAYS + '.', 3000, true); }
-    if(v === state.daysPerTier){ input.value = v; return; }
-    if(totalCompletedDays() === 0){ applyDays(v); return; }
-    ask({
-      title: '⚠️ Đổi số ngày / bậc',
-      text: 'Đổi từ ' + state.daysPerTier + ' sang ' + v + ' ngày sẽ xoá toàn bộ kết quả và ảnh đã ghi, bắt đầu lại từ Bậc 1. Nên bấm 💾 Sao lưu trước.',
-      ok: 'Đổi và xoá',
-      danger: true,
-      action: function(){ applyDays(v); },
-      cancel: function(){ input.value = state.daysPerTier; }
-    });
-  }
-
-  async function applyDays(v){
-    var snapshot = JSON.stringify(state);
-    state.daysPerTier = v;
-    state.tierDays = {}; state.tierDayAmt = {}; state.tierDayDate = {}; state.images = {}; state.shots = {};
-    state.currentTier = 1; state.viewTier = 1;
-    try {
-      await saveState();
-    } catch(e) {
-      state = JSON.parse(snapshot);
-      toast('Không lưu được: ' + e.message, 4000, true);
-      writeInputs(); renderAll();
       return;
     }
     if(HAS_BRIDGE) api('imgPrune', { keep: [] }).catch(function(){});
@@ -1050,6 +1021,18 @@
     }
     requestAnimationFrame(animate);
   }
+
+  // ===== VỀ AI CLOUD (app không còn thanh tab trên cùng) =====
+  // App Android bắt link aixike://tab?name=ai; nhấn giữ nút để xem phiên bản trang
+  (function(){
+    var b = $('btnGoAi'), hold = 0, long = false;
+    if(!b) return;
+    var go = function(n){ try { location.href = 'aixike://tab?name=' + n; } catch(e) {} };
+    b.addEventListener('pointerdown', function(){ long = false; clearTimeout(hold); hold = setTimeout(function(){ long = true; go('version'); }, 700); });
+    ['pointerup','pointerleave','pointercancel'].forEach(function(ev){ b.addEventListener(ev, function(){ clearTimeout(hold); }); });
+    b.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+    b.addEventListener('click', function(){ if(!long) go('ai'); });
+  })();
 
   // ===== NÚT QUAY LẠI CỦA ĐIỆN THOẠI =====
   window.onBack = function(){

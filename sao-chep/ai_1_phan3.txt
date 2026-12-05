@@ -1,12 +1,3 @@
-      if (vpsLive() &amp;&amp; (tf.sec !== baseSec || tf.id !== S.tf)) { vpsSwitchTf(tf.id); return; }
-      if (tf.sec &lt; baseSec) return;
-      S.tf = tf.id;
-      fitView();
-      updateTFButtons();
-      updateInfo();
-      legendKey = &#x27;&#x27;;
-      schedule();
-    });
     box.appendChild(b);
   }
   updateTFButtons();
@@ -2076,3 +2067,13 @@ let mtOutArm = 0;
 async function mtLogoutClick() {
   const vps = mtVps();
   if (!vps) { mtSay(&#x27;Lưu địa chỉ VPS và token ở trên trước.&#x27;, &#x27;err&#x27;); return; }
+  const bt = $(&#x27;mtLogoutBtn&#x27;);
+  if (!mtOutArm) {
+    bt.textContent = &#x27;Xác nhận ngắt&#x27;;
+    mtOutArm = setTimeout(() =&gt; { mtOutArm = 0; bt.textContent = &#x27;Ngắt MT5&#x27;; }, 6000);
+    return;
+  }
+  clearTimeout(mtOutArm);
+  mtOutArm = 0;
+  bt.textContent = &#x27;Ngắt MT5&#x27;;
+  if (!(await secCheck(&#x27;Ngắt MT5 trên VPS&#x27;, (t, k) =&gt; mtSay(t, k, true)))) return;

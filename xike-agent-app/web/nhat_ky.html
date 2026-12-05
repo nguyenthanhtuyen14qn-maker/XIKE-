@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-05T03:08:45Z">
+<meta name="xike-build" content="2026-12-05T04:35:00Z">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Nhật Ký Gấp Thếp Vàng XIKE GOLD · 10 Bậc</title>
 <script>
@@ -761,6 +761,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
       <div class="pulse-dot"></div> LIVE MODE
     </div>
     <div class="quick-btns">
+      <button class="mini-btn" id="btnGoAi" title="Nhấn giữ: phiên bản trang">🧠 AI Cloud</button>
       <button class="mini-btn" id="btnCopySignal">📋 Copy Lệnh</button>
       <button class="mini-btn" id="btnTopReset">🔄 Reset</button>
     </div>
@@ -2294,6 +2295,18 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     }
     requestAnimationFrame(animate);
   }
+
+  // ===== VỀ AI CLOUD (app không còn thanh tab trên cùng) =====
+  // App Android bắt link aixike://tab?name=ai; nhấn giữ nút để xem phiên bản trang
+  (function(){
+    var b = $('btnGoAi'), hold = 0, long = false;
+    if(!b) return;
+    var go = function(n){ try { location.href = 'aixike://tab?name=' + n; } catch(e) {} };
+    b.addEventListener('pointerdown', function(){ long = false; clearTimeout(hold); hold = setTimeout(function(){ long = true; go('version'); }, 700); });
+    ['pointerup','pointerleave','pointercancel'].forEach(function(ev){ b.addEventListener(ev, function(){ clearTimeout(hold); }); });
+    b.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+    b.addEventListener('click', function(){ if(!long) go('ai'); });
+  })();
 
   // ===== NÚT QUAY LẠI CỦA ĐIỆN THOẠI =====
   window.onBack = function(){

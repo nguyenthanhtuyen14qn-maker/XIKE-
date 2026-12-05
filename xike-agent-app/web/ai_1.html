@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-05T04:25:00Z">
+<meta name="xike-build" content="2026-12-05T04:35:00Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -10146,7 +10146,8 @@ function hmNodes(st) {
 }
 function hmNodeGo(go) {
   userNav = true;
-  if (go === "journal") { hmLog("a", "Nhật ký XAUUSD là tab riêng của app: bấm tab Nhật Ký ở thanh dưới cùng của app để mở."); return; }
+  // App Android bắt link aixike://tab?name=journal và chuyển sang trang Nhật Ký (APK cũ chưa bắt thì không có gì xảy ra)
+  if (go === "journal") { hmLog("m", "Mở Nhật ký XAUUSD"); try { location.href = "aixike://tab?name=journal"; } catch (e) { /* trình duyệt thường */ } return; }
   show(go);
 }
 // Giá Bán / Mua: đọc từ nút dưới biểu đồ (khung biểu đồ cập nhật bid / ask từ MT5)
@@ -10255,6 +10256,12 @@ function hmBind() {
   }
   $("hmTicks").innerHTML = ticks.join("");
   hmNodes({});
+  // Nhấn giữ logo AI XIKE: bảng phiên bản trang của app (thay cho nhấn giữ thanh tab cũ)
+  let hmHold = 0;
+  const logo = document.querySelector(".hm-logo");
+  logo.addEventListener("pointerdown", () => { clearTimeout(hmHold); hmHold = setTimeout(() => { try { location.href = "aixike://tab?name=version"; } catch (e) { /* bỏ qua */ } }, 700); });
+  for (const ev of ["pointerup", "pointerleave", "pointercancel"]) logo.addEventListener(ev, () => clearTimeout(hmHold));
+  logo.addEventListener("contextmenu", (e) => e.preventDefault());
   $("hmNodes").addEventListener("click", (e) => { const g = e.target.closest("[data-node]"); if (g) hmNodeGo(g.dataset.node); });
   $("hmNodes").addEventListener("keydown", (e) => { const g = e.target.closest("[data-node]"); if (g && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); hmNodeGo(g.dataset.node); } });
   hmClock();
