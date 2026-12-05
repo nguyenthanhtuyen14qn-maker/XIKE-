@@ -18,7 +18,8 @@ Cổng (mọi cổng cần header X-Token, trừ OPTIONS):
   POST /cancel {ticket}                           huỷ lệnh chờ
   POST /modify {ticket, sl, tp}                   sửa SL/TP lệnh đang mở (hoà vốn: sl = giá vào)
   POST /close  {ticket, volume?}                  đóng lệnh, có volume thì đóng một phần
-  GET/POST /alerts                                cảnh báo về điện thoại qua ntfy (canh_bao.py)
+  GET/POST /alerts                                cảnh báo về điện thoại qua ntfy (canh_bao.py), báo cáo tuần (bao_cao.py)
+  GET  /widget                                    số liệu gọn cho widget màn hình chính (giá, Kết quả XIKE, lệnh mở)
   GET  /backup  (?info=1)                         sao lưu cài đặt để app cất trên điện thoại (chuyển sang VPS mới)
   POST /restore {data, from}                      khôi phục cài đặt từ bản sao lưu của app
 
@@ -817,6 +818,49 @@ def trade_img():
     return send_file(path, mimetype="image/jpeg")
 
 
+WIDGET_D1 = {}                   # mã -> (lúc đọc, giá mở cửa nến ngày D1)
+
+
+@app.get("/widget")
+def widget():
+    """📱 Số liệu gọn cho widget màn hình chính (điện thoại hỏi mỗi giây khi màn hình đang sáng):
+    giá MT5, giá mở cửa ngày, Kết quả XIKE trên nến vừa đóng, số lệnh mở và tổng lãi/lỗ."""
+    if EXN:
+        return err("Widget cần chế độ MT5", 501)
+    asked = str(request.args.get("symbol", "")).strip()
+    sym = ALLOWED_BY_KEY.get(asked.lower(), "") if asked else next(iter(sorted(ALLOWED)), "")
+    if not sym:
+        return err("Mã " + asked + " không được phép trên VPS (XIKE_SYMBOLS)")
+    now = time.time()
+    with LOCK:
+        bad, a = need_account()
+        if bad:
+            return bad
+        tk = mt5.symbol_info_tick(sym)
+        info = mt5.symbol_info(sym)
+        ps = mt5.positions_get() or ()
+        d1 = WIDGET_D1.get(sym)
+        if d1 is None or now - d1[0] > 60:
+            r = mt5.copy_rates_from_pos(sym, mt5.TIMEFRAME_D1, 0, 1)
+            if r is not None and len(r):
+                d1 = WIDGET_D1[sym] = (now, float(r[0]["open"]))
+    if tk is None or not tk.bid:
+        return err("Chưa có giá " + sym, 503)
+    vd = None
+    if ALERTS is not None:
+        try:
+            vd = ALERTS.verdict_for(sym)
+        except Exception:
+            vd = None
+    import canh_bao
+    return ok({
+        "ok": True, "sym": sym, "t": int(getattr(tk, "time_msc", 0) or tk.time * 1000), "now": int(now * 1000),
+        "b": tk.bid, "a": tk.ask, "dg": int(getattr(info, "digits", 2) or 2), "o": d1[1] if d1 else None,
+        "n": len(ps), "pl": round(sum(p.profit + p.swap for p in ps), 2), "cur": a.currency,
+        "mk": canh_bao.gold_open(now), "vd": vd,
+    })
+
+
 GUARD = None                     # bao_ve.Guard: luật bảo vệ tài khoản (chế độ MT5)
 _OFF = [None, 0.0]
 
@@ -1038,6 +1082,7 @@ def main():
         import canh_bao
         ALERTS = canh_bao.Alerts(mt5, LOCK, sorted(ALLOWED), os.path.join(os.path.dirname(os.path.abspath(__file__)), "canh_bao.json"))
         ALERTS.reconnect, ALERTS.closer, ALERTS.canceller = ensure_mt5, vps_close, vps_cancel
+        ALERTS.offset = srv_offset_cached
         import anh_lenh
         SHOTS = anh_lenh.TradeShots(mt5, LOCK, os.path.dirname(os.path.abspath(__file__)))
         ALERTS.on_open, ALERTS.on_close = SHOTS.on_open, SHOTS.on_close

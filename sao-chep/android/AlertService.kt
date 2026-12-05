@@ -13,6 +13,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
+import android.os.SystemClock
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -20,6 +22,8 @@ import java.net.URL
 // Cảnh báo XIKE hiện thẳng trên màn hình điện thoại, kể cả khi app đang tắt.
 // VPS (canh_bao.py) gửi cảnh báo vào kênh ntfy; dịch vụ này giữ một kết nối tới kênh đó
 // và hiện thông báo hệ thống cho mỗi tin mới. Không cần cài app ntfy.
+// 📱 Dịch vụ này cũng cập nhật widget màn hình chính mỗi giây khi màn hình sáng (XikeWidget.kt),
+// kể cả khi tắt cảnh báo: chạy khi bật cảnh báo HOẶC có widget XIKE trên màn hình chính.
 private const val PREFS = "xike_alerts"
 private const val CH_ALERT = "xike_alert"
 private const val CH_SERVICE = "xike_service"
@@ -49,17 +53,15 @@ class AlertService : Service() {
                 ) {
                     act.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFY)
                 }
-                act.stopService(Intent(act, AlertService::class.java))   // chạy lại với kênh mới
-                start(act)
-            } else {
-                act.stopService(Intent(act, AlertService::class.java))
             }
+            act.stopService(Intent(act, AlertService::class.java))   // chạy lại với kênh mới (tắt cảnh báo mà còn widget thì vẫn chạy)
+            start(act)
         }
 
         // Gọi khi mở app, khi điện thoại khởi động lại, khi cài bản app mới
         fun start(ctx: Context) {
             val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            if (!p.getBoolean("on", false)) return
+            if (!p.getBoolean("on", false) && !XikeWidget.active(ctx)) return
             try {
                 val i = Intent(ctx, AlertService::class.java)
                 if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
@@ -72,6 +74,7 @@ class AlertService : Service() {
     @Volatile
     private var running = false
     private var worker: Thread? = null
+    private var wWorker: Thread? = null              // 📱 luồng cập nhật widget mỗi giây
 
     @Volatile
     private var conn: HttpURLConnection? = null
@@ -83,19 +86,23 @@ class AlertService : Service() {
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
         )
+        val alertsOn = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("on", false)
         val n = Notification.Builder(this, CH_SERVICE)
             .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
-            .setContentTitle("XIKE đang theo dõi cảnh báo")
-            .setContentText("Giá chạm mức, tín hiệu chỉ báo, lệnh mở/đóng")
+            .setContentTitle(if (alertsOn) "XIKE đang theo dõi cảnh báo" else "XIKE đang cập nhật widget")
+            .setContentText(if (alertsOn) "Giá chạm mức, tín hiệu chỉ báo, lệnh mở/đóng" else "Giá vàng và lệnh đang mở trên màn hình chính")
             .setContentIntent(open)
             .setOngoing(true)
             .build()
         if (Build.VERSION.SDK_INT >= 34) startForeground(ID_SERVICE, n, FGS_REMOTE_MESSAGING)
         else startForeground(ID_SERVICE, n)
 
+        running = true
         if (worker?.isAlive != true) {
-            running = true
             worker = Thread({ loop() }, "xike-alerts").also { it.start() }
+        }
+        if (wWorker?.isAlive != true) {
+            wWorker = Thread({ widgetLoop() }, "xike-widget").also { it.start() }
         }
         return START_STICKY
     }
@@ -104,6 +111,7 @@ class AlertService : Service() {
         running = false
         try { conn?.disconnect() } catch (e: Exception) { }
         worker?.interrupt()
+        wWorker?.interrupt()
         super.onDestroy()
     }
 
@@ -113,10 +121,10 @@ class AlertService : Service() {
         val alert = NotificationChannel(CH_ALERT, "Cảnh báo XIKE", NotificationManager.IMPORTANCE_HIGH)
         alert.description = "Giá chạm mức, tín hiệu chỉ báo, lệnh mở/đóng"
         alert.enableVibration(true)
-        nm.createNotificationChannel(alert)
+        nm?.createNotificationChannel(alert)
         val svc = NotificationChannel(CH_SERVICE, "XIKE chạy ngầm", NotificationManager.IMPORTANCE_MIN)
         svc.description = "Thông báo cố định khi XIKE đang theo dõi cảnh báo"
-        nm.createNotificationChannel(svc)
+        nm?.createNotificationChannel(svc)
     }
 
     // Giữ một kết nối tới https://<máy chủ>/<kênh>/json; ntfy gửi từng tin một dòng JSON.
@@ -127,7 +135,7 @@ class AlertService : Service() {
             val p = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val topic = p.getString("topic", "") ?: ""
             val server = p.getString("server", "https://ntfy.sh") ?: "https://ntfy.sh"
-            if (topic.isEmpty()) { stopSelf(); return }
+            if (!p.getBoolean("on", false) || topic.isEmpty()) return     // tắt cảnh báo: luồng widget tự dừng dịch vụ khi hết việc
             val since = p.getString("since", "") ?: ""
             try {
                 val url = URL("$server/$topic/json" + if (since.isNotEmpty()) "?since=$since" else "")
@@ -158,11 +166,48 @@ class AlertService : Service() {
         }
     }
 
+    // 📱 Widget: hỏi VPS mỗi giây khi màn hình sáng và có widget XIKE trên màn hình chính; màn hình tắt thì nghỉ.
+    // Không còn widget và đã tắt cảnh báo: dừng dịch vụ.
+    private fun widgetLoop() {
+        var fails = 0
+        var idle = 0
+        while (running) {
+            if (!XikeWidget.active(this)) {
+                if (!getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("on", false)) {
+                    if (++idle >= 3) { stopSelf(); return }
+                } else {
+                    idle = 0
+                }
+                if (!nap(5000)) return
+                continue
+            }
+            idle = 0
+            val pm = getSystemService(PowerManager::class.java)
+            if (pm != null && !pm.isInteractive) {
+                if (!nap(1500)) return
+                continue
+            }
+            val t0 = SystemClock.elapsedRealtime()
+            val ok = XikeWidget.poll(this)
+            fails = if (ok) 0 else fails + 1
+            val wait = if (ok) 1000L - (SystemClock.elapsedRealtime() - t0) else minOf(2000L * fails, 15000L)
+            if (!nap(maxOf(wait, 100L))) return
+        }
+    }
+
+    private fun nap(ms: Long): Boolean = try {
+        Thread.sleep(ms)
+        running
+    } catch (e: InterruptedException) {
+        false
+    }
+
     private fun show(m: JSONObject) {
         var title = m.optString("title").ifEmpty { "XIKE" }
         var text = m.optString("message")
         // Tin địa chỉ VPS mới: chỉ hiện địa chỉ, bỏ dòng chữ ký
         if (title.contains("dia chi VPS moi")) {
+            XikeWidget.newAddress(this, text)            // 📱 widget đổi sang địa chỉ mới nếu chữ ký đúng
             title = "XIKE: địa chỉ VPS mới"
             text = text.lineSequence().firstOrNull() ?: text
         }
@@ -182,7 +227,7 @@ class AlertService : Service() {
             .setCategory(Notification.CATEGORY_EVENT)
             .build()
         try {
-            getSystemService(NotificationManager::class.java).notify(m.optString("id").hashCode(), n)
+            getSystemService(NotificationManager::class.java)?.notify(m.optString("id").hashCode(), n)
         } catch (e: SecurityException) {
             // Chưa cho phép thông báo (Android 13+): bỏ qua tin này
         }

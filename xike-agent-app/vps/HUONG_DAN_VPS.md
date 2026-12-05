@@ -269,6 +269,30 @@ Xem ảnh ở đâu:
 
 Ảnh lưu trong `C:\xike\vps\anh_lenh`, giữ 45 ngày.
 
+## 📊 Báo cáo tuần
+Mặc định VPS gửi lúc **9:00 sáng Chủ nhật** (giờ VN) về điện thoại qua kênh cảnh báo, và qua Gmail nếu đã bật Gmail. Chỉnh ngày (thứ Bảy / Chủ nhật), giờ, bật/tắt trong ⚙️ Cài đặt → 🔔 Cảnh báo → 📊 **Báo cáo tuần**. Có nút **Gửi báo cáo ngay** và **Xem bản gần nhất**.
+
+Báo cáo lấy từ lịch sử lệnh thật trên MT5 (tuần tính từ 0:00 thứ Hai giờ VN), không cần mở app:
+- Lãi/lỗ tuần (và % tài khoản), so với tuần trước, số dư.
+- Số lệnh, tỉ lệ thắng, lãi/lỗ trung bình, hệ số lợi nhuận, Mua/Bán riêng, sụt giảm lớn nhất.
+- Lệnh tốt nhất và tệ nhất.
+- Theo giờ vào lệnh (phiên Á, Âu, Mỹ, đêm khuya): phiên nào hay thua nhất, ngày tệ nhất.
+- Lệnh vào cùng chiều / ngược chiều / lúc đứng ngoài **Kết quả XIKE** (khung của mục 🧭).
+- **Lỗi hay mắc**: vào lệnh không có SL, vào giờ cấm 18h–22h, vào lại trong 15 phút sau lệnh thua, tăng lot sau lệnh thua, giữ lệnh thua lâu hơn lệnh thắng (gồng lỗ), lãi trung bình nhỏ hơn lỗ trung bình, ngày vào từ 10 lệnh, vào ngược Kết quả XIKE mà lỗ, thua liên tiếp, bị sàn cắt lệnh. Kèm 3 việc nên làm tuần tới.
+
+VPS tắt đúng giờ gửi thì gửi bù khi chạy lại (trong tuần đó).
+
+## 📱 Widget màn hình chính
+Widget xem giá vàng MT5, giá tăng/giảm so với đầu ngày, Kết quả XIKE trên nến vừa đóng, số lệnh mở và tổng lãi/lỗ. Cập nhật **mỗi giây** khi màn hình sáng, màn hình tắt thì ngừng để đỡ tốn pin. Chạm vào widget là mở app. Widget chỉ để xem, không đặt lệnh.
+
+Cài một lần (cần build lại APK):
+1. Mở trang **Sao chép XIKE** → nhóm 📱 Android → chép đủ 7 tệp vào đúng chỗ ghi dưới tên mỗi tệp (3 tệp Kotlin, AndroidManifest.xml, 3 tệp giao diện trong `res`).
+2. Build lại APK và cài đè.
+3. Mở app XIKE một lần (để app gửi địa chỉ VPS và token cho widget).
+4. Nhấn giữ chỗ trống trên màn hình chính → **Tiện ích** (Widgets) → **AI XIKE** → kéo widget ra.
+
+Trong app: ⚙️ Cài đặt → 🏦 Tài khoản → 📱 **Widget màn hình chính** cho biết widget đã chạy chưa, và có ô **Ẩn số tiền lãi/lỗ**. Nên để AI XIKE ở chế độ pin **Không hạn chế** để Android không tắt phần chạy ngầm. Khi VPS đổi địa chỉ, widget tự nhận địa chỉ mới nếu đang bật 📲 thông báo trong app (tin địa chỉ mới có chữ ký bằng token).
+
 ## 💾 Đổi sang VPS mới: khôi phục cài đặt
 
 App tự sao lưu cài đặt trên VPS mỗi ngày (khi kết nối VPS) và cất trong điện thoại, đã mã hoá: kênh thông báo, cảnh báo giá, Gmail (cả mật khẩu ứng dụng), khoá Gemini, AI trên VPS, Bảo vệ tài khoản, Tự dời SL, Ảnh lệnh. App không hiện khoá và mật khẩu ra. Xem ở **Cài đặt → 🏦 Tài khoản → 💾 Sao lưu cài đặt VPS** (có nút **Sao lưu ngay**).

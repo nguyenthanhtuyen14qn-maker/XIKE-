@@ -1,0 +1,254 @@
+package com.example.aixike
+
+import android.app.Activity
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.view.View
+import android.widget.RemoteViews
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URI
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
+import kotlin.math.abs
+
+// 📱 Widget màn hình chính: giá vàng MT5, Kết quả XIKE, số lệnh đang mở và lãi/lỗ, cập nhật mỗi giây khi màn hình sáng.
+// Số liệu lấy từ cầu nối VPS (GET /widget). Vòng hỏi mỗi giây chạy trong AlertService (dịch vụ chạy ngầm của app),
+// màn hình tắt thì ngừng hỏi. Địa chỉ VPS và token do trang AI Cloud gửi qua link aixike://widget (MainActivity chuyển tới).
+// Cần thêm 3 file giao diện: res/layout/xike_widget.xml, res/xml/xike_widget_info.xml, res/drawable/xike_widget_bg.xml
+private const val W_PREFS = "xike_widget"
+private const val C_UP = "#00F0A0"
+private const val C_DOWN = "#FF3D6E"
+private const val C_TEXT = "#E4F8FF"
+private const val C_MUTED = "#7FA3B8"
+private const val C_GOLD = "#FFC857"
+
+class XikeWidget : AppWidgetProvider() {
+
+    companion object {
+        // Số liệu mới nhất giữ trong bộ nhớ, ghi xuống máy 1 phút một lần cho đỡ hao bộ nhớ
+        @Volatile private var last: JSONObject? = null
+        @Volatile private var lastAt = 0L          // lúc nhận số liệu (giờ điện thoại, mili giây)
+        @Volatile private var lastErr = ""
+        @Volatile private var savedAt = 0L
+
+        private fun prefs(ctx: Context) = ctx.getSharedPreferences(W_PREFS, Context.MODE_PRIVATE)
+
+        fun ids(ctx: Context): IntArray = try {
+            AppWidgetManager.getInstance(ctx).getAppWidgetIds(ComponentName(ctx, XikeWidget::class.java))
+        } catch (e: Exception) {
+            IntArray(0)
+        }
+
+        // Có widget trên màn hình chính và đã biết địa chỉ VPS: dịch vụ chạy ngầm cần hỏi số liệu
+        fun active(ctx: Context): Boolean = ids(ctx).isNotEmpty() && !prefs(ctx).getString("base", "").isNullOrEmpty()
+
+        private fun baseOk(b: String) = b.startsWith("https://") || b.startsWith("http://127.0.0.1") || b.startsWith("http://localhost")
+
+        // Trang gọi aixike://widget?base=...&token=...&hide=0|1 ; base rỗng = ngắt. Trả số widget đang đặt trên màn hình chính.
+        fun configure(act: Activity, base: String, token: String, hide: Boolean): Int {
+            val b = base.trim().trimEnd('/')
+            val ok = baseOk(b) && token.length in 24..200
+            val p = prefs(act)
+            val changed = p.getString("base", "") != (if (ok) b else "") || p.getString("token", "") != (if (ok) token else "")
+            p.edit().apply {
+                if (ok) {
+                    putString("base", b)
+                    putString("token", token)
+                } else {
+                    remove("base")
+                    remove("token")
+                }
+                putBoolean("hide", hide)
+                if (changed) {
+                    remove("last")
+                    remove("at")
+                }
+            }.apply()
+            if (changed) {
+                last = null
+                lastAt = 0
+                lastErr = ""
+            }
+            render(act)
+            AlertService.start(act)
+            return ids(act).size
+        }
+
+        // Tin "dia chi VPS moi" trong kênh cảnh báo (khoi_dong.ps1 ký bằng token): chữ ký đúng thì widget đổi sang địa chỉ mới
+        fun newAddress(ctx: Context, message: String) {
+            try {
+                val p = prefs(ctx)
+                val token = p.getString("token", "") ?: ""
+                if (token.isEmpty()) return
+                val lines = message.lines().map { it.trim() }
+                val url = lines.firstOrNull() ?: return
+                val sig = lines.firstOrNull { it.startsWith("xike-sig:") }?.removePrefix("xike-sig:")?.lowercase() ?: return
+                val b = url.trimEnd('/')
+                if (!b.startsWith("https://")) return
+                val mac = Mac.getInstance("HmacSHA256")
+                mac.init(SecretKeySpec(token.toByteArray(Charsets.UTF_8), "HmacSHA256"))
+                val hex = mac.doFinal(url.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+                if (hex != sig) return                  // chữ ký sai: không phải VPS của mình
+                p.edit().putString("base", b).apply()
+                lastErr = ""
+            } catch (e: Exception) {
+                // tin lạ: bỏ qua
+            }
+        }
+
+        // Hỏi VPS một lần (chỉ gọi từ luồng nền của AlertService). Trả true khi lấy được số liệu.
+        fun poll(ctx: Context): Boolean {
+            val p = prefs(ctx)
+            val base = p.getString("base", "") ?: ""
+            val token = p.getString("token", "") ?: ""
+            if (base.isEmpty()) return false
+            var ok = false
+            try {
+                val c = URI("$base/widget").toURL().openConnection() as HttpURLConnection
+                c.connectTimeout = 5000
+                c.readTimeout = 5000
+                c.useCaches = false
+                c.setRequestProperty("X-Token", token)
+                c.setRequestProperty("Accept", "application/json")
+                val code = c.responseCode
+                val stream = if (code in 200..299) c.inputStream else c.errorStream
+                val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""   // đọc hết để dùng lại kết nối
+                val j = try { JSONObject(text) } catch (e: Exception) { null }
+                if (code == 200 && j != null && j.optBoolean("ok")) {
+                    last = j
+                    lastAt = System.currentTimeMillis()
+                    lastErr = ""
+                    ok = true
+                } else {
+                    lastErr = when (code) {
+                        401 -> "Sai token VPS: mở app XIKE kiểm tra kết nối"
+                        404, 501 -> "Cầu nối VPS bản cũ: chạy lại cai_dat.ps1"
+                        else -> j?.optString("error")?.takeIf { it.isNotEmpty() } ?: "VPS lỗi $code"
+                    }
+                }
+            } catch (e: Exception) {
+                lastErr = "Mất kết nối VPS, đang thử lại"
+            }
+            val now = System.currentTimeMillis()
+            if (ok && now - savedAt > 60_000) {
+                savedAt = now
+                prefs(ctx).edit().putString("last", last.toString()).putLong("at", lastAt).apply()
+            }
+            render(ctx)
+            return ok
+        }
+
+        private fun num(x: Double, dg: Int): String =
+            if (x.isNaN()) "—" else String.format(Locale.US, "%,." + dg + "f", x).replace(',', ' ')
+
+        private fun signed(x: Double, dg: Int): String = (if (x > 0) "+" else if (x < 0) "−" else "") + num(abs(x), dg)
+
+        // Vẽ lại mọi widget XIKE trên màn hình chính từ số liệu mới nhất
+        fun render(ctx: Context) {
+            val ids = ids(ctx)
+            if (ids.isEmpty()) return
+            val p = prefs(ctx)
+            if (last == null) {                          // app vừa chạy lại: lấy số liệu đã lưu
+                val s = p.getString("last", null)
+                if (s != null) {
+                    try {
+                        last = JSONObject(s)
+                        lastAt = p.getLong("at", 0)
+                    } catch (e: Exception) { }
+                }
+            }
+            val v = RemoteViews(ctx.packageName, R.layout.xike_widget)
+            val open = PendingIntent.getActivity(
+                ctx, 3, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            v.setOnClickPendingIntent(R.id.wRoot, open)
+            val base = p.getString("base", "") ?: ""
+            val hide = p.getBoolean("hide", false)
+            val j = last
+            val now = System.currentTimeMillis()
+            var state = ""
+            if (base.isEmpty()) {
+                v.setTextViewText(R.id.wPrice, "—")
+                v.setTextViewText(R.id.wChg, "")
+                v.setTextViewText(R.id.wVerdict, "XIKE: chưa kết nối VPS")
+                v.setTextColor(R.id.wVerdict, Color.parseColor(C_GOLD))
+                v.setTextViewText(R.id.wPos, "")
+                v.setTextViewText(R.id.wTime, "")
+                state = "Mở app XIKE → Cài đặt → 🏦 Tài khoản để kết nối VPS"
+            } else if (j == null) {
+                v.setTextViewText(R.id.wPrice, "—")
+                v.setTextViewText(R.id.wChg, "")
+                v.setTextViewText(R.id.wVerdict, "XIKE: —")
+                v.setTextViewText(R.id.wPos, "")
+                v.setTextViewText(R.id.wTime, "")
+                state = lastErr.ifEmpty { "Đang kết nối VPS…" }
+            } else {
+                val dg = j.optInt("dg", 2).coerceIn(0, 5)
+                val bid = j.optDouble("b", Double.NaN)
+                v.setTextViewText(R.id.wSym, j.optString("sym", "XAUUSD"))
+                v.setTextViewText(R.id.wPrice, num(bid, dg))
+                val o = j.optDouble("o", Double.NaN)
+                if (o > 0 && !bid.isNaN()) {
+                    val d = bid - o
+                    v.setTextViewText(R.id.wChg, (if (d >= 0) "▲ " else "▼ ") + signed(d, 2) + "  " + signed(d / o * 100, 2) + "%")
+                    v.setTextColor(R.id.wChg, Color.parseColor(if (d >= 0) C_UP else C_DOWN))
+                } else {
+                    v.setTextViewText(R.id.wChg, "")
+                }
+                val vd = j.optJSONObject("vd")
+                if (vd == null) {
+                    v.setTextViewText(R.id.wVerdict, "XIKE: chưa đủ nến")
+                    v.setTextColor(R.id.wVerdict, Color.parseColor(C_MUTED))
+                } else {
+                    val f = vd.optInt("final")
+                    val pct = if (vd.isNull("pct")) "" else " " + vd.optInt("pct") + "%"
+                    val word = (if (f > 0) "MUA" else if (f < 0) "BÁN" else "ĐỨNG NGOÀI") + (if (f != 0 && vd.optBoolean("strong")) " MẠNH" else "")
+                    val why = vd.optString("stand")
+                    v.setTextViewText(R.id.wVerdict, "XIKE " + vd.optString("tf", "M15") + ": " + word + (if (f != 0) pct else if (why.isNotEmpty()) " · $why" else ""))
+                    v.setTextColor(R.id.wVerdict, Color.parseColor(if (f > 0) C_UP else if (f < 0) C_DOWN else C_GOLD))
+                }
+                val n = j.optInt("n")
+                val pl = j.optDouble("pl", 0.0)
+                if (n == 0) {
+                    v.setTextViewText(R.id.wPos, "Không có lệnh mở")
+                    v.setTextColor(R.id.wPos, Color.parseColor(C_MUTED))
+                } else {
+                    v.setTextViewText(R.id.wPos, "$n lệnh mở · " + (if (hide) "••••" else signed(pl, 2) + " " + j.optString("cur", "USD")))
+                    v.setTextColor(R.id.wPos, Color.parseColor(if (hide) C_TEXT else if (pl >= 0) C_UP else C_DOWN))
+                }
+                val fresh = now - lastAt < 6000 && lastErr.isEmpty()
+                val hhmmss = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(lastAt))
+                v.setTextViewText(R.id.wTime, (if (fresh) "● " else "○ ") + (if (j.optBoolean("mk", true)) "" else "nghỉ · ") + hhmmss)
+                v.setTextColor(R.id.wTime, Color.parseColor(if (fresh && j.optBoolean("mk", true)) C_UP else C_MUTED))
+                v.setTextColor(R.id.wPrice, Color.parseColor(if (fresh) C_TEXT else C_MUTED))
+                if (lastErr.isNotEmpty()) state = lastErr
+            }
+            v.setTextViewText(R.id.wState, state)
+            v.setViewVisibility(R.id.wState, if (state.isEmpty()) View.GONE else View.VISIBLE)
+            try {
+                AppWidgetManager.getInstance(ctx).updateAppWidget(ids, v)
+            } catch (e: Exception) {
+                // màn hình chính đang bận: lần sau vẽ lại
+            }
+        }
+    }
+
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        render(context)
+        AlertService.start(context)                     // app đang tắt hẳn thì Android có thể chưa cho chạy: mở app XIKE một lần
+    }
+
+    override fun onEnabled(context: Context) {
+        AlertService.start(context)
+    }
+}

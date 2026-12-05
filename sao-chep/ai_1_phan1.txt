@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-05T08:05:28Z">
+<meta name="xike-build" content="2026-12-05T09:03:05Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -87,6 +87,17 @@ button { cursor: pointer; }
 #nav-settings { position: relative; }
 #nav-settings.has-upd::after { content: ""; position: absolute; top: 6px; left: calc(50% + 9px); width: 8px; height: 8px; border-radius: 50%; background: var(--bad); }
 #view-settings .set-tabs button.has-upd::after { content: " ●"; color: var(--bad); font-size: 10px; }
+/* ⬇️ Dòng báo có bản mới trên màn hình Hệ thống */
+.upd-bar { margin: 10px 12px 0; padding: 10px 12px; border: 1px solid var(--gold); border-radius: 12px; background: var(--card, var(--surface)); }
+.upd-bar[hidden] { display: none; }
+.upd-bar-t { display: flex; align-items: baseline; gap: 8px; }
+.upd-bar-t b { color: var(--gold); font-size: 14px; }
+.upd-bar-t span { margin-left: auto; color: var(--muted); font-size: 12px; }
+.upd-bar p { margin: 4px 0 8px; font-size: 13px; line-height: 1.45; color: var(--text); overflow-wrap: anywhere; }
+.upd-bar p.err { color: var(--bad); }
+.upd-bar .row { margin: 0; }
+html.scifi .upd-bar { border-color: rgba(255, 200, 87, .7); border-radius: 4px; background: linear-gradient(180deg, rgba(255, 200, 87, .08), transparent 60%) rgba(2, 7, 14, .92); box-shadow: 0 0 16px rgba(255, 200, 87, .15); }
+html.scifi .upd-bar-t b { font-family: var(--hud-font); text-shadow: 0 0 10px rgba(255, 200, 87, .5); }
 .upd-list { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 8px; }
 .upd-list li { background: var(--raised); border-radius: 12px; padding: 10px 12px; font-size: 14px; }
 .upd-list .sub { display: block; margin-top: 3px; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
@@ -221,6 +232,8 @@ details.models summary { color: var(--info); font-weight: 600; font-size: 14px; 
 .acct-br-row b { min-width: 0; font: 600 13px/1.35 ui-monospace, "Roboto Mono", monospace; color: var(--muted); text-align: right; overflow-wrap: anywhere; }
 .bk-offer .row { margin-top: 8px; }
 #bkCard .acct-br-row, #clCard .acct-br-row { margin-top: 10px; }
+#wgCard .vchk { display: flex; align-items: center; gap: 10px; color: var(--text); font-size: 14px; margin: 8px 0; }
+#wgCard .vchk input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--gold); }
 #clCard .acct-br-row b { font: 600 12px/1.4 inherit; font-family: inherit; }
 #clSetup { margin-top: 10px; }
 #bkCard .acct-br-row b { font: 600 12px/1.4 inherit; font-family: inherit; }
@@ -312,6 +325,9 @@ body.chart-full .chart-actions { display: none; }
 #alertsCard .vchk input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--gold); }
 .al-sig { padding-left: 26px; }
 .al-in { flex: 1 1 120px; min-width: 0; margin: 0; }
+.rp-text { margin: 8px 0 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); color: var(--text); font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 420px; overflow-y: auto; }
+.rp-text b { display: block; margin-bottom: 4px; font-size: 14px; }
+html.scifi .rp-text { border-color: var(--hud-line); border-radius: 4px; background: rgba(0, 8, 16, .8); }
 /* Cài đặt: 4 mục, chỉ hiện mục đang chọn */
 .set-pane[hidden] { display: none !important; }
 .chart-actions.set-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -971,6 +987,14 @@ html:not(.scifi) .hm-ring, html:not(.scifi) .hm-glow { display: none; }
       <div class="grow"></div>
       <div class="hm-clock"><b id="hmClk">--:--:--</b><span>UTC+7 · <span id="hmSess">—</span></span></div>
     </header>
+    <div id="updBar" class="upd-bar" hidden role="status">
+      <div class="upd-bar-t"><b>⬇️ Có bản mới</b><span id="updBarWhen"></span></div>
+      <p id="updBarMsg"></p>
+      <div class="row">
+        <button type="button" id="updBarGo" class="btn gold grow">⬇️ Cập nhật ngay</button>
+        <button type="button" id="updBarLater" class="btn">Để sau</button>
+      </div>
+    </div>
     <div class="hm-core">
       <svg viewBox="0 0 400 400" aria-label="Lõi hệ thống AI XIKE">
         <defs>

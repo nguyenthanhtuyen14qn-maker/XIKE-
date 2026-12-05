@@ -1,32 +1,3 @@
-function xkBarFrom(o) {
-  if (!o || typeof o !== &#x27;object&#x27;) return null;
-  const b = { t: Math.floor(Number(o.t)), o: Number(o.o), h: Number(o.h), l: Number(o.l), c: Number(o.c), v: Number(o.v) || 0 };
-  if (![b.t, b.o, b.h, b.l, b.c].every(Number.isFinite)) return null;
-  b.h = Math.max(b.h, b.o, b.c);
-  b.l = Math.min(b.l, b.o, b.c);
-  return b;
-}
-
-let XK_SAVE_LAZY = false, xkSavedAt = 0;
-function xkSaveBars() {
-  if (!XK_APP) return;
-  if (XK_SAVE_LAZY &amp;&amp; Date.now() - xkSavedAt &lt; 30000) return;
-  xkSavedAt = Date.now();
-  try { localStorage.setItem(XK_STORE, JSON.stringify({ sec: baseSec, name: baseName, bars: BASE.slice(-XK_KEEP) })); }
-  catch (err) { /* hết bộ nhớ: biểu đồ vẫn chạy, chỉ không lưu được */ }
-}
-
-function xkLoadBars() {
-  try {
-    const v = JSON.parse(localStorage.getItem(XK_STORE) || &#x27;null&#x27;);
-    if (v &amp;&amp; !/^Live/.test(String(v.name || &#x27;Live&#x27;))) { localStorage.removeItem(XK_STORE); return false; }   // nến Demo / file cũ: bỏ
-    const bars = v &amp;&amp; Array.isArray(v.bars) ? v.bars.map(xkBarFrom).filter(Boolean) : [];
-    if (!bars.length) return false;
-    setBase(bars, v.name || &#x27;Live XAUUSD&#x27;);
-    return hasData;
-  } catch (err) { return false; }
-}
-
 // Nhận một nến đã đóng từ app: cùng thời điểm thì thay nến cuối, mới hơn thì thêm vào cuối.
 function xkUpsertBar(o) {
   const b = xkBarFrom(o);
@@ -414,6 +385,13 @@ else xkBoot();
       </div>
       <p class="note info" id="clMsg" hidden></p>
     </div>
+    <div class="card" id="wgCard">
+      <h2>📱 Widget màn hình chính</h2>
+      <p class="hint">Xem giá vàng MT5, Kết quả XIKE và lãi/lỗ lệnh đang mở ngay trên màn hình chính, cập nhật <b>mỗi giây</b> khi màn hình sáng (màn hình tắt thì ngừng để đỡ tốn pin). Thêm widget: nhấn giữ chỗ trống trên màn hình chính → <b>Tiện ích</b> (Widgets) → <b>AI XIKE</b> → kéo ra. Widget dùng địa chỉ VPS và token ở trên, chỉ để xem, không đặt lệnh được.</p>
+      <label class="vchk"><input type="checkbox" id="wgHide"> Ẩn số tiền lãi/lỗ trên widget</label>
+      <div class="row"><button type="button" id="wgCheck" class="btn">🔄 Gửi lại cho widget</button></div>
+      <p class="note info" id="wgStat">Đang kiểm tra…</p>
+    </div>
 
     </div>
 
@@ -484,6 +462,18 @@ else xkBoot();
       <label class="vchk"><input type="checkbox" id="alWkOrd"> Khi tự đóng thì huỷ luôn lệnh chờ</label>
       <p class="hint">Chỉ nhắc: báo trước 60 và 15 phút khi còn lệnh mở hoặc lệnh chờ. Nhắc + tự đóng: VPS đóng hết lệnh đang mở lúc còn số phút đã chọn.</p>
       <p class="hint" id="alWkStat">Vàng nghỉ từ 04:00–05:00 sáng thứ Bảy tới 05:00–06:00 sáng thứ Hai (giờ VN, tuỳ mùa). Chưa tính ngày lễ (Giáng sinh, Năm mới, Thứ Sáu Tuần Thánh).</p>
+      <h3 class="acct-sub">📊 Báo cáo tuần</h3>
+      <label class="vchk"><input type="checkbox" id="rpOn" checked> Gửi báo cáo tuần về điện thoại (và Gmail nếu đã bật)</label>
+      <div class="al-news-opt al-watch-opt">
+        <label>Ngày gửi<select id="rpDay"><option value="5">Thứ Bảy</option><option value="6" selected>Chủ nhật</option></select></label>
+        <label>Giờ gửi (VN)<select id="rpHour"><option value="5">5:00</option><option value="6">6:00</option><option value="7">7:00</option><option value="8">8:00</option><option value="9" selected>9:00</option><option value="10">10:00</option><option value="11">11:00</option><option value="12">12:00</option><option value="13">13:00</option><option value="14">14:00</option><option value="15">15:00</option><option value="16">16:00</option><option value="17">17:00</option><option value="18">18:00</option><option value="19">19:00</option><option value="20">20:00</option><option value="21">21:00</option><option value="22">22:00</option></select></label>
+      </div>
+      <div class="row">
+        <button type="button" id="rpNow" class="btn">📊 Gửi báo cáo ngay</button>
+        <button type="button" id="rpView" class="btn">Xem bản gần nhất</button>
+      </div>
+      <p class="hint" id="rpStat">VPS tổng kết các lệnh đã đóng trong tuần từ lịch sử MT5: lãi/lỗ, tỉ lệ thắng, lệnh tốt và tệ nhất, giờ vào lệnh hay thua, lệnh theo hay ngược Kết quả XIKE, và lỗi hay mắc (không SL, vào giờ cấm, vào lại ngay sau lệnh thua, tăng lot, gồng lỗ…).</p>
+      <div id="rpText" class="rp-text" hidden></div>
       <h3 class="acct-sub">📸 Ảnh lệnh</h3>
       <label class="vchk"><input type="checkbox" id="shOn" checked> VPS tự chụp biểu đồ lúc vào lệnh và lúc đóng lệnh</label>
       <div class="al-news-opt al-watch-opt">
@@ -1373,7 +1363,8 @@ function xkAuth(reason, title, wait) {
 // ⬇️ Cập nhật app từ GitHub: MainActivity.kt bắt link aixike://update?do=...&id=..., chạy ở luồng nền
 // rồi trả lời qua window.__xkUpd({ id, state: started | done | error, pages, updated, err }).
 // App bản cũ không bắt link này: không ai trả lời "started" trong 2,5 giây → báo cần build lại APK một lần.
-const UPD_KEY = "xike-upd-last", UPD_EVERY = 6 * 3600e3;
+const UPD_KEY = "xike-upd-last", UPD_EVERY = 3600e3;
+const UPD_NEW = "xike-upd-new-v1";     // bản mới của AI Cloud thấy lần kiểm tra gần nhất: {sha, msg, date, build, later}
 const UPD_NOSUP = "App này chưa có chức năng tự cập nhật. Chép MainActivity.kt mới vào project rồi build lại APK một lần; từ đó về sau chỉ cần bấm Cập nhật.";
 const updWait = {};
 let updLast = null, updBusy = false, updResetArm = 0;
@@ -1415,6 +1406,58 @@ function updBadge(on) {
   if (chip) chip.classList.toggle("has-upd", !!on);
 }
 // pages: [{ label, src: github | apk, build, sha, new, latest: { sha, date, msg, build } }]
+// ⬇️ Dòng báo trên màn hình Hệ thống: nhớ bản mới qua các lần mở app cho tới khi cập nhật xong
+function updNewGet() {
+  try { return JSON.parse(localStorage.getItem(UPD_NEW) || "null"); } catch (e) { return null; }
+}
+function updNewPut(v) {
+  try { if (v) localStorage.setItem(UPD_NEW, JSON.stringify(v)); else localStorage.removeItem(UPD_NEW); } catch (e) { /* bỏ qua */ }
+}
+function updNewFrom(pages) {
+  const p = (pages || []).find((x) => x.name === "ai.html") || (pages || [])[0];
+  if (!p || !p.latest) return;
+  const old = updNewGet();
+  if (!p.new) { updNewPut(null); updBanner(); return; }
+  const l = p.latest;
+  updNewPut({ sha: String(l.sha || ""), msg: String(l.msg || ""), date: String(l.date || ""), build: String(l.build || ""),
+    later: old && old.sha === l.sha ? old.later : false });
+  updBanner();
+}
+function updBanner(text, kind) {
+  const bar = document.getElementById("updBar");
+  if (!bar) return;
+  const n = updNewGet(), cur = updBuild();
+  const stale = n && n.build && cur && n.build <= cur;          // đang chạy bản đó hoặc mới hơn rồi
+  if (stale) updNewPut(null);
+  const show = !!(n && !stale && (!n.later || text));
+  bar.hidden = !show;
+  if (n && !stale) updBadge(true);
+  if (!show) return;
+  $("updBarWhen").textContent = updTime(n.date);
+  const m = $("updBarMsg");
+  m.textContent = text || (n.msg ? "Thay đổi: " + n.msg : "Bản mới của AI Cloud đã có trên GitHub.");
+  m.className = kind === "err" ? "err" : "";
+}
+async function updFromBar() {
+  if (updBusy) return;
+  updBusy = true;
+  $("updBarGo").disabled = $("updBarLater").disabled = true;
+  updBanner("Đang tải bản mới từ GitHub (khoảng 0,5 MB)…");
+  const r = await xkUpdate("apply");
+  updBusy = false;
+  $("updBarGo").disabled = $("updBarLater").disabled = false;
+  if (r.state === "nosupport") { updBanner(UPD_NOSUP, "err"); return; }
+  if (r.state !== "done") { updBanner(r.err || "Không tải được, thử lại", "err"); return; }
+  updLast = null;
+  const done = r.updated || [];
+  if (done.length) {
+    updBanner("Đã cập nhật " + done.join(", ") + ". App tự mở lại bản mới sau 1 giây…");
+  } else {
+    updNewPut(null);
+    updBanner();
+    updBadge(false);
+  }
+}
 function updRender(pages) {
   const ul = $("updList");
   ul.textContent = "";
@@ -1462,6 +1505,7 @@ async function updCheck(silent) {
   try { localStorage.setItem(UPD_KEY, String(Date.now())); } catch (e) { /* bỏ qua */ }
   updLast = r.pages || [];
   updRender(updLast);
+  updNewFrom(updLast);
   const n = updLast.filter((p) => p.new).length;
   if (!silent) updSay(n ? "Có bản mới. Bấm ⬇️ Cập nhật ngay." : "Bạn đang dùng bản mới nhất.", n ? "" : "ok");
 }
@@ -1480,6 +1524,7 @@ async function updApply() {
   updLast = null;
   updRender(r.pages || []);
   const done = r.updated || [];
+  if (!done.length) { updNewPut(null); updBanner(); }
   updSay(done.length ? "Đã cập nhật " + done.join(", ") + ". Trang tự mở lại bản mới sau 1 giây…" : "Bạn đang dùng bản mới nhất.", "ok");
 }
 async function updReset() {
@@ -1503,6 +1548,17 @@ function nativeAlerts(on, topic, server) {
   try {
     location.href = "aixike://alerts?on=" + (on ? 1 : 0) + "&topic=" + encodeURIComponent(topic || "") +
       "&server=" + encodeURIComponent(server || "https://ntfy.sh");
+  } catch (e) { /* trình duyệt thường: bỏ qua */ }
+}
+
+// 📱 Widget màn hình chính (XikeWidget.kt trong app Android): gửi địa chỉ VPS, token và tuỳ chọn ẩn tiền qua link
+// aixike://widget. App trả số widget đang đặt qua window.__xkWidget(n); APK cũ không trả lời.
+let wgReply = null;
+window.__xkWidget = function (n) { const f = wgReply; wgReply = null; if (f) f(n); };
+function nativeWidget(base, token, hide, onReply) {
+  wgReply = onReply || null;
+  try {
+    location.href = "aixike://widget?base=" + encodeURIComponent(base || "") + "&token=" + encodeURIComponent(token || "") + "&hide=" + (hide ? 1 : 0);
   } catch (e) { /* trình duyệt thường: bỏ qua */ }
 }
 
@@ -3234,13 +3290,24 @@ function bind() {
   $("updCheck").addEventListener("click", () => updCheck(false));
   $("updApply").addEventListener("click", updApply);
   $("updReset").addEventListener("click", updReset);
-  // Tự kiểm tra bản mới (tối đa 6 giờ một lần) khi chạy trong app: có bản mới thì hiện chấm đỏ ở Cài đặt
-  setTimeout(() => {
-    if (!window.AndroidBridge) return;
+  // Tự kiểm tra bản mới (tối đa 1 giờ một lần) khi chạy trong app: có bản mới thì hiện dòng báo ở màn hình Hệ thống
+  // và chấm đỏ ở Cài đặt. Bản mới thấy lần trước được nhớ lại ngay khi mở app.
+  $("updBarGo").addEventListener("click", updFromBar);
+  $("updBarLater").addEventListener("click", () => {
+    const n = updNewGet();
+    if (n) { n.later = true; updNewPut(n); }
+    updBanner();
+  });
+  updBanner();
+  const updAuto = () => {
+    if (!window.AndroidBridge || document.hidden) return;
     let last = 0;
     try { last = Number(localStorage.getItem(UPD_KEY)) || 0; } catch (e) { /* bỏ qua */ }
     if (Date.now() - last > UPD_EVERY) updCheck(true);
-  }, 6000);
+  };
+  setTimeout(updAuto, 6000);
+  setInterval(updAuto, 10 * 60e3);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(updAuto, 3000); });
   $("ordMt5").addEventListener("click", openMt5);
   $("actDraw").addEventListener("click", toggleDrawBar);
   syncDrawBtn();

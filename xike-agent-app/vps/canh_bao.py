@@ -29,6 +29,8 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 
+import bao_cao
+
 NAN = float("nan")
 
 
@@ -457,6 +459,8 @@ def default_config():
         "verdict": {"on": False, "tf": "M15", "block": True, "news": True},
         # cuối tuần: off = tắt, remind = nhắc trước 60 và 15 phút, close = nhắc và tự đóng lệnh trước close_min phút
         "weekend": {"mode": "remind", "close_min": 10, "orders": False},
+        # 📊 báo cáo tuần (bao_cao.py): day 5 = thứ Bảy, 6 = Chủ nhật; hour = giờ VN
+        "report": {"on": True, "day": 6, "hour": 9},
         # gửi thêm qua Gmail: level all = mọi thông báo, high = chỉ tin quan trọng (mức 4, 5). Mật khẩu ứng dụng lưu riêng.
         "email": {"on": False, "from": "", "to": "", "level": "all"},
     }
@@ -729,9 +733,21 @@ class Alerts:
         self._vd_last = {}        # (mã, khung) -> (kết quả cuối cùng, hướng chỉ báo, lý do đứng ngoài, MẠNH)
         self._vd_leg = {}                           # (mã, khung) -> [hướng MACD, đã báo MUA/BÁN, đã báo MẠNH trong đợt này]
         self.verdict_now = {}     # mã -> kết quả gần nhất để app hiện
+        self._wd = {}             # (mã, khung) -> (nến đã đóng, hướng, chi tiết): Kết quả XIKE cho widget
         self._wk_at = 0.0
         self._wk_sent = set()     # (lúc đóng cửa, giai đoạn) đã nhắc
         self._wk_try = {}         # ticket -> số lần thử tự đóng
+        self.offset = None        # server.py gán: giờ server MT5 lệch UTC (giây), gọi khi đang giữ lock
+        self._rp_at = 0.0
+        self._rp_busy = threading.Lock()
+        self.rp_path = os.path.join(os.path.dirname(path), "bao_cao_tuan.json")
+        try:
+            with open(self.rp_path, encoding="utf-8") as f:
+                self._rp = json.load(f)
+            if not isinstance(self._rp, dict):
+                raise ValueError
+        except (OSError, ValueError):
+            self._rp = {}         # {"sent_week": tuần đã gửi theo lịch, "last": {title, text, at, week, n}}
         self.mail_path = os.path.join(os.path.dirname(path), "email_khoa.json")
         self._mail_pass = ""
         try:
@@ -793,6 +809,14 @@ class Alerts:
         out["week_close"] = week_close(now)
         out["week_open"] = week_open(now)
         out["verdict_now"] = dict(self.verdict_now)
+        out.setdefault("report", dict(default_config()["report"]))
+        out["report_last"] = self._rp.get("last")
+        r = out["report"]
+        ws = bao_cao.week_start(now)
+        due = bao_cao.due_at(ws, r.get("day", 6), r.get("hour", 9))
+        if self._rp.get("sent_week") == ws or now >= ws + 7 * 86400:
+            due = bao_cao.due_at(ws + 7 * 86400, r.get("day", 6), r.get("hour", 9))
+        out["report_next"] = due if r.get("on", True) else 0
         out.setdefault("email", dict(default_config()["email"]))
         out["email"]["has_pass"] = bool(self._mail_pass)          # mật khẩu không bao giờ trả về app
         out["email"]["sent"] = self.mail_sent
@@ -888,6 +912,21 @@ class Alerts:
                     w["close_min"] = m
                 if "orders" in wk:
                     w["orders"] = bool(wk["orders"])
+            rp = body.get("report")
+            if isinstance(rp, dict):
+                r = c.setdefault("report", default_config()["report"])
+                if "on" in rp:
+                    r["on"] = bool(rp["on"])
+                if "day" in rp:
+                    d = int(rp["day"])
+                    if d not in (5, 6):
+                        raise ValueError("Ngày gửi báo cáo: thứ Bảy hoặc Chủ nhật")
+                    r["day"] = d
+                if "hour" in rp:
+                    h = int(rp["hour"])
+                    if not 5 <= h <= 22:
+                        raise ValueError("Giờ gửi báo cáo từ 5 tới 22 (giờ VN)")
+                    r["hour"] = h
             if body.get("new_topic"):
                 c["topic"] = default_config()["topic"]
             em = body.get("email")
@@ -931,6 +970,8 @@ class Alerts:
                       "Gmail hoạt động. VPS sẽ gửi thêm thông báo XIKE vào hộp thư này.", timeout=10)   # app chờ tối đa 15 giây
             self.mail_sent += 1
             self.mail_err = ""
+        if body.get("report_now"):
+            self.report_send(manual=True)
         if body.get("test"):
             self.push("XIKE: thử cảnh báo", "Kênh cảnh báo hoạt động. Bạn sẽ nhận thông báo giá, tín hiệu và lệnh tại đây.", 3, "white_check_mark")
         return self.public()
@@ -954,7 +995,7 @@ class Alerts:
                 errs.append(name + ": " + (str(e) or "không hợp lệ")[:160])
 
         nobid = lambda s: None                                           # noqa: E731
-        for k in ("signals", "positions", "trail", "watch", "news", "health", "verdict", "weekend"):
+        for k in ("signals", "positions", "trail", "watch", "news", "health", "verdict", "weekend", "report"):
             if k in cfg:
                 part(k, lambda k=k: self.update({k: cfg[k]}, nobid))
         pw = re.sub(r"\s+", "", str(mail_pass or ""))
@@ -1027,10 +1068,10 @@ class Alerts:
             except Exception as ex:      # lỗi gửi thư không làm dừng cảnh báo khác
                 self.mail_err = str(ex)[:300]
 
-    def _mail(self, title, msg, priority):
+    def _mail(self, title, msg, priority, force=False):
         with self.cfg_lock:
             e = dict(self.cfg.get("email") or {})
-        if not e.get("on") or (e.get("level") == "high" and priority < 4):
+        if not e.get("on") or (e.get("level") == "high" and priority < 4 and not force):
             return
         now, key = time.time(), (title, msg)
         self._mail_seen = {k: t for k, t in self._mail_seen.items() if now - t < 600}
@@ -1042,8 +1083,8 @@ class Alerts:
         except queue.Full:
             self.mail_err = "Hàng đợi thư đầy: bỏ bớt thư"
 
-    def push(self, title, msg, priority=3, tags=""):
-        self._mail(title, msg, priority)
+    def push(self, title, msg, priority=3, tags="", mail_all=False):
+        self._mail(title, msg, priority, mail_all)
         with self.cfg_lock:
             server, topic = self.cfg["server"].rstrip("/"), self.cfg["topic"]
         data = {"topic": topic, "title": title, "message": msg, "priority": priority}
@@ -1142,6 +1183,9 @@ class Alerts:
         if time.time() - self._wk_at > 20:
             self._wk_at = time.time()
             self._check_weekend()
+        if time.time() - self._rp_at > 60:
+            self._rp_at = time.time()
+            self._check_report()
         if time.time() - self._vd_at > 10:
             self._vd_at = time.time()
             self._check_verdict()
@@ -1389,6 +1433,46 @@ class Alerts:
                 leg[1] = True
                 self._verdict_push(sym, tf, bars, idx, dirs, d, final, prev, tk, bool(strong))
 
+    def verdict_for(self, sym, tf=None):
+        """Kết quả XIKE trên nến vừa đóng cho widget màn hình chính (cùng cách bảng Chỉ báo XIKE, kể cả giờ cấm và tin mạnh).
+        Mỗi nến chỉ tính một lần. Gọi khi KHÔNG giữ lock. Trả dict gọn hoặc None khi chưa đủ nến."""
+        with self.cfg_lock:
+            v = dict(self.cfg.get("verdict") or {})
+        tf = tf or (v.get("tf") if v.get("tf") in TF_SEC else "M15")
+        m, key = self.mt5, (sym, tf)
+        with self.lock:
+            head = m.copy_rates_from_pos(sym, getattr(m, "TIMEFRAME_" + tf), 0, 2)
+        if head is None or len(head) < 2:
+            return None
+        closed = int(head[0]["time"])
+        c = self._wd.get(key)
+        if not c or c[0] != closed:
+            with self.lock:
+                rates = m.copy_rates_from_pos(sym, getattr(m, "TIMEFRAME_" + tf), 0, 1000)
+            if rates is None or len(rates) < BT_WARM + 50:
+                return None
+            bars = [(int(r["time"]), float(r["open"]), float(r["high"]), float(r["low"]), float(r["close"])) for r in rates]
+            if bars[-2][0] != closed:
+                return c[2] if c else None              # nến mới vừa mở giữa hai lần đọc: dùng kết quả cũ
+            idx = len(bars) - 2
+            dirs, info = verdict_dirs(bars, detail_from=idx)
+            c = (closed, dirs[idx], info.get(idx) or {}, None)
+            self._wd[key] = c
+        lean, d = c[1], c[2]
+        now = time.time()
+        stand = ""
+        if lean and v.get("block", True) and in_block(now):
+            stand = "giờ cấm " + str(BLOCK_FROM) + "h–" + str(BLOCK_TO) + "h"
+        news = self._news_hard(now) if lean and v.get("news", True) else None
+        if news and not stand:
+            stand = "tin mạnh"
+        if not lean and d.get("trend") and d.get("sst"):
+            stand = "Stoch RSI ngược MACD"
+        final = 0 if stand else lean
+        pw = d.get("pow") or {}
+        return {"tf": tf, "final": final, "strong": bool(final and d.get("strong")), "trend": d.get("trend", 0),
+                "pct": pw.get("pct"), "stand": stand, "bar": closed}
+
     def _verdict_push(self, sym, tf, bars, idx, dirs, d, side, prev, tk, strong=False):
         buy = side > 0
         word = ("MUA" if buy else "BÁN") + (" MẠNH" if strong else "")
@@ -1443,6 +1527,75 @@ class Alerts:
                   "\n".join(lines), 4, "green_circle" if buy else "red_circle")
 
     # ----- cuối tuần: nhắc / tự đóng lệnh trước khi thị trường nghỉ -----
+    # ----- 📊 báo cáo tuần -----
+    def report_make(self, ws, to):
+        """Báo cáo của tuần bắt đầu ws, tính tới lúc to (giây UTC). Trả (tiêu đề, nội dung, số lệnh)."""
+        m = self.mt5
+        with self.lock:
+            off = int(self.offset() or 0) if self.offset else 0
+            a = m.account_info()
+        if a is None:
+            raise ValueError("Chưa đọc được tài khoản MT5")
+        trades, cash = bao_cao.fetch(m, self.lock, ws, to, off)
+        prev, _ = bao_cao.fetch(m, self.lock, ws - 7 * 86400, ws, off)
+        with self.cfg_lock:
+            v = dict(self.cfg.get("verdict") or {})
+        tf = v.get("tf", "M15") if v.get("tf") in TF_SEC else "M15"
+        try:
+            xk = bao_cao.xike_at(m, self.lock, trades, off, tf, TF_SEC[tf], verdict_dirs, BT_WARM)
+        except Exception:
+            xk = {}                                      # thiếu nến: bỏ phần Kết quả XIKE, vẫn gửi báo cáo
+        title, text = bao_cao.build(trades, prev, float(a.balance), a.currency, cash, ws, to, xk, tf, (BLOCK_FROM, BLOCK_TO))
+        return title, text, len(trades)
+
+    def report_send(self, manual=False):
+        """Gửi báo cáo tuần này (tính tới bây giờ). Bấm gửi ngay lúc đầu tuần chưa có lệnh nào: gửi báo cáo tuần trước."""
+        if not self._rp_busy.acquire(blocking=False):
+            raise ValueError("Đang làm báo cáo, chờ một chút")
+        try:
+            with self.lock:
+                if not self._ready():
+                    raise ValueError("MT5 trên VPS chưa sẵn sàng, chưa làm được báo cáo")
+            now = time.time()
+            ws = bao_cao.week_start(now)
+            title, text, n = self.report_make(ws, now)
+            if manual and n == 0:
+                title, text, n = self.report_make(ws - 7 * 86400, ws)
+                ws -= 7 * 86400
+            sent = self.push(title, text, 3, "bar_chart", mail_all=True)
+            self._rp["last"] = {"title": title, "text": text, "at": int(now), "week": ws, "n": n}
+            if not manual:
+                # ntfy lỗi: thử lại mỗi phút, tối đa 5 lần (thư Gmail không gửi lặp nhờ chống trùng 10 phút)
+                self._rp_tries = 0 if sent else getattr(self, "_rp_tries", 0) + 1
+                if sent or self._rp_tries >= 5:
+                    self._rp["sent_week"] = bao_cao.week_start(now)
+                    self._rp_tries = 0
+            try:
+                tmp = self.rp_path + ".tmp"
+                with open(tmp, "w", encoding="utf-8") as f:
+                    json.dump(self._rp, f, ensure_ascii=False)
+                os.replace(tmp, self.rp_path)
+            except OSError:
+                pass
+            if manual and not sent:
+                raise ValueError("Đã làm báo cáo nhưng chưa gửi được qua ntfy: " + (self.last_error or "lỗi mạng"))
+        finally:
+            self._rp_busy.release()
+
+    def _check_report(self):
+        with self.cfg_lock:
+            r = dict(self.cfg.get("report") or {})
+        if not r.get("on", True):
+            return
+        now = time.time()
+        ws = bao_cao.week_start(now)
+        if self._rp.get("sent_week") == ws or now < bao_cao.due_at(ws, r.get("day", 6), r.get("hour", 9)):
+            return
+        try:                                             # VPS tắt đúng giờ gửi: gửi khi chạy lại, miễn còn trong tuần
+            self.report_send()
+        except ValueError:
+            pass
+
     def _check_weekend(self):
         with self.cfg_lock:
             w = dict(self.cfg.get("weekend") or {})

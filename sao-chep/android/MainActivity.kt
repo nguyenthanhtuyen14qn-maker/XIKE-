@@ -332,6 +332,17 @@ class MainActivity : Activity() {
                     )
                     return true
                 }
+                // 📱 Widget màn hình chính: aixike://widget?base=...&token=...&hide=0|1 (trang gửi địa chỉ VPS và token)
+                if (url.scheme == "aixike" && url.host == "widget") {
+                    val n = XikeWidget.configure(
+                        this@MainActivity,
+                        url.getQueryParameter("base") ?: "",
+                        url.getQueryParameter("token") ?: "",
+                        url.getQueryParameter("hide") == "1"
+                    )
+                    (view ?: aiView).evaluateJavascript("window.__xkWidget && window.__xkWidget($n)", null)
+                    return true
+                }
                 if (url.scheme == "http" || url.scheme == "https") {
                     try {
                         startActivity(Intent(Intent.ACTION_VIEW, url))
