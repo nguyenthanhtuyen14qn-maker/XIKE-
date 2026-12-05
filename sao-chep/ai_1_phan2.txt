@@ -2254,3 +2254,206 @@ function render() {
   updateLegend(li);
 }
 
+// Chú thích trên góc trái: nến đang trỏ tới và giá trị của từng chỉ báo. Chạm một dòng để chỉnh chỉ báo đó.
+function updateLegend(li) {
+  const box = $(&#x27;legend&#x27;);
+  if (!box) return;
+  if (!hasData) {
+    if (legendKey !== &#x27;empty&#x27;) { box.textContent = &#x27;&#x27;; legendKey = &#x27;empty&#x27;; }
+    return;
+  }
+  const key = [li, S.tf, dataGen, indsVer, S.showBlock, S.tz, VIEW.ohlc, VIEW.inds, LAY.mainH, LAY.paneH, MAXP ? MAXP.id : &#x27;&#x27;].join(&#x27;|&#x27;);
+  if (key === legendKey) return;
+  legendKey = key;
+  const b = series(S.tf).bars[li];
+  const up = b.c &gt;= b.o;
+  const parts = [];
+  const src = (baseName.match(/OANDA|Twelve Data|Exness\/MT5/) || [&#x27;Live&#x27;])[0];
+  const cc = up ? COL.up : COL.down;
+  const bars0 = series(S.tf).bars, pb = bars0[li &gt; 0 ? li - 1 : li];
+  const dch = b.c - pb.c, dpc = pb.c ? dch / pb.c * 100 : 0;
+  if (VIEW.inds &amp;&amp; !LAY.hideMain) parts.push(&#x27;&lt;div class=&quot;lg&quot;&gt;&lt;span class=&quot;sym&quot;&gt;XAUUSD · &#x27; + tfLabel(S.tf) + &#x27;&lt;/span&gt;&lt;span class=&quot;src&quot;&gt;· &#x27; + src + &#x27;&lt;/span&gt;&#x27; +
+    (S.showBlock &amp;&amp; inBlock(b.t) ? &#x27; &lt;span class=&quot;blk&quot;&gt;Giờ cấm 18–22h VN&lt;/span&gt;&#x27; : &#x27;&#x27;) + &#x27;&lt;/div&gt;&#x27;);
+  if (VIEW.ohlc &amp;&amp; VIEW.inds &amp;&amp; !LAY.hideMain) parts.push(&#x27;&lt;div class=&quot;lg&quot; style=&quot;color:&#x27; + cc + &#x27;&quot;&gt;&lt;span class=&quot;k&quot;&gt;O&lt;/span&gt;&#x27; + b.o.toFixed(2) +
+    &#x27; &lt;span class=&quot;k&quot;&gt;H&lt;/span&gt;&#x27; + b.h.toFixed(2) + &#x27; &lt;span class=&quot;k&quot;&gt;L&lt;/span&gt;&#x27; + b.l.toFixed(2) +
+    &#x27; &lt;span class=&quot;k&quot;&gt;C&lt;/span&gt;&#x27; + b.c.toFixed(2) + &#x27; &#x27; + (dch &gt;= 0 ? &#x27;+&#x27; : &#x27;&#x27;) + dch.toFixed(2) +
+    &#x27; (&#x27; + (dpc &gt;= 0 ? &#x27;+&#x27; : &#x27;&#x27;) + dpc.toFixed(2) + &#x27;%)&lt;/div&gt;&#x27;);
+  const paneUids = LAY.panes.map(x =&gt; x.uid), paneParts = [];
+  for (const inst of S.inds) {
+    if (!inst.on || !VIEW.inds) continue;
+    const def = IND_BY_ID[inst.id];
+    if (def.pane ? !paneUids.includes(inst.uid) : LAY.hideMain) continue;   // ô đang bị ẩn vì phóng to ô khác
+    let vals = &#x27;&#x27;;
+    if (def.volume) {
+      vals = &#x27;&lt;b&gt;&#x27; + fmtCompact(b.v) + &#x27;&lt;/b&gt;&#x27;;
+    } else {
+      const r = instResult(inst);
+      const vs = r.lines.filter(ln =&gt; ln.legend !== false).map(ln =&gt; &#x27;&lt;span style=&quot;color:&#x27; + (ln.color || ln.up) + &#x27;&quot;&gt;&#x27; + fmtVal(ln.v[li], def.dec) + &#x27;&lt;/span&gt;&#x27;);
+      if (r.info) vs.push(&#x27;&lt;span&gt;&#x27; + r.info + &#x27;&lt;/span&gt;&#x27;);
+      if (inst.id === &#x27;macd&#x27; &amp;&amp; r.lines[2]) {                 // % sức mạnh xu hướng theo cột MACD ở nến đang xem
+        const pw = macdPower(r.lines[2].v, li);
+        if (pw) vs.unshift(&#x27;&lt;span style=&quot;color:&#x27; + (pw.dir &gt; 0 ? r.lines[2].up : r.lines[2].dn) + &#x27;&quot;&gt;&#x27; + (pw.dir &gt; 0 ? &#x27;Tăng &#x27; : &#x27;Giảm &#x27;) + pw.pct + &#x27;%&lt;/span&gt;&#x27;);
+      }
+      vals = vs.join(&#x27; &#x27;);
+    }
+    const pk = paneUids.indexOf(inst.uid);
+    const row = &#x27;&quot;&gt;&lt;i class=&quot;sw&quot; style=&quot;background:&#x27; + def.color + &#x27;&quot;&gt;&lt;/i&gt;&lt;b&gt;&#x27; + def.label(inst.p) + &#x27;&lt;/b&gt; &#x27; + vals + &#x27;&lt;/div&gt;&#x27;;
+    // Chỉ báo dao động: chú thích nằm ở góc trên trái ô của nó, như TradingView
+    if (pk &gt;= 0) paneParts.push(&#x27;&lt;div class=&quot;lg plg&quot; style=&quot;top:&#x27; + Math.round(LAY.mainH + pk * LAY.paneH - 2) + &#x27;px&quot; data-uid=&quot;&#x27; + inst.uid + row);
+    else parts.push(&#x27;&lt;div class=&quot;lg&quot; data-uid=&quot;&#x27; + inst.uid + row);
+  }
+  // Mũi tên thu gọn / mở thông số chỉ báo (chỉ hiện khi đang bật ít nhất một chỉ báo)
+  if (!LAY.hideMain) {
+    const chev = VIEW.inds ? &#x27;M4 10 L8 6 L12 10&#x27; : &#x27;M4 6 L8 10 L12 6&#x27;;
+    parts.push(&#x27;&lt;button type=&quot;button&quot; class=&quot;lg-tog&quot; data-tog=&quot;1&quot; aria-label=&quot;&#x27; + (VIEW.inds ? &#x27;Thu gọn thông số&#x27; : &#x27;Hiện thông số&#x27;) +
+      &#x27;&quot;&gt;&lt;svg width=&quot;16&quot; height=&quot;16&quot; viewBox=&quot;0 0 16 16&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;1.8&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot;&gt;&lt;path d=&quot;&#x27; + chev + &#x27;&quot;/&gt;&lt;/svg&gt;&lt;/button&gt;&#x27;);
+  }
+  // Đang phóng to một ô: nút Thu nhỏ ở góc trên phải (chạm 2 lần lên biểu đồ cũng được)
+  if (MAXP) parts.push(&#x27;&lt;button type=&quot;button&quot; class=&quot;lg-max&quot; data-max=&quot;1&quot; aria-label=&quot;Thu nhỏ, hiện lại đủ các ô&quot; title=&quot;Thu nhỏ&quot;&gt;&#x27; +
+    &#x27;&lt;svg width=&quot;16&quot; height=&quot;16&quot; viewBox=&quot;0 0 16 16&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;1.8&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot;&gt;&#x27; +
+    &#x27;&lt;path d=&quot;M6 2 V6 H2 M10 2 V6 H14 M6 14 V10 H2 M10 14 V10 H14&quot;/&gt;&lt;/svg&gt;&lt;/button&gt;&#x27;);
+  box.classList.toggle(&#x27;maxd&#x27;, !!MAXP);
+  box.innerHTML = parts.concat(paneParts).join(&#x27;&#x27;);
+  const tog = box.querySelector(&#x27;.lg-tog&#x27;);
+  legendBot = tog ? box.offsetTop + tog.offsetTop + tog.offsetHeight : 0;
+}
+
+function schedule() {
+  if (!raf) raf = requestAnimationFrame(() =&gt; { raf = 0; render(); });
+}
+
+/* ===== Quản lý chỉ báo: lưu, thêm, bỏ, và bảng chọn kiểu bottom sheet ===== */
+function saveInds() {
+  try {
+    localStorage.setItem(IND_KEY, JSON.stringify(S.inds.map(x =&gt; ({ id: x.id, p: x.p, on: x.on }))));
+  } catch (err) { /* không có bộ nhớ trình duyệt */ }
+}
+
+function loadInds() {
+  try {
+    const v = JSON.parse(localStorage.getItem(IND_KEY) || &#x27;null&#x27;);
+    if (Array.isArray(v)) {
+      // Thêm Stoch RSI PRO một lần cho danh sách chỉ báo đã lưu từ bản trước
+      let added = false;
+      try { added = localStorage.getItem(&#x27;xau-chart-srsi-added&#x27;) === &#x27;1&#x27;; } catch (err) { added = true; }
+      if (!added &amp;&amp; !v.some(x =&gt; x &amp;&amp; x.id === &#x27;stoch_rsi&#x27;)) v.splice(Math.max(0, v.length - 1), 0, { id: &#x27;stoch_rsi&#x27; });
+      try { localStorage.setItem(&#x27;xau-chart-srsi-added&#x27;, &#x27;1&#x27;); } catch (err) { /* bỏ qua */ }
+      S.inds = sanitizeInds(v);
+      return;
+    }
+  } catch (err) { /* bỏ qua dữ liệu hỏng */ }
+  S.inds = defaultInds();
+}
+
+// Nút BUY/SELL trên thanh công cụ: mở bảng công tắc nhãn tín hiệu, mỗi chỉ báo bật / tắt riêng
+const SIG_TOGGLES = {
+  ema_zone: [{ k: &#x27;cross&#x27;, name: &#x27;BUY / SELL khi EMA cắt nhau&#x27; }, { k: &#x27;pull&#x27;, name: &#x27;BUY P / SELL P khi giá hồi về EMA&#x27; }],
+  trix: [{ k: &#x27;sig&#x27; }], stoch_rsi: [{ k: &#x27;sig&#x27; }], sma: [{ k: &#x27;sig&#x27; }], ema: [{ k: &#x27;sig&#x27; }], bb: [{ k: &#x27;sig&#x27; }],
+  donchian: [{ k: &#x27;sig&#x27; }], gann_fan: [{ k: &#x27;sig&#x27; }], obv: [{ k: &#x27;sig&#x27; }], rsi: [{ k: &#x27;sig&#x27; }], macd: [{ k: &#x27;sig&#x27; }],
+  stoch: [{ k: &#x27;sig&#x27; }], cci: [{ k: &#x27;sig&#x27; }], willr: [{ k: &#x27;sig&#x27; }], mom: [{ k: &#x27;sig&#x27; }]
+};
+// Nhãn của một chỉ báo đang bật không (EMA 34/80: BUY/SELL hoặc BUY P/SELL P)
+function sigInstOn(inst) {
+  return !!inst.p &amp;&amp; (SIG_TOGGLES[inst.id] || []).some(t =&gt; Number(inst.p[t.k]) === 1);
+}
+function syncSigBtn() { /* nút BUY/SELL nằm trong danh sách Đang dùng (renderActive) */ }
+function touchInds() {
+  indsVer += 1;
+  saveInds();
+  syncSigBtn();
+  LAY = layout();
+  updateIndBadge();
+  if (!$(&#x27;libView&#x27;).hidden) renderActive();
+  schedule();
+}
+
+function updateIndBadge() {
+  const n = S.inds.filter(x =&gt; x.on).length;
+  const bd = $(&#x27;indCount&#x27;);
+  bd.textContent = String(n);
+  bd.hidden = n === 0;
+}
+
+function addInd(id) {
+  const def = IND_BY_ID[id];
+  if (!def || !IND_ENABLED[id]) return;
+  if (S.inds.length &gt;= MAX_INDS) { say(&#x27;Tối đa &#x27; + MAX_INDS + &#x27; chỉ báo. Hãy bỏ bớt trước khi thêm.&#x27;); return; }
+  if (def.volume &amp;&amp; S.inds.some(x =&gt; x.id === &#x27;volume&#x27;)) { say(&#x27;Khối lượng đã có trên biểu đồ.&#x27;); return; }
+  const p = {};
+  for (const f of def.params) p[f.k] = f.def;
+  S.inds.push({ uid: newUid(), id: def.id, p, on: true });
+  touchInds();
+  say(&#x27;Đã thêm &#x27; + def.label(p) + &#x27;.&#x27;);
+  closeSheet();
+}
+
+function removeInd(uid) {
+  const inst = S.inds.find(x =&gt; x.uid === uid);
+  if (!inst) return;
+  S.inds = S.inds.filter(x =&gt; x.uid !== uid);
+  touchInds();
+  say(&#x27;Đã bỏ &#x27; + IND_BY_ID[inst.id].label(inst.p) + &#x27; khỏi biểu đồ.&#x27;);
+  if (editUid === uid) showSheetView(&#x27;lib&#x27;);
+}
+
+function removeEditing() { if (editUid !== null) removeInd(editUid); }
+
+function buildChips() {
+  const box = $(&#x27;indChips&#x27;);
+  box.textContent = &#x27;&#x27;;
+  for (const g of GROUPS) {
+    const bt = document.createElement(&#x27;button&#x27;);
+    bt.type = &#x27;button&#x27;;
+    bt.className = &#x27;chip&#x27;;
+    bt.textContent = g[1];
+    bt.dataset.g = g[0];
+    bt.addEventListener(&#x27;click&#x27;, () =&gt; { libGroup = g[0]; renderLib(); });
+    box.appendChild(bt);
+  }
+}
+
+function renderChips() {
+  for (const bt of Array.from($(&#x27;indChips&#x27;).children)) {
+    const on = bt.dataset.g === libGroup;
+    bt.classList.toggle(&#x27;on&#x27;, on);
+    bt.setAttribute(&#x27;aria-pressed&#x27;, on ? &#x27;true&#x27; : &#x27;false&#x27;);
+  }
+}
+
+function renderLib() {
+  renderChips();
+  const q = normText(libQuery.trim());
+  const list = $(&#x27;libList&#x27;);
+  list.textContent = &#x27;&#x27;;
+  let count = 0;
+  for (const def of IND_LIST) {
+    if (libGroup !== &#x27;all&#x27; &amp;&amp; def.group !== libGroup) continue;
+    if (q &amp;&amp; !normText(def.name + &#x27; &#x27; + def.code + &#x27; &#x27; + def.keys).includes(q)) continue;
+    count++;
+    const li = document.createElement(&#x27;li&#x27;);
+    li.className = &#x27;irow&#x27;;
+    const body = document.createElement(&#x27;button&#x27;);
+    body.type = &#x27;button&#x27;;
+    body.className = &#x27;ibody&#x27;;
+    const txt = document.createElement(&#x27;div&#x27;);
+    const nm = document.createElement(&#x27;div&#x27;);
+    nm.className = &#x27;iname&#x27;;
+    nm.textContent = def.name;
+    const code = document.createElement(&#x27;span&#x27;);
+    code.className = &#x27;icode&#x27;;
+    code.textContent = def.code;
+    nm.appendChild(code);
+    const ds = document.createElement(&#x27;div&#x27;);
+    ds.className = &#x27;idesc&#x27;;
+    ds.textContent = def.desc;
+    txt.append(nm, ds);
+    body.appendChild(txt);
+    body.addEventListener(&#x27;click&#x27;, () =&gt; addInd(def.id));
+    const add = iconBtn(&#x27;plus&#x27;, &#x27;Thêm &#x27; + def.name);
+    add.addEventListener(&#x27;click&#x27;, () =&gt; addInd(def.id));
+    li.append(body, add);
+    list.appendChild(li);
+  }
+  $(&#x27;libEmpty&#x27;).hidden = count &gt; 0;
+}
+

@@ -1,3 +1,32 @@
+function xkBarFrom(o) {
+  if (!o || typeof o !== &#x27;object&#x27;) return null;
+  const b = { t: Math.floor(Number(o.t)), o: Number(o.o), h: Number(o.h), l: Number(o.l), c: Number(o.c), v: Number(o.v) || 0 };
+  if (![b.t, b.o, b.h, b.l, b.c].every(Number.isFinite)) return null;
+  b.h = Math.max(b.h, b.o, b.c);
+  b.l = Math.min(b.l, b.o, b.c);
+  return b;
+}
+
+let XK_SAVE_LAZY = false, xkSavedAt = 0;
+function xkSaveBars() {
+  if (!XK_APP) return;
+  if (XK_SAVE_LAZY &amp;&amp; Date.now() - xkSavedAt &lt; 30000) return;
+  xkSavedAt = Date.now();
+  try { localStorage.setItem(XK_STORE, JSON.stringify({ sec: baseSec, name: baseName, bars: BASE.slice(-XK_KEEP) })); }
+  catch (err) { /* hết bộ nhớ: biểu đồ vẫn chạy, chỉ không lưu được */ }
+}
+
+function xkLoadBars() {
+  try {
+    const v = JSON.parse(localStorage.getItem(XK_STORE) || &#x27;null&#x27;);
+    if (v &amp;&amp; !/^Live/.test(String(v.name || &#x27;Live&#x27;))) { localStorage.removeItem(XK_STORE); return false; }   // nến Demo / file cũ: bỏ
+    const bars = v &amp;&amp; Array.isArray(v.bars) ? v.bars.map(xkBarFrom).filter(Boolean) : [];
+    if (!bars.length) return false;
+    setBase(bars, v.name || &#x27;Live XAUUSD&#x27;);
+    return hasData;
+  } catch (err) { return false; }
+}
+
 // Nhận một nến đã đóng từ app: cùng thời điểm thì thay nến cuối, mới hơn thì thêm vào cuối.
 function xkUpsertBar(o) {
   const b = xkBarFrom(o);
@@ -359,6 +388,31 @@ else xkBoot();
         <button type="button" id="bkRestore" class="btn">♻️ Khôi phục</button>
       </div>
       <p class="note info" id="bkMsg" hidden></p>
+    </div>
+    <div class="card" id="clCard">
+      <h2>☁️ Sao lưu lên Supabase (đổi điện thoại)</h2>
+      <p class="hint">Mỗi ngày app tự gửi lên Supabase của bạn: Nhật Ký (cả ảnh), lịch sử chat AI, cài đặt app, địa chỉ + token VPS, cài đặt VPS (cả khoá Gemini, mật khẩu Gmail). Mọi thứ được khoá bằng <b>mật khẩu sao lưu</b> ngay trên điện thoại rồi mới gửi đi, Supabase chỉ giữ bản đã khoá. <b>Quên mật khẩu này thì không khôi phục được</b>: ghi ra giấy.<br><b>Điện thoại mới:</b> cài app → 🔑 nhập địa chỉ và khoá Supabase → vào đây nhập mật khẩu sao lưu → <b>♻️ Khôi phục</b>. Khoá Gemini / Claude của app thì nhập lại.</p>
+      <div class="acct-br-row"><span>Trạng thái</span><b id="clState">Chưa bật</b></div>
+      <div id="clSetup">
+        <label>Mật khẩu sao lưu (ít nhất 8 ký tự)
+          <input id="clPw" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" placeholder="Không dùng lại mật khẩu khác">
+        </label>
+        <label>Nhập lại mật khẩu (khi bật lần đầu)
+          <input id="clPw2" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false">
+        </label>
+        <div class="row">
+          <button type="button" id="clOn" class="btn gold grow">☁️ Bật và sao lưu</button>
+          <button type="button" id="clGet" class="btn">♻️ Khôi phục</button>
+        </div>
+      </div>
+      <div id="clRun" hidden>
+        <div class="row">
+          <button type="button" id="clNow" class="btn grow">☁️ Sao lưu ngay</button>
+          <button type="button" id="clGet2" class="btn">♻️ Khôi phục</button>
+          <button type="button" id="clOff" class="btn">Tắt</button>
+        </div>
+      </div>
+      <p class="note info" id="clMsg" hidden></p>
     </div>
 
     </div>

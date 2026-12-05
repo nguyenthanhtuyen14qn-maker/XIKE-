@@ -281,6 +281,14 @@ Khi đổi VPS:
 
 Bảo vệ tài khoản khôi phục theo đúng luật thường: nới luật khi hôm nay đã thua thì vẫn chờ tới ngày giao dịch sau. Quy tắc cho AI trên VPS lấy từ tab 📚 Quy tắc của app.
 
+## ☁️ Đổi điện thoại: sao lưu toàn bộ lên Supabase
+
+Trong app: **Cài đặt → 🏦 Tài khoản → ☁️ Sao lưu lên Supabase** → đặt **mật khẩu sao lưu** (ít nhất 8 ký tự, ghi ra giấy) → **Bật và sao lưu**. Từ đó mỗi ngày app tự gửi lên Supabase của bạn: Nhật Ký (cả ảnh), lịch sử chat AI, cài đặt app, địa chỉ + token VPS, cài đặt VPS (cả khoá Gemini, mật khẩu Gmail).
+
+- Mọi thứ được khoá bằng mật khẩu sao lưu ngay trên điện thoại rồi mới gửi đi; Supabase chỉ giữ bản đã khoá (bảng `xike_sao_luu`, không đọc thẳng được). **Quên mật khẩu sao lưu thì không khôi phục được.**
+- Điện thoại mới: cài app → 🔑 nhập địa chỉ và khoá Supabase như lần đầu → vào thẻ ☁️ nhập mật khẩu sao lưu → **♻️ Khôi phục** → đóng hẳn app rồi mở lại. Khoá Gemini / Claude của app thì nhập lại.
+- Nếu Nhật Ký trên máy bỗng ít hơn nhiều so với bản trên Supabase (vd vừa cài lại app), app không tự ghi đè mà báo để bạn chọn.
+
 ## Lỗi thường gặp
 | App báo | Cách sửa |
 |---|---|

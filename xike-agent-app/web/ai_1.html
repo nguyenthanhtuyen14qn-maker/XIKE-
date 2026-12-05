@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-05T07:48:26Z">
+<meta name="xike-build" content="2026-12-05T08:05:28Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -220,7 +220,9 @@ details.models summary { color: var(--info); font-weight: 600; font-size: 14px; 
 .acct-br-row span { flex: none; color: var(--muted); }
 .acct-br-row b { min-width: 0; font: 600 13px/1.35 ui-monospace, "Roboto Mono", monospace; color: var(--muted); text-align: right; overflow-wrap: anywhere; }
 .bk-offer .row { margin-top: 8px; }
-#bkCard .acct-br-row { margin-top: 10px; }
+#bkCard .acct-br-row, #clCard .acct-br-row { margin-top: 10px; }
+#clCard .acct-br-row b { font: 600 12px/1.4 inherit; font-family: inherit; }
+#clSetup { margin-top: 10px; }
 #bkCard .acct-br-row b { font: 600 12px/1.4 inherit; font-family: inherit; }
 .acct-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
 .acct-grid > div { display: flex; flex-direction: column; gap: 3px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
@@ -7273,6 +7275,7 @@ function bindUI() {
   gdBind();
   aiBind();
   bkBind();
+  clBind();
   setInterval(watchPoll, WATCH_EVERY);
   setInterval(posChartPoll, 10000);
   setTimeout(posChartPoll, 1500);
@@ -9873,6 +9876,345 @@ function bkBind() {
   });
   bkRender();
 }
+/* ===== ☁️ Sao lưu toàn bộ lên Supabase: đổi điện thoại thì khôi phục =====
+   Dữ liệu được khoá bằng mật khẩu sao lưu ngay trên máy (PBKDF2 → AES-GCM) rồi mới gửi; Supabase chỉ giữ bản đã khoá.
+   Bản sao lưu tìm bằng &quot;ma&quot;: mã băm khác lấy từ cùng mật khẩu. App chỉ gọi được 4 hàm xike_sl_* (không đọc thẳng bảng được). */
+const CL_KEY = &#x27;xike-cloud-v1&#x27;;                  // {on, ma, host, at, n_img, err, warn, try}
+const CL_PUB = &#x27;sb_publishable_ZAfIAD6iujiUu17TfLvCNA_kOZBKe-Q&#x27;;   // khoá công khai: chỉ gọi được các hàm sao lưu
+const CL_DAY = 24 * 3600e3, CL_CHUNK = 600000, CL_ITER = 310000;
+const CL_IMG = &#x27;https://aixike.local/img/&#x27;;
+// Không sao lưu: nến lưu tạm, trạng thái khoá app lúc chạy, bản sao lưu VPS khoá theo máy (gửi riêng ở dạng đã mở)
+const CL_SKIP = /^(xau-chart-bars-v1|xike-upd-last|xike-(act|unl|lka|prm)-v1|xike-applock-(st|ns|why2?)|xike-vpsbk-v1|xike-cloud-v1|xike-dev-id|xike-nk-saved|xike_gold_journal_app_data_10tiers|__.*)$/;
+let clBusy = false, clUi = false;
+function clSay(t, kind) {
+  const el = $(&#x27;clMsg&#x27;);
+  if (!el) return;
+  el.hidden = !t;
+  el.textContent = t || &#x27;&#x27;;
+  el.className = &#x27;note &#x27; + (kind || &#x27;info&#x27;);
+}
+function clState() {
+  try { const v = JSON.parse(localStorage.getItem(CL_KEY) || &#x27;{}&#x27;); return v &amp;&amp; typeof v === &#x27;object&#x27; ? v : {}; } catch (err) { return {}; }
+}
+function clPutState(st) { try { localStorage.setItem(CL_KEY, JSON.stringify(st)); } catch (err) { /* bỏ qua */ } }
+function clDev() {
+  let d = &#x27;&#x27;;
+  try { d = localStorage.getItem(&#x27;xike-dev-id&#x27;) || &#x27;&#x27;; if (!d) { d = Math.random().toString(36).slice(2, 10); localStorage.setItem(&#x27;xike-dev-id&#x27;, d); } } catch (err) { d = &#x27;x&#x27;; }
+  return d;
+}
+function clHex(buf) { return Array.from(new Uint8Array(buf), b =&gt; b.toString(16).padStart(2, &#x27;0&#x27;)).join(&#x27;&#x27;); }
+// Khoá sao lưu (không xuất ra được) cất trong IndexedDB. val undefined: đọc, null: xoá, khác: ghi
+async function clIdb(name, val) {
+  const db = await bkIdb();
+  try {
+    return await new Promise((res, rej) =&gt; {
+      const tx = db.transaction(&#x27;k&#x27;, val === undefined ? &#x27;readonly&#x27; : &#x27;readwrite&#x27;), os = tx.objectStore(&#x27;k&#x27;);
+      if (val === undefined) { const q = os.get(name); q.onsuccess = () =&gt; res(q.result || null); q.onerror = () =&gt; rej(q.error); return; }
+      if (val === null) os.delete(name); else os.put(val, name);
+      tx.oncomplete = () =&gt; res(true);
+      tx.onerror = () =&gt; rej(tx.error);
+    });
+  } finally { db.close(); }
+}
+async function clUrl() {
+  let s = null;
+  try { s = await window.parent.api(&#x27;getSettings&#x27;); } catch (err) { throw new Error(&#x27;Sao lưu lên Supabase chỉ chạy trong app AI XIKE.&#x27;); }
+  const u = String((s &amp;&amp; s.supabaseUrl) || &#x27;&#x27;).trim().replace(/\/+$/, &#x27;&#x27;);
+  if (!/^(https:\/\/[A-Za-z0-9.-]+|http:\/\/127\.0\.0\.1)(:\d+)?$/.test(u)) throw new Error(&#x27;Chưa có địa chỉ Supabase: vào Cài đặt → 🔑 nhập địa chỉ và khoá Supabase trước.&#x27;);
+  return u;
+}
+async function clDerive(pw, host) {
+  if (!(window.crypto &amp;&amp; crypto.subtle)) throw new Error(&#x27;Máy không hỗ trợ mã hoá.&#x27;);
+  const enc = new TextEncoder();
+  const base = await crypto.subtle.importKey(&#x27;raw&#x27;, enc.encode(pw), &#x27;PBKDF2&#x27;, false, [&#x27;deriveBits&#x27;, &#x27;deriveKey&#x27;]);
+  const p = s =&gt; ({ name: &#x27;PBKDF2&#x27;, hash: &#x27;SHA-256&#x27;, iterations: CL_ITER, salt: enc.encode(&#x27;xike-sao-luu/&#x27; + s + &#x27;/v1|&#x27; + host) });
+  const ma = clHex(await crypto.subtle.deriveBits(p(&#x27;ma&#x27;), base, 256));
+  const key = await crypto.subtle.deriveKey(p(&#x27;khoa&#x27;), base, { name: &#x27;AES-GCM&#x27;, length: 256 }, false, [&#x27;encrypt&#x27;, &#x27;decrypt&#x27;]);
+  return { ma, key };
+}
+async function clSeal(key, bytes, label) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: &#x27;AES-GCM&#x27;, iv, additionalData: new TextEncoder().encode(label) }, key, bytes));
+  return bkB64(iv) + &#x27;.&#x27; + bkB64(ct);
+}
+async function clOpen(key, s, label) {
+  const i = s.indexOf(&#x27;.&#x27;);
+  return new Uint8Array(await crypto.subtle.decrypt({ name: &#x27;AES-GCM&#x27;, iv: bkUnb64(s.slice(0, i)), additionalData: new TextEncoder().encode(label) }, key, bkUnb64(s.slice(i + 1))));
+}
+function clErr(status, msg) {
+  msg = String(msg || &#x27;&#x27;);
+  if (/xike: day/.test(msg)) return &#x27;Supabase đã giữ 5 bản sao lưu khác mật khẩu. Vào máy cũ bấm Tắt và chọn xoá bản cũ, rồi thử lại.&#x27;;
+  if (/xike: (nhieu|dung)/.test(msg)) return &#x27;Bản sao lưu trên Supabase đã quá lớn.&#x27;;
+  if (status === 401 || status === 403) return &#x27;Supabase từ chối khoá công khai của app: địa chỉ Supabase trong Cài đặt có đúng project của bạn không?&#x27;;
+  if (status === 404) return &#x27;Supabase chưa có bảng sao lưu XIKE (xike_sao_luu).&#x27;;
+  return &#x27;Supabase báo lỗi: &#x27; + msg.slice(0, 160);
+}
+async function clRpc(url, fn, args) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() =&gt; ctl.abort(), 45000);
+  try {
+    const r = await fetch(url + &#x27;/rest/v1/rpc/&#x27; + fn, { method: &#x27;POST&#x27;, cache: &#x27;no-store&#x27;, signal: ctl.signal,
+      headers: { apikey: CL_PUB, &#x27;Content-Type&#x27;: &#x27;application/json&#x27; }, body: JSON.stringify(args) });
+    const txt = await r.text();
+    let d = null;
+    try { d = txt ? JSON.parse(txt) : null; } catch (err) { d = txt; }
+    if (!r.ok) throw new Error(clErr(r.status, (d &amp;&amp; (d.message || d.hint || d.error)) || txt || r.status));
+    return d;
+  } catch (err) {
+    if (err.name === &#x27;AbortError&#x27;) throw new Error(&#x27;Supabase không trả lời (hết thời gian chờ).&#x27;);
+    if (err instanceof TypeError) throw new Error(&#x27;Không kết nối được Supabase. Kiểm tra mạng.&#x27;);
+    throw err;
+  } finally { clearTimeout(timer); }
+}
+async function clPutStr(c, phan, str) {
+  const n = Math.max(1, Math.ceil(str.length / CL_CHUNK));
+  for (let k = 0; k &lt; n; k++) await clRpc(c.url, &#x27;xike_sl_ghi&#x27;, { p_ma: c.ma, p_phan: phan + &#x27;/&#x27; + k, p_du_lieu: str.slice(k * CL_CHUNK, (k + 1) * CL_CHUNK) });
+  return n;
+}
+async function clGetStr(c, phan, n) {
+  let out = &#x27;&#x27;;
+  for (let k = 0; k &lt; n; k++) {
+    const v = await clRpc(c.url, &#x27;xike_sl_doc&#x27;, { p_ma: c.ma, p_phan: phan + &#x27;/&#x27; + k });
+    if (typeof v !== &#x27;string&#x27;) throw new Error(&#x27;Bản sao lưu trên Supabase thiếu mảnh &#x27; + phan + &#x27;/&#x27; + k + &#x27;.&#x27;);
+    out += v;
+  }
+  return out;
+}
+// Ảnh trong Nhật Ký: giống imageNames() của Nhật Ký
+function clImgNames(nk) {
+  let s = null;
+  try { s = JSON.parse(nk || &#x27;null&#x27;); } catch (err) { return []; }
+  if (!s || typeof s !== &#x27;object&#x27;) return [];
+  const out = Object.values(s.images || {});
+  for (const arr of Object.values(s.shots || {})) if (Array.isArray(arr)) for (const x of arr) out.push(x &amp;&amp; x.ref);
+  return [...new Set(out.filter(v =&gt; typeof v === &#x27;string&#x27; &amp;&amp; v &amp;&amp; v.indexOf(&#x27;data:&#x27;) !== 0 &amp;&amp; v.length &lt; 200))];
+}
+// Ảnh đã gửi đủ: các mảnh 0..n-1 liền nhau, mảnh cuối ngắn hơn mảnh đầy (gửi dở thì gửi lại)
+function clImgDone(list, name) {
+  const pre = &#x27;img/&#x27; + name + &#x27;/&#x27;, parts = list.filter(x =&gt; x.phan.startsWith(pre) &amp;&amp; /^\d+$/.test(x.phan.slice(pre.length)));
+  const n = parts.length;
+  if (!n) return 0;
+  const by = {};
+  for (const x of parts) by[x.phan.slice(pre.length)] = x.co;
+  for (let k = 0; k &lt; n; k++) if (!(String(k) in by)) return 0;
+  return by[String(n - 1)] &lt; CL_CHUNK ? n : 0;
+}
+async function clCollect() {
+  const ls = {};
+  for (let i = 0; i &lt; localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (!k || CL_SKIP.test(k)) continue;
+    const v = localStorage.getItem(k);
+    if (v != null &amp;&amp; v.length &lt;= 300000) ls[k] = v;
+  }
+  const load = async name =&gt; { try { const r = await window.parent.api(&#x27;load&#x27;, { name }); return typeof r === &#x27;string&#x27; ? r : &#x27;&#x27;; } catch (err) { return null; } };
+  const nk = await load(&#x27;gapthep&#x27;), chat = await load(&#x27;chat&#x27;);
+  let vps = null;
+  const c = vpsConn();
+  if (c) {                                         // cài đặt VPS mới nhất (có khoá Gemini, mật khẩu Gmail)
+    try {
+      const r = await acctGet(c.base, c.token, &#x27;/backup&#x27;);
+      if (r &amp;&amp; r.data &amp;&amp; r.vps_id &amp;&amp; !r.fresh) {
+        const d = r.data;
+        if (d.ai) d.ai = { cfg: d.ai.cfg || {}, rules_n: (d.ai.rules || []).length };
+        vps = { vps_id: r.vps_id, at: Date.now(), sum: { host: bkHost(c.base), has_key: !!d.ai_key, has_mail: !!d.mail_pass }, data: d };
+      }
+    } catch (err) { vps = null; }
+  }
+  if (!vps) {                                      // VPS chưa nối được: dùng bản sao lưu VPS gần nhất trong máy
+    const e = (bkStore().list || []).slice().sort((a, b) =&gt; b.at - a.at)[0];
+    if (e) { try { vps = { vps_id: e.vps_id, at: e.at, sum: e.sum || {}, data: await bkOpen(e) }; } catch (err) { vps = null; } }
+  }
+  return { ls, nk, chat, vps };
+}
+async function clCtx() {
+  const st = clState();
+  if (!st.on || !st.ma) throw new Error(&#x27;Chưa bật sao lưu lên Supabase.&#x27;);
+  const key = await clIdb(&#x27;cloud&#x27;);
+  if (!key) throw new Error(&#x27;Máy mất khoá sao lưu: bấm Tắt (giữ bản trên Supabase) rồi bật lại với mật khẩu cũ.&#x27;);
+  const url = await clUrl();
+  if (new URL(url).host !== st.host) throw new Error(&#x27;Địa chỉ Supabase trong Cài đặt đã đổi: bấm Tắt rồi bật lại.&#x27;);
+  return { url, host: st.host, ma: st.ma, key };
+}
+async function clBackup(auto, ctx) {
+  if (clBusy) return false;
+  clBusy = true;
+  const st = clState();
+  try {
+    const c = ctx || await clCtx();
+    if (!auto) clSay(&#x27;Đang gom dữ liệu...&#x27;, &#x27;info&#x27;);
+    const data = await clCollect();
+    const list = (await clRpc(c.url, &#x27;xike_sl_ds&#x27;, { p_ma: c.ma })) || [];
+    let head = null;
+    if (list.some(x =&gt; x.phan === &#x27;head&#x27;)) { try { head = JSON.parse(await clRpc(c.url, &#x27;xike_sl_doc&#x27;, { p_ma: c.ma, p_phan: &#x27;head&#x27; })); } catch (err) { head = null; } }
+    const nkLen = (data.nk || &#x27;&#x27;).length;
+    if (data.nk === null) throw new Error(&#x27;Không đọc được Nhật Ký trong app.&#x27;);
+    // Máy trống hơn hẳn bản trên Supabase (vd vừa cài lại app): không tự ghi đè
+    if (auto &amp;&amp; head &amp;&amp; head.nk &gt; 2000 &amp;&amp; nkLen &lt; head.nk * 0.5) {
+      st.warn = &#x27;Nhật Ký trên máy ít hơn nhiều so với bản trên Supabase nên chưa tự ghi đè. Muốn lấy về thì bấm Khôi phục, muốn ghi đè thì bấm Sao lưu ngay.&#x27;;
+      clPutState(st);
+      return false;
+    }
+    const names = clImgNames(data.nk), imgs = [];
+    for (let i = 0; i &lt; names.length; i++) {
+      const name = names[i];
+      let n = clImgDone(list, name);
+      if (!n) {
+        let bytes = null;
+        try {
+          const r = await fetch(CL_IMG + encodeURIComponent(name), { cache: &#x27;no-store&#x27; });
+          if (r.ok) bytes = new Uint8Array(await r.arrayBuffer());
+        } catch (err) { bytes = null; }
+        if (!bytes || !bytes.length) continue;     // ảnh không còn trong máy
+        clSay(&#x27;Đang gửi ảnh Nhật Ký &#x27; + (i + 1) + &#x27;/&#x27; + names.length + &#x27;...&#x27;, &#x27;info&#x27;);
+        n = await clPutStr(c, &#x27;img/&#x27; + name, await clSeal(c.key, bytes, &#x27;img/&#x27; + name));
+      }
+      imgs.push({ name, n });
+    }
+    const at = Date.now(), gen = at.toString(36);
+    const body = JSON.stringify({ v: 1, at, dev: clDev(), ls: data.ls, nk: data.nk, chat: data.chat, vps: data.vps, imgs });
+    const n = await clPutStr(c, &#x27;main.&#x27; + gen, await clSeal(c.key, new TextEncoder().encode(body), &#x27;main&#x27;));
+    await clRpc(c.url, &#x27;xike_sl_ghi&#x27;, { p_ma: c.ma, p_phan: &#x27;head&#x27;, p_du_lieu: JSON.stringify({ v: 1, at, gen, n, imgs: imgs.length, nk: nkLen, dev: clDev() }) });
+    // Dọn: bản chính đời trước, ảnh đã xoá khỏi Nhật Ký, mảnh gửi dở
+    const keep = new Set([&#x27;head&#x27;]);
+    for (const x of imgs) for (let k = 0; k &lt; x.n; k++) keep.add(&#x27;img/&#x27; + x.name + &#x27;/&#x27; + k);
+    const old = list.map(x =&gt; x.phan).filter(p =&gt; !keep.has(p) &amp;&amp; !p.startsWith(&#x27;main.&#x27; + gen + &#x27;/&#x27;));
+    for (let i = 0; i &lt; old.length; i += 200) await clRpc(c.url, &#x27;xike_sl_xoa&#x27;, { p_ma: c.ma, p_phan: old.slice(i, i + 200) });
+    Object.assign(st, { on: true, ma: c.ma, host: c.host, at, n_img: imgs.length, err: &#x27;&#x27;, warn: &#x27;&#x27; });
+    clPutState(st);
+    clSay(&#x27;Đã sao lưu lên Supabase: Nhật Ký (&#x27; + imgs.length + &#x27; ảnh), chat AI, cài đặt app&#x27; + (data.vps ? &#x27;, cài đặt VPS&#x27; : &#x27;&#x27;) + &#x27;.&#x27;, &#x27;ok&#x27;);
+    return true;
+  } catch (err) {
+    st.err = err.message || &#x27;Lỗi không rõ.&#x27;;
+    clPutState(st);
+    if (!auto) clSay(&#x27;Chưa sao lưu được: &#x27; + st.err, &#x27;err&#x27;);
+    return false;
+  } finally { clBusy = false; clRender(); }
+}
+async function clRestore(pw) {
+  if (clBusy) return;
+  if (!(await secCheck(&#x27;Khôi phục dữ liệu từ Supabase&#x27;, clSay))) return;
+  clBusy = true;
+  try {
+    let c;
+    if (pw) {
+      const url = await clUrl(), host = new URL(url).host;
+      clSay(&#x27;Đang mở khoá bằng mật khẩu (vài giây)...&#x27;, &#x27;info&#x27;);
+      const d = await clDerive(pw, host);
+      c = { url, host, ma: d.ma, key: d.key };
+    } else c = await clCtx();
+    const hs = await clRpc(c.url, &#x27;xike_sl_doc&#x27;, { p_ma: c.ma, p_phan: &#x27;head&#x27; });
+    if (typeof hs !== &#x27;string&#x27;) throw new Error(&#x27;Không thấy bản sao lưu nào với mật khẩu này trên Supabase (sai mật khẩu, hoặc khác project Supabase).&#x27;);
+    const h = JSON.parse(hs);
+    clSay(&#x27;Đang tải bản sao lưu...&#x27;, &#x27;info&#x27;);
+    const raw = await clGetStr(c, &#x27;main.&#x27; + h.gen, h.n);
+    let d;
+    try { d = JSON.parse(new TextDecoder().decode(await clOpen(c.key, raw, &#x27;main&#x27;))); } catch (err) { throw new Error(&#x27;Sai mật khẩu sao lưu, hoặc bản sao lưu bị hỏng.&#x27;); }
+    const imgs = Array.isArray(d.imgs) ? d.imgs : [];
+    if (!confirm(&#x27;Thay dữ liệu trên máy này bằng bản sao lưu &#x27; + fmtTs(Math.floor(h.at / 1000), &#x27;full&#x27;) + &#x27; (Nhật Ký &#x27; + imgs.length + &#x27; ảnh, chat AI, cài đặt app&#x27; + (d.vps ? &#x27;, cài đặt VPS&#x27; : &#x27;&#x27;) + &#x27;)?&#x27;)) {
+      clSay(&#x27;Đã huỷ, chưa thay gì.&#x27;, &#x27;info&#x27;);
+      return;
+    }
+    let bad = 0;
+    for (let i = 0; i &lt; imgs.length; i++) {
+      clSay(&#x27;Đang tải ảnh Nhật Ký &#x27; + (i + 1) + &#x27;/&#x27; + imgs.length + &#x27;...&#x27;, &#x27;info&#x27;);
+      try {
+        const bytes = await clOpen(c.key, await clGetStr(c, &#x27;img/&#x27; + imgs[i].name, imgs[i].n), &#x27;img/&#x27; + imgs[i].name);
+        await window.parent.api(&#x27;imgSave&#x27;, { name: imgs[i].name, b64: bkB64(bytes) });
+      } catch (err) { bad++; }
+    }
+    if (typeof d.nk === &#x27;string&#x27; &amp;&amp; d.nk) await window.parent.api(&#x27;save&#x27;, { name: &#x27;gapthep&#x27;, data: d.nk });
+    if (typeof d.chat === &#x27;string&#x27; &amp;&amp; d.chat) await window.parent.api(&#x27;save&#x27;, { name: &#x27;chat&#x27;, data: d.chat });
+    for (const [k, v] of Object.entries(d.ls || {})) {
+      if (!CL_SKIP.test(k) &amp;&amp; typeof v === &#x27;string&#x27;) { try { localStorage.setItem(k, v); } catch (err) { /* bỏ qua */ } }
+    }
+    acctMem = null;
+    if (d.vps &amp;&amp; d.vps.data) {                     // cất lại bản sao lưu VPS, khoá theo máy này
+      try {
+        const ent = Object.assign({ vps_id: d.vps.vps_id, at: d.vps.at || Date.now(), sum: d.vps.sum || {} }, await bkSeal(d.vps.data));
+        const st = bkStore();
+        st.list = [ent].concat((st.list || []).filter(x =&gt; x.vps_id !== ent.vps_id)).sort((a, b) =&gt; b.at - a.at).slice(0, 3);
+        bkPut(st);
+      } catch (err) { /* máy không mã hoá được */ }
+    }
+    await clIdb(&#x27;cloud&#x27;, c.key);
+    clPutState({ on: true, ma: c.ma, host: c.host, at: h.at, n_img: imgs.length, err: &#x27;&#x27;, warn: &#x27;&#x27; });
+    try { localStorage.setItem(&#x27;xike-nk-saved&#x27;, &#x27;cl:&#x27; + Date.now()); } catch (err) { /* bỏ qua */ }
+    clSay(&#x27;Đã khôi phục: Nhật Ký (&#x27; + (imgs.length - bad) + &#x27; ảnh&#x27; + (bad ? &#x27;, &#x27; + bad + &#x27; ảnh lỗi&#x27; : &#x27;&#x27;) + &#x27;), chat AI, cài đặt app, địa chỉ VPS&#x27; +
+      (d.vps ? &#x27;, cài đặt VPS&#x27; : &#x27;&#x27;) + &#x27;. Đóng hẳn app rồi mở lại để thấy đầy đủ. Khoá Gemini / Claude của app nhập lại ở 🔑.&#x27;, bad ? &#x27;warn&#x27; : &#x27;ok&#x27;);
+    bkRender();
+  } catch (err) {
+    clSay(&#x27;Chưa khôi phục được: &#x27; + (err.message || &#x27;lỗi không rõ&#x27;), &#x27;err&#x27;);
+  } finally { clBusy = false; clRender(); }
+}
+function clRender() {
+  if (!$(&#x27;clState&#x27;)) return;
+  const st = clState();
+  $(&#x27;clSetup&#x27;).hidden = !!st.on;
+  $(&#x27;clRun&#x27;).hidden = !st.on;
+  $(&#x27;clState&#x27;).textContent = (!st.on ? &#x27;Chưa bật&#x27; : st.at ? &#x27;Đã bật · lần cuối &#x27; + fmtTs(Math.floor(st.at / 1000), &#x27;full&#x27;) + &#x27; · &#x27; + (st.n_img || 0) + &#x27; ảnh&#x27;
+    : &#x27;Đã bật · chưa sao lưu lần nào&#x27;) + (st.on &amp;&amp; st.warn ? &#x27; · ⚠️ &#x27; + st.warn : st.on &amp;&amp; st.err ? &#x27; · ⚠️ &#x27; + st.err : &#x27;&#x27;);
+}
+// Mỗi ngày tự sao lưu một lần khi app đang mở (lỗi thì thử lại sau 1 giờ)
+function clAuto() {
+  const st = clState();
+  if (!st.on || clBusy || clUi || document.hidden || !window.AndroidBridge &amp;&amp; !window.parent.AndroidBridge) return;
+  if (Date.now() - (st.at || 0) &lt; CL_DAY || Date.now() - (st.try || 0) &lt; 3600e3) return;
+  st.try = Date.now();
+  clPutState(st);
+  clBackup(true);
+}
+function clBind() {
+  if (!$(&#x27;clOn&#x27;)) return;
+  const ui = fn =&gt; async () =&gt; { if (clUi || clBusy) return; clUi = true; try { await fn(); } finally { clUi = false; clRender(); } };
+  $(&#x27;clOn&#x27;).addEventListener(&#x27;click&#x27;, ui(async () =&gt; {
+    const pw = $(&#x27;clPw&#x27;).value, pw2 = $(&#x27;clPw2&#x27;).value;
+    if (pw.length &lt; 8) { clSay(&#x27;Mật khẩu sao lưu ít nhất 8 ký tự.&#x27;, &#x27;err&#x27;); return; }
+    if (pw !== pw2) { clSay(&#x27;Hai lần nhập mật khẩu không giống nhau.&#x27;, &#x27;err&#x27;); return; }
+    if (!(await secCheck(&#x27;Bật sao lưu lên Supabase&#x27;, clSay))) return;
+    try {
+      const url = await clUrl(), host = new URL(url).host;
+      clSay(&#x27;Đang tạo khoá từ mật khẩu (vài giây)...&#x27;, &#x27;info&#x27;);
+      const d = await clDerive(pw, host);
+      const hs = await clRpc(url, &#x27;xike_sl_doc&#x27;, { p_ma: d.ma, p_phan: &#x27;head&#x27; });
+      if (typeof hs === &#x27;string&#x27;) {
+        let h = {};
+        try { h = JSON.parse(hs); } catch (err) { h = {}; }
+        if (h.dev !== clDev() &amp;&amp; !confirm(&#x27;Supabase đã có bản sao lưu với mật khẩu này (&#x27; + (h.at ? fmtTs(Math.floor(h.at / 1000), &#x27;full&#x27;) : &#x27;?&#x27;) + &#x27;, Nhật Ký &#x27; + (h.imgs || 0) +
+          &#x27; ảnh). Nếu đây là điện thoại mới: bấm Huỷ rồi bấm ♻️ Khôi phục. Bấm OK để ghi đè bằng dữ liệu máy này.&#x27;)) { clSay(&#x27;Chưa bật. Điện thoại mới thì bấm ♻️ Khôi phục.&#x27;, &#x27;info&#x27;); return; }
+      }
+      await clIdb(&#x27;cloud&#x27;, d.key);
+      clPutState({ on: true, ma: d.ma, host, at: 0 });
+      $(&#x27;clPw&#x27;).value = &#x27;&#x27;;
+      $(&#x27;clPw2&#x27;).value = &#x27;&#x27;;
+      await clBackup(false, { url, host, ma: d.ma, key: d.key });
+    } catch (err) { clSay(&#x27;Chưa bật được: &#x27; + (err.message || &#x27;lỗi không rõ&#x27;), &#x27;err&#x27;); }
+  }));
+  $(&#x27;clGet&#x27;).addEventListener(&#x27;click&#x27;, ui(async () =&gt; {
+    const pw = $(&#x27;clPw&#x27;).value;
+    if (!pw) { clSay(&#x27;Nhập mật khẩu sao lưu (ô trên) rồi bấm Khôi phục.&#x27;, &#x27;err&#x27;); return; }
+    await clRestore(pw);
+    if (clState().on) { $(&#x27;clPw&#x27;).value = &#x27;&#x27;; $(&#x27;clPw2&#x27;).value = &#x27;&#x27;; }
+  }));
+  $(&#x27;clNow&#x27;).addEventListener(&#x27;click&#x27;, ui(() =&gt; clBackup(false)));
+  $(&#x27;clGet2&#x27;).addEventListener(&#x27;click&#x27;, ui(() =&gt; clRestore(&#x27;&#x27;)));
+  $(&#x27;clOff&#x27;).addEventListener(&#x27;click&#x27;, ui(async () =&gt; {
+    if (!confirm(&#x27;Tắt sao lưu lên Supabase trên máy này?&#x27;)) return;
+    if (!(await secCheck(&#x27;Tắt sao lưu lên Supabase&#x27;, clSay))) return;
+    const st = clState();
+    let t = &#x27;Đã tắt sao lưu lên Supabase trên máy này. Bản trên Supabase vẫn giữ, khôi phục được bằng mật khẩu.&#x27;, kind = &#x27;info&#x27;;
+    if (confirm(&#x27;Xoá luôn bản sao lưu đang có trên Supabase?\nBấm Huỷ để giữ lại (vẫn khôi phục được bằng mật khẩu).&#x27;)) {
+      try { const c = await clCtx(); await clRpc(c.url, &#x27;xike_sl_xoa&#x27;, { p_ma: c.ma, p_phan: null }); t = &#x27;Đã tắt và xoá bản sao lưu trên Supabase.&#x27;; }
+      catch (err) { t = &#x27;Đã tắt trên máy này, nhưng chưa xoá được bản trên Supabase: &#x27; + (err.message || &#x27;&#x27;); kind = &#x27;warn&#x27;; }
+    }
+    try { await clIdb(&#x27;cloud&#x27;, null); } catch (err) { /* bỏ qua */ }
+    clPutState({ on: false, host: st.host });
+    clSay(t, kind);
+  }));
+  clRender();
+  setTimeout(clAuto, 30000);
+  setInterval(clAuto, 15 * 60e3);
+}
 async function secCheck(reason, say) {
   let appOn = false;
   try { appOn = localStorage.getItem(&#x27;xike-applock-v1&#x27;) !== &#x27;0&#x27;; } catch (err) { appOn = false; }
@@ -11399,6 +11741,31 @@ else xkBoot();
         <button type="button" id="bkRestore" class="btn">♻️ Khôi phục</button>
       </div>
       <p class="note info" id="bkMsg" hidden></p>
+    </div>
+    <div class="card" id="clCard">
+      <h2>☁️ Sao lưu lên Supabase (đổi điện thoại)</h2>
+      <p class="hint">Mỗi ngày app tự gửi lên Supabase của bạn: Nhật Ký (cả ảnh), lịch sử chat AI, cài đặt app, địa chỉ + token VPS, cài đặt VPS (cả khoá Gemini, mật khẩu Gmail). Mọi thứ được khoá bằng <b>mật khẩu sao lưu</b> ngay trên điện thoại rồi mới gửi đi, Supabase chỉ giữ bản đã khoá. <b>Quên mật khẩu này thì không khôi phục được</b>: ghi ra giấy.<br><b>Điện thoại mới:</b> cài app → 🔑 nhập địa chỉ và khoá Supabase → vào đây nhập mật khẩu sao lưu → <b>♻️ Khôi phục</b>. Khoá Gemini / Claude của app thì nhập lại.</p>
+      <div class="acct-br-row"><span>Trạng thái</span><b id="clState">Chưa bật</b></div>
+      <div id="clSetup">
+        <label>Mật khẩu sao lưu (ít nhất 8 ký tự)
+          <input id="clPw" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" placeholder="Không dùng lại mật khẩu khác">
+        </label>
+        <label>Nhập lại mật khẩu (khi bật lần đầu)
+          <input id="clPw2" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false">
+        </label>
+        <div class="row">
+          <button type="button" id="clOn" class="btn gold grow">☁️ Bật và sao lưu</button>
+          <button type="button" id="clGet" class="btn">♻️ Khôi phục</button>
+        </div>
+      </div>
+      <div id="clRun" hidden>
+        <div class="row">
+          <button type="button" id="clNow" class="btn grow">☁️ Sao lưu ngay</button>
+          <button type="button" id="clGet2" class="btn">♻️ Khôi phục</button>
+          <button type="button" id="clOff" class="btn">Tắt</button>
+        </div>
+      </div>
+      <p class="note info" id="clMsg" hidden></p>
     </div>
 
     </div>
