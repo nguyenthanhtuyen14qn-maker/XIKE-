@@ -2554,7 +2554,7 @@ function xkSetTf(id) {
    TRIX chỉ để xác nhận: cùng chiều MACD là tín hiệu mạnh hơn, ngược chiều thì chỉ ghi lưu ý (không đổi Kết quả).
    Stoch RSI K (srState): vượt lên 80 lực mua mạnh, từ trên 80 xuống dưới 80 đang bán, xuống dưới 20 lực bán mạnh,
    từ dưới 20 lên qua 50 đang mua. Cùng chiều MACD thì theo MACD (vùng 80 / 20 là MUA MẠNH / BÁN MẠNH); ngược chiều MACD thì ĐỨNG NGOÀI.
-   Giờ cấm hoặc sắp có tin mạnh thì ĐỨNG NGOÀI.
+   Sắp có tin mạnh thì ĐỨNG NGOÀI. Giờ 18h–22h (chỉ báo đã đủ) thì ghi GIẢM LOT.
    (Khung lớn để lọc: các hàm htfFor / xkHtfBars chỉ còn dùng cho dòng &quot;Cách cũ&quot; trong phần kiểm tra dữ liệu cũ.) */
 const HTF_OF = { M1: &#x27;M15&#x27;, M5: &#x27;H1&#x27;, M15: &#x27;H1&#x27;, M30: &#x27;H4&#x27;, H1: &#x27;H4&#x27;, H4: &#x27;D1&#x27; };
 // Khung lớn để lọc do người dùng chọn cho từng khung: &#x27;auto&#x27; (theo bảng trên), một khung lớn hơn, hoặc &#x27;off&#x27; (tắt)
@@ -2634,7 +2634,8 @@ function xkVerdict(bars, gann) {
   const lean = blockSr ? &#x27;&#x27; : trend &gt; 0 ? &#x27;BUY&#x27; : trend &lt; 0 ? &#x27;SELL&#x27; : &#x27;&#x27;;
   const stand = [];
   const vnNow = Math.floor(Date.now() / 1000);
-  if (inBlock(vnNow)) stand.push(&#x27;Đang trong giờ cấm &#x27; + BLOCK_FROM + &#x27;h–&#x27; + BLOCK_TO + &#x27;h (giờ VN) theo luật của bạn.&#x27;);
+  const blk = inBlock(vnNow);
+  if (blk) stand.push(&#x27;Đang giờ &#x27; + BLOCK_FROM + &#x27;h–&#x27; + BLOCK_TO + &#x27;h (giờ VN): giảm lot theo luật của bạn.&#x27;);
   let nh = &#x27;&#x27;;
   try { nh = xkNewsHard(); } catch (err) { nh = &#x27;&#x27;; }
   if (nh) stand.push(nh);
@@ -2675,7 +2676,7 @@ function xkVerdict(bars, gann) {
     plan = { bias: lean, entry: r2(px), sl: r2(sl), tp: r2(tp), rr: (Math.abs(tp - px) / Math.abs(px - sl)).toFixed(1), src };
   }
   const stoch = Number.isFinite(k) ? { k, c: sk, run: srun, ks: Array.from(sr.k.slice(Math.max(0, i - 39), i + 1)) } : null;
-  return { tf: S.tf, at: fmtTs(bars[i].t, &#x27;dhm&#x27;), final, lean, strong, trend, trix: t, k, power, stoch, up, dn, n: votes.length, votes, stand, notes, plan };
+  return { tf: S.tf, at: fmtTs(bars[i].t, &#x27;dhm&#x27;), final, lean, strong, trend, trix: t, k, power, stoch, up, dn, n: votes.length, votes, stand, notes, plan, blk };
 }
 /* ===== 🧪 Kiểm tra Kết quả MUA/BÁN trên dữ liệu cũ =====
    Tính lại Kết quả trên từng nến đã đóng trong quá khứ, cùng cách với bảng Chỉ báo XIKE:

@@ -1691,7 +1691,12 @@ function renderSignals() {
     for (const lv of r.gann.levels) row(lv.t, lv.v);
   }
 }
-// Phần KẾT QUẢ ở đầu bảng Chỉ báo XIKE: MUA / BÁN / ĐỨNG NGOÀI, lý do từng chỉ báo, gợi ý SL / TP
+// Chữ Kết quả: giờ 18h–22h mà chỉ báo đã đủ (không vướng tin mạnh) thì ghi GIẢM LOT thay cho ĐỨNG NGOÀI
+function vdWord(v) {
+  if (v.final === "BUY" || v.final === "SELL") return (v.final === "BUY" ? "MUA" : "BÁN") + (v.strong ? " MẠNH" : "");
+  return v.lean && v.blk && v.stand.length === 1 ? "GIẢM LOT" : "ĐỨNG NGOÀI";
+}
+// Phần KẾT QUẢ ở đầu bảng Chỉ báo XIKE: MUA / BÁN / GIẢM LOT / ĐỨNG NGOÀI, lý do từng chỉ báo, gợi ý SL / TP
 // Sức mạnh xu hướng theo cột MACD: số %, thanh đo (vạch ở 40% và 70%) và 40 cột MACD gần nhất, cột vừa đóng tô đậm
 function powerBox(w, el) {
   const up = w.dir > 0, box = el("div", "vd-pow");
@@ -1820,10 +1825,10 @@ function verdictCard(v) {
   const top = el("div", "vd-top");
   top.append(el("span", "", "Kết quả " + v.tf), el("small", "", "nến đóng " + v.at));
   card.appendChild(top);
-  card.appendChild(el("div", "vd-act", (kind === "buy" ? "MUA" : kind === "sell" ? "BÁN" : "ĐỨNG NGOÀI") + (kind !== "wait" && v.strong ? " MẠNH" : "")));
+  card.appendChild(el("div", "vd-act", vdWord(v)));
   card.appendChild(el("div", "vd-sub", "Xu hướng (MACD): " + (v.trend > 0 ? "tăng" : v.trend < 0 ? "giảm" : "chưa rõ") + (v.power ? " " + v.power.pct + "%" : "") + ("trix" in v ? (v.trix === v.trend ? " · TRIX cùng chiều" : " · TRIX ngược chiều") : "") +
     (v.stoch && v.stoch.c ? " · Stoch RSI " + SR_WORD[v.stoch.c] : "") +
-    (kind === "wait" && v.lean ? " · chỉ báo đã đủ" + (v.strong ? " (" + (v.lean === "BUY" ? "MUA" : "BÁN") + " MẠNH)" : "") + ", đứng ngoài vì giờ cấm / tin" : "")));
+    (kind === "wait" && v.lean ? " · chỉ báo đã đủ (" + (v.lean === "BUY" ? "MUA" : "BÁN") + (v.strong ? " MẠNH" : "") + ")" + (vdWord(v) === "GIẢM LOT" ? ", giờ 18h–22h giảm lot" : ", đứng ngoài vì giờ 18h–22h / tin") : "")));
   if (v.stand.length) {
     const ul = el("ul", "vd-why");
     for (const t of v.stand) ul.appendChild(el("li", "", t));
@@ -2110,7 +2115,7 @@ function hmRender() {
       if (bt) bt.remove();
       body.appendChild(card);
     }
-    const v = r.verdict, word = (v.final === "BUY" ? "MUA" : v.final === "SELL" ? "BÁN" : "ĐỨNG NGOÀI") + ((v.final === "BUY" || v.final === "SELL") && v.strong ? " MẠNH" : "");
+    const v = r.verdict, word = vdWord(v);
     const key = r.tf + "|" + word + "|" + v.at;
     if (key !== HM.last) { hmLog(v.final === "BUY" ? "g" : v.final === "SELL" ? "r" : "a", "Kết quả " + r.tf + ": " + word + " · nến đóng " + v.at); HM.last = key; }
   } else {
