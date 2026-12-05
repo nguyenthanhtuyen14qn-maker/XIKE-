@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-05T03:08:45Z">
+<meta name="xike-build" content="2026-12-05T04:35:00Z">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Nhật Ký Gấp Thếp Vàng XIKE GOLD · 10 Bậc</title>
 <script>
@@ -15,7 +15,7 @@
     window.addEventListener('focus', apply);
   })();
 </script>
-<script>/* 🔒 Khoá app: quyết định khoá trước khi vẽ trang để không lộ nội dung */try{(function(){var g=function(k){return localStorage.getItem(k)},m=Number(g("xike-applock-idle"))||5,a=Number(g("xike-act-v1"))||0,u=Number(g("xike-unl-v1"))||0,l=Number(g("xike-lka-v1"))||0;if(g("xike-applock-v1")!=="0"&&g("xike-applock-why2")!=="nosupport"&&(Date.now()-a>m*6e4||l>=u))document.documentElement.classList.add("xk-locked")})()}catch(e){}</script>
+<script>/* 🔒 Khoá app: quyết định khoá trước khi vẽ trang để không lộ nội dung */try{(function(){if(window.parent!==window)return;/* nằm trong AI Cloud: AI Cloud khoá thay */var g=function(k){return localStorage.getItem(k)},m=Number(g("xike-applock-idle"))||5,a=Number(g("xike-act-v1"))||0,u=Number(g("xike-unl-v1"))||0,l=Number(g("xike-lka-v1"))||0;if(g("xike-applock-v1")!=="0"&&g("xike-applock-why2")!=="nosupport"&&(Date.now()-a>m*6e4||l>=u))document.documentElement.classList.add("xk-locked")})()}catch(e){}</script>
 <style>
 html.xk-locked body{visibility:hidden}
 #xkLock{position:fixed;inset:0;z-index:2147483000;display:none;visibility:visible;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px max(24px,env(safe-area-inset-right,0px)) 24px max(24px,env(safe-area-inset-left,0px));background:#07090d radial-gradient(90% 55% at 50% 0,#1c1708,transparent 70%);color:#eef1f5;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:center;-webkit-user-select:none;user-select:none}
@@ -761,6 +761,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
       <div class="pulse-dot"></div> LIVE MODE
     </div>
     <div class="quick-btns">
+      <button class="mini-btn" id="btnGoAi" title="Nhấn giữ: phiên bản trang">🧠 AI Cloud</button>
       <button class="mini-btn" id="btnCopySignal">📋 Copy Lệnh</button>
       <button class="mini-btn" id="btnTopReset">🔄 Reset</button>
     </div>
@@ -1043,10 +1044,35 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   function saveState(){
     if(loadFailed) return Promise.reject(new Error('Chưa đọc được dữ liệu cũ nên tạm khoá ghi. Hãy đóng app rồi mở lại.'));
     var text = JSON.stringify(state);
-    var p = saveChain.then(function(){ return Store.save(text); });
+    var p = saveChain.then(function(){ return Store.save(text); }).then(function(r){ nkPing(); return r; });
     saveChain = p.catch(function(){});
     return p;
   }
+
+  // Hai nơi cùng mở Nhật Ký (tab cũ của app và trang trong AI Cloud): lưu xong báo nơi kia đọc lại, khỏi ghi đè lên nhau
+  var NK_ME = Math.random().toString(36).slice(2, 8), NK_SAVED = 'xike-nk-saved';
+  function nkPing(){ try { localStorage.setItem(NK_SAVED, NK_ME + ':' + Date.now()); } catch(e) {} }
+  function nkBusy(){
+    return ['imgModal', 'ask', 'resultDialog'].some(function(id){ var el = $(id); return el && el.style.display === 'flex'; });
+  }
+  async function nkReload(){
+    if(!ready || loadFailed || nkBusy()) return false;
+    var raw = '';
+    try { await saveChain; raw = await Store.load(); } catch(e) { return false; }
+    if(!raw) return false;
+    var parsed;
+    try { parsed = JSON.parse(raw); } catch(e) { return false; }
+    if(JSON.stringify(state) === JSON.stringify(normalizeState(parsed))) return true;
+    state = normalizeState(parsed);
+    writeInputs();
+    renderAll();
+    return true;
+  }
+  window.__nkReload = nkReload;
+  window.addEventListener('storage', function(e){
+    if(e.key === NK_SAVED && e.newValue && e.newValue.indexOf(NK_ME + ':') !== 0) nkReload();
+  });
+  document.addEventListener('visibilitychange', function(){ if(document.visibilityState === 'visible') nkReload(); });
 
   function saveQuiet(){
     saveState().catch(function(e){ toast('Không lưu được: ' + e.message, 4000, true); });
@@ -1242,3 +1268,18 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   }
 
   // Bản gốc đổi số ngày / bậc là xoá hết kết quả. Giữ cách đó nhưng hỏi lại trước khi xoá.
+  function onDaysChange(){
+    if(!ready) return;
+    var input = $('inDaysPerTier');
+    var v = parseInt(input.value, 10) || 1;
+    if(v < 1) v = 1;
+    if(v > MAX_DAYS){ v = MAX_DAYS; toast('Số ngày / bậc tối đa ' + MAX_DAYS + '.', 3000, true); }
+    if(v === state.daysPerTier){ input.value = v; return; }
+    if(totalCompletedDays() === 0){ applyDays(v); return; }
+    ask({
+      title: '⚠️ Đổi số ngày / bậc',
+      text: 'Đổi từ ' + state.daysPerTier + ' sang ' + v + ' ngày sẽ xoá toàn bộ kết quả và ảnh đã ghi, bắt đầu lại từ Bậc 1. Nên bấm 💾 Sao lưu trước.',
+      ok: 'Đổi và xoá',
+      danger: true,
+      action: function(){ applyDays(v); },
+      cancel: function(){ input.value = state.daysPerTier; }

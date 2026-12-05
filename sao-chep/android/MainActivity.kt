@@ -214,9 +214,7 @@ class MainActivity : Activity() {
 
     private lateinit var journalView: WebView
     private lateinit var aiView: WebView
-    private lateinit var tabJournal: TextView
-    private lateinit var tabAi: TextView
-    private var showingAi = false
+    private var showingAi = true
     private var fileCallback: ValueCallback<Array<Uri>>? = null
 
     // Chỉ đọc và ghi trên luồng giao diện
@@ -245,20 +243,14 @@ class MainActivity : Activity() {
             WindowInsets.CONSUMED
         }
 
-        val tabBar = LinearLayout(this)
-        tabBar.orientation = LinearLayout.HORIZONTAL
-        tabJournal = makeTab("📒 Nhật Ký XAUUSD")
-        tabAi = makeTab("🧠 AI Cloud")
-        tabBar.addView(tabJournal, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
-        tabBar.addView(tabAi, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
-
         val content = FrameLayout(this)
         journalView = makeWebView()
         aiView = makeWebView()
         content.addView(journalView, FrameLayout.LayoutParams(-1, -1))
         content.addView(aiView, FrameLayout.LayoutParams(-1, -1))
 
-        root.addView(tabBar, LinearLayout.LayoutParams(-1, dp(24)))   // thanh tab gọn: bằng 1/2 bản cũ (48dp)
+        // Bỏ thanh tab trên cùng: mở app vào AI Cloud (màn hình Hệ thống), sang Nhật Ký bằng ô "Nhật ký XAUUSD"
+        // (trang gọi aixike://tab?name=journal), về lại bằng nút quay lại hoặc nút 🧠 AI Cloud trong Nhật Ký
         root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
 
@@ -270,19 +262,14 @@ class MainActivity : Activity() {
 
         journalView.addJavascriptInterface(Bridge(this, journalView), "AndroidBridge")
         aiView.addJavascriptInterface(Bridge(this, aiView), "AndroidBridge")
-        // Tab Nhật Ký là bảng gấp thếp XIKE GOLD 10 bậc (assets/index.html)
-        loadPage(journalView, "index.html")
+        // Nhật Ký (bảng gấp thếp XIKE GOLD 10 bậc) đã gộp vào trang AI Cloud: không nạp trang riêng nữa,
+        // để hai nơi không cùng ghi một file dữ liệu
         loadPage(aiView, "ai.html")
 
         // Cảnh báo XIKE trên màn hình: chạy dịch vụ nếu đã bật trong thẻ 🔔 Cảnh báo
         AlertService.start(this)
 
-        tabJournal.setOnClickListener { showTab(false) }
-        tabAi.setOnClickListener { showTab(true) }
-        // Nhấn giữ thanh tab: xem phiên bản trang, quay về bản cài sẵn nếu bản tải về bị lỗi
-        tabJournal.setOnLongClickListener { showVersionDialog(); true }
-        tabAi.setOnLongClickListener { showVersionDialog(); true }
-        showTab(savedInstanceState?.getBoolean("showingAi") ?: false)
+        showTab(savedInstanceState?.getBoolean("showingAi") ?: true)
 
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(
@@ -292,34 +279,10 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun makeTab(label: String): TextView {
-        val tab = TextView(this)
-        tab.text = label
-        tab.gravity = Gravity.CENTER
-        tab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-        tab.includeFontPadding = false          // bỏ khoảng đệm trên/dưới để chữ nằm giữa thanh thấp
-        tab.setPadding(0, 0, 0, 0)
-        tab.typeface = Typeface.DEFAULT_BOLD
-        tab.isClickable = true
-        return tab
-    }
-
-    private fun styleTab(tab: TextView, active: Boolean) {
-        val fill = ColorDrawable(Color.parseColor(if (active) BG else SURFACE))
-        val line = ColorDrawable(Color.parseColor(if (active) GOLD else SURFACE))
-        val layer = LayerDrawable(arrayOf<Drawable>(fill, line))
-        layer.setLayerGravity(1, Gravity.BOTTOM or Gravity.FILL_HORIZONTAL)
-        layer.setLayerHeight(1, dp(2))
-        tab.background = layer
-        tab.setTextColor(Color.parseColor(if (active) GOLD else MUTED))
-    }
-
     private fun showTab(ai: Boolean) {
         showingAi = ai
         journalView.visibility = if (ai) View.GONE else View.VISIBLE
         aiView.visibility = if (ai) View.VISIBLE else View.GONE
-        styleTab(tabJournal, !ai)
-        styleTab(tabAi, ai)
     }
 
     private fun makeWebView(): WebView {
@@ -337,6 +300,16 @@ class MainActivity : Activity() {
                 // Nút "📲 Mở MT5": aixike://open-app?package=...&fallback=...
                 if (url.scheme == "aixike" && url.host == "open-app") {
                     openOtherApp(url.getQueryParameter("package") ?: "", url.getQueryParameter("fallback") ?: "")
+                    return true
+                }
+                // Chuyển trang (thay cho thanh tab cũ): aixike://tab?name=journal|ai
+                // Nhấn giữ thanh tab cũ để xem phiên bản nay là aixike://tab?name=version
+                if (url.scheme == "aixike" && url.host == "tab") {
+                    when (url.getQueryParameter("name")) {
+                        "journal" -> { showTab(true); aiView.evaluateJavascript("window.show && show('journal')", null) }
+                        "ai" -> showTab(true)
+                        "version" -> showVersionDialog()
+                    }
                     return true
                 }
                 // Khoá vân tay (gửi lệnh, mở app, đổi cài đặt): aixike://auth?id=...&reason=...&title=...
@@ -621,7 +594,9 @@ class MainActivity : Activity() {
     private fun handleBack() {
         val view = if (showingAi) aiView else journalView
         view.evaluateJavascript("(window.onBack && window.onBack()) ? 'yes' : 'no'") { result ->
-            if (result != "\"yes\"") moveTaskToBack(true)
+            if (result == "\"yes\"") return@evaluateJavascript
+            if (!showingAi) showTab(true)
+            else moveTaskToBack(true)
         }
     }
 
