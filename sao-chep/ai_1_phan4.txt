@@ -1,65 +1,3 @@
-function aiClick() {
-  const snap = aiSnapshot();
-  if (snap.error) { say(snap.error); return; }
-  if (window.parent === window) { say(&#x27;Nút AI chỉ chạy trong app.&#x27;); return; }
-  window.parent.postMessage(Object.assign({ type: &#x27;xk-analyze&#x27; }, snap), &#x27;*&#x27;);
-  say(&#x27;AI đang phân tích dữ liệu &#x27; + snap.tf + &#x27;… Giữ tab Biểu đồ để AI vẽ lên biểu đồ.&#x27;);
-}
-
-/* ===== Đăng nhập MT5 qua VPS (POST /login, POST /logout). Mật khẩu chỉ gửi đi, không lưu. ===== */
-const MT_KEY = &#x27;xau-chart-mt5-login-v1&#x27;;   // chỉ lưu số tài khoản và server
-let mtHold = 0;   // giữ thông báo đăng nhập vừa xong, không để lần làm mới ghi đè ngay
-function mtSay(text, kind, hold) {
-  if (hold) mtHold = Date.now() + 15000;
-  const el = $(&#x27;mtMsg&#x27;);
-  el.textContent = text;
-  el.className = &#x27;note login-msg&#x27; + (kind ? &#x27; &#x27; + kind : &#x27;&#x27;);
-}
-function mtFill() {
-  let v = {};
-  try { v = JSON.parse(localStorage.getItem(MT_KEY) || &#x27;null&#x27;) || {}; } catch (err) { v = {}; }
-  $(&#x27;mtLogin&#x27;).value = v.login || &#x27;&#x27;;
-  $(&#x27;mtServer&#x27;).value = v.server || &#x27;&#x27;;
-}
-function mtShowState(h) {
-  if (!h || Date.now() &lt; mtHold) return;
-  if (h.login) mtSay(&#x27;Đang đăng nhập TK &#x27; + h.login + (h.server ? &#x27; · &#x27; + h.server : &#x27;&#x27;) + &#x27;.&#x27;, &#x27;ok&#x27;);
-  else mtSay(&#x27;MT5 trên VPS chưa đăng nhập tài khoản nào.&#x27;, &#x27;&#x27;);
-}
-function mtVps() {
-  const cfg = acctStored();
-  const base = acctBase(cfg.url), token = String(cfg.token || &#x27;&#x27;);
-  return base &amp;&amp; token ? { base, token } : null;
-}
-async function mtLoginClick() {
-  const vps = mtVps();
-  if (!vps) { mtSay(&#x27;Lưu địa chỉ VPS và token ở trên trước.&#x27;, &#x27;err&#x27;); return; }
-  const login = $(&#x27;mtLogin&#x27;).value.trim(), pass = $(&#x27;mtPass&#x27;).value, server = $(&#x27;mtServer&#x27;).value.trim();
-  if (!/^\d{3,15}$/.test(login)) { mtSay(&#x27;Số tài khoản chỉ gồm chữ số.&#x27;, &#x27;err&#x27;); return; }
-  if (!pass) { mtSay(&#x27;Nhập mật khẩu.&#x27;, &#x27;err&#x27;); return; }
-  if (!server) { mtSay(&#x27;Nhập tên server (xem trong MT5: Tệp → Mở tài khoản, hoặc email của broker).&#x27;, &#x27;err&#x27;); return; }
-  try { localStorage.setItem(MT_KEY, JSON.stringify({ login, server })); } catch (err) { /* không lưu được */ }
-  const bt = $(&#x27;mtLoginBtn&#x27;);
-  bt.disabled = true;
-  bt.textContent = &#x27;Đang đăng nhập...&#x27;;
-  mtSay(&#x27;Đang đăng nhập &#x27; + login + &#x27; @ &#x27; + server + &#x27;...&#x27;, &#x27;&#x27;);
-  try {
-    const d = await ordPost(vps.base, vps.token, &#x27;/login&#x27;, { login, password: pass, server });
-    mtSay(&#x27;Đã đăng nhập TK &#x27; + d.login + (d.name ? &#x27; (&#x27; + d.name + &#x27;)&#x27; : &#x27;&#x27;) + &#x27; · &#x27; + d.server + &#x27; · số dư &#x27; + acctNum(d.balance, d.currency) +
-      (d.algo_trading === false ? &#x27; — Lưu ý: MT5 đang tắt Algo Trading, chưa đặt lệnh được.&#x27; : &#x27;&#x27;), &#x27;ok&#x27;, true);
-  } catch (err) {
-    mtSay(String(err.message || &#x27;Lỗi không rõ.&#x27;).replace(/Lệnh CÓ THỂ đã (khớp|tới VPS): xem lại Lệnh đang mở trước khi đặt lại\./, &#x27;Thử lại sau.&#x27;), &#x27;err&#x27;, true);
-  } finally {
-    $(&#x27;mtPass&#x27;).value = &#x27;&#x27;;
-    bt.disabled = false;
-    bt.textContent = &#x27;Đăng nhập MT5&#x27;;
-    acctRefresh();
-  }
-}
-let mtOutArm = 0;
-async function mtLogoutClick() {
-  const vps = mtVps();
-  if (!vps) { mtSay(&#x27;Lưu địa chỉ VPS và token ở trên trước.&#x27;, &#x27;err&#x27;); return; }
   const bt = $(&#x27;mtLogoutBtn&#x27;);
   if (!mtOutArm) {
     bt.textContent = &#x27;Xác nhận ngắt&#x27;;
@@ -1844,3 +1782,194 @@ else xkBoot();
   </div>
 </section>
 
+<!-- CÀI ĐẶT -->
+<section id="view-settings" class="view">
+  <div class="scroll">
+    <!-- 4 mục, chọn bằng thanh nút ở dưới (giống thanh nút của tab Biểu đồ) -->
+    <div class="set-pane" data-pane="data">
+    <div class="card">
+      <h2>🎨 Màu tăng / giảm</h2>
+      <p class="hint">Màu cho nến, giá, lãi/lỗ, nút Mua/Bán. Mặc định: xanh = tăng / Mua, đỏ = giảm / Bán.</p>
+      <div class="seg3 color-seg" id="colorSeg" role="radiogroup" aria-label="Màu tăng giảm">
+        <button type="button" data-color="green-up">🟢 Xanh tăng · đỏ giảm</button>
+        <button type="button" data-color="red-up">🔴 Đỏ tăng</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>✨ Giao diện</h2>
+      <p class="hint">Viễn tưởng: nền xanh đen, khung và nút phát sáng như màn hình điều khiển trong phim. Thường: giao diện cũ. Áp dụng cho cả tab Nhật Ký.</p>
+      <div class="seg3 color-seg" id="skinSeg" role="radiogroup" aria-label="Kiểu giao diện">
+        <button type="button" data-skin="scifi">🛸 Viễn tưởng</button>
+        <button type="button" data-skin="classic">Thường</button>
+      </div>
+    </div>
+    <div class="card" id="feed">
+      <h2>Nguồn dữ liệu biểu đồ</h2>
+      <p class="hint">Nến XAU/USD thật cho tab Biểu đồ và cho nút 🤖 AI.</p>
+      <label>Nhà cung cấp
+        <select id="fdProv">
+          <option value="oanda" selected>OANDA (giá thật, miễn phí)</option>
+          <option value="twelve">Twelve Data</option>
+          <option value="vps">Exness / MT5 (qua VPS): giá đúng tài khoản</option>
+        </select>
+      </label>
+      <div id="fdTwelve" hidden>
+        <p class="hint">Lấy khoá miễn phí ở twelvedata.com (gói Basic: 8 lần gọi/phút, 800 lần/ngày). Khoá chỉ dùng để đọc giá.</p>
+        <label>Khoá API Twelve Data
+          <input id="tdKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Dán khoá API">
+        </label>
+      </div>
+      <div id="fdVps" hidden>
+        <p class="hint"><b>Giá đúng tài khoản giao dịch của bạn</b>: nến lấy từ cầu nối VPS (chế độ Exness API hoặc MT5). Dùng địa chỉ và token ở mục <b>🏦 Tài khoản</b>, không cần khoá riêng. Mã để trống thì VPS dùng mã đầu tiên trong XIKE_SYMBOLS (ví dụ XAUUSDm).</p>
+      </div>
+      <div id="fdOanda">
+        <p class="hint"><b>Giá XAU/USD thật của OANDA</b> (cùng giá OANDA:XAUUSD trên TradingView): biểu đồ, chỉ báo và 🤖 AI tính trên đúng nến bạn đang xem. Tạo token ở OANDA, mục Manage API Access. Nên dùng tài khoản <b>demo (practice)</b>: giá vẫn là giá thật, còn token OANDA có quyền giao dịch nên dùng demo cho an toàn; app chỉ dùng để đọc giá.</p>
+        <label>Token OANDA
+          <input id="oaKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Dán token">
+        </label>
+        <label>Loại tài khoản
+          <select id="oaEnv">
+            <option value="practice">Demo (practice)</option>
+            <option value="live">Thật (live)</option>
+          </select>
+        </label>
+      </div>
+      <div class="row">
+        <button id="tdLoad" class="btn gold grow">Lưu và tải nến</button>
+        <button id="tdStop" class="btn">Dừng cập nhật</button>
+      </div>
+      <p class="note info" id="tdMsg">Chưa kết nối nguồn dữ liệu.</p>
+      <details class="models">
+        <summary>Mã, khung nến, tự cập nhật</summary>
+        <label>Mã
+          <input id="tdSym" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" value="XAU_USD">
+        </label>
+        <label>Khung nến gốc
+          <select id="tdTf">
+            <option value="M1">M1 (khoảng 3,5 ngày)</option>
+            <option value="M5">M5 (khoảng 17 ngày)</option>
+            <option value="M15" selected>M15 (khoảng 52 ngày)</option>
+            <option value="M30">M30 (khoảng 104 ngày)</option>
+            <option value="H1">H1 (khoảng 7 tháng)</option>
+            <option value="H4">H4 (khoảng 3 năm)</option>
+            <option value="D1">D1 (nhiều năm)</option>
+          </select>
+        </label>
+        <label>Tự cập nhật (giây, 0 = tắt)
+          <input id="tdEvery" type="text" inputmode="numeric" value="2">
+        </label>
+        <p class="hint"><b>Thời gian thực</b>: Exness/MT5 qua VPS đẩy <b>từng tick</b> về app ngay khi MT5 nhận được (cần server.py mới). OANDA cập nhật mỗi 1–2 giây. Twelve Data gói miễn phí chỉ 800 lượt/ngày nên tối thiểu 30 giây (nên để 120).</p>
+      </details>
+    </div>
+
+    </div>
+
+    <div class="set-pane" data-pane="acct" hidden>
+    <div class="card" id="lkCard">
+      <h2>🔒 Khoá app</h2>
+      <p class="hint">Quét vân tay (hoặc mã khoá màn hình) khi mở app và khi quay lại sau một lúc không dùng. Áp dụng cho cả AI Cloud và Nhật Ký. Khi bật, đổi Bảo vệ tài khoản, ngắt MT5 hay đổi địa chỉ/token VPS cũng phải quét.</p>
+      <label class="tr-on"><input type="checkbox" id="lkOn" checked> Bật khoá app (muốn tắt cũng phải quét)</label>
+      <label>Khoá lại khi rời app quá
+        <select id="lkIdle"><option value="1">1 phút</option><option value="5">5 phút</option><option value="15">15 phút</option><option value="30">30 phút</option></select>
+      </label>
+      <div class="row"><button type="button" id="lkNow" class="btn">🔒 Khoá ngay</button></div>
+      <p class="note info" id="lkMsg" hidden></p>
+    </div>
+    <div class="card" id="acct">
+      <h2>Tài khoản MT5 (qua VPS)</h2>
+      <p class="hint">Địa chỉ và token của cầu nối VPS. Dùng cho khung Đặt lệnh dưới biểu đồ.</p>
+      <label>Địa chỉ VPS (https)
+        <input id="acctUrl" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://ten-mien-cua-ban.com">
+      </label>
+      <label>Token
+        <input id="acctToken" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Token đặt trên VPS">
+      </label>
+      <div class="row">
+        <button id="acctSave" class="btn gold grow">Lưu và kết nối</button>
+        <button id="acctRefresh" class="btn">Làm mới</button>
+      </div>
+      <div class="login" id="login">
+        <h3>Đăng nhập MT5</h3>
+        <p class="hint">VPS sẽ đăng nhập tài khoản này trên MT5. App không lưu mật khẩu.</p>
+        <label>Số tài khoản
+          <input id="mtLogin" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="vd 12345678">
+        </label>
+        <label>Mật khẩu
+          <input id="mtPass" type="password" autocomplete="off" spellcheck="false" placeholder="Mật khẩu giao dịch (master)">
+        </label>
+        <label>Server
+          <input id="mtServer" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="vd Exness-MT5Real8">
+        </label>
+        <div class="row">
+          <button id="mtLoginBtn" class="btn grow">Đăng nhập MT5</button>
+          <button id="mtLogoutBtn" class="btn">Ngắt MT5</button>
+        </div>
+        <p class="note info" id="mtMsg">Lưu địa chỉ VPS và token ở trên trước.</p>
+      </div>
+      <p class="note info" id="acctMsgLine">Chưa kết nối.</p>
+      <div class="acct-bridges" id="acctBridges">
+        <div class="acct-br-row"><span>Trạng thái MT5</span><b id="br-health">Chưa kiểm tra</b></div>
+        <div class="acct-br-row"><span>Tài khoản</span><b id="br-account">Chưa kiểm tra</b></div>
+        <div class="acct-br-row"><span>Lệnh đang mở</span><b id="br-positions">Chưa kiểm tra</b></div>
+        <div class="acct-br-row"><span>Lịch sử lệnh</span><b id="br-history">Chưa kiểm tra</b></div>
+      </div>
+      <div class="acct-grid" id="acctGrid"></div>
+      <div class="acct-pos" id="acctPos"></div>
+      <h3 class="acct-sub">Lệnh đã đóng (7 ngày gần nhất)</h3>
+      <p class="hint" id="acctHistSum"></p>
+      <div class="acct-pos" id="acctHist"></div>
+    </div>
+
+    </div>
+
+    <div class="set-pane" data-pane="alert" hidden>
+    <div class="card" id="alertsCard">
+      <h2>🔔 Cảnh báo về điện thoại</h2>
+      <p class="hint">VPS tự theo dõi và gửi thông báo qua app <b>ntfy</b> (miễn phí trên CH Play), kể cả khi app XIKE đang tắt. Cài ntfy → bấm <b>+</b> → nhập đúng <b>tên kênh</b> dưới đây → Subscribe. Giữ kín tên kênh như mật khẩu.</p>
+      <div class="acct-br-row al-topic"><span>Tên kênh</span><b id="alTopic">Chưa kết nối VPS</b></div>
+      <label class="vchk"><input type="checkbox" id="alApp"> 📲 Hiện thông báo ngay trong app XIKE (nổi trên màn hình, kể cả khi app tắt, không cần app ntfy)</label>
+      <p class="hint" id="alAppHint" hidden>Lần đầu điện thoại hỏi quyền thông báo: bấm <b>Cho phép</b>. Nên vào Cài đặt điện thoại → Ứng dụng → AI XIKE → Pin → <b>Không hạn chế</b> để Android không tắt XIKE khi chạy ngầm. Đã đăng ký kênh trong app ntfy thì huỷ bên đó để khỏi nhận 2 lần.</p>
+      <div class="row">
+        <button type="button" id="alCopy" class="btn">📋 Chép tên kênh</button>
+        <button type="button" id="alTest" class="btn">Gửi thử</button>
+        <button type="button" id="alReload" class="btn">Làm mới</button>
+      </div>
+      <h3 class="acct-sub">📧 Gửi thêm qua Gmail</h3>
+      <p class="hint">VPS gửi thêm thư cho các thông báo trên. Cần <b>mật khẩu ứng dụng</b> 16 chữ của Gmail, không phải mật khẩu đăng nhập: vào myaccount.google.com → Bảo mật → bật <b>Xác minh 2 bước</b> → mở <b>myaccount.google.com/apppasswords</b> → đặt tên XIKE → Tạo → chép 16 chữ hiện ra. Mật khẩu chỉ lưu trên VPS của bạn, app không đọc lại được.</p>
+      <label class="vchk"><input type="checkbox" id="emOn"> Gửi thông báo qua Gmail</label>
+      <div class="al-sig">
+        <label>Gmail gửi thư<input id="emFrom" type="email" autocomplete="off" spellcheck="false" placeholder="ten@gmail.com"></label>
+        <label>Mật khẩu ứng dụng Gmail<input id="emPass" type="password" autocomplete="off" spellcheck="false" placeholder="16 chữ (để trống = giữ mật khẩu cũ)"></label>
+        <label>Gửi tới (để trống = gửi cho chính Gmail trên; nhiều địa chỉ cách nhau dấu phẩy)<input id="emTo" type="text" autocomplete="off" spellcheck="false" placeholder="để trống"></label>
+        <label>Gửi những tin nào<select id="emLevel"><option value="all">Tất cả, giống trên điện thoại</option><option value="high">Chỉ tin quan trọng</option></select></label>
+      </div>
+      <div class="row">
+        <button type="button" id="emSave" class="btn">💾 Lưu</button>
+        <button type="button" id="emTest" class="btn">✉️ Gửi thư thử</button>
+      </div>
+      <p class="note" id="emStat">Chưa tải.</p>
+      <label class="vchk"><input type="checkbox" id="alPos"> Báo khi lệnh mở và khi đóng (chạm SL, chạm TP, đóng tay)</label>
+      <label class="vchk"><input type="checkbox" id="alSig"> Báo tín hiệu chỉ báo khi nến đóng</label>
+      <div class="al-sig">
+        <label>Khung nến<select id="alTf">
+          <option value="M1">M1</option><option value="M5">M5</option><option value="M15" selected>M15</option>
+          <option value="M30">M30</option><option value="H1">H1</option><option value="H4">H4</option>
+        </select></label>
+        <label class="vchk"><input type="checkbox" id="alEma"> EMA 34/80 (BUY/SELL, BUY P/SELL P)</label>
+        <label class="vchk"><input type="checkbox" id="alTrix"> TRIX 25/15</label>
+        <label class="vchk"><input type="checkbox" id="alStoch"> Stoch RSI PRO</label>
+      </div>
+      <h3 class="acct-sub">🛰️ Lệnh đang chạy</h3>
+      <label class="vchk"><input type="checkbox" id="alWatch"> Theo dõi lệnh đang mở (VPS phân tích cả khi tắt app)</label>
+      <div class="al-sig">
+        <label class="vchk"><input type="checkbox" id="alWatchTp"> 🎯 Báo khi giá sắp chạm TP</label>
+        <label class="vchk"><input type="checkbox" id="alWatchRev"> ⚠️ Báo khi giá có thể quay đầu ngược lệnh</label>
+        <div class="al-news-opt al-watch-opt">
+          <label>Sắp chạm TP khi đi được<select id="alWatchPct"><option value="70">70%</option><option value="80" selected>80%</option><option value="90">90%</option></select></label>
+          <label>Khung phân tích quay đầu<select id="alWatchTf"><option value="M5">M5</option><option value="M15" selected>M15</option><option value="M30">M30</option><option value="H1">H1</option></select></label>
+        </div>
+        <label class="vchk"><input type="checkbox" id="alWatchAI"> 🤖 AI tự phân tích lệnh khi có cảnh báo (lúc app đang mở)</label>
+      </div>
+      <p class="hint">Quay đầu = nhiều chỉ báo cùng đi ngược lệnh trên nến vừa đóng: giá đóng qua EMA 34, MACD, TRIX, Stoch RSI, nến nhấn chìm hoặc rút râu, phá đáy/đỉnh gần nhất. Mức <b>chú ý</b> khi giá đã đóng qua EMA 34, mức <b>mạnh</b> khi EMA 34 đã cắt EMA 80. Chỉ là cảnh báo sớm, không tự đóng lệnh.</p>
+      <h3 class="acct-sub">🧭 Kết quả XIKE đổi chiều</h3>
+      <label class="vchk"><input type="checkbox" id="alVd"> Báo khi Kết quả XIKE (bảng Chỉ báo XIKE) vừa đổi sang MUA hoặc BÁN</label>

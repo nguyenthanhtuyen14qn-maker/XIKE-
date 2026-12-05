@@ -1,194 +1,3 @@
-<!-- CÀI ĐẶT -->
-<section id="view-settings" class="view">
-  <div class="scroll">
-    <!-- 4 mục, chọn bằng thanh nút ở dưới (giống thanh nút của tab Biểu đồ) -->
-    <div class="set-pane" data-pane="data">
-    <div class="card">
-      <h2>🎨 Màu tăng / giảm</h2>
-      <p class="hint">Màu cho nến, giá, lãi/lỗ, nút Mua/Bán. Mặc định: xanh = tăng / Mua, đỏ = giảm / Bán.</p>
-      <div class="seg3 color-seg" id="colorSeg" role="radiogroup" aria-label="Màu tăng giảm">
-        <button type="button" data-color="green-up">🟢 Xanh tăng · đỏ giảm</button>
-        <button type="button" data-color="red-up">🔴 Đỏ tăng</button>
-      </div>
-    </div>
-    <div class="card">
-      <h2>✨ Giao diện</h2>
-      <p class="hint">Viễn tưởng: nền xanh đen, khung và nút phát sáng như màn hình điều khiển trong phim. Thường: giao diện cũ. Áp dụng cho cả tab Nhật Ký.</p>
-      <div class="seg3 color-seg" id="skinSeg" role="radiogroup" aria-label="Kiểu giao diện">
-        <button type="button" data-skin="scifi">🛸 Viễn tưởng</button>
-        <button type="button" data-skin="classic">Thường</button>
-      </div>
-    </div>
-    <div class="card" id="feed">
-      <h2>Nguồn dữ liệu biểu đồ</h2>
-      <p class="hint">Nến XAU/USD thật cho tab Biểu đồ và cho nút 🤖 AI.</p>
-      <label>Nhà cung cấp
-        <select id="fdProv">
-          <option value="oanda" selected>OANDA (giá thật, miễn phí)</option>
-          <option value="twelve">Twelve Data</option>
-          <option value="vps">Exness / MT5 (qua VPS): giá đúng tài khoản</option>
-        </select>
-      </label>
-      <div id="fdTwelve" hidden>
-        <p class="hint">Lấy khoá miễn phí ở twelvedata.com (gói Basic: 8 lần gọi/phút, 800 lần/ngày). Khoá chỉ dùng để đọc giá.</p>
-        <label>Khoá API Twelve Data
-          <input id="tdKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Dán khoá API">
-        </label>
-      </div>
-      <div id="fdVps" hidden>
-        <p class="hint"><b>Giá đúng tài khoản giao dịch của bạn</b>: nến lấy từ cầu nối VPS (chế độ Exness API hoặc MT5). Dùng địa chỉ và token ở mục <b>🏦 Tài khoản</b>, không cần khoá riêng. Mã để trống thì VPS dùng mã đầu tiên trong XIKE_SYMBOLS (ví dụ XAUUSDm).</p>
-      </div>
-      <div id="fdOanda">
-        <p class="hint"><b>Giá XAU/USD thật của OANDA</b> (cùng giá OANDA:XAUUSD trên TradingView): biểu đồ, chỉ báo và 🤖 AI tính trên đúng nến bạn đang xem. Tạo token ở OANDA, mục Manage API Access. Nên dùng tài khoản <b>demo (practice)</b>: giá vẫn là giá thật, còn token OANDA có quyền giao dịch nên dùng demo cho an toàn; app chỉ dùng để đọc giá.</p>
-        <label>Token OANDA
-          <input id="oaKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Dán token">
-        </label>
-        <label>Loại tài khoản
-          <select id="oaEnv">
-            <option value="practice">Demo (practice)</option>
-            <option value="live">Thật (live)</option>
-          </select>
-        </label>
-      </div>
-      <div class="row">
-        <button id="tdLoad" class="btn gold grow">Lưu và tải nến</button>
-        <button id="tdStop" class="btn">Dừng cập nhật</button>
-      </div>
-      <p class="note info" id="tdMsg">Chưa kết nối nguồn dữ liệu.</p>
-      <details class="models">
-        <summary>Mã, khung nến, tự cập nhật</summary>
-        <label>Mã
-          <input id="tdSym" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" value="XAU_USD">
-        </label>
-        <label>Khung nến gốc
-          <select id="tdTf">
-            <option value="M1">M1 (khoảng 3,5 ngày)</option>
-            <option value="M5">M5 (khoảng 17 ngày)</option>
-            <option value="M15" selected>M15 (khoảng 52 ngày)</option>
-            <option value="M30">M30 (khoảng 104 ngày)</option>
-            <option value="H1">H1 (khoảng 7 tháng)</option>
-            <option value="H4">H4 (khoảng 3 năm)</option>
-            <option value="D1">D1 (nhiều năm)</option>
-          </select>
-        </label>
-        <label>Tự cập nhật (giây, 0 = tắt)
-          <input id="tdEvery" type="text" inputmode="numeric" value="2">
-        </label>
-        <p class="hint"><b>Thời gian thực</b>: Exness/MT5 qua VPS đẩy <b>từng tick</b> về app ngay khi MT5 nhận được (cần server.py mới). OANDA cập nhật mỗi 1–2 giây. Twelve Data gói miễn phí chỉ 800 lượt/ngày nên tối thiểu 30 giây (nên để 120).</p>
-      </details>
-    </div>
-
-    </div>
-
-    <div class="set-pane" data-pane="acct" hidden>
-    <div class="card" id="lkCard">
-      <h2>🔒 Khoá app</h2>
-      <p class="hint">Quét vân tay (hoặc mã khoá màn hình) khi mở app và khi quay lại sau một lúc không dùng. Áp dụng cho cả AI Cloud và Nhật Ký. Khi bật, đổi Bảo vệ tài khoản, ngắt MT5 hay đổi địa chỉ/token VPS cũng phải quét.</p>
-      <label class="tr-on"><input type="checkbox" id="lkOn" checked> Bật khoá app (muốn tắt cũng phải quét)</label>
-      <label>Khoá lại khi rời app quá
-        <select id="lkIdle"><option value="1">1 phút</option><option value="5">5 phút</option><option value="15">15 phút</option><option value="30">30 phút</option></select>
-      </label>
-      <div class="row"><button type="button" id="lkNow" class="btn">🔒 Khoá ngay</button></div>
-      <p class="note info" id="lkMsg" hidden></p>
-    </div>
-    <div class="card" id="acct">
-      <h2>Tài khoản MT5 (qua VPS)</h2>
-      <p class="hint">Địa chỉ và token của cầu nối VPS. Dùng cho khung Đặt lệnh dưới biểu đồ.</p>
-      <label>Địa chỉ VPS (https)
-        <input id="acctUrl" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://ten-mien-cua-ban.com">
-      </label>
-      <label>Token
-        <input id="acctToken" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Token đặt trên VPS">
-      </label>
-      <div class="row">
-        <button id="acctSave" class="btn gold grow">Lưu và kết nối</button>
-        <button id="acctRefresh" class="btn">Làm mới</button>
-      </div>
-      <div class="login" id="login">
-        <h3>Đăng nhập MT5</h3>
-        <p class="hint">VPS sẽ đăng nhập tài khoản này trên MT5. App không lưu mật khẩu.</p>
-        <label>Số tài khoản
-          <input id="mtLogin" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="vd 12345678">
-        </label>
-        <label>Mật khẩu
-          <input id="mtPass" type="password" autocomplete="off" spellcheck="false" placeholder="Mật khẩu giao dịch (master)">
-        </label>
-        <label>Server
-          <input id="mtServer" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="vd Exness-MT5Real8">
-        </label>
-        <div class="row">
-          <button id="mtLoginBtn" class="btn grow">Đăng nhập MT5</button>
-          <button id="mtLogoutBtn" class="btn">Ngắt MT5</button>
-        </div>
-        <p class="note info" id="mtMsg">Lưu địa chỉ VPS và token ở trên trước.</p>
-      </div>
-      <p class="note info" id="acctMsgLine">Chưa kết nối.</p>
-      <div class="acct-bridges" id="acctBridges">
-        <div class="acct-br-row"><span>Trạng thái MT5</span><b id="br-health">Chưa kiểm tra</b></div>
-        <div class="acct-br-row"><span>Tài khoản</span><b id="br-account">Chưa kiểm tra</b></div>
-        <div class="acct-br-row"><span>Lệnh đang mở</span><b id="br-positions">Chưa kiểm tra</b></div>
-        <div class="acct-br-row"><span>Lịch sử lệnh</span><b id="br-history">Chưa kiểm tra</b></div>
-      </div>
-      <div class="acct-grid" id="acctGrid"></div>
-      <div class="acct-pos" id="acctPos"></div>
-      <h3 class="acct-sub">Lệnh đã đóng (7 ngày gần nhất)</h3>
-      <p class="hint" id="acctHistSum"></p>
-      <div class="acct-pos" id="acctHist"></div>
-    </div>
-
-    </div>
-
-    <div class="set-pane" data-pane="alert" hidden>
-    <div class="card" id="alertsCard">
-      <h2>🔔 Cảnh báo về điện thoại</h2>
-      <p class="hint">VPS tự theo dõi và gửi thông báo qua app <b>ntfy</b> (miễn phí trên CH Play), kể cả khi app XIKE đang tắt. Cài ntfy → bấm <b>+</b> → nhập đúng <b>tên kênh</b> dưới đây → Subscribe. Giữ kín tên kênh như mật khẩu.</p>
-      <div class="acct-br-row al-topic"><span>Tên kênh</span><b id="alTopic">Chưa kết nối VPS</b></div>
-      <label class="vchk"><input type="checkbox" id="alApp"> 📲 Hiện thông báo ngay trong app XIKE (nổi trên màn hình, kể cả khi app tắt, không cần app ntfy)</label>
-      <p class="hint" id="alAppHint" hidden>Lần đầu điện thoại hỏi quyền thông báo: bấm <b>Cho phép</b>. Nên vào Cài đặt điện thoại → Ứng dụng → AI XIKE → Pin → <b>Không hạn chế</b> để Android không tắt XIKE khi chạy ngầm. Đã đăng ký kênh trong app ntfy thì huỷ bên đó để khỏi nhận 2 lần.</p>
-      <div class="row">
-        <button type="button" id="alCopy" class="btn">📋 Chép tên kênh</button>
-        <button type="button" id="alTest" class="btn">Gửi thử</button>
-        <button type="button" id="alReload" class="btn">Làm mới</button>
-      </div>
-      <h3 class="acct-sub">📧 Gửi thêm qua Gmail</h3>
-      <p class="hint">VPS gửi thêm thư cho các thông báo trên. Cần <b>mật khẩu ứng dụng</b> 16 chữ của Gmail, không phải mật khẩu đăng nhập: vào myaccount.google.com → Bảo mật → bật <b>Xác minh 2 bước</b> → mở <b>myaccount.google.com/apppasswords</b> → đặt tên XIKE → Tạo → chép 16 chữ hiện ra. Mật khẩu chỉ lưu trên VPS của bạn, app không đọc lại được.</p>
-      <label class="vchk"><input type="checkbox" id="emOn"> Gửi thông báo qua Gmail</label>
-      <div class="al-sig">
-        <label>Gmail gửi thư<input id="emFrom" type="email" autocomplete="off" spellcheck="false" placeholder="ten@gmail.com"></label>
-        <label>Mật khẩu ứng dụng Gmail<input id="emPass" type="password" autocomplete="off" spellcheck="false" placeholder="16 chữ (để trống = giữ mật khẩu cũ)"></label>
-        <label>Gửi tới (để trống = gửi cho chính Gmail trên; nhiều địa chỉ cách nhau dấu phẩy)<input id="emTo" type="text" autocomplete="off" spellcheck="false" placeholder="để trống"></label>
-        <label>Gửi những tin nào<select id="emLevel"><option value="all">Tất cả, giống trên điện thoại</option><option value="high">Chỉ tin quan trọng</option></select></label>
-      </div>
-      <div class="row">
-        <button type="button" id="emSave" class="btn">💾 Lưu</button>
-        <button type="button" id="emTest" class="btn">✉️ Gửi thư thử</button>
-      </div>
-      <p class="note" id="emStat">Chưa tải.</p>
-      <label class="vchk"><input type="checkbox" id="alPos"> Báo khi lệnh mở và khi đóng (chạm SL, chạm TP, đóng tay)</label>
-      <label class="vchk"><input type="checkbox" id="alSig"> Báo tín hiệu chỉ báo khi nến đóng</label>
-      <div class="al-sig">
-        <label>Khung nến<select id="alTf">
-          <option value="M1">M1</option><option value="M5">M5</option><option value="M15" selected>M15</option>
-          <option value="M30">M30</option><option value="H1">H1</option><option value="H4">H4</option>
-        </select></label>
-        <label class="vchk"><input type="checkbox" id="alEma"> EMA 34/80 (BUY/SELL, BUY P/SELL P)</label>
-        <label class="vchk"><input type="checkbox" id="alTrix"> TRIX 25/15</label>
-        <label class="vchk"><input type="checkbox" id="alStoch"> Stoch RSI PRO</label>
-      </div>
-      <h3 class="acct-sub">🛰️ Lệnh đang chạy</h3>
-      <label class="vchk"><input type="checkbox" id="alWatch"> Theo dõi lệnh đang mở (VPS phân tích cả khi tắt app)</label>
-      <div class="al-sig">
-        <label class="vchk"><input type="checkbox" id="alWatchTp"> 🎯 Báo khi giá sắp chạm TP</label>
-        <label class="vchk"><input type="checkbox" id="alWatchRev"> ⚠️ Báo khi giá có thể quay đầu ngược lệnh</label>
-        <div class="al-news-opt al-watch-opt">
-          <label>Sắp chạm TP khi đi được<select id="alWatchPct"><option value="70">70%</option><option value="80" selected>80%</option><option value="90">90%</option></select></label>
-          <label>Khung phân tích quay đầu<select id="alWatchTf"><option value="M5">M5</option><option value="M15" selected>M15</option><option value="M30">M30</option><option value="H1">H1</option></select></label>
-        </div>
-        <label class="vchk"><input type="checkbox" id="alWatchAI"> 🤖 AI tự phân tích lệnh khi có cảnh báo (lúc app đang mở)</label>
-      </div>
-      <p class="hint">Quay đầu = nhiều chỉ báo cùng đi ngược lệnh trên nến vừa đóng: giá đóng qua EMA 34, MACD, TRIX, Stoch RSI, nến nhấn chìm hoặc rút râu, phá đáy/đỉnh gần nhất. Mức <b>chú ý</b> khi giá đã đóng qua EMA 34, mức <b>mạnh</b> khi EMA 34 đã cắt EMA 80. Chỉ là cảnh báo sớm, không tự đóng lệnh.</p>
-      <h3 class="acct-sub">🧭 Kết quả XIKE đổi chiều</h3>
-      <label class="vchk"><input type="checkbox" id="alVd"> Báo khi Kết quả XIKE (bảng Chỉ báo XIKE) vừa đổi sang MUA hoặc BÁN</label>
       <div class="al-sig">
         <div class="al-news-opt al-watch-opt">
           <label>Khung nến<select id="alVdTf"><option value="M5">M5</option><option value="M15" selected>M15</option><option value="M30">M30</option><option value="H1">H1</option><option value="H4">H4</option></select></label>
@@ -812,8 +621,8 @@ function toggleZoom(ev) {
 }
 
 // ===== CHUYỂN MỤC =====
-const VIEWS = ["chart", "pos", "chat", "news", "settings"];
-let current = "chat";
+const VIEWS = ["home", "chart", "pos", "chat", "news", "settings"];
+let current = "home";
 
 // Tab Cài đặt chia 4 mục: Dữ liệu, Tài khoản, Cảnh báo, Khoá AI. Nhớ mục đang mở.
 const SET_TABS = ["data", "acct", "alert", "rules", "keys", "check", "sql", "update"], SET_KEY = "xike-set-tab";
@@ -915,6 +724,7 @@ function show(name) {
     $("view-" + v).classList.toggle("on", v === name);
     $("nav-" + v).classList.toggle("on", v === name);
   }
+  if (name === "home") { try { hmRender(); } catch (e) { /* bỏ qua */ } }
   if (name === "news") { try { const f = fw(); if (f && typeof f.alLoad === "function") f.alLoad(true); } catch (e) { /* bỏ qua */ } }
   if (name === "chat") {
     scrollLogEnd();
@@ -1640,6 +1450,176 @@ function toggleSignals(open) {
 // Bảng đang mở: làm mới mỗi 20 giây (nến mới đóng thì kết quả đổi theo)
 setInterval(() => { try { if (!$("sigSheet").hidden && !document.hidden) { const sh = $("sigSheet"), y = sh.scrollTop; renderSignals(); sh.scrollTop = y; } } catch (e) { /* bỏ qua */ } }, 20000);
 
+// ===== 🛰️ HỆ THỐNG: màn hình đầu tiên khi mở app =====
+// Lấy số thật từ khung biểu đồ XIKE: Kết quả chỉ báo (xikeReadout), giá Bán / Mua trên nút dưới biểu đồ.
+const HM = { last: "", mark: "", live: null, src: "", ok: null };
+function hmLog(cls, text) {
+  const box = $("hmLog");
+  if (!box) return;
+  const d = hmNow(), z = (n) => String(n).padStart(2, "0");
+  const p = document.createElement("p");
+  p.className = cls || "";
+  p.textContent = "[" + z(d.getHours()) + ":" + z(d.getMinutes()) + ":" + z(d.getSeconds()) + "] " + text;
+  box.appendChild(p);
+  while (box.children.length > 12) box.firstChild.remove();
+}
+function hmNow() { return new Date(Date.now() + (new Date().getTimezoneOffset() + 420) * 60000); }   // giờ Việt Nam
+function hmClock() {
+  const d = hmNow(), z = (n) => String(n).padStart(2, "0"), h = d.getHours();
+  $("hmClk").textContent = z(h) + ":" + z(d.getMinutes()) + ":" + z(d.getSeconds());
+  $("hmSess").textContent = h >= 19 || h < 2 ? "phiên Mỹ" : h >= 14 ? "phiên Âu" : h >= 6 ? "phiên Á" : "ngoài giờ chính";
+}
+function hmNodes(st) {
+  // Bốn ô quanh lõi: bấm để mở mục tương ứng (Nhật Ký là tab riêng của app Android)
+  const N = [
+    { n: "Nhật ký XAUUSD", s: "lệnh · gấp thếp", go: "journal" },
+    { n: "AI Cloud", s: "biểu đồ · đặt lệnh", go: "chart", ok: st.cloud },
+    { n: "Tin tức", s: "lịch kinh tế", go: "news" },
+    { n: "AI", s: "phân tích", go: "chat", ok: st.ai }
+  ];
+  const ang = [-45, 45, 225, 135];
+  $("hmNodes").innerHTML = N.map((d, i) => {
+    const a = ang[i] * Math.PI / 180, x = 200 + 168 * Math.sin(a), y = 200 - 168 * Math.cos(a);
+    const ix = 200 + 88 * Math.sin(a), iy = 200 - 88 * Math.cos(a);
+    const dot = "ok" in d ? '<circle cx="' + (x - 48) + '" cy="' + (y - 6) + '" r="3" />' : "";
+    return '<line x1="' + ix + '" y1="' + iy + '" x2="' + x + '" y2="' + y + '" stroke="#2ee6ff" stroke-opacity=".45" stroke-dasharray="3 4" />' +
+      '<g class="hm-node' + (d.ok ? " ok" : "") + '" data-node="' + d.go + '" role="button" tabindex="0" aria-label="Mở ' + d.n + '"><rect x="' + (x - 56) + '" y="' + (y - 19) + '" width="112" height="38" rx="3" />' + dot +
+      '<text x="' + x + '" y="' + (y - 2) + '" text-anchor="middle">' + d.n + '</text>' +
+      '<text class="s" x="' + x + '" y="' + (y + 12) + '" text-anchor="middle">' + d.s + '</text></g>';
+  }).join("");
+}
+function hmNodeGo(go) {
+  userNav = true;
+  if (go === "journal") { hmLog("a", "Nhật ký XAUUSD là tab riêng của app: bấm tab Nhật Ký ở thanh dưới cùng của app để mở."); return; }
+  show(go);
+}
+// Giá Bán / Mua: đọc từ nút dưới biểu đồ (khung biểu đồ cập nhật bid / ask từ MT5)
+function hmPrice() {
+  const bid = ($("qSellPx").textContent || "").trim(), ask = ($("qBuyPx").textContent || "").trim();
+  const has = /\d/.test(bid);
+  $("hmPx").textContent = has ? bid : "—";
+  $("hmBA").textContent = "Mua " + (ask || "—");
+  $("hmSellPx").textContent = bid || "—";
+  $("hmBuyPx").textContent = ask || "—";
+  if (HM.live !== has) {
+    if (HM.live !== null || has) hmLog(has ? "g" : "a", has ? "Nhận giá XAUUSD: Bán " + bid + " · Mua " + ask : "Mất giá trực tiếp, đang chờ dữ liệu");
+    HM.live = has;
+  }
+  return has;
+}
+function hmRender() {
+  const w = fw();
+  let r = null;
+  try { r = w && w.xikeReadout ? w.xikeReadout() : null; } catch (e) { r = { error: e.message }; }
+  const live = hmPrice();
+  const ok = !!(r && !r.error);
+  const src = ok ? r.src || "" : "";
+  let aiOn = false;
+  try { aiOn = !!(w && typeof w.aiSnapshot === "function"); } catch (e) { aiOn = false; }
+  hmNodes({ cloud: ok, ai: aiOn });
+  const pill = $("hmState");
+  pill.className = "hm-pill" + (ok ? " ok" : "");
+  pill.lastElementChild.textContent = ok ? "Hệ thống trực tuyến" : "Đang chờ dữ liệu";
+  $("hmSrc").textContent = ok ? "Nguồn: " + src : (r && r.error) || "Đang chờ biểu đồ XIKE…";
+  if (HM.ok !== ok) { hmLog(ok ? "g" : "a", ok ? "Biểu đồ XIKE sẵn sàng · " + src : "Biểu đồ chưa có dữ liệu: " + ((r && r.error) || "đang tải")); HM.ok = ok; }
+  else if (ok && src !== HM.src) hmLog("", "Đổi nguồn dữ liệu: " + src);
+  HM.src = src;
+  const tfs = $("hmTfs"), body = $("hmSig"), marks = $("hmMarks");
+  tfs.textContent = "";
+  body.textContent = "";
+  marks.textContent = "";
+  $("hmTf").textContent = ok ? "khung " + r.tf : "";
+  if (!ok) {
+    const p = document.createElement("p");
+    p.className = "note warn";
+    p.textContent = (r && r.error) || "Biểu đồ XIKE chưa sẵn sàng, đợi vài giây.";
+    body.appendChild(p);
+    const li = document.createElement("li");
+    li.textContent = "Chưa có dữ liệu";
+    marks.appendChild(li);
+    return;
+  }
+  for (const id of r.tfs) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = id;
+    if (id === r.tf) b.className = "on";
+    b.addEventListener("click", async () => {
+      hmLog("m", "Chuyển khung " + id + "…");
+      try { await Promise.race([Promise.resolve(w.xkSetTf(id)), new Promise((res) => setTimeout(res, 8000))]); } catch (e) { /* bỏ qua */ }
+      hmRender();
+    });
+    tfs.appendChild(b);
+  }
+  if (r.verdict) {
+    // Dùng đúng thẻ Kết quả của bảng Chỉ báo XIKE; phần kiểm tra dữ liệu cũ vẫn ở trong bảng dưới biểu đồ
+    const keep = vdBt;
+    vdBt = { tf: "", busy: false, node: null };
+    let card = null;
+    try { card = verdictCard(r.verdict); } catch (e) { card = null; }
+    vdBt = keep;
+    if (card) {
+      const bt = card.querySelector(".bt");
+      if (bt) bt.remove();
+      body.appendChild(card);
+    }
+    const v = r.verdict, word = (v.final === "BUY" ? "MUA" : v.final === "SELL" ? "BÁN" : "ĐỨNG NGOÀI") + ((v.final === "BUY" || v.final === "SELL") && v.strong ? " MẠNH" : "");
+    const key = r.tf + "|" + word + "|" + v.at;
+    if (key !== HM.last) { hmLog(v.final === "BUY" ? "g" : v.final === "SELL" ? "r" : "a", "Kết quả " + r.tf + ": " + word + " · nến đóng " + v.at); HM.last = key; }
+  } else {
+    const p = document.createElement("p");
+    p.className = "note info";
+    p.textContent = "Chưa tính được Kết quả cho khung " + r.tf + ".";
+    body.appendChild(p);
+  }
+  if (!r.marks.length) {
+    const li = document.createElement("li");
+    li.textContent = "Chưa có tín hiệu trong 80 nến gần nhất";
+    marks.appendChild(li);
+  }
+  for (const m of r.marks) {
+    const li = document.createElement("li"), b = document.createElement("b"), s = document.createElement("span");
+    b.className = m.up ? "up" : "down";
+    b.textContent = m.t;
+    s.textContent = m.when + (m.ago ? " · " + m.ago + " nến trước" : " · nến hiện tại");
+    li.append(b, s);
+    marks.appendChild(li);
+  }
+  const top = r.marks[0];
+  if (top) {
+    const mk = r.tf + "|" + top.t + "|" + top.when;
+    if (mk !== HM.mark) { if (HM.mark) hmLog(top.up ? "g" : "r", "Tín hiệu mới " + r.tf + ": " + top.t + " lúc " + top.when); HM.mark = mk; }
+  }
+}
+function hmBind() {
+  const ticks = [];
+  for (let i = 0; i < 72; i++) {
+    const a = i * 5 * Math.PI / 180, r2 = i % 6 ? 144 : 150;
+    ticks.push('<line x1="' + (200 + 140 * Math.sin(a)) + '" y1="' + (200 - 140 * Math.cos(a)) + '" x2="' + (200 + r2 * Math.sin(a)) + '" y2="' + (200 - r2 * Math.cos(a)) + '" stroke="#2ee6ff" stroke-opacity="' + (i % 6 ? .3 : .8) + '" />');
+  }
+  $("hmTicks").innerHTML = ticks.join("");
+  hmNodes({});
+  $("hmNodes").addEventListener("click", (e) => { const g = e.target.closest("[data-node]"); if (g) hmNodeGo(g.dataset.node); });
+  $("hmNodes").addEventListener("keydown", (e) => { const g = e.target.closest("[data-node]"); if (g && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); hmNodeGo(g.dataset.node); } });
+  hmClock();
+  hmLog("m", "Khởi động lõi AI XIKE");
+  hmLog("", "Nạp chỉ báo EMA 34/80 · MACD 12/26 · TRIX 25/15 · Stoch RSI");
+  $("hmBuy").addEventListener("click", () => { userNav = true; show("chart"); openTrade("BUY"); });
+  $("hmSell").addEventListener("click", () => { userNav = true; show("chart"); openTrade("SELL"); });
+  for (const b of document.querySelectorAll("#view-home [data-go]")) {
+    b.addEventListener("click", () => {
+      userNav = true;
+      const g = b.dataset.go;
+      if (g === "ai") { runAI(); return; }
+      show(g);
+    });
+  }
+  setInterval(() => { if (current === "home" && !document.hidden) { hmClock(); hmPrice(); } }, 1000);
+  setInterval(() => { if (current === "home" && !document.hidden) hmRender(); }, 15000);
+  // Biểu đồ cần vài giây để tải nến: thử lại sớm vài lần lúc mới mở app
+  for (const t of [1500, 4000, 8000]) setTimeout(() => { if (current === "home") hmRender(); }, t);
+}
+
 function setChartFull(on) {
   document.body.classList.toggle("chart-full", !!on);
   const f = $("xauFrame");
@@ -1661,8 +1641,8 @@ window.onBack = function () {
     setChartFull(false);
     return true;
   }
-  if (current !== "chat") {
-    show("chat");
+  if (current !== "home") {
+    show("home");
     return true;
   }
   return false;
@@ -2827,6 +2807,7 @@ function bind() {
 }
 
 bind();
+hmBind();
 loadChat().then(loadSettings);
 </script>
 </body>
