@@ -2,11 +2,22 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
+<meta name="xike-build" content="2026-12-05T00:54:10Z">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Nhật Ký Gấp Thếp Vàng XIKE GOLD · 10 Bậc</title>
+<script>
+  // ✨ Giao diện Viễn tưởng: dùng chung lựa chọn với AI Cloud (cùng bộ nhớ trong app), đổi bên đó thì bên này đổi theo
+  (function(){
+    function apply(){ var on = true; try { on = localStorage.getItem('xike-skin-v1') !== 'classic'; } catch(e) {} document.documentElement.classList.toggle('scifi', on); }
+    apply();
+    window.addEventListener('storage', function(e){ if(!e.key || e.key === 'xike-skin-v1') apply(); });
+    document.addEventListener('visibilitychange', apply);
+    window.addEventListener('focus', apply);
+  })();
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800;900&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800;900&family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet">
 <style>
   :root {
     --bg-deep: #030712;
@@ -599,6 +610,20 @@
   .viewer-scroll.zoom { display: block; max-width: none; }
   .viewer-scroll.zoom img { max-width: none; max-height: none; border-radius: 0; }
   .viewer-hint { color: var(--text-sub); font-size: 11px; font-weight: 600; margin-top: 10px; text-align: center; }
+  /* Xem từng ảnh lệnh (lúc vào / lúc đóng): vuốt ngang hoặc bấm ‹ › */
+  .viewer-cap { width: 100%; max-width: 500px; margin: -4px 0 8px; font-size: 12.5px; font-weight: 700; color: var(--text-main); line-height: 1.45; }
+  .viewer-cap .buy { color: var(--green); }
+  .viewer-cap .sell { color: var(--red); }
+  .viewer-cap .pos { color: var(--green); }
+  .viewer-cap .neg { color: var(--red); }
+  .viewer-cap .kind { color: var(--gold); font-size: 12px; margin-top: 2px; }
+  .modal-viewer.gallery img { max-height: 66vh; }
+  .modal-viewer.gallery .viewer-scroll { max-height: 70vh; }
+  .viewer-nav { width: 100%; max-width: 500px; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
+  .viewer-btn { flex: 1; text-align: center; padding: 11px 8px; border-radius: 12px; font-size: 14px; font-weight: 800; color: #fff;
+    background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.18); cursor: pointer; user-select: none; }
+  .viewer-btn.off { opacity: 0.3; pointer-events: none; }
+  .viewer-count { min-width: 64px; text-align: center; font-size: 13px; font-weight: 800; color: var(--gold); }
   .toast {
     position: fixed; left: 50%; bottom: 92px; z-index: 100000; max-width: 92vw; width: max-content;
     transform: translate(-50%, 12px); opacity: 0; pointer-events: none;
@@ -635,6 +660,77 @@
   .modal-viewer { background: #000000; }
   .progress-bg { background: #161616; }
   .toast { background: #000000; }
+
+  /* ===== ✨ Giao diện Viễn tưởng (HUD): theo lựa chọn ở AI Cloud → Cài đặt → Dữ liệu → Giao diện ===== */
+  html.scifi {
+    --bg-deep: #02070e;
+    --card-surface: rgba(6, 20, 34, 0.88);
+    --card-border: rgba(46, 230, 255, 0.26);
+    --green: #00f0a0; --green-glow: rgba(0, 240, 160, 0.42); --green-bg: rgba(0, 240, 160, 0.13); --green-border: #00f0a0;
+    --red: #ff3d6e; --red-glow: rgba(255, 61, 110, 0.42); --red-bg: rgba(255, 61, 110, 0.13); --red-border: #ff3d6e;
+    --cyan: #2ee6ff; --cyan-glow: rgba(46, 230, 255, 0.4);
+    --gray-col: #12344a;
+    --text-main: #e4f8ff; --text-sub: #86a7ba; --text-dim: #5d7d90;
+    --warn-bg: linear-gradient(135deg, rgba(70, 10, 30, 0.9), rgba(30, 4, 14, 0.95));
+    --hud: rgba(46, 230, 255, 0.9);
+    --hud-line: rgba(46, 230, 255, 0.26);
+    --hud-font: 'Chakra Petch', 'Plus Jakarta Sans', -apple-system, sans-serif;
+  }
+  html.scifi, html.scifi body {
+    background:
+      radial-gradient(120% 50% at 50% -6%, rgba(46, 230, 255, 0.13), transparent 60%),
+      linear-gradient(rgba(46, 230, 255, 0.035) 1px, transparent 1px) 0 0 / 100% 30px,
+      linear-gradient(90deg, rgba(46, 230, 255, 0.035) 1px, transparent 1px) 0 0 / 30px 100%,
+      #02070e !important;
+    background-attachment: fixed !important;
+  }
+  /* Vạch quét màn hình rất mờ và một dải sáng quét chậm */
+  html.scifi body::before { content: ''; position: fixed; inset: 0; z-index: 120; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(160, 240, 255, 0.022) 0 1px, transparent 1px 3px); }
+  html.scifi body::after { content: ''; position: fixed; left: 0; right: 0; top: 0; height: 140px; z-index: 120; pointer-events: none; background: linear-gradient(180deg, transparent, rgba(46, 230, 255, 0.05) 50%, transparent); animation: xkScan 9s linear infinite; }
+  @keyframes xkScan { from { transform: translateY(-140px); } to { transform: translateY(100vh); } }
+  @media (prefers-reduced-motion: reduce) { html.scifi body::after { display: none; } }
+  /* Khung có góc sáng */
+  html.scifi .card, html.scifi .dialog-card, html.scifi .dlg-image-box {
+    border: 1px solid var(--hud-line);
+    border-radius: 6px;
+    background:
+      linear-gradient(var(--hud), var(--hud)) left top / 12px 2px no-repeat,
+      linear-gradient(var(--hud), var(--hud)) left top / 2px 12px no-repeat,
+      linear-gradient(var(--hud), var(--hud)) right top / 12px 2px no-repeat,
+      linear-gradient(var(--hud), var(--hud)) right top / 2px 12px no-repeat,
+      linear-gradient(var(--hud), var(--hud)) left bottom / 12px 2px no-repeat,
+      linear-gradient(var(--hud), var(--hud)) left bottom / 2px 12px no-repeat,
+      linear-gradient(var(--hud), var(--hud)) right bottom / 12px 2px no-repeat,
+      linear-gradient(var(--hud), var(--hud)) right bottom / 2px 12px no-repeat,
+      linear-gradient(180deg, rgba(9, 32, 52, 0.84), rgba(3, 12, 22, 0.94));
+    box-shadow: inset 0 0 24px rgba(46, 230, 255, 0.05), 0 0 18px rgba(46, 230, 255, 0.05);
+  }
+  html.scifi .card::before { display: none; }
+  html.scifi h1.app-title, html.scifi .app-sub-title, html.scifi .tier-title, html.scifi .section-subtitle, html.scifi .dialog-title,
+  html.scifi .bottom-btn, html.scifi .btn-confirm, html.scifi .mini-btn, html.scifi .live-tag, html.scifi .viewer-count { font-family: var(--hud-font); letter-spacing: 0.06em; }
+  html.scifi h1.app-title { font-weight: 700; letter-spacing: 0.08em; }
+  html.scifi .app-sub-title { letter-spacing: 0.3em; }
+  html.scifi .section-subtitle { color: #9eefff; text-shadow: 0 0 8px rgba(46, 230, 255, 0.4); }
+  html.scifi .stat, html.scifi .stat.wide, html.scifi .fin { background: rgba(2, 10, 18, 0.82); border: 1px solid var(--hud-line); border-radius: 4px; box-shadow: inset 0 0 14px rgba(46, 230, 255, 0.04); }
+  html.scifi .input-group input, html.scifi .input-group input:focus { background: rgba(2, 10, 18, 0.88); border: 1px solid var(--hud-line); border-radius: 4px; }
+  html.scifi .input-group input:focus { outline: none; border-color: var(--cyan); box-shadow: 0 0 0 1px var(--cyan), 0 0 12px rgba(46, 230, 255, 0.35); }
+  html.scifi .mini-btn, html.scifi .nav-btn, html.scifi .type-btn, html.scifi .btn-cancel, html.scifi .dlg-img-btn, html.scifi .viewer-btn { background: rgba(8, 26, 44, 0.75); border: 1px solid var(--hud-line); border-radius: 4px; }
+  html.scifi .type-btn.active-win { background: var(--green-bg); border-color: var(--green); }
+  html.scifi .type-btn.active-loss { background: var(--red-bg); border-color: var(--red); }
+  html.scifi .btn-reset, html.scifi .btn-clear { border-radius: 4px; }
+  html.scifi .warn-box { border-radius: 4px; }
+  html.scifi .day { background-color: rgba(4, 14, 24, 0.9); border-color: var(--hud-line); border-radius: 4px; }
+  html.scifi .day .overlay { background: rgba(2, 8, 16, 0.72); }
+  html.scifi .day.win .overlay { background: var(--green-bg); }
+  html.scifi .day.loss .overlay { background: var(--red-bg); }
+  html.scifi .bar { border-radius: 3px 3px 0 0; }
+  html.scifi .progress-bg { background: #0a2233; border-radius: 2px; }
+  html.scifi .bottom-bar { background: linear-gradient(180deg, rgba(4, 16, 28, 0.96), rgba(2, 7, 14, 0.98)); border-top: 1px solid rgba(46, 230, 255, 0.4); box-shadow: 0 -8px 24px rgba(46, 230, 255, 0.08); }
+  html.scifi .bottom-btn, html.scifi .btn-confirm { border-radius: 4px; }
+  html.scifi .dialog-overlay { background: rgba(1, 5, 10, 0.9); }
+  html.scifi .modal-viewer { background: #02070e; }
+  html.scifi .toast { background: #04101c; border: 1px solid rgba(46, 230, 255, 0.45); border-radius: 4px; box-shadow: 0 0 18px rgba(46, 230, 255, 0.2); }
+  html.scifi .chk-row input { accent-color: #2ee6ff; }
 </style>
 </head>
 <body>
@@ -760,6 +856,7 @@
           <div class="dlg-img-actions">
             <div class="dlg-img-btn primary" onclick="viewCurrentImageFullscreen()">🔍 Xem Lớn</div>
             <div class="dlg-img-btn" onclick="triggerPickDayImage()">🔄 Đổi Ảnh</div>
+            <div class="dlg-img-btn vps-only" onclick="pickVpsShots()">📈 Từ VPS</div>
             <div class="dlg-img-btn danger" onclick="removeCurrentImage()">🗑️ Xóa</div>
           </div>
         </div>
@@ -767,6 +864,9 @@
         <div id="dlgImgUploadContainer">
           <button type="button" class="dlg-img-upload-btn" onclick="triggerPickDayImage()">
             <span>➕ Chọn Hoặc Chụp Ảnh Sàn</span>
+          </button>
+          <button type="button" class="dlg-img-upload-btn vps-only" style="margin-top:8px" onclick="pickVpsShots()">
+            <span>📈 Lấy ảnh biểu đồ các lệnh ngày này từ VPS</span>
           </button>
         </div>
       </div>
@@ -787,7 +887,13 @@
       <div class="modal-viewer-title" id="modalImgTitle">BẰNG CHỨNG GIAO DỊCH</div>
       <div class="modal-close" onclick="closeModal()">&times;</div>
     </div>
+    <div class="viewer-cap" id="modalCap" onclick="event.stopPropagation()" hidden></div>
     <div class="viewer-scroll" id="modalScroll" onclick="event.stopPropagation()"><img id="modalImg" alt=""></div>
+    <div class="viewer-nav" id="modalNav" onclick="event.stopPropagation()" hidden>
+      <div class="viewer-btn" id="modalPrev">‹ Trước</div>
+      <div class="viewer-count" id="modalCount"></div>
+      <div class="viewer-btn" id="modalNext">Sau ›</div>
+    </div>
     <div class="viewer-hint" id="modalHint" onclick="event.stopPropagation()"></div>
   </div>
 
@@ -819,7 +925,8 @@
   var currentEditTier = null;
   var selectedResultType = 1;
   // Ảnh trong hộp nhập: ref là file đã lưu, data là ảnh mới chọn chưa lưu
-  var dlgImage = { ref: '', data: null, removed: false };
+  // newShots: ảnh từng lệnh vừa lấy từ VPS, chưa lưu (null = giữ ảnh từng lệnh đã lưu, [] = bỏ)
+  var dlgImage = { ref: '', data: null, removed: false, newShots: null };
   var bottomIdx = 0;
   var ready = false;
   var loadFailed = false;
@@ -846,7 +953,9 @@
       viewTier: 1,
       tierDays: {}, tierDayAmt: {}, tierDayDate: {},
       // Tên file ảnh của từng ngày, khoá "bậc_ngày" giống khoá ảnh của bản gốc
-      images: {}
+      images: {},
+      // Ảnh từng lệnh của ngày (lúc vào, lúc đóng) lấy từ VPS: khoá "bậc_ngày" -> [{ref, cap}]; images giữ ảnh ghép
+      shots: {}
     };
   }
   var state = defaultState();
@@ -928,8 +1037,20 @@
   function imgKey(t, idx){ return t + '_' + idx; }
 
   function imageNames(){
-    return Object.keys(state.images).map(function(k){ return state.images[k]; })
-      .filter(function(v){ return v && v.indexOf('data:') !== 0; });
+    var out = Object.keys(state.images).map(function(k){ return state.images[k]; });
+    Object.keys(state.shots || {}).forEach(function(k){ state.shots[k].forEach(function(x){ out.push(x.ref); }); });
+    return out.filter(function(v){ return v && v.indexOf('data:') !== 0; });
+  }
+  function dropShots(list){
+    (list || []).forEach(function(x){ Store.delImage(x.ref); });
+  }
+  // Lưu ảnh từng lệnh thành file; lỗi giữa chừng thì xoá các file vừa lưu
+  async function putShots(items, base){
+    var out = [];
+    try {
+      for(var i = 0; i < items.length; i++) out.push({ ref: await Store.putImage(items[i].data, base + '-' + i), cap: items[i].cap });
+    } catch(e) { dropShots(out); throw e; }
+    return out;
   }
 
   // ===== ĐỌC DỮ LIỆU ĐÃ LƯU =====
@@ -987,6 +1108,41 @@
         if(/^\d+_\d+$/.test(k) && typeof v === 'string' && v) s.images[k] = v;
       });
     }
+    if(src.shots && typeof src.shots === 'object'){
+      Object.keys(src.shots).forEach(function(k){
+        var v = src.shots[k];
+        if(!s.images[k] || !Array.isArray(v)) return;
+        var list = v.filter(function(x){ return x && typeof x.ref === 'string' && x.ref; }).slice(0, 60)
+          .map(function(x){ return { ref: x.ref, cap: x.cap && typeof x.cap === 'object' ? x.cap : {} }; });
+        if(list.length) s.shots[k] = list;
+      });
+    }
     return s;
   }
 
+  // Dữ liệu của bản v4 trước (dạng cfg/results) đổi về dạng của bảng gốc
+  function fromV4(src){
+    var c = src.cfg || {};
+    var s = defaultState();
+    if(isISO(c.start)) s.startDate = c.start;
+    s.capital = posNum(c.capital, s.capital);
+    s.percent = posNum(c.pct, s.percent);
+    s.tpPrices = posNum(c.tp, s.tpPrices);
+    s.daysPerTier = clampDays(c.days, s.daysPerTier);
+    var n = s.daysPerTier;
+    src.results.forEach(function(r, i){
+      if(!r || (r.r !== 'win' && r.r !== 'loss')) return;
+      var t = Math.floor(i / n) + 1, idx = i % n;
+      if(t > TIER_COUNT) return;
+      ensureTierIn(s, t);
+      s.tierDays[t][idx] = r.r === 'win' ? 1 : -1;
+      s.tierDayAmt[t][idx] = Number(r.pnl) || 0;
+      s.tierDayDate[t][idx] = isISO(r.date) ? r.date : null;
+      if(typeof r.img === 'string' && r.img) s.images[imgKey(t, idx)] = r.img;
+    });
+    s.currentTier = highestTierOf(s);
+    s.viewTier = s.currentTier;
+    return s;
+  }
+
+  // ===== TÍNH TOÁN (giữ nguyên công thức bản gốc) =====
