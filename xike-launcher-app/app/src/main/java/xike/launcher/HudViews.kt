@@ -36,14 +36,14 @@ object Hud {
     /** Màu chủ đạo, đọc từ cài đặt trước khi dựng giao diện. */
     var accent: Int = 0xFF00E5FF.toInt()
     /** Màu phụ cho các vòng cung tương phản. */
-    var accent2: Int = 0xFFFF2BD6.toInt()
+    var accent2: Int = 0xFFFF2A3D.toInt()
     const val BG: Int = 0xFF02060C.toInt()
     const val TEXT_DIM: Int = 0xFF7FA9B8.toInt()
     val MONO: Typeface = Typeface.MONOSPACE
     val MONO_BOLD: Typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
 
     val THEMES = listOf(
-        Triple("Xanh lượng tử", 0xFF00E5FF.toInt(), 0xFFFF2BD6.toInt()),
+        Triple("Xanh lượng tử", 0xFF00E5FF.toInt(), 0xFFFF2A3D.toInt()),
         Triple("Tím plasma", 0xFFC86BFF.toInt(), 0xFF00E5FF.toInt()),
         Triple("Lục ma trận", 0xFF39FF88.toInt(), 0xFFE8FF3A.toInt()),
         Triple("Cam hồng ngoại", 0xFFFF8A1F.toInt(), 0xFFFF2B4E.toInt()),
