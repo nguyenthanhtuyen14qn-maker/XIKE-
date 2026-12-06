@@ -156,6 +156,12 @@ class CoreOrb(ctx: Context) : View(ctx) {
         set(v) { field = v; if (v) postInvalidateOnAnimation() }
     /** Khi đang "nghe lệnh": quay nhanh hơn, sáng hơn. */
     var active = false
+    /** Quay thật nhanh (trước khi mở Claude). */
+    var spin = false
+        set(v) { field = v; invalidate() }
+    private var spinE = 0f
+    private var ph = 0f          // thời gian đã nhân tốc độ quay, để đổi tốc độ không bị giật
+    private var lastMs = 0L
     /** Chế độ tiết kiệm pin: vẽ thưa hơn. */
     var lowPower = false
 
@@ -217,15 +223,19 @@ class CoreOrb(ctx: Context) : View(ctx) {
     override fun onDraw(c: Canvas) {
         if (width == 0) return
         val t = (SystemClock.uptimeMillis() - start) / 1000f
-        energy += ((if (active) 1f else 0f) - energy) * 0.06f
-        val speed = 1f + energy * 2.5f
+        energy += ((if (active || spin) 1f else 0f) - energy) * 0.06f
+        spinE += ((if (spin) 1f else 0f) - spinE) * (if (spin) 0.05f else 0.08f)
+        val speed = 1f + energy * 2.5f + spinE * 9f
+        val nowMs = SystemClock.uptimeMillis()
+        ph += (if (lastMs == 0L) 0f else ((nowMs - lastMs) / 1000f).coerceIn(0f, 0.1f)) * speed
+        lastMs = nowMs
         val a = Hud.accent; val b = Hud.accent2
 
         c.save()
         c.translate(width / 2f, height / 2f)
 
         // Vòng chia vạch ngoài cùng (quay chậm)
-        c.save(); c.rotate(t * 6f * speed)
+        c.save(); c.rotate(ph * 6f)
         ring.color = Hud.withAlpha(a, 90); ring.strokeWidth = context.dp(1f)
         c.drawCircle(0f, 0f, r, ring)
         for (i in 0 until 72) {
@@ -238,18 +248,18 @@ class CoreOrb(ctx: Context) : View(ctx) {
 
         // Các cung xoay ngược chiều nhau
         val s = context.dp(1f)
-        arc(c, r * 0.86f, t * 40f * speed, 70f, a, 3f * s, true)
-        arc(c, r * 0.86f, t * 40f * speed + 180f, 40f, a, 3f * s, true)
-        arc(c, r * 0.78f, -t * 65f * speed, 110f, Hud.withAlpha(b, 230), 2f * s, true)
-        arc(c, r * 0.78f, -t * 65f * speed + 200f, 25f, Hud.withAlpha(b, 230), 2f * s, false)
-        arc(c, r * 0.70f, t * 25f * speed + 90f, 200f, Hud.withAlpha(a, 70), 6f * s, false)
+        arc(c, r * 0.86f, ph * 40f, 70f, a, 3f * s, true)
+        arc(c, r * 0.86f, ph * 40f + 180f, 40f, a, 3f * s, true)
+        arc(c, r * 0.78f, -ph * 65f, 110f, Hud.withAlpha(b, 230), 2f * s, true)
+        arc(c, r * 0.78f, -ph * 65f + 200f, 25f, Hud.withAlpha(b, 230), 2f * s, false)
+        arc(c, r * 0.70f, ph * 25f + 90f, 200f, Hud.withAlpha(a, 70), 6f * s, false)
 
         // Sóng âm thanh vòng tròn
         val n = 64
         bar.strokeWidth = r * 0.018f
         for (i in 0 until n) {
             val ang = (i.toFloat() / n) * 2f * PI.toFloat()
-            val amp = 0.5f + 0.5f * sin(t * 3.1f * speed + i * 0.55f) * sin(t * 1.3f + i * 0.21f)
+            val amp = 0.5f + 0.5f * sin(ph * 3.1f + i * 0.55f) * sin(t * 1.3f + i * 0.21f)
             val inner = r * 0.48f
             val outer = inner + r * (0.04f + 0.11f * amp * (0.4f + energy * 0.9f))
             bar.color = Hud.withAlpha(if (i % 8 == 0) b else a, (110 + 130 * amp).toInt())
@@ -257,7 +267,7 @@ class CoreOrb(ctx: Context) : View(ctx) {
         }
 
         // Lõi phát sáng đập như nhịp tim
-        val pulse = 1f + 0.06f * sin(t * 2.4f * speed) + energy * 0.08f
+        val pulse = 1f + 0.06f * sin(ph * 2.4f) + energy * 0.08f
         c.save(); c.scale(pulse, pulse); c.drawCircle(0f, 0f, r * 0.42f, core); c.restore()
 
         // Chữ ở tâm
@@ -268,7 +278,7 @@ class CoreOrb(ctx: Context) : View(ctx) {
         c.drawText(if (active) "ĐANG NGHE LỆNH" else "AI CORE • ONLINE", 0f, title.textSize * 0.35f + sub.textSize * 2f, sub)
 
         c.restore()
-        if (animating || energy > 0.01f) { if (lowPower && energy <= 0.01f) postInvalidateDelayed(66) else postInvalidateOnAnimation() }
+        if (animating || energy > 0.01f || spinE > 0.01f) { if (lowPower && energy <= 0.01f) postInvalidateDelayed(66) else postInvalidateOnAnimation() }
     }
 }
 
@@ -546,4 +556,48 @@ class OrbitIconView(ctx: Context, private val sizeDp: Float = 56f) : View(ctx) {
         c.restore()
         if ((animating || abs(speed - target) > 0.01f) && isShown) postInvalidateOnAnimation()
     }
+}
+
+// ---------------- Sóng radar khi mở ứng dụng ----------------
+class RippleOverlay(ctx: Context) : View(ctx) {
+    private class Burst(val x: Float, val y: Float, val start: Long)
+    private val bursts = ArrayList<Burst>()
+    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val flash = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    init { isClickable = false; isFocusable = false }
+
+    /** Phát sóng tại toạ độ màn hình (x, y). */
+    fun burst(x: Float, y: Float) {
+        val loc = IntArray(2).also { getLocationOnScreen(it) }
+        bursts += Burst(x - loc[0], y - loc[1], SystemClock.uptimeMillis())
+        invalidate()
+    }
+
+    override fun onDraw(c: Canvas) {
+        val now = SystemClock.uptimeMillis()
+        bursts.removeAll { now - it.start > DUR }
+        val maxR = context.dp(150f)
+        for (b in bursts) {
+            val f = (now - b.start) / DUR.toFloat()
+            // chớp sáng ở tâm
+            val fl = (1f - f / 0.35f).coerceAtLeast(0f)
+            if (fl > 0f) {
+                flash.color = Hud.withAlpha(Hud.accent, (fl * 120).toInt())
+                c.drawCircle(b.x, b.y, context.dp(26f) * (0.6f + f), flash)
+            }
+            // 3 vòng sóng lan ra, mờ dần
+            for (k in 0 until 3) {
+                val g = f - k * 0.14f
+                if (g <= 0f || g >= 1f) continue
+                val e = 1f - (1f - g) * (1f - g)
+                ring.color = Hud.withAlpha(if (k == 1) Hud.accent2 else Hud.accent, ((1f - g) * 220).toInt())
+                ring.strokeWidth = context.dp(2.5f) * (1f - g) + context.dp(0.6f)
+                c.drawCircle(b.x, b.y, maxR * e, ring)
+            }
+        }
+        if (bursts.isNotEmpty()) postInvalidateOnAnimation()
+    }
+
+    companion object { private const val DUR = 520L }
 }

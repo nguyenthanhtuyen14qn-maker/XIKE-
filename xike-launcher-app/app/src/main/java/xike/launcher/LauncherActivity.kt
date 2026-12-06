@@ -224,6 +224,8 @@ class LauncherActivity : Activity() {
     private var pendingWidget = -1
 
     private lateinit var gestures: GestureDetector
+    private lateinit var ripple: RippleOverlay
+    private var claudeRun: Runnable? = null
 
     private val holoFilter by lazy { hologramFilter(Hud.accent) }
     private var lowPower = false
@@ -273,6 +275,8 @@ class LauncherActivity : Activity() {
         runCatching { unregisterReceiver(batteryReceiver) }
         runCatching { unregisterReceiver(powerReceiver) }
         main.removeCallbacks(statsRun)
+        // Rời màn hình chính giữa chừng thì huỷ lượt mở Claude đang chờ
+        claudeRun?.let { main.removeCallbacks(it); claudeRun = null; orb.spin = false }
     }
 
     override fun onDestroy() {
@@ -343,6 +347,9 @@ class LauncherActivity : Activity() {
                 pad + insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
             insets
         }
+        // Lớp sóng radar khi mở ứng dụng (nằm trên cùng, không nhận chạm)
+        ripple = RippleOverlay(this)
+        root.addView(ripple, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
 
         gestures = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
@@ -858,6 +865,14 @@ class LauncherActivity : Activity() {
 
     // ---------- Mở ứng dụng ----------
     private fun launch(app: AppEntry, from: View?) {
+        if (from == null || !prefs.animations) { startApp(app, from); return }
+        // Sóng radar lan ra từ biểu tượng, rồi mới mở ứng dụng
+        val loc = IntArray(2).also { from.getLocationOnScreen(it) }
+        ripple.burst(loc[0] + from.width / 2f, loc[1] + if (from is AppTile) from.icon.height / 2f else from.height / 2f)
+        main.postDelayed({ startApp(app, from) }, 280)
+    }
+
+    private fun startApp(app: AppEntry, from: View?) {
         val bounds = from?.let { v -> IntArray(2).also { v.getLocationOnScreen(it) }.let { Rect(it[0], it[1], it[0] + v.width, it[1] + v.height) } }
         val opts = from?.let { android.app.ActivityOptions.makeScaleUpAnimation(it, 0, 0, it.width, it.height).toBundle() }
         try {
@@ -1016,9 +1031,20 @@ class LauncherActivity : Activity() {
 
     // ---------- Chạm lõi: mở Claude ----------
     private fun openClaude() {
-        // Lõi sáng lên một nhịp rồi mở app Claude
-        orb.active = true; orb.invalidate()
-        main.postDelayed({ orb.active = false; orb.invalidate() }, 600)
+        // Vòng lõi quay thật nhanh trong 3 giây rồi mới mở Claude
+        if (claudeRun != null) return
+        orb.spin = true
+        console.append("Đang kết nối Claude...")
+        val run = Runnable {
+            claudeRun = null
+            orb.spin = false
+            openClaudeNow()
+        }
+        claudeRun = run
+        main.postDelayed(run, 3000)
+    }
+
+    private fun openClaudeNow() {
         val app = allApps.firstOrNull { it.component.packageName == CLAUDE_PACKAGE }
             ?: allApps.firstOrNull { AppEntry.fold(it.label) == "claude" }
         if (app != null) { launch(app, orb); return }
