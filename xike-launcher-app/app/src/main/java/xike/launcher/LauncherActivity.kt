@@ -290,6 +290,7 @@ class LauncherActivity : Activity() {
     override fun onDestroy() {
         super.onDestroy()
         runCatching { launcherApps.unregisterCallback(appsCallback) }
+        recognizer?.let { runCatching { it.destroy() } }; recognizer = null
         io.shutdownNow()
     }
 
@@ -575,8 +576,9 @@ class LauncherActivity : Activity() {
             Toast.makeText(this, "Máy chưa có dịch vụ nhận giọng nói (cần ứng dụng Google)", Toast.LENGTH_LONG).show()
             return
         }
-        val sr = android.speech.SpeechRecognizer.createSpeechRecognizer(this)
-        recognizer = sr
+        // Giữ sẵn một bộ nhận giọng nói (đỡ mất thời gian kết nối lại mỗi lần)
+        val sr = recognizer ?: android.speech.SpeechRecognizer.createSpeechRecognizer(this).also { recognizer = it }
+        voiceDone = false
         sr.setRecognitionListener(object : android.speech.RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) { console.append("Đang nghe... hãy nói, vd: \"mở Zalo\"") }
             override fun onBeginningOfSpeech() {}
@@ -593,14 +595,33 @@ class LauncherActivity : Activity() {
                     android.speech.SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Bộ nhận giọng nói đang bận, thử lại sau giây lát."
                     else -> "Không nhận được giọng nói (lỗi $error)."
                 }
+                if (error == android.speech.SpeechRecognizer.ERROR_RECOGNIZER_BUSY || error == android.speech.SpeechRecognizer.ERROR_CLIENT ||
+                    error == android.speech.SpeechRecognizer.ERROR_SERVER) {
+                    recognizer?.let { runCatching { it.destroy() } }; recognizer = null
+                }
+                if (voiceDone) return
+                voiceDone = true
                 stopVoice(msg)
             }
             override fun onResults(results: Bundle?) {
+                if (voiceDone) return
+                voiceDone = true
                 val heard = results?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)
                 stopVoice(null)
                 if (heard.isNullOrEmpty()) console.append("Không nghe rõ. Nhấn giữ lõi rồi nói lại nhé.") else runVoice(heard)
             }
-            override fun onPartialResults(partialResults: Bundle?) {}
+            override fun onPartialResults(partialResults: Bundle?) {
+                // Vừa nghe ra đúng tên một ứng dụng là mở luôn, không chờ bạn ngừng nói
+                if (voiceDone) return
+                val part = partialResults?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION) ?: return
+                for (p in part) {
+                    val app = quickApp(p) ?: continue
+                    voiceDone = true
+                    stopVoice(null)
+                    closeDrawer(); launch(app, null)
+                    return
+                }
+            }
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
         val i = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
@@ -608,15 +629,32 @@ class LauncherActivity : Activity() {
             .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "vi-VN")
             .putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 5)
             .putExtra(android.speech.RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            // Ngừng nghe sớm hơn sau khi bạn nói xong
+            .putExtra(android.speech.RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 600L)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 450L)
         listening = true
         orb.active = true; orb.invalidate()
         try { sr.startListening(i) } catch (e: Exception) { stopVoice("Không bật được micro: ${e.message}") }
     }
 
+    private var voiceDone = false
+
+    /** Khớp nhanh trên kết quả tạm: chỉ nhận khi câu (sau chữ "mở") trùng đúng tên ứng dụng. */
+    private fun quickApp(text: String): AppEntry? {
+        var q = norm(text).removePrefix("xi ke ").removePrefix("xike ").trim()
+        listOf("mo ung dung ", "mo app ", "mo giup ", "mo cho toi ", "mo ", "bat ", "chay ", "vao ", "open ")
+            .firstOrNull { q.startsWith(it) }?.let { q = q.removePrefix(it).trim() }
+        val nq = q.replace(" ", "")
+        if (nq.length < 3 || nq == "claude" || nq == "caidat" || nq == "cauhinh" || nq == "ungdung") return null
+        val hidden = prefs.hidden
+        val hits = allApps.filter { it.key !in hidden && norm(it.label).replace(" ", "") == nq }
+        return hits.singleOrNull()
+    }
+
     /** Dừng nghe; msg != null thì báo lên dòng hội thoại. */
     private fun stopVoice(msg: String?) {
-        recognizer?.let { runCatching { it.cancel() }; runCatching { it.destroy() } }
-        recognizer = null
+        recognizer?.let { runCatching { it.cancel() } }
         val was = listening
         listening = false
         orb.voice = 0f
@@ -703,7 +741,6 @@ class LauncherActivity : Activity() {
             if (target.isEmpty()) target = q
             val app = bestApp(q)
             if (app != null) {
-                console.append("Đang mở ${app.label}...")
                 closeDrawer(); launch(app, null); return
             }
         }
