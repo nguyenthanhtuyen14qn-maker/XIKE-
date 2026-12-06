@@ -571,31 +571,64 @@ class LauncherActivity : Activity() {
             console.append("Đang nghe lệnh...")
         } catch (_: Exception) {
             console.append("Máy chưa có dịch vụ nhận giọng nói. Cài hoặc bật ứng dụng Google để dùng.")
+            Toast.makeText(this, "Máy chưa có dịch vụ nhận giọng nói (cần ứng dụng Google)", Toast.LENGTH_LONG).show()
         }
     }
 
-    /** Ứng dụng khớp tên nhất với từ khoá (đã bỏ dấu). */
-    private fun bestApp(q: String): AppEntry? {
+    /** Bỏ dấu, bỏ dấu câu ("Mở Zalo." -> "mo zalo"), gộp khoảng trắng. */
+    private fun norm(s: String): String =
+        AppEntry.fold(s).replace(Regex("[^a-z0-9]+"), " ").trim()
+
+    /** Độ giống nhau 0..1 giữa hai chuỗi (khoảng cách sửa chữ). */
+    private fun similar(a: String, b: String): Float {
+        if (a.isEmpty() || b.isEmpty()) return 0f
+        var prev = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            val cur = IntArray(b.length + 1); cur[0] = i
+            for (j in 1..b.length) {
+                cur[j] = minOf(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
+            }
+            prev = cur
+        }
+        return 1f - prev[b.length].toFloat() / maxOf(a.length, b.length)
+    }
+
+    /** Ứng dụng khớp tên nhất với câu nói (đã bỏ dấu). Khớp cả tên gói, ví dụ com.zing.zalo. */
+    private fun bestApp(q0: String): AppEntry? {
+        val q = norm(q0)
         if (q.isEmpty()) return null
         val hidden = prefs.hidden
         val base = allApps.filter { it.key !in hidden }
         val nq = q.replace(" ", "")
-        return base.firstOrNull { it.search == q }
-            ?: base.firstOrNull { it.search.replace(" ", "") == nq }
-            ?: base.firstOrNull { it.search.startsWith(q) }
-            ?: base.firstOrNull { it.search.replace(" ", "").startsWith(nq) }
-            ?: base.firstOrNull { it.search.split(' ').any { w -> w.startsWith(q) } }
-            ?: base.firstOrNull { it.search.contains(q) }
-            ?: base.firstOrNull { q.length >= 3 && it.search.replace(" ", "").contains(nq) }
+        fun name(a: AppEntry) = norm(a.label)
+        fun flat(a: AppEntry) = name(a).replace(" ", "")
+        fun pkg(a: AppEntry) = a.component.packageName.lowercase().split('.').filter { it.length >= 3 && it !in PKG_NOISE }
+        base.firstOrNull { flat(it) == nq }?.let { return it }
+        base.firstOrNull { flat(it).startsWith(nq) }?.let { return it }
+        base.firstOrNull { name(it).split(' ').any { w -> w.isNotEmpty() && (w == nq || w.startsWith(q)) } }?.let { return it }
+        base.firstOrNull { nq.length >= 3 && flat(it).contains(nq) }?.let { return it }
+        base.firstOrNull { pkg(it).any { p -> p == nq } }?.let { return it }
+        // Gần đúng: nhận giọng nói hay nghe sai một vài chữ ("da lo" -> "zalo")
+        var best: AppEntry? = null; var score = 0f
+        for (a in base) {
+            val cands = listOf(flat(a)) + name(a).split(' ').filter { it.length >= 3 } + pkg(a)
+            for (c in cands) {
+                val sc = similar(nq, c)
+                if (sc > score) { score = sc; best = a }
+            }
+        }
+        return best?.takeIf { score >= (if (nq.length <= 4) 0.74f else 0.6f) }
     }
 
     /** Xử lý câu nói: "mở Zalo", "Zalo", "tìm thời tiết", "cài đặt", "hỏi Claude"... */
     private fun runVoice(heard: List<String>) {
         val said = heard[0].trim()
         console.append("Bạn nói: \"$said\"")
-        val prefixes = listOf("mo ung dung ", "mo app ", "mo ", "bat ", "chay ", "vao ", "khoi dong ")
+        val prefixes = listOf("mo ung dung ", "mo app ", "mo giup ", "mo cho toi ", "mo ", "bat ", "chay ", "vao ", "khoi dong ", "open ")
+        var wantedOpen = false
+        var target = ""
         for (h in heard) {
-            val full = AppEntry.fold(h.trim())
+            val full = norm(h)
             val xk = if (full.startsWith("xi ke ")) 2 else if (full.startsWith("xike ")) 1 else 0
             var q = full.removePrefix("xi ke ").removePrefix("xike ").trim()
             when {
@@ -608,11 +641,24 @@ class LauncherActivity : Activity() {
                 val drop = sp.trim().split(' ').size + xk
                 webSearch(h.trim().split(Regex("\\s+")).drop(drop).joinToString(" ")); return
             }
-            prefixes.firstOrNull { q.startsWith(it) }?.let { q = q.removePrefix(it).trim() }
+            prefixes.firstOrNull { q.startsWith(it) }?.let { q = q.removePrefix(it).trim(); wantedOpen = true }
+            q = q.removeSuffix(" di").removeSuffix(" len").removeSuffix(" nhe").removeSuffix(" giup toi").trim()
+            if (target.isEmpty()) target = q
             val app = bestApp(q)
-            if (app != null) { closeDrawer(); launch(app, null); return }
+            if (app != null) {
+                console.append("Đang mở ${app.label}...")
+                closeDrawer(); launch(app, null); return
+            }
         }
-        // Không khớp ứng dụng nào: tìm trên mạng
+        if (wantedOpen || said.split(Regex("\\s+")).size <= 2) {
+            // Muốn mở ứng dụng nhưng không tìm thấy: mở kho với từ khoá để chọn tay
+            console.append("Không tìm thấy ứng dụng \"$target\". Chọn trong kho nhé.")
+            Toast.makeText(this, "Không tìm thấy ứng dụng \"$target\"", Toast.LENGTH_SHORT).show()
+            openDrawer(focusSearch = false)
+            search.setText(target)
+            return
+        }
+        // Câu dài không phải lệnh mở: tìm trên mạng
         webSearch(said)
     }
 
@@ -1241,7 +1287,10 @@ class LauncherActivity : Activity() {
             if (!drawerOpen) { orb.active = false; orb.invalidate() }
             val heard = data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)
             if (resultCode == RESULT_OK && !heard.isNullOrEmpty()) runVoice(heard)
-            else console.append("Không nghe rõ. Nhấn giữ lõi rồi nói lại nhé.")
+            else {
+                console.append("Không nghe rõ. Nhấn giữ lõi rồi nói lại nhé.")
+                Toast.makeText(this, "Không nghe rõ, nhấn giữ lõi rồi nói lại", Toast.LENGTH_SHORT).show()
+            }
             return
         }
         if (requestCode == REQ_BACKUP || requestCode == REQ_RESTORE) {
@@ -1318,6 +1367,7 @@ class LauncherActivity : Activity() {
         private const val REQ_BACKUP = 103
         private const val REQ_RESTORE = 104
         private const val REQ_VOICE = 105
+        private val PKG_NOISE = setOf("com", "android", "app", "apps", "mobile", "google", "vn", "org", "net", "client", "launcher", "main")
     }
 
     // ---------- Đồng bộ với hình nền động XI KE ----------
