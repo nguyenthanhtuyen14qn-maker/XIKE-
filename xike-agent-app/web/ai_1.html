@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-06T03:50:26Z">
+<meta name="xike-build" content="2026-12-06T15:01:31Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -321,7 +321,14 @@ body.chart-full .chart-actions { display: none; }
 .pos-edit button { flex: none; min-height: 34px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--gold); background: var(--gold); color: var(--gold-ink); font-weight: 700; }
 /* Cảnh báo */
 .al-topic b { user-select: all; -webkit-user-select: all; }
-.al-card .vchk { display: flex; align-items: center; gap: 10px; color: var(--text); font-size: 14px; }
+.al-card .vchk, #skinCard .vchk { display: flex; align-items: center; gap: 10px; color: var(--text); font-size: 14px; }
+#skinCard .vchk { margin-top: 14px; }
+#skinCard .vchk input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--gold); }
+/* 🐋 Cá voi bơi ở lớp nền màn Hệ thống (sau lõi và các khung) */
+#view-home { position: relative; }
+#view-home > .scroll { position: relative; z-index: 1; }
+#hmWhale { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+.hm-whale-img { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; opacity: .88; will-change: transform; }
 .al-card .vchk input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--gold); }
 /* Cảnh báo: mỗi mục một ô, hàng nút nhảy nhanh ở trên */
 .al-nav { display: flex; gap: 6px; overflow-x: auto; padding: 2px 2px 10px; margin: 0 -2px; scrollbar-width: none; }
@@ -993,6 +1000,7 @@ html:not(.scifi) .hm-ring, html:not(.scifi) .hm-glow { display: none; }
 
 <!-- 🛰️ HỆ THỐNG: màn hình đầu tiên khi mở app -->
 <section id="view-home" class="view on">
+  <canvas id="hmWhale" aria-hidden="true"></canvas>
   <div class="scroll">
     <header class="hm-top">
       <div class="hm-logo"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 29 9.5v13L16 30 3 22.5v-13z" /><path d="M10 11l12 10M22 11 10 21" /><circle cx="16" cy="16" r="3" fill="currentColor" /></svg>AI XIKE</div>
@@ -11741,13 +11749,16 @@ else xkBoot();
         <button type="button" data-color="red-up">🔴 Đỏ tăng</button>
       </div>
     </div>
-    <div class="card">
+    <div class="card" id="skinCard">
       <h2>✨ Giao diện</h2>
       <p class="hint">Viễn tưởng: nền xanh đen, khung và nút phát sáng như màn hình điều khiển trong phim. Thường: giao diện cũ. Áp dụng cho cả tab Nhật Ký.</p>
       <div class="seg3 color-seg" id="skinSeg" role="radiogroup" aria-label="Kiểu giao diện">
         <button type="button" data-skin="scifi">🛸 Viễn tưởng</button>
         <button type="button" data-skin="classic">Thường</button>
       </div>
+      <label class="vchk"><input type="checkbox" id="whaleOn"> 🐋 Cá voi bơi trên màn Hệ thống</label>
+      <p class="hint">Giống XIKE Launcher: chạm vào cá voi để nó phun nước, chạm chỗ trống để gọi nó bơi tới. Lần đầu tải khoảng 2 MB rồi lưu trong máy. Tự dừng khi rời màn Hệ thống, tắt màn hình hoặc pin dưới 20%.</p>
+      <p class="hint" id="whaleStat"></p>
     </div>
     <div class="card" id="feed">
       <h2>Nguồn dữ liệu biểu đồ</h2>
@@ -12679,6 +12690,214 @@ function applySkin(mode, save) {
 }
 applySkin(skinMode(), false);
 
+// ===== 🐋 Cá voi bơi trên màn Hệ thống (lấy từ XIKE Launcher) =====
+// ca_voi.webp: ảnh động 720×373, 144 khung × 67 ms, nền trong suốt. Tải một lần từ GitHub rồi cất trong máy (IndexedDB),
+// lần sau không cần mạng. Vị trí đi theo hướng mặt cá voi trong từng khung (cùng cách tính với launcher, WhaleLayer.kt).
+// Chạm vào cá voi: nó phun nước. Chạm chỗ trống: nó bơi về phía đó. Tự dừng khi rời màn Hệ thống, tắt màn hình, pin dưới 20%.
+const WH_KEY = "xike-whale-v1";
+const WH_URL = "https://raw.githubusercontent.com/nguyenthanhtuyen14qn-maker/XIKE-/claude/new-session-seevus/xike-agent-app/web/ca_voi.webp";
+const WH_FILE = "ca_voi_v1";
+const WH_LOOP = 144 * 0.067, WH_N = 144, WH_W = 720, WH_H = 373, WH_SPRAY = 200;
+const WH = { on: true, dec: null, img: null, frame: null, fi: -1, busy: false, t0: 0, raf: 0, loading: false, failAt: 0, size: 0,
+  lastT: -1, cx: 0, cy: 0, sw: 0, sh: 0, baseX: 0, baseY: 0, head: 0, offX: 0, offY: 0, tgtX: 0, tgtY: 0, spout: -1,
+  parts: [], pn: 0, low: false, calm: false };
+try { WH.on = localStorage.getItem(WH_KEY) !== "0"; } catch (e) { WH.on = true; }
+try { WH.calm = matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { WH.calm = false; }
+function whDb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open("xike-assets", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("files");
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+async function whStore(blob) {
+  const db = await whDb();
+  return new Promise((res) => {
+    const tx = blob ? db.transaction("files", "readwrite") : db.transaction("files");
+    const st = tx.objectStore("files"), q = blob ? st.put(blob, WH_FILE) : st.get(WH_FILE);
+    q.onsuccess = () => res(blob ? true : q.result || null);
+    q.onerror = () => res(null);
+  });
+}
+function whStat(t) { const el = $("whaleStat"); if (el) el.textContent = t; }
+async function whLoad() {
+  if (WH.dec || WH.img || WH.loading || (WH.failAt && Date.now() - WH.failAt < 10 * 60000)) return;
+  WH.loading = true;
+  try {
+    let blob = null;
+    try { blob = await whStore(null); } catch (e) { blob = null; }
+    if (!blob) {
+      whStat("Đang tải cá voi (khoảng 2 MB, chỉ tải một lần)…");
+      const r = await fetch(WH_URL);
+      if (!r.ok) throw new Error("GitHub trả lỗi " + r.status);
+      const buf = await r.arrayBuffer(), h = new Uint8Array(buf.slice(0, 12));
+      const tag = String.fromCharCode(...h.slice(0, 4)) + String.fromCharCode(...h.slice(8, 12));
+      if (buf.byteLength < 200000 || tag !== "RIFFWEBP") throw new Error("file cá voi tải về chưa đủ");
+      blob = new Blob([buf], { type: "image/webp" });
+      try { await whStore(blob); } catch (e) { /* không cất được: lần sau tải lại */ }
+    }
+    WH.size = blob.size;
+    // Giải từng khung theo đúng nhịp bơi (ImageDecoder); máy không có thì dùng ảnh động thường
+    if (typeof ImageDecoder === "function") {
+      try {
+        const dec = new ImageDecoder({ data: await blob.arrayBuffer(), type: "image/webp" });
+        await dec.tracks.ready;
+        WH.dec = dec;
+      } catch (e) { WH.dec = null; }
+    }
+    if (!WH.dec) {
+      const img = new Image();
+      img.className = "hm-whale-img";
+      img.alt = "";
+      img.src = URL.createObjectURL(blob);
+      await img.decode();
+      img.style.display = "none";
+      $("view-home").insertBefore(img, $("view-home").querySelector(".scroll"));
+      WH.img = img;
+    }
+    WH.t0 = performance.now() / 1000;
+    WH.failAt = 0;
+    whStat("Đã có cá voi trong máy (" + (WH.size / 1048576).toFixed(1) + " MB), không cần tải lại.");
+  } catch (e) {
+    WH.failAt = Date.now();
+    whStat("Chưa tải được cá voi (" + (e.message || "lỗi mạng") + "). App tự thử lại khi có mạng.");
+  }
+  WH.loading = false;
+  whKick();
+}
+function whActive() { return WH.on && !WH.calm && !WH.low && current === "home" && !document.hidden; }
+function whKick() {
+  if (!whActive()) { whClear(); return; }
+  if (!WH.dec && !WH.img) { whLoad(); return; }
+  if (!WH.raf) WH.raf = requestAnimationFrame(whTick);
+}
+function whClear() {
+  if (WH.raf) { cancelAnimationFrame(WH.raf); WH.raf = 0; }
+  WH.lastT = -1;
+  const cv = $("hmWhale");
+  if (cv && cv.width) cv.getContext("2d").clearRect(0, 0, cv.width, cv.height);
+  if (WH.img) WH.img.style.display = "none";
+}
+function whFrame(i) {
+  if (WH.busy || i === WH.fi) return;
+  WH.busy = true;
+  WH.dec.decode({ frameIndex: i })
+    .then((r) => { if (WH.frame) WH.frame.close(); WH.frame = r.image; WH.fi = i; })
+    .catch(() => { /* bỏ khung này */ })
+    .finally(() => { WH.busy = false; });
+}
+function whTick(ms) {
+  WH.raf = 0;
+  if (!whActive()) { whClear(); return; }
+  const cv = $("hmWhale"), view = $("view-home"), w = view.clientWidth, h = view.clientHeight;
+  if (!w || !h) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  const g = cv.getContext("2d");
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  const t = ms / 1000, dt = WH.lastT < 0 ? 0 : Math.min(0.1, Math.max(0, t - WH.lastT));
+  WH.lastT = t;
+  const ph = ((((t - WH.t0) / WH_LOOP) % 1) + 1) % 1;
+  if (WH.dec) whFrame(Math.min(WH_N - 1, Math.floor(ph * WH_N)));
+  // Cá voi quay mặt ra trước ở khoảng 22% và 72% vòng: trước đó bơi sang trái, sau đó sang phải (và ngược lại ở nửa sau)
+  const ang = 2 * Math.PI * (ph + 0.025);
+  WH.sw = Math.min(w * 0.78, 560);
+  WH.sh = WH.sw * WH_H / WH_W;
+  WH.baseX = w * 0.5 - w * 0.25 * Math.sin(ang);
+  // Bơi trong vùng trống giữa thanh trên cùng và khung đầu tiên (quanh lõi), để không bị các khung che;
+  // kéo xuống tới các khung (vùng trống còn ít) thì bơi khắp màn hình ở lớp nền như launcher
+  const vr = view.getBoundingClientRect(), top = view.querySelector(".hm-top"), panel = view.querySelector(".hm-panel");
+  let y0 = top ? Math.max(0, top.getBoundingClientRect().bottom - vr.top) : 0, y1 = panel ? Math.min(h, panel.getBoundingClientRect().top - vr.top) : h;
+  if (y1 - y0 < Math.max(h * 0.35, WH.sh * 1.6)) { y0 = 0; y1 = h; }
+  WH.baseY = (y0 + y1) / 2 + (y1 - y0) * 0.3 * Math.sin(t * 2 * Math.PI / (WH_LOOP * 3.7) + 0.9);
+  WH.head = -Math.cos(ang);
+  // Lướt mềm tới chỗ được gọi, rồi từ từ quay về đường bơi
+  const k = 1 - Math.exp(-1.2 * dt), back = Math.exp(-dt / 7);
+  WH.offX += (WH.tgtX - WH.offX) * k;
+  WH.offY += (WH.tgtY - WH.offY) * k;
+  WH.tgtX *= back;
+  WH.tgtY *= back;
+  WH.cx = Math.min(w * 0.9, Math.max(w * 0.1, WH.baseX + WH.offX));
+  WH.cy = Math.min(h * 0.92, Math.max(h * 0.08, WH.baseY + WH.offY));
+  if (WH.dec && WH.frame) {
+    g.globalAlpha = 0.88;
+    g.drawImage(WH.frame, WH.cx - WH.sw / 2, WH.cy - WH.sh / 2, WH.sw, WH.sh);
+    g.globalAlpha = 1;
+  } else if (WH.img) {
+    WH.img.style.display = "";
+    WH.img.style.width = WH.sw + "px";
+    WH.img.style.transform = "translate(" + (WH.cx - WH.sw / 2).toFixed(1) + "px," + (WH.cy - WH.sh / 2).toFixed(1) + "px)";
+  }
+  whSpray(g, t, dt);
+  WH.raf = requestAnimationFrame(whTick);
+}
+// Tia nước từ lỗ thở trên đỉnh đầu (lệch về phía đầu cá voi)
+function whSpray(g, t, dt) {
+  const q = WH.sw / 400;
+  if (t < WH.spout) {
+    const hx = WH.cx + WH.head * WH.sw * 0.2, hy = WH.cy - WH.sh * 0.13, left = WH.spout - t;
+    const strength = left > 1.3 ? (1.6 - left) / 0.3 : 0.4 + 0.6 * left / 1.3;
+    for (let n = Math.floor(dt * 80) + 1; n > 0; n--) {
+      const plume = Math.random() < 0.5 ? 1 : -1;
+      WH.parts[WH.pn] = { x: hx + (Math.random() - 0.5) * 2 * q, y: hy, l: 1,
+        vx: (plume * (7 + Math.random() * 12) + (Math.random() - 0.5) * 6) * q, vy: -(55 + Math.random() * 45) * strength * q };
+      WH.pn = (WH.pn + 1) % WH_SPRAY;
+    }
+  }
+  const drag = Math.exp(-1.6 * dt);
+  for (const p of WH.parts) {
+    if (!p || p.l <= 0) continue;
+    p.l -= dt / 2.2;
+    if (p.l <= 0) continue;
+    p.vx *= drag;
+    p.vy = p.vy * drag + 16 * q * dt;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    g.fillStyle = "rgba(191,239,255," + (p.l * p.l * 0.31).toFixed(3) + ")";
+    g.beginPath(); g.arc(p.x, p.y, (1 + (1 - p.l) * 5) * q, 0, 2 * Math.PI); g.fill();
+    g.fillStyle = "rgba(255,255,255," + (p.l * 0.78).toFixed(3) + ")";
+    g.beginPath(); g.arc(p.x, p.y, 0.8 * q, 0, 2 * Math.PI); g.fill();
+  }
+}
+// Chạm trên màn Hệ thống (chỗ không phải nút, ô, khung): trúng cá voi thì phun nước, chỗ trống thì gọi cá voi bơi tới
+function whTap(e) {
+  if (!WH.raf || WH.lastT < 0) return;
+  if (e.target.closest("button, a, input, select, textarea, label, [data-go], .hm-panel, .upd-bar, .hm-top")) return;
+  const r = $("view-home").getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  const dx = (x - WH.cx) / (WH.sw * 0.36), dy = (y - WH.cy) / (WH.sh * 0.3);
+  if (dx * dx + dy * dy <= 1) {
+    WH.spout = WH.lastT + 1.6;
+    WH.tgtY = WH.offY - r.height * 0.04;                 // nhún nhẹ lên khi phun
+    return;
+  }
+  WH.tgtX = Math.max(-r.width * 0.3, Math.min(r.width * 0.3, (x - WH.baseX) * 0.5));
+  WH.tgtY = Math.max(-r.height * 0.45, Math.min(r.height * 0.45, y - WH.baseY));
+}
+$("view-home").querySelector(".scroll").addEventListener("click", whTap);
+document.addEventListener("visibilitychange", whKick);
+try {
+  if (navigator.getBattery) {
+    navigator.getBattery().then((b) => {
+      const f = () => { WH.low = !b.charging && b.level <= 0.2; whKick(); };
+      b.addEventListener("levelchange", f);
+      b.addEventListener("chargingchange", f);
+      f();
+    }).catch(() => { /* không đọc được pin */ });
+  }
+} catch (e) { /* bỏ qua */ }
+$("whaleOn").checked = WH.on;
+$("whaleOn").addEventListener("change", () => {
+  WH.on = $("whaleOn").checked;
+  try { localStorage.setItem(WH_KEY, WH.on ? "1" : "0"); } catch (e) { /* bỏ qua */ }
+  if (WH.on) WH.failAt = 0;
+  whStat(WH.on ? (WH.dec || WH.img ? "Cá voi đang bơi trên màn Hệ thống." : "Cá voi sẽ hiện khi mở màn Hệ thống.") : "Đã tắt cá voi.");
+  whKick();
+});
+if (WH.calm) whStat("Điện thoại đang tắt hiệu ứng chuyển động (Cài đặt Android → Hỗ trợ tiếp cận), nên cá voi không bơi.");
+whKick();
+
 // 🔒 Khoá app (Cài đặt → Tài khoản). Phần khoá màn hình nằm trong khối script riêng phía trên (dùng chung với Nhật Ký).
 function lkSay(t, kind) {
   const el = $("lkMsg");
@@ -12739,6 +12958,7 @@ function show(name) {
     if (nb) nb.classList.toggle("on", v === name || (name === "journal" && v === "home"));
   }
   if (name === "home") { try { hmRender(); } catch (e) { /* bỏ qua */ } }
+  try { whKick(); } catch (e) { /* bỏ qua */ }
   if (name === "journal") nkOpen();
   if (name === "news") { try { const f = fw(); if (f && typeof f.alLoad === "function") f.alLoad(true); } catch (e) { /* bỏ qua */ } }
   if (name === "chat") {
