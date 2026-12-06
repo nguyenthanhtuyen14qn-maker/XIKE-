@@ -54,6 +54,18 @@ object Hud {
         Color.argb(alpha.coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
 }
 
+/** Độ nghiêng máy hiện tại (-1..1), dùng cho hiệu ứng chiều sâu (lớp gần lệch nhiều, lớp xa lệch ít). */
+object Parallax {
+    var x = 0f
+    var y = 0f
+}
+
+/** Pha màu về phía trắng (t>0) hoặc đen (t<0). */
+fun shade(color: Int, t: Float): Int {
+    fun ch(v: Int) = if (t >= 0) (v + (255 - v) * t).toInt() else (v * (1f + t)).toInt()
+    return Color.argb(Color.alpha(color), ch(Color.red(color)), ch(Color.green(color)), ch(Color.blue(color)))
+}
+
 fun Context.dp(v: Float): Float = v * resources.displayMetrics.density
 fun Context.dpi(v: Float): Int = (v * resources.displayMetrics.density + 0.5f).toInt()
 
@@ -105,20 +117,25 @@ class HudBackground(ctx: Context) : View(ctx) {
         bgPaint.alpha = bgAlpha
         c.drawRect(0f, 0f, w, h, bgPaint)
 
-        // Lưới phối cảnh nhẹ
+        // Lưới (lớp xa nhất: lệch rất ít khi nghiêng máy)
+        val px = Parallax.x * context.dp(3f); val py0 = Parallax.y * context.dp(3f)
+        c.save(); c.translate(px, py0)
         val step = context.dp(34f)
         val drift = (t * context.dp(6f)) % step
         var x = (w / 2f) % step
         while (x < w) { c.drawLine(x, 0f, x, h, gridPaint); x += step }
         var y = drift
         while (y < h) { c.drawLine(0f, y, w, y, gridPaint); y += step }
+        c.restore()
 
-        // Hạt sáng bay lên
+        // Hạt sáng bay lên: hạt gần to, sáng, nhanh và lệch nhiều khi nghiêng; hạt xa nhỏ, mờ
         for (p in particles) {
+            val z = (p[2] - 0.2f)                       // 0 = xa .. 1 = gần
             val py = ((p[1] - t * 0.012f * p[2]) % 1f + 1f) % 1f
             val tw = 0.5f + 0.5f * sin(t * 1.7f * p[2] + p[3])
-            dotPaint.color = Hud.withAlpha(Hud.accent, (40 + 150 * tw).toInt())
-            c.drawCircle(p[0] * w, py * h, context.dp(0.8f + 1.4f * p[2]), dotPaint)
+            dotPaint.color = Hud.withAlpha(Hud.accent, ((40 + 150 * tw) * (0.35f + 0.65f * z)).toInt())
+            val off = context.dp(4f + 14f * z)
+            c.drawCircle(p[0] * w + Parallax.x * off, py * h + Parallax.y * off, context.dp(0.6f + 2f * z * z + 0.4f), dotPaint)
         }
 
         // Tia quét chạy từ trên xuống
@@ -153,6 +170,8 @@ class CoreOrb(ctx: Context) : View(ctx) {
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val core = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val sphere = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val bar = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
     private val title = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Hud.MONO_BOLD; textAlign = Paint.Align.CENTER }
     private val sub = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Hud.MONO; textAlign = Paint.Align.CENTER }
@@ -171,9 +190,15 @@ class CoreOrb(ctx: Context) : View(ctx) {
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         r = min(w, h) / 2f * 0.92f
-        core.shader = RadialGradient(0f, 0f, r * 0.42f,
-            intArrayOf(Color.WHITE, Hud.withAlpha(Hud.accent, 230), Hud.withAlpha(Hud.accent, 60), Color.TRANSPARENT),
-            floatArrayOf(0f, 0.25f, 0.7f, 1f), Shader.TileMode.CLAMP)
+        // Quầng sáng quanh khối cầu
+        core.shader = RadialGradient(0f, 0f, r * 0.5f,
+            intArrayOf(Hud.withAlpha(Hud.accent, 200), Hud.withAlpha(Hud.accent, 70), Color.TRANSPARENT),
+            floatArrayOf(0.45f, 0.7f, 1f), Shader.TileMode.CLAMP)
+        // Khối cầu: nguồn sáng ở trên-trái, viền tối dần
+        val sr = r * 0.34f
+        sphere.shader = RadialGradient(-sr * 0.32f, -sr * 0.38f, sr * 1.45f,
+            intArrayOf(Color.WHITE, shade(Hud.accent, 0.55f), Hud.accent, shade(Hud.accent, -0.55f), shade(Hud.accent, -0.85f)),
+            floatArrayOf(0f, 0.16f, 0.42f, 0.78f, 1f), Shader.TileMode.CLAMP)
         glow.maskFilter = BlurMaskFilter(context.dp(8f), BlurMaskFilter.Blur.NORMAL)
         title.textSize = r * 0.2f
         sub.textSize = r * 0.075f
@@ -198,28 +223,38 @@ class CoreOrb(ctx: Context) : View(ctx) {
 
         c.save()
         c.translate(width / 2f, height / 2f)
+        val u = context.dp(1f)
+        // Mỗi lớp lệch theo độ nghiêng máy: lớp càng gần càng lệch nhiều
+        fun layer(depth: Float) { c.save(); c.translate(Parallax.x * depth * u, Parallax.y * depth * u) }
 
-        // Vòng chia vạch ngoài cùng (quay chậm)
-        c.save(); c.rotate(t * 6f * speed)
-        ring.color = Hud.withAlpha(a, 90); ring.strokeWidth = context.dp(1f)
+        // Vòng chia vạch ngoài cùng (lớp xa, quay chậm)
+        layer(2f); c.rotate(t * 6f * speed)
+        ring.color = Hud.withAlpha(a, 80); ring.strokeWidth = context.dp(1f)
         c.drawCircle(0f, 0f, r, ring)
         for (i in 0 until 72) {
             val ang = i * 5f * (PI / 180f).toFloat()
             val len = if (i % 6 == 0) r * 0.07f else r * 0.03f
-            ring.color = Hud.withAlpha(a, if (i % 6 == 0) 220 else 110)
+            ring.color = Hud.withAlpha(a, if (i % 6 == 0) 200 else 95)
             c.drawLine(cos(ang) * r, sin(ang) * r, cos(ang) * (r - len), sin(ang) * (r - len), ring)
         }
         c.restore()
 
-        // Các cung xoay ngược chiều nhau
+        // Các cung xoay ngược chiều nhau (lớp giữa)
         val s = context.dp(1f)
+        layer(3.5f)
+        arc(c, r * 0.70f, t * 25f * speed + 90f, 200f, Hud.withAlpha(a, 60), 6f * s, false)
+        c.restore()
+        layer(5f)
         arc(c, r * 0.86f, t * 40f * speed, 70f, a, 3f * s, true)
         arc(c, r * 0.86f, t * 40f * speed + 180f, 40f, a, 3f * s, true)
+        c.restore()
+        layer(6.5f)
         arc(c, r * 0.78f, -t * 65f * speed, 110f, Hud.withAlpha(b, 230), 2f * s, true)
         arc(c, r * 0.78f, -t * 65f * speed + 200f, 25f, Hud.withAlpha(b, 230), 2f * s, false)
-        arc(c, r * 0.70f, t * 25f * speed + 90f, 200f, Hud.withAlpha(a, 70), 6f * s, false)
+        c.restore()
 
         // Sóng âm thanh vòng tròn
+        layer(8f)
         val n = 64
         bar.strokeWidth = r * 0.018f
         for (i in 0 until n) {
@@ -230,17 +265,32 @@ class CoreOrb(ctx: Context) : View(ctx) {
             bar.color = Hud.withAlpha(if (i % 8 == 0) b else a, (110 + 130 * amp).toInt())
             c.drawLine(cos(ang) * inner, sin(ang) * inner, cos(ang) * outer, sin(ang) * outer, bar)
         }
+        c.restore()
 
-        // Lõi phát sáng đập như nhịp tim
-        val pulse = 1f + 0.06f * sin(t * 2.4f * speed) + energy * 0.08f
-        c.save(); c.scale(pulse, pulse); c.drawCircle(0f, 0f, r * 0.42f, core); c.restore()
+        // Khối cầu phát sáng (lớp gần nhất), đập như nhịp tim
+        layer(10f)
+        val pulse = 1f + 0.05f * sin(t * 2.4f * speed) + energy * 0.08f
+        c.save(); c.scale(pulse, pulse)
+        c.drawCircle(0f, 0f, r * 0.5f, core)
+        c.drawCircle(0f, 0f, r * 0.34f, sphere)
+        // Viền phản quang ở mép dưới khối cầu
+        rim.color = Hud.withAlpha(shade(a, 0.4f), 150); rim.strokeWidth = context.dp(1.2f)
+        oval.set(-r * 0.33f, -r * 0.33f, r * 0.33f, r * 0.33f)
+        c.drawArc(oval, 25f, 130f, false, rim)
+        c.restore()
 
-        // Chữ ở tâm
+        // Chữ ở tâm: bóng tối đổ xuống dưới rồi mới đến chữ sáng
+        val ty = title.textSize * 0.35f
+        title.clearShadowLayer()
+        title.color = 0x99001018.toInt()
+        c.drawText("XI KE", 0f, ty + context.dp(2.5f), title)
         title.color = Color.WHITE
         title.setShadowLayer(context.dp(10f), 0f, 0f, a)
-        c.drawText("XI KE", 0f, title.textSize * 0.35f, title)
-        sub.color = Hud.withAlpha(Color.WHITE, 210)
-        c.drawText(if (active) "ĐANG NGHE LỆNH" else "AI CORE • ONLINE", 0f, title.textSize * 0.35f + sub.textSize * 2f, sub)
+        c.drawText("XI KE", 0f, ty, title)
+        sub.color = Hud.withAlpha(Color.WHITE, 225)
+        sub.setShadowLayer(context.dp(2f), 0f, context.dp(1f), 0xCC001018.toInt())
+        c.drawText(if (active) "ĐANG NGHE LỆNH" else "AI CORE • ONLINE", 0f, ty + sub.textSize * 2f, sub)
+        c.restore()
 
         c.restore()
         if (animating || energy > 0.01f) postInvalidateOnAnimation()
@@ -263,11 +313,15 @@ class SegmentBar(ctx: Context) : View(ctx) {
         val gap = context.dp(2f)
         val sw = (width - gap * (segments - 1)) / segments
         val lit = (value * segments + 0.5f).toInt()
+        val hh = height.toFloat()
+        val lift = LinearGradient(0f, 0f, 0f, hh, intArrayOf(shade(color, 0.6f), color, shade(color, -0.45f)),
+            floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
         for (i in 0 until segments) {
-            p.color = if (i < lit) color else Hud.withAlpha(color, 35)
             val x = i * (sw + gap)
-            c.drawRect(x, 0f, x + sw, height.toFloat(), p)
+            if (i < lit) { p.shader = lift; p.color = Color.WHITE } else { p.shader = null; p.color = Hud.withAlpha(color, 35) }
+            c.drawRect(x, 0f, x + sw, hh, p)
         }
+        p.shader = null
     }
 }
 
@@ -282,21 +336,49 @@ class ChamferDrawable(
     private val fp = Paint(Paint.ANTI_ALIAS_FLAG)
     private val tick = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = ctx.dp(2.5f) }
     private val path = Path()
+    private val hl = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = ctx.dp(1f) }
     var highlight = false
         set(v) { field = v; invalidateSelf() }
 
-    override fun draw(c: Canvas) {
-        val b = bounds
+    override fun onBoundsChange(b: android.graphics.Rect) {
+        super.onBoundsChange(b)
         val h = sp.strokeWidth
         val l = b.left + h; val t = b.top + h; val r = b.right - h; val bt = b.bottom - h
         val cut = ctx.dp(cutDp)
         path.reset()
         path.moveTo(l + cut, t); path.lineTo(r, t); path.lineTo(r, bt - cut)
         path.lineTo(r - cut, bt); path.lineTo(l, bt); path.lineTo(l, t + cut); path.close()
-        fp.color = if (highlight) Hud.withAlpha(Hud.accent, 70) else fill
-        c.drawPath(path, fp)
+        // Mặt khung sáng ở trên, tối dần xuống dưới: trông như một tấm nổi
+        val fa = Color.alpha(fill)
+        fp.shader = if (fa == 0) null else LinearGradient(0f, b.top.toFloat(), 0f, b.bottom.toFloat(),
+            intArrayOf(Hud.withAlpha(fill, minOf(255, fa * 3)), Hud.withAlpha(fill, fa), Hud.withAlpha(Color.BLACK, 70)),
+            floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
+    }
+
+    override fun getOutline(outline: android.graphics.Outline) {
+        // Hình bóng đổ theo đúng khung vát góc
+        if (android.os.Build.VERSION.SDK_INT >= 30) outline.setPath(path)
+        else @Suppress("DEPRECATION") outline.setConvexPath(path)
+    }
+
+    override fun draw(c: Canvas) {
+        val b = bounds
+        val h = sp.strokeWidth
+        val l = b.left + h; val t = b.top + h; val r = b.right - h
+        val cut = ctx.dp(cutDp)
+        if (highlight) {
+            val sh = fp.shader; fp.shader = null
+            fp.color = Hud.withAlpha(Hud.accent, 70); c.drawPath(path, fp)
+            fp.shader = sh
+        } else {
+            fp.color = if (fp.shader != null) Color.WHITE else fill
+            c.drawPath(path, fp)
+        }
         sp.color = stroke
         c.drawPath(path, sp)
+        // Mép sáng phía trên (ánh sáng chiếu từ trên xuống)
+        hl.color = Hud.withAlpha(Color.WHITE, 55)
+        c.drawLine(l + cut + ctx.dp(1f), t + ctx.dp(1.5f), r - ctx.dp(1.5f), t + ctx.dp(1.5f), hl)
         tick.color = Hud.accent2
         c.drawLine(l + cut, t, l + cut + ctx.dp(12f), t, tick)
     }

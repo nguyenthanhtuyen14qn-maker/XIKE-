@@ -96,6 +96,9 @@ class LauncherPrefs(ctx: Context) {
     var animations: Boolean
         get() = p.getBoolean("anim", true)
         set(v) { p.edit().putBoolean("anim", v).apply() }
+    var depth: Boolean
+        get() = p.getBoolean("depth", true)
+        set(v) { p.edit().putBoolean("depth", v).apply() }
     var showWallpaper: Boolean
         get() = p.getBoolean("wallpaper", false)
         set(v) { p.edit().putBoolean("wallpaper", v).apply() }
@@ -112,7 +115,7 @@ class LauncherPrefs(ctx: Context) {
 }
 
 // ---------------- Màn hình chính ----------------
-class LauncherActivity : Activity() {
+class LauncherActivity : Activity(), android.hardware.SensorEventListener {
     private lateinit var prefs: LauncherPrefs
     private lateinit var launcherApps: LauncherApps
     private val main = Handler(Looper.getMainLooper())
@@ -146,6 +149,11 @@ class LauncherActivity : Activity() {
     private lateinit var widgetHost: AppWidgetHost
     private lateinit var widgetBox: LinearLayout
     private var pendingWidget = -1
+
+    // Chiều sâu khi nghiêng máy
+    private var sensors: android.hardware.SensorManager? = null
+    private var baseX = Float.NaN
+    private var baseY = Float.NaN
 
     private lateinit var gestures: GestureDetector
 
@@ -183,6 +191,7 @@ class LauncherActivity : Activity() {
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         updateStats()
         main.postDelayed(statsRun, 5000)
+        startDepth()
     }
 
     override fun onPause() {
@@ -190,6 +199,7 @@ class LauncherActivity : Activity() {
         setAnimating(false)
         runCatching { unregisterReceiver(batteryReceiver) }
         main.removeCallbacks(statsRun)
+        stopDepth()
     }
 
     override fun onDestroy() {
@@ -337,6 +347,12 @@ class LauncherActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             background = ChamferDrawable(this@LauncherActivity, cutDp = 12f)
             setPadding(dpi(14f), dpi(10f), dpi(14f), dpi(10f))
+            // Khung nổi lên khỏi nền, bóng đổ ánh màu giao diện
+            elevation = dp(10f)
+            if (Build.VERSION.SDK_INT >= 28) {
+                outlineSpotShadowColor = Hud.accent
+                outlineAmbientShadowColor = Hud.accent
+            }
         }
         fun statRow(name: String): Pair<SegmentBar, TextView> {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -702,6 +718,10 @@ class LauncherActivity : Activity() {
             "Hiệu ứng chuyển động: ${onOff(prefs.animations)}" to {
                 prefs.animations = !prefs.animations; setAnimating(true); adapter.notifyDataSetChanged(); renderDock()
             },
+            "Chiều sâu khi nghiêng máy: ${onOff(prefs.depth)}" to {
+                prefs.depth = !prefs.depth
+                if (prefs.depth) startDepth() else stopDepth()
+            },
             "Nhìn xuyên hình nền điện thoại: ${onOff(prefs.showWallpaper)}" to {
                 prefs.showWallpaper = !prefs.showWallpaper
                 hudBg.bgAlpha = if (prefs.showWallpaper) 150 else 255
@@ -763,6 +783,40 @@ class LauncherActivity : Activity() {
             .setNegativeButton("Huỷ", null)
             .show()
     }
+
+    // ---------- Chiều sâu khi nghiêng máy ----------
+    private fun startDepth() {
+        if (!prefs.depth) return
+        val sm = getSystemService(android.hardware.SensorManager::class.java) ?: return
+        val acc = sm.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER) ?: return
+        sensors = sm
+        baseX = Float.NaN; baseY = Float.NaN
+        sm.registerListener(this, acc, android.hardware.SensorManager.SENSOR_DELAY_GAME)
+    }
+
+    private fun stopDepth() {
+        sensors?.unregisterListener(this)
+        sensors = null
+        Parallax.x = 0f; Parallax.y = 0f
+        if (::home.isInitialized) { home.translationX = 0f; home.translationY = 0f }
+    }
+
+    override fun onSensorChanged(e: android.hardware.SensorEvent) {
+        val gx = e.values[0]; val gy = e.values[1]
+        // Tư thế cầm máy hiện tại là "chính giữa"; tư thế đổi chậm thì tâm trôi theo
+        if (baseX.isNaN()) { baseX = gx; baseY = gy }
+        baseX += (gx - baseX) * 0.01f; baseY += (gy - baseY) * 0.01f
+        val tx = (-(gx - baseX) / 3f).coerceIn(-1f, 1f)
+        val ty = ((gy - baseY) / 3f).coerceIn(-1f, 1f)
+        Parallax.x += (tx - Parallax.x) * 0.15f
+        Parallax.y += (ty - Parallax.y) * 0.15f
+        // Chữ và khung là lớp gần nhất
+        home.translationX = Parallax.x * dp(4f)
+        home.translationY = Parallax.y * dp(4f)
+        if (!prefs.animations) { hudBg.invalidate(); orb.invalidate() }
+    }
+
+    override fun onAccuracyChanged(s: android.hardware.Sensor?, accuracy: Int) {}
 
     // ---------- Chạm lõi: mở Claude ----------
     private fun openClaude() {
