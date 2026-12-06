@@ -1,0 +1,27 @@
+name: Build XI KE Launcher APK
+on:
+  push:
+    paths:
+      - "xike-launcher-app/**"
+      - ".github/workflows/build-launcher-apk.yml"
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: xike-launcher-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+      - run: gradle --no-daemon assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: XiKeLauncher-apk
+          path: xike-launcher-app/app/build/outputs/apk/release/*.apk

@@ -1,0 +1,787 @@
+// =====================================================================
+// XI KE LAUNCHER - MÀN HÌNH CHÍNH
+// Màn hình chính kiểu HUD: đồng hồ, lõi AI XI KE, chỉ số hệ thống,
+// dock ứng dụng ghim. Vuốt lên (hoặc chạm lõi) để mở kho ứng dụng
+// với ô lệnh tìm kiếm. Giao diện dựng hoàn toàn bằng code.
+// =====================================================================
+package xike.launcher
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.ActivityManager
+import android.app.AlertDialog
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.LauncherActivityInfo
+import android.content.pm.LauncherApps
+import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Rect
+import android.graphics.drawable.Drawable
+import android.net.Uri
+import android.os.BatteryManager
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.os.StatFs
+import android.os.UserHandle
+import android.os.UserManager
+import android.provider.Settings
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.view.GestureDetector
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.BaseAdapter
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.GridView
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextClock
+import android.widget.TextView
+import android.widget.Toast
+import java.text.Normalizer
+import java.util.Calendar
+import java.util.concurrent.Executors
+import kotlin.math.abs
+
+// ---------------- Dữ liệu ứng dụng ----------------
+class AppEntry(val info: LauncherActivityInfo, val key: String) {
+    val label: String = info.label?.toString() ?: info.componentName.packageName
+    val search: String = fold(label)
+    val component: ComponentName get() = info.componentName
+    val user: UserHandle get() = info.user
+    @Volatile var icon: Drawable? = null
+
+    companion object {
+        /** Bỏ dấu tiếng Việt + chữ thường, để gõ "cai dat" vẫn ra "Cài đặt". */
+        fun fold(s: String): String =
+            Normalizer.normalize(s, Normalizer.Form.NFD)
+                .replace(Regex("\\p{Mn}+"), "")
+                .replace('đ', 'd').replace('Đ', 'D')
+                .lowercase()
+    }
+}
+
+// ---------------- Lưu cài đặt ----------------
+class LauncherPrefs(ctx: Context) {
+    private val p = ctx.getSharedPreferences("xike_launcher", Context.MODE_PRIVATE)
+
+    var pinned: List<String>
+        get() = (p.getString("pinned", "") ?: "").split('\n').filter { it.isNotBlank() }
+        set(v) { p.edit().putString("pinned", v.joinToString("\n")).apply() }
+    var hidden: Set<String>
+        get() = p.getStringSet("hidden", emptySet())?.toSet() ?: emptySet()
+        set(v) { p.edit().putStringSet("hidden", v).apply() }
+    var theme: Int
+        get() = p.getInt("theme", 0)
+        set(v) { p.edit().putInt("theme", v).apply() }
+    var hologramIcons: Boolean
+        get() = p.getBoolean("holo", false)
+        set(v) { p.edit().putBoolean("holo", v).apply() }
+    var animations: Boolean
+        get() = p.getBoolean("anim", true)
+        set(v) { p.edit().putBoolean("anim", v).apply() }
+    var showWallpaper: Boolean
+        get() = p.getBoolean("wallpaper", false)
+        set(v) { p.edit().putBoolean("wallpaper", v).apply() }
+    var commanderName: String
+        get() = p.getString("name", "chỉ huy") ?: "chỉ huy"
+        set(v) { p.edit().putString("name", v.trim().ifEmpty { "chỉ huy" }).apply() }
+
+    companion object { const val MAX_DOCK = 5 }
+}
+
+// ---------------- Màn hình chính ----------------
+class LauncherActivity : Activity() {
+    private lateinit var prefs: LauncherPrefs
+    private lateinit var launcherApps: LauncherApps
+    private val main = Handler(Looper.getMainLooper())
+    private val io = Executors.newSingleThreadExecutor()
+
+    private var allApps: List<AppEntry> = emptyList()
+    private var visibleApps: List<AppEntry> = emptyList()
+
+    private lateinit var root: FrameLayout
+    private lateinit var hudBg: HudBackground
+    private lateinit var home: LinearLayout
+    private lateinit var orb: CoreOrb
+    private lateinit var console: TypewriterView
+    private lateinit var dock: LinearLayout
+    private lateinit var batteryBar: SegmentBar
+    private lateinit var batteryText: TextView
+    private lateinit var ramBar: SegmentBar
+    private lateinit var ramText: TextView
+    private lateinit var diskBar: SegmentBar
+    private lateinit var diskText: TextView
+
+    private lateinit var drawer: LinearLayout
+    private lateinit var drawerTitle: TextView
+    private lateinit var search: EditText
+    private lateinit var grid: GridView
+    private val adapter = AppAdapter()
+    private var drawerOpen = false
+    private var booted = false
+
+    private lateinit var gestures: GestureDetector
+
+    private val holoFilter by lazy {
+        val gray = ColorMatrix().apply { setSaturation(0f) }
+        val r = Color.red(Hud.accent) / 255f; val g = Color.green(Hud.accent) / 255f; val b = Color.blue(Hud.accent) / 255f
+        val tint = ColorMatrix(floatArrayOf(
+            r, 0f, 0f, 0f, 0f,
+            0f, g, 0f, 0f, 0f,
+            0f, 0f, b, 0f, 0f,
+            0f, 0f, 0f, 0.95f, 0f
+        ))
+        gray.postConcat(tint)
+        ColorMatrixColorFilter(gray)
+    }
+
+    // ---------- Vòng đời ----------
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        prefs = LauncherPrefs(this)
+        launcherApps = getSystemService(LauncherApps::class.java)!!
+        val th = Hud.THEMES.getOrElse(prefs.theme) { Hud.THEMES[0] }
+        Hud.accent = th.second; Hud.accent2 = th.third
+
+        setupWindow()
+        buildUi()
+        launcherApps.registerCallback(appsCallback, main)
+        reloadApps()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        setAnimating(prefs.animations)
+        registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        updateStats()
+        main.postDelayed(statsRun, 5000)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        setAnimating(false)
+        runCatching { unregisterReceiver(batteryReceiver) }
+        main.removeCallbacks(statsRun)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        runCatching { launcherApps.unregisterCallback(appsCallback) }
+        io.shutdownNow()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // Bấm nút Home khi đang ở launcher: đóng kho ứng dụng
+        if (drawerOpen) closeDrawer()
+    }
+
+    @Deprecated("Deprecated in Java")
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (drawerOpen) closeDrawer()
+        // Ở màn hình chính thì nút Back không làm gì (launcher không được thoát)
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        gestures.onTouchEvent(ev)
+        return super.dispatchTouchEvent(ev)
+    }
+
+    private fun setAnimating(on: Boolean) {
+        hudBg.animating = on && prefs.animations
+        orb.animating = on && prefs.animations
+        if (!on) { hudBg.invalidate(); orb.invalidate() }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun setupWindow() {
+        window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
+        window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+            or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
+    }
+
+    // ---------- Dựng giao diện ----------
+    @SuppressLint("ClickableViewAccessibility")
+    private fun buildUi() {
+        root = FrameLayout(this)
+        hudBg = HudBackground(this).apply { bgAlpha = if (prefs.showWallpaper) 150 else 255 }
+        root.addView(hudBg, FrameLayout.LayoutParams(-1, -1))
+
+        home = buildHome()
+        root.addView(home, FrameLayout.LayoutParams(-1, -1))
+
+        drawer = buildDrawer()
+        drawer.visibility = View.GONE
+        root.addView(drawer, FrameLayout.LayoutParams(-1, -1))
+
+        @Suppress("DEPRECATION")
+        root.setOnApplyWindowInsetsListener { _, insets ->
+            val pad = dpi(14f)
+            home.setPadding(pad + insets.systemWindowInsetLeft, insets.systemWindowInsetTop + dpi(8f),
+                pad + insets.systemWindowInsetRight, insets.systemWindowInsetBottom + dpi(6f))
+            drawer.setPadding(pad + insets.systemWindowInsetLeft, insets.systemWindowInsetTop + dpi(10f),
+                pad + insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+            insets
+        }
+        setContentView(root)
+
+        gestures = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
+                val start = e1 ?: return false
+                val dy = e2.y - start.y
+                if (abs(dy) < dp(80f) || abs(vy) < abs(vx)) return false
+                if (!drawerOpen && dy < 0) { openDrawer(focusSearch = false); return true }
+                if (!drawerOpen && dy > 0) { expandNotifications(); return true }
+                if (drawerOpen && dy > 0 && !grid.canScrollVertically(-1)) { closeDrawer(); return true }
+                return false
+            }
+        })
+    }
+
+    private fun label(text: String, size: Float, color: Int = Hud.accent, bold: Boolean = false, glow: Boolean = true) =
+        TextView(this).apply { this.text = text; hudStyle(size, color, bold, glow) }
+
+    private fun buildHome(): LinearLayout {
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            // Nhấn giữ vùng trống: mở bảng cấu hình
+            isLongClickable = true
+            setOnLongClickListener { showSettings(); true }
+        }
+
+        // Thanh trạng thái trên cùng
+        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        top.addView(label("XI KE // OS v1.0", 11f, Hud.TEXT_DIM, glow = false), LinearLayout.LayoutParams(0, -2, 1f))
+        val online = label("● TRỰC TUYẾN", 11f, Hud.accent)
+        online.animate().alpha(0.35f).setDuration(900).withEndAction(object : Runnable {
+            override fun run() { online.animate().alpha(if (online.alpha < 0.5f) 1f else 0.35f).setDuration(900).withEndAction(this) }
+        })
+        top.addView(online)
+        col.addView(top)
+
+        // Đồng hồ
+        val clock = TextClock(this).apply {
+            format24Hour = "HH:mm"; format12Hour = "hh:mm"
+            hudStyle(64f, Color.WHITE, bold = true)
+            setShadowLayer(dp(18f), 0f, 0f, Hud.accent)
+            gravity = Gravity.CENTER_HORIZONTAL
+            letterSpacing = 0.06f
+            setOnClickListener { openPackageFor(Intent("android.intent.action.SHOW_ALARMS")) }
+        }
+        col.addView(clock, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dpi(10f) })
+        val date = TextClock(this).apply {
+            format24Hour = "EEEE  •  dd.MM.yyyy"; format12Hour = format24Hour
+            hudStyle(13f, Hud.accent)
+            isAllCaps = true
+            gravity = Gravity.CENTER_HORIZONTAL
+            letterSpacing = 0.15f
+        }
+        col.addView(date)
+
+        // Lõi AI
+        orb = CoreOrb(this).apply {
+            setOnClickListener { openDrawer(focusSearch = true) }
+            setOnLongClickListener { showSettings(); true }
+            contentDescription = "Lõi XI KE – chạm để ra lệnh"
+        }
+        col.addView(orb, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dpi(6f); bottomMargin = dpi(6f) })
+
+        // Dòng hội thoại của AI
+        console = TypewriterView(this).apply {
+            hudStyle(12.5f, Hud.accent, glow = true)
+            setMaxVisibleLines(3)
+            minLines = 3
+            setLineSpacing(0f, 1.15f)
+            setOnClickListener { openDrawer(focusSearch = true) }
+        }
+        col.addView(console, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dpi(10f) })
+
+        // Bảng chỉ số hệ thống
+        val stats = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = ChamferDrawable(this@LauncherActivity, cutDp = 12f)
+            setPadding(dpi(14f), dpi(10f), dpi(14f), dpi(10f))
+        }
+        fun statRow(name: String): Pair<SegmentBar, TextView> {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            row.addView(label(name, 10.5f, Hud.TEXT_DIM, glow = false), LinearLayout.LayoutParams(dpi(92f), -2))
+            val bar = SegmentBar(this)
+            row.addView(bar, LinearLayout.LayoutParams(0, -2, 1f))
+            val v = label("--%", 10.5f, Hud.accent).apply { gravity = Gravity.END }
+            row.addView(v, LinearLayout.LayoutParams(dpi(48f), -2))
+            stats.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dpi(3f); bottomMargin = dpi(3f) })
+            return bar to v
+        }
+        statRow("NĂNG LƯỢNG").let { batteryBar = it.first; batteryText = it.second }
+        statRow("BỘ NHỚ RAM").let { ramBar = it.first; ramText = it.second }
+        statRow("LƯU TRỮ").let { diskBar = it.first; diskText = it.second }
+        col.addView(stats, LinearLayout.LayoutParams(-1, -2))
+
+        // Dock ứng dụng ghim
+        dock = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        col.addView(dock, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dpi(12f) })
+
+        val hint = label("︿  VUỐT LÊN ĐỂ MỞ KHO ỨNG DỤNG  ︿", 10f, Hud.TEXT_DIM, glow = false).apply {
+            gravity = Gravity.CENTER; letterSpacing = 0.1f
+            setOnClickListener { openDrawer(focusSearch = false) }
+            setPadding(0, dpi(8f), 0, dpi(6f))
+        }
+        col.addView(hint, LinearLayout.LayoutParams(-1, -2))
+        return col
+    }
+
+    private fun buildDrawer(): LinearLayout {
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Hud.withAlpha(Hud.BG, 236))
+            isClickable = true // chặn chạm xuyên xuống màn hình chính
+        }
+        drawerTitle = label("// KHO ỨNG DỤNG", 12f, Hud.TEXT_DIM, glow = false).apply { letterSpacing = 0.12f }
+        col.addView(drawerTitle, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dpi(8f) })
+
+        // Ô lệnh
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = ChamferDrawable(this@LauncherActivity, Hud.accent, Hud.withAlpha(Hud.accent, 25), 10f)
+            setPadding(dpi(14f), dpi(4f), dpi(10f), dpi(4f))
+        }
+        bar.addView(label(">", 18f, Hud.accent, bold = true))
+        search = EditText(this).apply {
+            hudStyle(16f, Color.WHITE, glow = false)
+            hint = "nhập lệnh hoặc tên ứng dụng…"
+            setHintTextColor(Hud.TEXT_DIM)
+            background = null
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions = EditorInfo.IME_ACTION_GO
+            setPadding(dpi(10f), dpi(10f), dpi(6f), dpi(10f))
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: Editable?) { applyFilter() }
+            })
+            setOnEditorActionListener { _, actionId, ev ->
+                if (actionId == EditorInfo.IME_ACTION_GO || ev?.keyCode == KeyEvent.KEYCODE_ENTER) { runCommand(text.toString()); true } else false
+            }
+        }
+        bar.addView(search, LinearLayout.LayoutParams(0, -2, 1f))
+        val clear = label("✕", 16f, Hud.TEXT_DIM, glow = false).apply {
+            setPadding(dpi(8f), dpi(8f), dpi(8f), dpi(8f))
+            setOnClickListener { if (search.text.isEmpty()) closeDrawer() else search.setText("") }
+        }
+        bar.addView(clear)
+        col.addView(bar, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dpi(12f) })
+
+        grid = GridView(this).apply {
+            numColumns = 4
+            verticalSpacing = dpi(12f)
+            horizontalSpacing = dpi(8f)
+            stretchMode = GridView.STRETCH_COLUMN_WIDTH
+            selector = ChamferDrawable(this@LauncherActivity, Color.TRANSPARENT, Color.TRANSPARENT)
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            clipToPadding = false
+            setPadding(0, 0, 0, dpi(16f))
+            adapter = this@LauncherActivity.adapter
+            setOnItemClickListener { _, v, pos, _ -> launch(visibleApps[pos], v) }
+            setOnItemLongClickListener { _, _, pos, _ -> showAppMenu(visibleApps[pos]); true }
+        }
+        col.addView(grid, LinearLayout.LayoutParams(-1, 0, 1f))
+        return col
+    }
+
+    // ---------- Kho ứng dụng ----------
+    private fun openDrawer(focusSearch: Boolean) {
+        if (drawerOpen) return
+        drawerOpen = true
+        orb.active = true; orb.invalidate()
+        drawer.visibility = View.VISIBLE
+        drawer.alpha = 0f
+        drawer.translationY = dp(60f)
+        drawer.animate().alpha(1f).translationY(0f).setDuration(220).start()
+        home.animate().alpha(0f).scaleX(0.94f).scaleY(0.94f).setDuration(220).start()
+        if (focusSearch) {
+            search.requestFocus()
+            main.postDelayed({
+                getSystemService(InputMethodManager::class.java)!!.showSoftInput(search, InputMethodManager.SHOW_IMPLICIT)
+            }, 120)
+        }
+    }
+
+    private fun closeDrawer() {
+        if (!drawerOpen) return
+        drawerOpen = false
+        orb.active = false; orb.invalidate()
+        getSystemService(InputMethodManager::class.java)!!.hideSoftInputFromWindow(search.windowToken, 0)
+        search.clearFocus()
+        drawer.animate().alpha(0f).translationY(dp(60f)).setDuration(180).withEndAction {
+            drawer.visibility = View.GONE
+            if (search.text.isNotEmpty()) search.setText("")
+            grid.setSelection(0)
+        }.start()
+        home.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(220).start()
+    }
+
+    private fun applyFilter() {
+        val q = AppEntry.fold(search.text.toString().trim()).removePrefix("mo ").trim()
+        val hidden = prefs.hidden
+        val base = allApps.filter { it.key !in hidden }
+        visibleApps = if (q.isEmpty()) base else {
+            // Ưu tiên tên bắt đầu bằng từ khoá, sau đó tên có chứa từ khoá, rồi chữ cái đầu mỗi từ
+            val starts = base.filter { it.search.startsWith(q) }
+            val words = base.filter { it !in starts && it.search.split(' ').any { w -> w.startsWith(q) } }
+            val contains = base.filter { it !in starts && it !in words && it.search.contains(q) }
+            val initials = base.filter {
+                it !in starts && it !in words && it !in contains &&
+                    it.search.split(' ').filter { w -> w.isNotEmpty() }.joinToString("") { w -> w.take(1) }.startsWith(q)
+            }
+            starts + words + contains + initials
+        }
+        drawerTitle.text = if (q.isEmpty()) "// KHO ỨNG DỤNG [${base.size}]"
+        else "// KẾT QUẢ QUÉT: ${visibleApps.size}" + if (visibleApps.isEmpty()) "  •  ENTER = TÌM TRÊN WEB" else "  •  ENTER = MỞ"
+        adapter.notifyDataSetChanged()
+    }
+
+    /** Xử lý Enter trong ô lệnh. */
+    private fun runCommand(raw: String) {
+        val text = raw.trim()
+        if (text.isEmpty()) return
+        val q = AppEntry.fold(text)
+        when {
+            q == "cai dat" || q == "settings" || q == "cau hinh xike" -> { closeDrawer(); showSettings() }
+            q == "an" || q == "ung dung an" -> { closeDrawer(); showHiddenApps() }
+            visibleApps.isNotEmpty() -> launch(visibleApps[0], null)
+            else -> {
+                val web = Intent(Intent.ACTION_WEB_SEARCH).putExtra("query", text)
+                val fallback = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(text)))
+                try { startActivity(web) } catch (_: Exception) { runCatching { startActivity(fallback) } }
+                console.append("Đang tìm trên mạng: \"$text\"")
+                closeDrawer()
+            }
+        }
+    }
+
+    private inner class AppAdapter : BaseAdapter() {
+        override fun getCount() = visibleApps.size
+        override fun getItem(position: Int) = visibleApps[position]
+        override fun getItemId(position: Int) = position.toLong()
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val tile = (convertView as? AppTile) ?: AppTile(this@LauncherActivity)
+            tile.bind(visibleApps[position], prefs.hologramIcons)
+            return tile
+        }
+    }
+
+    /** Ô ứng dụng: biểu tượng trong khung vát góc + tên kiểu terminal. */
+    private inner class AppTile(ctx: Context, small: Boolean = false) : LinearLayout(ctx) {
+        val icon = ImageView(ctx)
+        val name = TextView(ctx).hudStyle(if (small) 9f else 10f, Color.WHITE, glow = false)
+
+        init {
+            orientation = VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            val frame = FrameLayout(ctx).apply {
+                background = ChamferDrawable(ctx, cutDp = 8f)
+                val p = dpi(if (small) 8f else 9f)
+                setPadding(p, p, p, p)
+                isDuplicateParentStateEnabled = true
+            }
+            val s = dpi(if (small) 38f else 42f)
+            frame.addView(icon, FrameLayout.LayoutParams(s, s))
+            addView(frame)
+            name.apply {
+                maxLines = 1; isSingleLine = true
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                gravity = Gravity.CENTER
+                setPadding(0, dpi(5f), 0, 0)
+            }
+            addView(name, LayoutParams(-1, -2))
+        }
+
+        fun bind(app: AppEntry, holo: Boolean) {
+            name.text = app.label
+            icon.setImageDrawable(app.icon)
+            icon.colorFilter = if (holo) holoFilter else null
+            contentDescription = app.label
+        }
+    }
+
+    // ---------- Dock ----------
+    private fun renderDock() {
+        dock.removeAllViews()
+        val byKey = allApps.associateBy { it.key }
+        val apps = prefs.pinned.mapNotNull { byKey[it] }.take(LauncherPrefs.MAX_DOCK)
+        if (apps.isEmpty()) {
+            dock.addView(label("[ DOCK TRỐNG — NHẤN GIỮ ỨNG DỤNG TRONG KHO ĐỂ GHIM ]", 9.5f, Hud.TEXT_DIM, glow = false).apply {
+                gravity = Gravity.CENTER; setPadding(0, dpi(10f), 0, dpi(10f))
+                setOnClickListener { openDrawer(focusSearch = false) }
+            }, LinearLayout.LayoutParams(-1, -2))
+            return
+        }
+        for (app in apps) {
+            val tile = AppTile(this, small = true)
+            tile.bind(app, prefs.hologramIcons)
+            tile.isClickable = true
+            tile.setOnClickListener { launch(app, it) }
+            tile.setOnLongClickListener { showAppMenu(app); true }
+            dock.addView(tile, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dpi(3f); rightMargin = dpi(3f) })
+        }
+    }
+
+    // ---------- Nạp danh sách ứng dụng ----------
+    private val appsCallback = object : LauncherApps.Callback() {
+        override fun onPackageRemoved(packageName: String, user: UserHandle) = reloadApps()
+        override fun onPackageAdded(packageName: String, user: UserHandle) = reloadApps()
+        override fun onPackageChanged(packageName: String, user: UserHandle) = reloadApps()
+        override fun onPackagesAvailable(packageNames: Array<out String>, user: UserHandle, replacing: Boolean) = reloadApps()
+        override fun onPackagesUnavailable(packageNames: Array<out String>, user: UserHandle, replacing: Boolean) = reloadApps()
+    }
+
+    private fun reloadApps() {
+        io.execute {
+            val um = getSystemService(UserManager::class.java)!!
+            val density = resources.displayMetrics.densityDpi
+            val list = um.userProfiles.flatMap { user ->
+                val serial = um.getSerialNumberForUser(user)
+                runCatching { launcherApps.getActivityList(null, user) }.getOrDefault(emptyList())
+                    .filter { it.componentName.packageName != packageName }
+                    .map { AppEntry(it, it.componentName.flattenToShortString() + "#" + serial) }
+            }.sortedBy { it.search }
+            // Hiện danh sách ngay, biểu tượng nạp dần
+            main.post { onAppsLoaded(list) }
+            for (app in list) {
+                app.icon = runCatching { app.info.getBadgedIcon(density) }.getOrNull()
+            }
+            main.post { adapter.notifyDataSetChanged(); renderDock() }
+        }
+    }
+
+    private fun onAppsLoaded(list: List<AppEntry>) {
+        val old = allApps
+        // Giữ lại biểu tượng đã nạp để khỏi nhấp nháy
+        val oldIcons = old.associate { it.key to it.icon }
+        list.forEach { if (it.icon == null) it.icon = oldIcons[it.key] }
+        allApps = list
+        // Dọn các ứng dụng đã gỡ khỏi dock
+        val keys = list.map { it.key }.toSet()
+        val pinned = prefs.pinned
+        if (pinned.any { it !in keys } && list.isNotEmpty()) prefs.pinned = pinned.filter { it in keys }
+        applyFilter()
+        renderDock()
+        if (!booted) { booted = true; bootSequence(list.size) }
+    }
+
+    private fun bootSequence(appCount: Int) {
+        val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        val name = prefs.commanderName
+        val greet = when (h) {
+            in 5..10 -> "Chào buổi sáng, $name."
+            in 11..13 -> "Chào buổi trưa, $name."
+            in 14..17 -> "Chào buổi chiều, $name."
+            in 18..21 -> "Chào buổi tối, $name."
+            else -> "Đã khuya rồi, $name. Nhớ nghỉ ngơi."
+        }
+        console.play(
+            "Khởi động lõi XI KE... OK",
+            "Đồng bộ $appCount ứng dụng... OK",
+            "$greet Chạm lõi để ra lệnh."
+        )
+    }
+
+    // ---------- Mở ứng dụng ----------
+    private fun launch(app: AppEntry, from: View?) {
+        val bounds = from?.let { v -> IntArray(2).also { v.getLocationOnScreen(it) }.let { Rect(it[0], it[1], it[0] + v.width, it[1] + v.height) } }
+        val opts = from?.let { android.app.ActivityOptions.makeScaleUpAnimation(it, 0, 0, it.width, it.height).toBundle() }
+        try {
+            launcherApps.startMainActivity(app.component, app.user, bounds, opts)
+            console.append("Đã mở ${app.label}.")
+        } catch (e: Exception) {
+            Toast.makeText(this, "Không mở được ${app.label}", Toast.LENGTH_SHORT).show()
+        }
+        if (drawerOpen) main.postDelayed({ closeDrawer() }, 350)
+    }
+
+    private fun openPackageFor(intent: Intent) {
+        runCatching { startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
+    @SuppressLint("WrongConstant")
+    private fun expandNotifications() {
+        // Vuốt xuống ở màn hình chính: kéo thanh thông báo (cần quyền EXPAND_STATUS_BAR)
+        runCatching {
+            val sb = getSystemService("statusbar")
+            Class.forName("android.app.StatusBarManager").getMethod("expandNotificationsPanel").invoke(sb)
+        }
+    }
+
+    // ---------- Menu ứng dụng ----------
+    private fun dialog() = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+
+    private fun showAppMenu(app: AppEntry) {
+        val pinned = prefs.pinned
+        val isPinned = app.key in pinned
+        val items = mutableListOf<Pair<String, () -> Unit>>()
+        items += "▶  Mở" to { launch(app, null) }
+        if (isPinned) items += "◇  Bỏ ghim khỏi dock" to { prefs.pinned = pinned - app.key; renderDock() }
+        else items += "◆  Ghim vào dock" to {
+            if (pinned.size >= LauncherPrefs.MAX_DOCK) Toast.makeText(this, "Dock tối đa ${LauncherPrefs.MAX_DOCK} ứng dụng", Toast.LENGTH_SHORT).show()
+            else { prefs.pinned = pinned + app.key; renderDock(); console.append("Đã ghim ${app.label} vào dock.") }
+        }
+        if (isPinned && pinned.indexOf(app.key) > 0) items += "◀  Dời sang trái trong dock" to {
+            val l = pinned.toMutableList(); val i = l.indexOf(app.key)
+            l.removeAt(i); l.add(i - 1, app.key); prefs.pinned = l; renderDock()
+        }
+        items += "⊘  Ẩn khỏi kho ứng dụng" to {
+            prefs.hidden = prefs.hidden + app.key
+            prefs.pinned = prefs.pinned - app.key
+            applyFilter(); renderDock()
+            console.append("Đã ẩn ${app.label}. Gõ \"an\" để xem lại.")
+        }
+        items += "ⓘ  Thông tin ứng dụng" to {
+            runCatching { launcherApps.startAppDetailsActivity(app.component, app.user, null, null) }
+        }
+        items += "✕  Gỡ cài đặt" to {
+            runCatching {
+                @Suppress("DEPRECATION")
+                startActivity(Intent(Intent.ACTION_UNINSTALL_PACKAGE, Uri.parse("package:" + app.component.packageName))
+                    .putExtra(Intent.EXTRA_USER, app.user))
+            }
+        }
+        dialog().setTitle(app.label)
+            .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
+            .show()
+    }
+
+    // ---------- Bảng cấu hình ----------
+    private fun showSettings() {
+        fun onOff(b: Boolean) = if (b) "BẬT" else "TẮT"
+        val themeName = Hud.THEMES.getOrElse(prefs.theme) { Hud.THEMES[0] }.first
+        val items = listOf<Pair<String, () -> Unit>>(
+            "Đặt XI KE làm màn hình chính mặc định" to {
+                runCatching { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) }
+                    .onFailure { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } }
+            },
+            "Màu giao diện: $themeName" to { pickTheme() },
+            "Biểu tượng hologram: ${onOff(prefs.hologramIcons)}" to {
+                prefs.hologramIcons = !prefs.hologramIcons; adapter.notifyDataSetChanged(); renderDock()
+            },
+            "Hiệu ứng chuyển động: ${onOff(prefs.animations)}" to {
+                prefs.animations = !prefs.animations; setAnimating(true)
+            },
+            "Nhìn xuyên hình nền điện thoại: ${onOff(prefs.showWallpaper)}" to {
+                prefs.showWallpaper = !prefs.showWallpaper
+                hudBg.bgAlpha = if (prefs.showWallpaper) 150 else 255
+            },
+            "Đổi hình nền điện thoại" to {
+                runCatching { startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "Chọn hình nền")) }
+            },
+            "Tên gọi của bạn: ${prefs.commanderName}" to { askName() },
+            "Ứng dụng đã ẩn (${prefs.hidden.size})" to { showHiddenApps() },
+            "Cài đặt Android" to { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } }
+        )
+        dialog().setTitle("⚙  CẤU HÌNH XI KE")
+            .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
+            .setNegativeButton("Đóng", null)
+            .show()
+    }
+
+    private fun pickTheme() {
+        dialog().setTitle("Màu giao diện")
+            .setSingleChoiceItems(Hud.THEMES.map { it.first }.toTypedArray(), prefs.theme) { d, i ->
+                d.dismiss()
+                if (i != prefs.theme) { prefs.theme = i; recreate() }
+            }
+            .show()
+    }
+
+    private fun askName() {
+        val input = EditText(this).apply {
+            setText(prefs.commanderName); setSelection(text.length)
+            isSingleLine = true
+        }
+        val wrap = FrameLayout(this).apply { setPadding(dpi(20f), dpi(8f), dpi(20f), 0); addView(input) }
+        dialog().setTitle("XI KE nên gọi bạn là gì?")
+            .setView(wrap)
+            .setPositiveButton("Lưu") { _, _ ->
+                prefs.commanderName = input.text.toString()
+                console.append("Đã ghi nhớ. Xin chào, ${prefs.commanderName}.")
+            }
+            .setNegativeButton("Huỷ", null)
+            .show()
+    }
+
+    private fun showHiddenApps() {
+        val hidden = prefs.hidden
+        val apps = allApps.filter { it.key in hidden }
+        if (apps.isEmpty()) { Toast.makeText(this, "Không có ứng dụng nào bị ẩn", Toast.LENGTH_SHORT).show(); return }
+        val checked = BooleanArray(apps.size) { true }
+        dialog().setTitle("Bỏ chọn để hiện lại")
+            .setMultiChoiceItems(apps.map { it.label }.toTypedArray(), checked) { _, i, v -> checked[i] = v }
+            .setPositiveButton("Lưu") { _, _ ->
+                val unhide = apps.filterIndexed { i, _ -> !checked[i] }.map { it.key }.toSet()
+                prefs.hidden = hidden - unhide
+                applyFilter()
+            }
+            .setNegativeButton("Huỷ", null)
+            .show()
+    }
+
+    // ---------- Chỉ số hệ thống ----------
+    private val batteryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            val level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+            val scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+            if (level < 0) return
+            val pct = level * 100 / maxOf(scale, 1)
+            val status = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+            val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+            batteryBar.color = when {
+                charging -> Hud.accent
+                pct <= 15 -> 0xFFFF3B4E.toInt()
+                pct <= 30 -> 0xFFFFB13B.toInt()
+                else -> Hud.accent
+            }
+            batteryBar.value = pct / 100f
+            batteryText.text = if (charging) "⚡$pct%" else "$pct%"
+        }
+    }
+
+    private val statsRun = object : Runnable {
+        override fun run() { updateStats(); main.postDelayed(this, 5000) }
+    }
+
+    private fun updateStats() {
+        runCatching {
+            val mi = ActivityManager.MemoryInfo()
+            getSystemService(ActivityManager::class.java)!!.getMemoryInfo(mi)
+            val used = 1f - mi.availMem.toFloat() / mi.totalMem
+            ramBar.value = used; ramText.text = "${(used * 100).toInt()}%"
+        }
+        runCatching {
+            val st = StatFs(Environment.getDataDirectory().path)
+            val used = 1f - st.availableBytes.toFloat() / st.totalBytes
+            diskBar.value = used; diskText.text = "${(used * 100).toInt()}%"
+        }
+    }
+}
