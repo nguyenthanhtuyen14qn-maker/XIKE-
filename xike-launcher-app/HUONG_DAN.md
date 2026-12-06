@@ -52,9 +52,6 @@ Muốn đổi cả giao diện Cài đặt/thanh thông báo thành HUD như lau
 ## Thư mục trên dock
 Nhấn giữ một ứng dụng → **▦ Thêm vào thư mục…** → chọn thư mục có sẵn hoặc **＋ Thư mục mới…**. Thư mục hiện trên dock (tính vào 5 ô), biểu tượng là 4 ứng dụng nhỏ bên trong. Chạm để mở; nhấn giữ để đổi tên, dời chỗ hoặc xoá thư mục (ứng dụng vẫn còn trong kho).
 
-## Chấm thông báo
-Cấu hình → **Chấm thông báo trên biểu tượng** → bật **XI KE Launcher** trong danh sách *Truy cập thông báo*. Ứng dụng có thông báo chưa đọc sẽ có chấm sáng kèm số ở góc biểu tượng (thư mục cộng dồn).
-
 ## Tiết kiệm pin
 Khi máy bật *Tiết kiệm pin*, XI KE tự ẩn cá voi, vẽ thưa hơn và dừng hiệu ứng quanh biểu tượng; tắt tiết kiệm pin là chạy lại đầy đủ. Có thể tắt tính năng này trong Cấu hình.
 

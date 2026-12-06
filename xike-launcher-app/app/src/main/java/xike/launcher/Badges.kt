@@ -1,60 +1,14 @@
 // =====================================================================
-// XI KE LAUNCHER - CHẤM THÔNG BÁO + BIỂU TƯỢNG THƯ MỤC
-// XikeNotificationListener đếm thông báo chưa đọc theo từng ứng dụng
-// (cần bật quyền "Truy cập thông báo" cho XI KE Launcher).
+// XI KE LAUNCHER - BIỂU TƯỢNG THƯ MỤC
+// (Chấm thông báo đã bỏ: quyền đọc thông báo khiến Google Play Protect chặn cài đặt.)
 // FolderIcon vẽ 4 biểu tượng nhỏ của các ứng dụng trong thư mục.
 // =====================================================================
 package xike.launcher
 
-import android.app.Notification
-import android.content.ComponentName
-import android.content.Context
 import android.graphics.Canvas
 import android.graphics.ColorFilter
 import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
-import android.os.Handler
-import android.os.Looper
-import android.provider.Settings
-import android.service.notification.NotificationListenerService
-import android.service.notification.StatusBarNotification
-
-class XikeNotificationListener : NotificationListenerService() {
-    companion object {
-        /** Số thông báo chưa đọc theo tên gói ứng dụng. */
-        @Volatile var counts: Map<String, Int> = emptyMap()
-            private set
-        /** Launcher đăng ký để vẽ lại chấm khi có thay đổi (gọi trên luồng chính). */
-        var onChange: (() -> Unit)? = null
-        private val main = Handler(Looper.getMainLooper())
-
-        fun count(pkg: String) = counts[pkg] ?: 0
-
-        fun isEnabled(ctx: Context): Boolean {
-            val flat = Settings.Secure.getString(ctx.contentResolver, "enabled_notification_listeners") ?: return false
-            val me = ComponentName(ctx, XikeNotificationListener::class.java)
-            return flat.split(':').any { ComponentName.unflattenFromString(it) == me }
-        }
-    }
-
-    private fun rebuild() {
-        val list = runCatching { activeNotifications }.getOrNull() ?: emptyArray<StatusBarNotification>()
-        val m = HashMap<String, Int>()
-        for (sbn in list) {
-            val n = sbn.notification
-            if (sbn.isOngoing || n.flags and Notification.FLAG_GROUP_SUMMARY != 0) continue
-            if (sbn.packageName == packageName) continue
-            m[sbn.packageName] = (m[sbn.packageName] ?: 0) + 1
-        }
-        counts = m
-        main.post { onChange?.invoke() }
-    }
-
-    override fun onListenerConnected() = rebuild()
-    override fun onListenerDisconnected() { counts = emptyMap(); main.post { onChange?.invoke() } }
-    override fun onNotificationPosted(sbn: StatusBarNotification?) = rebuild()
-    override fun onNotificationRemoved(sbn: StatusBarNotification?) = rebuild()
-}
 
 /** Biểu tượng thư mục: lưới 2×2 các biểu tượng ứng dụng bên trong. */
 class FolderIcon(private val icons: List<Drawable?>) : Drawable() {

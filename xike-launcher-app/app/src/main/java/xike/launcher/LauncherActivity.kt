@@ -262,8 +262,6 @@ class LauncherActivity : Activity() {
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         registerReceiver(powerReceiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
         applyPowerMode()
-        XikeNotificationListener.onChange = { refreshBadges() }
-        refreshBadges()
         updateStats()
         main.postDelayed(statsRun, 5000)
         autoCheckUpdate()
@@ -274,7 +272,6 @@ class LauncherActivity : Activity() {
         setAnimating(false)
         runCatching { unregisterReceiver(batteryReceiver) }
         runCatching { unregisterReceiver(powerReceiver) }
-        XikeNotificationListener.onChange = null
         main.removeCallbacks(statsRun)
     }
 
@@ -644,7 +641,6 @@ class LauncherActivity : Activity() {
             icon.icon = app.icon
             icon.iconFilter = if (holo) holoFilter else null
             icon.animating = prefs.animations && !lowPower
-            icon.badge = XikeNotificationListener.count(app.component.packageName)
             contentDescription = app.label
         }
 
@@ -653,7 +649,6 @@ class LauncherActivity : Activity() {
             icon.icon = FolderIcon(apps.map { it.icon })
             icon.iconFilter = if (holo) holoFilter else null
             icon.animating = prefs.animations && !lowPower
-            icon.badge = apps.sumOf { XikeNotificationListener.count(it.component.packageName) }
             contentDescription = "Thư mục $name"
         }
     }
@@ -792,11 +787,6 @@ class LauncherActivity : Activity() {
                 if (v.isNotEmpty()) onOk(v.take(24))
             }
             .setNegativeButton("Huỷ", null).show()
-    }
-
-    private fun refreshBadges() {
-        if (!::dock.isInitialized) return
-        adapter.notifyDataSetChanged(); renderDock()
     }
 
     // ---------- Nạp danh sách ứng dụng ----------
@@ -953,10 +943,6 @@ class LauncherActivity : Activity() {
             },
             "Tự tiết kiệm pin khi máy bật chế độ tiết kiệm: ${onOff(prefs.autoBattery)}" to {
                 prefs.autoBattery = !prefs.autoBattery; applyPowerMode()
-            },
-            "Chấm thông báo trên biểu tượng: ${if (XikeNotificationListener.isEnabled(this)) "ĐÃ BẬT" else "CHƯA CẤP QUYỀN"}" to {
-                Toast.makeText(this, "Bật/tắt XI KE Launcher trong danh sách này", Toast.LENGTH_LONG).show()
-                runCatching { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
             },
             "Cá voi ánh sao: ${onOff(prefs.whale)}" to {
                 prefs.whale = !prefs.whale
