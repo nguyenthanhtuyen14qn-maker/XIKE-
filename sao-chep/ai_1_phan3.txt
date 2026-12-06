@@ -2441,6 +2441,43 @@ function aiPowText(mac, sig, i, bars) {
   return &#x27;Sức mạnh xu hướng theo cột MACD (nến đóng &#x27; + fmtTs(bars[i].t, &#x27;dhm&#x27;) + &#x27;): &#x27; + powText(w) +
     &#x27;. Cột Hist hiện tại cao hơn &#x27; + w.pct + &#x27;% số cột trong &#x27; + MACD_PCT_N + &#x27; nến gần nhất (từ 70% là mạnh, dưới 40% là yếu); MACD ở &#x27; + (w.dir &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; đường tín hiệu &#x27; + w.age + &#x27; nến.&#x27;;
 }
+// Bảng tín hiệu các chỉ báo (giống bảng Chỉ báo XIKE trong app) viết thành chữ cho AI: Kết quả, từng chỉ báo,
+// lý do đứng ngoài, lưu ý, khung lớn, gợi ý SL/TP, Gann Fan, chấm điểm. AI trong app và AI trên VPS đều nhận phần này.
+function aiTableText() {
+  let rd = null;
+  try { rd = xikeReadout(); } catch (err) { rd = null; }
+  const v = rd &amp;&amp; rd.verdict;
+  if (!v) return &#x27;BẢNG TÍN HIỆU CÁC CHỈ BÁO: chưa tính được (thiếu nến).&#x27;;
+  const word = (f, strong) =&gt; (f === &#x27;BUY&#x27; ? &#x27;MUA&#x27; : f === &#x27;SELL&#x27; ? &#x27;BÁN&#x27; : &#x27;ĐỨNG NGOÀI&#x27;) + ((f === &#x27;BUY&#x27; || f === &#x27;SELL&#x27;) &amp;&amp; strong ? &#x27; MẠNH&#x27; : &#x27;&#x27;);
+  const side = x =&gt; (x.tag ? x.tag.text : x.v &gt; 0 ? &#x27;Mua&#x27; : x.v &lt; 0 ? &#x27;Bán&#x27; : &#x27;trung lập&#x27;);
+  const g = v.final === &#x27;BUY&#x27; ? 1 : v.final === &#x27;SELL&#x27; ? -1 : 0;
+  const out = [&#x27;BẢNG TÍN HIỆU CÁC CHỈ BÁO (app đã tính theo quy tắc của tôi, trên nến đóng lúc &#x27; + v.at + &#x27;, khung &#x27; + v.tf + &#x27;):&#x27;];
+  out.push(&#x27;- KẾT QUẢ XIKE: &#x27; + word(v.final, v.strong) + (g ? &#x27;&#x27; : &#x27; (MACD đang nghiêng &#x27; + (v.trend &gt; 0 ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + &#x27;)&#x27;));
+  for (const x of v.votes) {
+    out.push(&#x27;- &#x27; + x.name + &#x27;: &#x27; + side(x) + &#x27; · &#x27; + x.why + (x.pct !== null &amp;&amp; x.cnt ? &#x27; · chấm điểm &#x27; + x.pct + &#x27;% đúng / &#x27; + x.cnt + &#x27; tín hiệu&#x27; : &#x27;&#x27;));
+  }
+  if (v.stand.length) out.push(&#x27;- Vì sao đứng ngoài: &#x27; + v.stand.join(&#x27; &#x27;));
+  if (v.notes.length) out.push(&#x27;- Lưu ý của bảng: &#x27; + v.notes.join(&#x27; &#x27;));
+  const htf = v.htf || [];
+  if (htf.length) {
+    out.push(&#x27;- Khung lớn (Kết quả MACD + Stoch RSI): &#x27; + htf.map(h =&gt; h.tf + &#x27; &#x27; + (h.d === null ? &#x27;chưa đủ nến&#x27; :
+      word(h.d &gt; 0 ? &#x27;BUY&#x27; : h.d &lt; 0 ? &#x27;SELL&#x27; : &#x27;WAIT&#x27;, h.strong) + (g &amp;&amp; h.d ? (h.d === g ? &#x27; (thuận)&#x27; : &#x27; (ngược)&#x27;) : &#x27;&#x27;))).join(&#x27; · &#x27;));
+  }
+  if (v.plan) {
+    out.push(&#x27;- Gợi ý của bảng: &#x27; + (v.plan.bias === &#x27;BUY&#x27; ? &#x27;BUY&#x27; : &#x27;SELL&#x27;) + &#x27; vào &#x27; + v.plan.entry + &#x27; · SL &#x27; + v.plan.sl + &#x27; · TP &#x27; + v.plan.tp +
+      &#x27; (R:R 1:&#x27; + v.plan.rr + &#x27;, SL theo &#x27; + v.plan.src + &#x27;)&#x27; + (g ? &#x27;&#x27; : &#x27;: chỉ để tham khảo, Kết quả đang ĐỨNG NGOÀI&#x27;));
+  }
+  if (rd.gann &amp;&amp; rd.gann.info) {
+    out.push(&#x27;- Gann Fan tự động: &#x27; + rd.gann.info + (rd.gann.levels.length ? &#x27; · &#x27; + rd.gann.levels.map(lv =&gt; lv.t + &#x27; &#x27; + lv.v).join(&#x27;, &#x27;) : &#x27;&#x27;));
+  }
+  let sc = null;
+  try { sc = xikeScoreNow(); } catch (err) { sc = null; }
+  if (sc &amp;&amp; sc.rows.length) {
+    out.push(&#x27;- Chấm điểm tín hiệu từng chỉ báo trên &#x27; + tfLabel(sc.tf) + &#x27; (đúng nếu giá đi theo tín hiệu &#x27; + sc.k + &#x27; ATR trước khi ngược &#x27; + sc.k +
+      &#x27; ATR, trong &#x27; + sc.h + &#x27; nến; 50% là ngang tung đồng xu): &#x27; + sc.rows.map(r =&gt; r.label + &#x27; &#x27; + r.text).join(&#x27;; &#x27;));
+  }
+  return out.join(&#x27;\n&#x27;);
+}
 function aiSnapshot() {
   if (!hasData) return { error: &#x27;Chưa có nến. Kết nối nguồn giá (Exness / MT5 qua VPS, OANDA hoặc Twelve Data) trong Cài đặt → Dữ liệu.&#x27; };
   const ser = series(S.tf), bars = ser.bars, N = bars.length;
@@ -2465,10 +2502,12 @@ function aiSnapshot() {
   let hi = -Infinity, lo = Infinity;
   for (let i = Math.max(0, N - 100); i &lt; N; i++) { hi = Math.max(hi, h[i]); lo = Math.min(lo, l[i]); }
   const last = bars[N - 1];
+  const tbl = aiTableText();   // tính trước khi chụp (lúc chụp tạm ẩn Gann Fan)
   const text = [
     &#x27;Mã: &#x27; + (baseName.replace(/^Live (Twelve Data|OANDA|Exness\/MT5 qua VPS) /, &#x27;&#x27;) || &#x27;XAUUSD&#x27;) + &#x27; · khung &#x27; + S.tf + &#x27; · giờ VN (UTC&#x27; + (S.tz &gt;= 0 ? &#x27;+&#x27; : &#x27;&#x27;) + S.tz + &#x27;) · nguồn: &#x27; + baseName,
     &#x27;Giá hiện tại (đóng nến cuối, nến cuối có thể chưa đóng): &#x27; + f(last.c, 2) + &#x27; lúc &#x27; + fmtTs(last.t, &#x27;dhm&#x27;),
     &#x27;Đỉnh/đáy 100 nến gần nhất: &#x27; + f(hi, 2) + &#x27; / &#x27; + f(lo, 2),
+    tbl,
     &#x27;Tín hiệu trong 60 nến gần nhất: &#x27; + (marks.length ? marks.map(m =&gt; m.t + &#x27; lúc &#x27; + fmtTs(bars[m.i].t, &#x27;dhm&#x27;)).join(&#x27;; &#x27;) : &#x27;không có&#x27;),
     aiPowText(mac, sig, N - 2, bars),
     &#x27;Stoch RSI (nến đóng &#x27; + fmtTs(bars[N - 2].t, &#x27;dhm&#x27;) + &#x27;): K &#x27; + f(sr.k[N - 2], 1) + &#x27;, &#x27; + (() =&gt; { const st = srState(sr.k, N - 1); return srText(st[N - 2], srRun(st, N - 2)); })() +
@@ -2570,7 +2609,7 @@ function xkHtfBars(id) {
   const def = TFS.find(t =&gt; t.id === id);
   if (!def) return null;
   const hit = VPS_TF_CACHE[id];
-  if (vpsLive() &amp;&amp; hit &amp;&amp; Date.now() - hit.at &lt; 30 * 60000 &amp;&amp; hit.bars.length &gt;= 100) return hit.bars;
+  if ((vpsLive() || (hit &amp;&amp; hit.feed)) &amp;&amp; hit &amp;&amp; Date.now() - hit.at &lt; 30 * 60000 &amp;&amp; hit.bars.length &gt;= 100) return hit.bars;   // feed: nến VPS đưa sẵn khi tự phân tích
   const agg = def.sec &gt;= baseSec ? series(id).bars : null;
   if (agg &amp;&amp; agg.length &gt;= 100) return agg;
   if (vpsLive() &amp;&amp; !htfLoading[id]) {
@@ -2635,7 +2674,7 @@ function xkVerdict(bars, gann) {
   add(&#x27;MACD · xu hướng chính&#x27;, m, &#x27;MACD &#x27; + (m &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; đường tín hiệu (hist &#x27; + hist.toFixed(2) + &#x27;)&#x27; +
     (pw ? &#x27; · cột MACD &#x27; + powText(pw) : &#x27;&#x27;), &#x27;macd&#x27;);
   add(&#x27;TRIX · xác nhận&#x27;, t, &#x27;TRIX &#x27; + (t &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; đường tín hiệu: &#x27; + (t === m ? &#x27;cùng chiều MACD&#x27; : &#x27;ngược chiều MACD, tín hiệu yếu hơn&#x27;) + &#x27; · không đổi Kết quả&#x27;, &#x27;trix&#x27;);
-  const k = sr.k[i], kTxt = Number.isFinite(k) ? k.toFixed(0) : &#x27;—&#x27;, stA = srState(sr.k, i + 1), sk = stA[i], srun = srRun(stA, i);
+  const k = sr.k[i], kTxt = Number.isFinite(k) ? String(Math.round(k) || 0) : &#x27;—&#x27;, stA = srState(sr.k, i + 1), sk = stA[i], srun = srRun(stA, i);
   const sd = sk &gt; 0 ? 1 : sk &lt; 0 ? -1 : 0;                           // −3 (chưa qua 50) tính như phía bán: chặn MUA
   add(&#x27;Stoch RSI · mua / bán&#x27;, sk === -3 ? 0 : sd, &#x27;K &#x27; + kTxt + &#x27;: &#x27; + srText(sk, srun) + (sk &amp;&amp; sk !== -3 ? (sd === m ? &#x27;, cùng chiều MACD&#x27; : &#x27;, ngược chiều MACD&#x27;) : &#x27;&#x27;),
     null, { text: SR_TAG[sk], cls: sk &gt; 0 ? &#x27;up&#x27; : sk === -1 || sk === -2 ? &#x27;down&#x27; : &#x27;&#x27; });

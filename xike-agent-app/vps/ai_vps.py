@@ -31,15 +31,16 @@ RULES_MAX_CHARS = 24000
 
 # Giống LIVE_PROMPT trong app (ai_1.html) để kết quả cùng dạng, app vẽ được entry/SL/TP lên ảnh
 LIVE_PROMPT = "\n".join([
-    "Phân tích XAUUSD từ ảnh biểu đồ và dữ liệu nến, chỉ báo dưới đây (số đã tính sẵn từ giá thật), theo đúng các quy tắc tôi đã dạy. Trả lời theo thứ tự:",
+    "Phân tích XAUUSD từ ảnh biểu đồ, dữ liệu nến, chỉ báo và BẢNG TÍN HIỆU CÁC CHỈ BÁO dưới đây (số đã tính sẵn từ giá thật), theo đúng các quy tắc tôi đã dạy. Trả lời theo thứ tự:",
     "1. Khung thời gian và giá hiện tại.",
-    "2. Xu hướng chính theo MACD (MACD trên đường tín hiệu là tăng, dưới là giảm). TRIX để xác nhận: cùng chiều MACD thì mạnh hơn, ngược chiều thì yếu hơn. Sức mạnh xu hướng theo cột MACD (Hist): cột hiện tại cao hơn bao nhiêu % số cột trong 200 nến gần nhất, từ 70% là mạnh, dưới 40% là yếu; cột cao dần là đang mạnh lên, thấp dần là đang yếu đi. Ghi % này. Stoch RSI K: vượt lên 80 là lực mua mạnh, từ trên 80 xuống dưới 80 là đang bán; xuống dưới 20 là lực bán mạnh, từ dưới 20 lên qua 50 là đang mua (chưa qua 50 thì chưa phải mua). Cùng chiều MACD thì theo MACD (ở vùng 80 / 20 là MUA MẠNH / BÁN MẠNH), ngược chiều MACD thì đứng ngoài. Ghi giá trị trong dữ liệu.",
-    "3. Tín hiệu theo quy tắc: đã có hay chưa, thuộc quy tắc nào, còn thiếu điều kiện gì.",
-    "4. Kế hoạch: BUY, SELL hoặc ĐỨNG NGOÀI. Nếu vào lệnh thì ghi vùng entry, SL, TP1, TP2, TP3, mỗi mức ghi khoảng cách bằng giá và pip (10 giá = 100 pip).",
-    "5. Điều kiện huỷ kế hoạch.",
-    "Viết ngắn gọn, khoảng 250 chữ. Chỉ dùng số trong dữ liệu, không đoán.",
+    "2. Bảng tín hiệu: ghi KẾT QUẢ XIKE của bảng, khung lớn thuận hay ngược, và lưu ý của bảng nếu có.",
+    "3. Xu hướng chính theo MACD (MACD trên đường tín hiệu là tăng, dưới là giảm). TRIX để xác nhận: cùng chiều MACD thì mạnh hơn, ngược chiều thì yếu hơn. Sức mạnh xu hướng theo cột MACD (Hist): cột hiện tại cao hơn bao nhiêu % số cột trong 200 nến gần nhất, từ 70% là mạnh, dưới 40% là yếu; cột cao dần là đang mạnh lên, thấp dần là đang yếu đi. Ghi % này. Stoch RSI K: vượt lên 80 là lực mua mạnh, từ trên 80 xuống dưới 80 là đang bán; xuống dưới 20 là lực bán mạnh, từ dưới 20 lên qua 50 là đang mua (chưa qua 50 thì chưa phải mua). Cùng chiều MACD thì theo MACD (ở vùng 80 / 20 là MUA MẠNH / BÁN MẠNH), ngược chiều MACD thì đứng ngoài. Ghi giá trị trong dữ liệu.",
+    "4. Tín hiệu theo quy tắc: đã có hay chưa, thuộc quy tắc nào, còn thiếu điều kiện gì.",
+    "5. Kế hoạch: BUY, SELL hoặc ĐỨNG NGOÀI, bám theo KẾT QUẢ XIKE của bảng: bảng ĐỨNG NGOÀI thì không vào lệnh và ghi cần chờ điều kiện gì; bảng MUA thì chỉ xét BUY, bảng BÁN thì chỉ xét SELL. Ngược khung lớn hoặc bảng có lưu ý thì nói rõ nên giảm lot. SL/TP tham khảo Gợi ý của bảng (Gann Fan hoặc ATR). Thấy ảnh hoặc dữ liệu khác với bảng thì nói rõ chỗ khác. Nếu vào lệnh thì ghi vùng entry, SL, TP1, TP2, TP3, mỗi mức ghi khoảng cách bằng giá và pip (10 giá = 100 pip).",
+    "6. Điều kiện huỷ kế hoạch.",
+    "Viết ngắn gọn, khoảng 300 chữ. Chỉ dùng số trong dữ liệu, không đoán.",
     "",
-    "6. Cuối câu trả lời, thêm khối số liệu để app vẽ lên biểu đồ: dòng <<<VE, một JSON hợp lệ, rồi dòng VE>>>. Không giải thích khối này. Mẫu:",
+    "7. Cuối câu trả lời, thêm khối số liệu để app vẽ lên biểu đồ: dòng <<<VE, một JSON hợp lệ, rồi dòng VE>>>. Không giải thích khối này. Mẫu:",
     "<<<VE",
     '{"bias":"SELL","now":3624.63,"resistance":[3695.19],"support":[3600,3500],"entry":3655,"sl":3700,"tp":[3600,3550,3500],"note":"Giảm mạnh dưới dải EMA"}',
     "VE>>>",
@@ -319,8 +320,20 @@ class VpsAI:
                 ps = m.positions_get() or ()
             pos = [{"ticket": p.ticket, "symbol": p.symbol, "type": "BUY" if p.type == m.POSITION_TYPE_BUY else "SELL",
                     "volume": p.volume, "price_open": p.price_open, "sl": p.sl, "tp": p.tp, "profit": p.profit} for p in ps]
-            snap = chup_bieu_do.snapshot([{"t": b[0], "o": b[1], "h": b[2], "l": b[3], "c": b[4], "v": b[5]} for b in bars],
-                                         tf, sym, pos)
+            as_dict = lambda bs: [{"t": b[0], "o": b[1], "h": b[2], "l": b[3], "c": b[4], "v": b[5]} for b in bs]
+            # Bảng tín hiệu trong trang biểu đồ cần nến khung lớn (đồng thuận nhiều khung) và lịch tin (đứng ngoài khi có tin mạnh)
+            htf = {}
+            for h in cb.HTF2.get(tf, ()):
+                hb = self._rates(sym, h, 400)
+                if len(hb) >= 100:
+                    htf[h] = as_dict(hb)
+            news = []
+            if self.alerts:
+                try:
+                    news = self.alerts.public().get("news_list") or []
+                except Exception:
+                    news = []
+            snap = chup_bieu_do.snapshot(as_dict(bars), tf, sym, pos, htf=htf, news=news)
             prompt = self._prompt(reasons, snap["text"])
             self.busy = "AI đang phân tích " + tf
             img_b64 = snap["image"].split(",", 1)[1]

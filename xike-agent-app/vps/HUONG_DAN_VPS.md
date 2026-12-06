@@ -178,9 +178,10 @@ thì VPS làm các bước dưới. Chạm EMA 34/80 và tín hiệu EMA không 
 
 Các bước:
 1. Mở trang biểu đồ XIKE bằng Chrome chạy ngầm (`xike_chart.html`), chụp ảnh và lấy số liệu chỉ báo, lệnh đang mở.
-2. Gửi cho Gemini cùng **quy tắc của bạn** (tab 📚 Quy tắc, bấm "📤 Gửi quy tắc" để đưa lên VPS).
-3. Báo về điện thoại qua kênh cảnh báo: hướng BUY/SELL/ĐỨNG NGOÀI, entry, SL, TP và lý do.
-4. Lưu kết quả. Mở app, kết quả hiện trong tab 💬 **Phân tích**, ảnh đã vẽ entry/SL/TP. Bấm **📋 Điền vào Đặt lệnh** để điền sẵn hướng, giá, SL, TP; bạn kiểm tra lot rồi bấm BUY/SELL hai lần để chốt.
+2. Lấy **Bảng tín hiệu các chỉ báo** giống trong app: Kết quả XIKE, từng chỉ báo, lý do đứng ngoài, lưu ý, khung lớn (VPS tải nến khung lớn từ MT5), lịch tin mạnh, gợi ý SL/TP, Gann Fan, chấm điểm. AI phải bám theo Kết quả của bảng: bảng ĐỨNG NGOÀI thì không vào lệnh.
+3. Gửi cho Gemini cùng **quy tắc của bạn** (tab 📚 Quy tắc, bấm "📤 Gửi quy tắc" để đưa lên VPS).
+4. Báo về điện thoại qua kênh cảnh báo: hướng BUY/SELL/ĐỨNG NGOÀI, entry, SL, TP và lý do.
+5. Lưu kết quả. Mở app, kết quả hiện trong tab 💬 **Phân tích**, ảnh đã vẽ entry/SL/TP. Bấm **📋 Điền vào Đặt lệnh** để điền sẵn hướng, giá, SL, TP; bạn kiểm tra lot rồi bấm BUY/SELL hai lần để chốt.
 
 Cài đặt trong app: ⚙️ Cài đặt → 🔔 Cảnh báo → **🤖 AI trên VPS**:
 - dán khoá Gemini (lấy ở aistudio.google.com → Get API key), chọn khung, tick **MACD cắt** và / hoặc **TRIX cắt**, bấm **Lưu**;

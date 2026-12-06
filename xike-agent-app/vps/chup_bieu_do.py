@@ -24,9 +24,12 @@ window.AndroidBridge = { call(m, a, id) {
 """
 
 SNAP_JS = """
-({ bars, tf, name, positions }) => {
+({ bars, tf, name, positions, htf, news }) => {
   setBase(bars, name);
   S.tf = tf;
+  // Nến khung lớn và lịch tin VPS đưa sẵn: bảng tín hiệu trong dữ liệu gửi AI có đủ khung lớn và tin mạnh
+  for (const id of Object.keys(htf || {})) VPS_TF_CACHE[id] = { bars: htf[id], at: Date.now(), feed: true };
+  alCfg = Object.assign({}, alCfg || {}, { news_list: news || [] });
   fitView();
   S.anchor = series(S.tf).bars.length - 1 + 6;
   clampAnchor();
@@ -120,8 +123,9 @@ def _launch(p):
         return p.chromium.launch(headless=True)                     # bản chromium của playwright
 
 
-def snapshot(bars, tf, symbol, positions, timeout_ms=45000):
-    """bars: [{t,o,h,l,c,v}] cũ -> mới (t giây UTC). Trả {text, image (data URL jpeg), axis, last_x, pane, now, tf}."""
+def snapshot(bars, tf, symbol, positions, timeout_ms=45000, htf=None, news=None):
+    """bars: [{t,o,h,l,c,v}] cũ -> mới (t giây UTC). htf: {khung: bars} khung lớn, news: lịch tin (Alerts.public()["news_list"]).
+    Trả {text, image (data URL jpeg), axis, last_x, pane, now, tf}."""
     if not os.path.exists(PAGE):
         raise ChartError("Thiếu trang biểu đồ " + PAGE + " (chạy lại cai_dat.ps1)")
     try:
@@ -142,11 +146,11 @@ def snapshot(bars, tf, symbol, positions, timeout_ms=45000):
                                    " return f && f.contentWindow && typeof f.contentWindow.aiSnapshot === 'function'; }")
             page.evaluate("() => show('chart')")
             page.wait_for_timeout(600)
-            frame = next((f for f in page.frames if f != page.main_frame), None)
+            frame = page.frame(name="xauFrame")              # khung biểu đồ (trang còn khung Nhật Ký nkFrame)
             if frame is None:
                 raise ChartError("Không mở được khung biểu đồ")
             out = frame.evaluate(SNAP_JS, {"bars": bars, "tf": tf, "name": "Live Exness/MT5 qua VPS " + symbol,
-                                           "positions": positions})
+                                           "positions": positions, "htf": htf or {}, "news": news or []})
         finally:
             browser.close()
     if not out or out.get("error"):
@@ -177,7 +181,7 @@ def trade_shot(bars, tf, symbol, pos, mk, timeout_ms=45000):
                                    " return f && f.contentWindow && typeof f.contentWindow.aiSnapshot === 'function'; }")
             page.evaluate("() => show('chart')")
             page.wait_for_timeout(600)
-            frame = next((f for f in page.frames if f != page.main_frame), None)
+            frame = page.frame(name="xauFrame")              # khung biểu đồ (trang còn khung Nhật Ký nkFrame)
             if frame is None:
                 raise ChartError("Không mở được khung biểu đồ")
             out = frame.evaluate(TRADE_JS, {"bars": bars, "tf": tf, "name": "Live Exness/MT5 qua VPS " + symbol,
