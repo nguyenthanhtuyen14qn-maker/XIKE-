@@ -1,82 +1,65 @@
 // =====================================================================
-// XI KE LAUNCHER - ĐÀN CÁ VOI LƯNG GÙ ÁNH SAO
-// Cá voi dựng từ hạt sáng theo tỉ lệ cá voi lưng gù thật (nhìn nghiêng):
-// đầu dẹt, đường miệng, mắt, nếp gấp dưới họng, vây lưng nhỏ, vây ngực dài
-// mép gồ ghề, đuôi hai thuỳ có khía. Bơi bằng cách quẫy đuôi chậm.
-// Đàn 3 con: cá voi mẹ, con non bơi sát mẹ, một con ở xa (nhỏ và mờ hơn).
-// Bản xem trước trên web dùng cùng thuật toán: preview/whale2.js
+// XI KE LAUNCHER - CÁ VOI XANH PHÁT SÁNG
+// Một con cá voi lưng gù thân đặc màu xanh, viền sáng, lấm tấm sao,
+// nếp gấp dưới họng, vây ngực dài màu xanh nhạt. Bơi chậm khắp màn hình,
+// quay đầu khi đổi hướng và thỉnh thoảng phun nước từ lỗ thở.
+// Bản xem trước trên web dùng cùng thuật toán: preview/whale3.js
 // =====================================================================
 package xike.launcher
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Shader
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
+import kotlin.math.tanh
 import kotlin.random.Random
 
 class WhaleLayer(private val ctx: Context) {
-    // Mỗi hạt: loại, thuỳ đuôi, s, v, mức sáng
-    // loại: 0 thân, 1 vây ngực gần, 2 vây ngực xa, 3 đuôi, 4 đường miệng, 5 nếp họng, 6 vây lưng
-    private val kind: IntArray
-    private val lobe: IntArray
-    private val ps: FloatArray
-    private val pv: FloatArray
-    private val tier: IntArray
-    private val n: Int
+    private val body = Path(); private val fin = Path(); private val farFin = Path()
+    private val tail = Path(); private val dorsal = Path(); private val lines = Path()
 
-    private val buf = Array(TIERS) { FloatArray(0) }
-    private val cnt = IntArray(TIERS)
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+    }
+    private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
 
-    // Bụi sao rơi lại phía sau
-    private val dx = FloatArray(DUST); private val dy = FloatArray(DUST)
-    private val dvx = FloatArray(DUST); private val dvy = FloatArray(DUST)
-    private val dl = FloatArray(DUST)
-    private var dNext = 0
-    private val rnd = Random(11)
+    private var bodyShader: Shader? = null
+    private var finShader: Shader? = null
+    private var shaderL = -1f
+
+    // Sao lấm tấm trên thân (s dọc thân, v từ bụng -1 tới lưng 1)
+    private val spS = FloatArray(SPECKS); private val spV = FloatArray(SPECKS)
+    private val spB = FloatArray(SPECKS); private val spBuf = FloatArray(SPECKS * 2)
+
+    // Tia nước phun
+    private val px = FloatArray(SPRAY); private val py = FloatArray(SPRAY)
+    private val vx = FloatArray(SPRAY); private val vy = FloatArray(SPRAY)
+    private val life = FloatArray(SPRAY)
+    private var next = 0
+    private val rnd = Random(5)
     private var lastT = -1f
 
     init {
-        val r = Random(9)
-        val k = ArrayList<Int>(); val lb = ArrayList<Int>()
-        val s = ArrayList<Float>(); val v = ArrayList<Float>(); val b = ArrayList<Int>()
-        fun add(kk: Int, l: Int, ss: Float, vv: Float, bb: Int) { k += kk; lb += l; s += ss; v += vv; b += bb }
-        // Thân: dày ở viền và phía lưng
-        repeat(1500) {
-            val ss = r.nextFloat().pow(1.05f) * 0.93f
-            val m = r.nextFloat()
-            val vv = when {
-                m < 0.34f -> 0.9f + r.nextFloat() * 0.1f
-                m < 0.56f -> -(0.9f + r.nextFloat() * 0.1f)
-                else -> r.nextFloat().pow(0.8f) * 2f - 1f
-            }
-            val bb = if (r.nextFloat() < 0.045f) 3 else if (abs(vv) > 0.88f) 2 else if (vv > 0.2f) 1 else 0
-            add(0, 0, ss, vv, bb)
+        val r = Random(21)
+        for (i in 0 until SPECKS) {
+            spS[i] = 0.06f + r.nextFloat() * 0.78f
+            spV[i] = r.nextFloat().pow(0.7f) * 1.6f - 0.75f   // nghiêng về phía lưng
+            spB[i] = r.nextFloat()
         }
-        repeat(70) { add(4, 0, r.nextFloat() * 0.2f, 0f, 2) }
-        for (j in 0 until 7) repeat(26) { add(5, 0, 0.04f + r.nextFloat() * 0.4f, j / 6f, if (r.nextFloat() < 0.5f) 1 else 0) }
-        repeat(40) { add(6, 0, r.nextFloat(), r.nextFloat(), if (r.nextFloat() < 0.3f) 2 else 1) }
-        for (side in 0..1) repeat(150) {
-            val a = r.nextFloat().pow(0.85f); val c = r.nextFloat() * 2f - 1f
-            add(1 + side, 0, a, c, if (r.nextFloat() < 0.05f) 3 else if (abs(c) > 0.78f) 2 else 0)
-        }
-        for (l in intArrayOf(-1, 1)) repeat(170) {
-            val a = r.nextFloat(); val c = r.nextFloat() * 2f - 1f
-            add(3, l, a, c, if (r.nextFloat() < 0.05f) 3 else if (abs(c) > 0.75f) 2 else 0)
-        }
-        n = k.size
-        kind = k.toIntArray(); lobe = lb.toIntArray(); ps = s.toFloatArray(); pv = v.toFloatArray(); tier = b.toIntArray()
-        for (i in 0 until TIERS) buf[i] = FloatArray((n + 2) * 2)
     }
 
-    // ---- Dáng thân theo tỉ lệ cá voi lưng gù ----
     private fun lerp(arr: FloatArray, s: Float): Float {
         if (s <= 0f) return arr[0]
         for (i in 1 until PS.size) if (s <= PS[i]) {
@@ -90,153 +73,224 @@ class WhaleLayer(private val ctx: Context) {
     private fun bot(s: Float) = lerp(BOT, s)
     private fun mouthY(s: Float) = -0.006f - 0.022f * sin(min(s / 0.2f, 1f) * PI.toFloat() * 0.85f)
 
-    /** Tính toạ độ một con (mõm ở phía heading, tâm cx,cy, dài L) vào bộ đệm theo mức sáng. */
-    private fun shape(t: Float, cx: Float, cy: Float, L: Float, heading: Float, stride: Int) {
-        val ch = cos(heading); val sh = sin(heading)
-        val twoPi = 2f * PI.toFloat()
-        fun bend(s: Float) = 0.045f * L * sin(twoPi * 0.55f * s - t * 1.25f) * (max(s - 0.35f, 0f) / 0.65f).pow(2)
-        fun X(s: Float) = L * (0.45f - s)
-        fun put(ti: Int, lx: Float, ly: Float) {
-            val i = cnt[ti]
-            buf[ti][i] = cx + lx * ch - ly * sh
-            buf[ti][i + 1] = cy + lx * sh + ly * ch
-            cnt[ti] = i + 2
+    // ---- Dựng hình trong hệ toạ độ của cá voi: mõm ở +x, lưng ở -y ----
+    private var L = 1f; private var tb = 0f
+    private fun X(s: Float) = L * (0.45f - s)
+    private fun bend(s: Float) =
+        0.045f * L * sin(2f * PI.toFloat() * 0.55f * s - tb * 1.25f) * (max(s - 0.35f, 0f) / 0.65f).pow(2)
+
+    private fun build(t: Float) {
+        tb = t
+        // Thân
+        body.rewind()
+        val n = 48
+        for (i in 0..n) {
+            val s = 0.93f * i / n
+            val x = X(s); val y = bend(s) - top(s) * L
+            if (i == 0) body.moveTo(x, y) else body.lineTo(x, y)
         }
+        for (i in n downTo 0) {
+            val s = 0.93f * i / n
+            body.lineTo(X(s), bend(s) + bot(s) * L)
+        }
+        body.close()
+
+        // Vây lưng nhỏ
+        dorsal.rewind()
+        for (i in 0..10) {
+            val f = i / 10f; val s = 0.6f + f * 0.1f
+            val hump = sin(f * PI.toFloat()).pow(0.8f) * (1f - f * 0.45f) * 0.024f
+            val x = X(s); val y = bend(s) - (top(s) + hump) * L + 0.004f * L
+            if (i == 0) dorsal.moveTo(x, y) else dorsal.lineTo(x, y)
+        }
+        dorsal.close()
+
+        // Vây ngực
+        fun pectoral(p: Path, far: Boolean) {
+            p.rewind()
+            val s0 = 0.26f
+            val bx = X(s0) - (if (far) L * 0.02f else 0f)
+            val by = bend(s0) + bot(s0) * L * (if (far) 0.35f else 0.7f)
+            val ang = (if (far) 2.25f else 2.45f) + sin(tb * 0.9f + (if (far) 1.4f else 0f)) * 0.08f
+            val len = L * (if (far) 0.22f else 0.3f)
+            val ux = cos(ang); val uy = sin(ang); val nx = -uy; val ny = ux
+            val m = 16
+            for (k in 0..(2 * m + 1)) {
+                val lead = k <= m
+                val s = if (lead) k / m.toFloat() else (2 * m + 1 - k) / m.toFloat()
+                val v = if (lead) 1f else -1f
+                val wid = L * (0.038f * (1f - s) + 0.006f) * (if (lead) 1f + 0.16f * max(0f, sin(s * 38f)) else 1f)
+                val off = v * wid + sin(s * PI.toFloat()) * L * 0.02f
+                val x = bx + ux * s * len + nx * off; val y = by + uy * s * len + ny * off
+                if (k == 0) p.moveTo(x, y) else p.lineTo(x, y)
+            }
+            p.close()
+        }
+        pectoral(fin, false); pectoral(farFin, true)
+
+        // Đuôi hai thuỳ
+        tail.rewind()
         val sT = 0.93f
         val tang = atan2(bend(sT) - bend(sT - 0.01f), X(sT) - X(sT - 0.01f))
-        val flap = cos(twoPi * 0.55f * sT - t * 1.25f)
-        val rootX = X(sT); val rootY = bend(sT)
-
-        for (i in 0 until n step stride) {
-            val s = ps[i]; val v = pv[i]
-            var lx: Float; var ly: Float
-            when (kind[i]) {
-                0 -> {
-                    val hh = if (v >= 0f) top(s) else bot(s)
-                    lx = X(s); ly = bend(s) - v * hh * L
-                }
-                4 -> { lx = X(s); ly = bend(s) - mouthY(s) * L }
-                5 -> {
-                    val lo = -bot(s) * 0.95f
-                    val hi = if (s < 0.2f) mouthY(s) - 0.006f else -bot(s) * 0.35f
-                    lx = X(s); ly = bend(s) - (lo + (hi - lo) * v) * L
-                }
-                6 -> {
-                    val sd = 0.62f + s * 0.07f
-                    val hump = sin(s * PI.toFloat()) * (1f - s * 0.4f) * 0.022f * v
-                    lx = X(sd); ly = bend(sd) - (top(sd) + hump) * L
-                }
-                1, 2 -> {
-                    val far = kind[i] == 2
-                    val s0 = 0.26f
-                    val bx = X(s0) - (if (far) L * 0.02f else 0f)
-                    val by = bend(s0) + bot(s0) * L * (if (far) 0.35f else 0.7f)
-                    val ang = (if (far) 2.25f else 2.45f) + sin(t * 0.9f + (if (far) 1.4f else 0f)) * 0.08f
-                    val len = L * (if (far) 0.22f else 0.3f)
-                    val along = s * len
-                    val wid = L * (0.038f * (1f - s) + 0.007f) * (if (v > 0f) 1f + 0.18f * max(0f, sin(s * 38f)) else 1f)
-                    val bendF = sin(s * PI.toFloat()) * L * 0.02f
-                    val ux = cos(ang); val uy = sin(ang); val nx = -uy; val ny = ux
-                    lx = bx + ux * along + nx * (v * wid + bendF)
-                    ly = by + uy * along + ny * (v * wid + bendF)
-                }
-                else -> {
-                    val lb = lobe[i].toFloat()
-                    val pitch = flap * 0.35f
-                    val dir = tang + lb * (1.05f + 0.15f * flap * lb) + pitch * 0.4f
-                    val along = s * L * 0.16f
-                    val sweep = s * s * L * 0.06f
-                    val wid = L * (0.034f * sin(min(s, 0.999f) * PI.toFloat()).pow(0.6f) * (1f - 0.55f * s) + 0.003f)
-                    val ux = cos(dir); val uy = sin(dir); val bx2 = cos(tang); val by2 = sin(tang)
-                    val jag = if (v < 0f) 1f + 0.12f * sin(s * 30f) else 1f
-                    lx = rootX + ux * along + bx2 * sweep - uy * v * wid * jag
-                    ly = rootY + uy * along + by2 * sweep + ux * v * wid * jag
-                }
+        val flap = cos(2f * PI.toFloat() * 0.55f * sT - tb * 1.25f)
+        val rx = X(sT); val ry = bend(sT)
+        for (lobe in intArrayOf(-1, 1)) {
+            val dir = tang + lobe * (1.05f + 0.15f * flap * lobe) + flap * 0.14f
+            val ux = cos(dir); val uy = sin(dir); val bx = cos(tang); val by = sin(tang)
+            val m = 14
+            for (k in 0..(2 * m + 1)) {
+                val lead = k <= m
+                val s = if (lead) k / m.toFloat() else (2 * m + 1 - k) / m.toFloat()
+                val v = if (lead) 1f else -1f
+                val wid = L * (0.034f * sin(min(s, 0.999f) * PI.toFloat()).pow(0.6f) * (1f - 0.55f * s) + 0.004f)
+                val along = s * L * 0.16f; val sweep = s * s * L * 0.06f
+                val x = rx + ux * along + bx * sweep - uy * v * wid
+                val y = ry + uy * along + by * sweep + ux * v * wid
+                if (k == 0) tail.moveTo(x, y) else tail.lineTo(x, y)
             }
-            // Vây phía xa mờ hơn
-            val ti = if (kind[i] == 2) max(tier[i] - 1, 0) else tier[i]
-            put(ti, lx, ly)
+            tail.close()
         }
-        // Mắt ngay trên khoé miệng
-        put(4, X(0.205f), bend(0.205f) - (mouthY(0.2f) + 0.012f) * L)
+
+        // Nếp gấp dưới họng + đường miệng
+        lines.rewind()
+        for (j in 0..8) {
+            val f = j / 8f
+            val sEnd = 0.30f + 0.16f * (1f - f)
+            for (i in 0..20) {
+                val s = 0.025f + (sEnd - 0.025f) * i / 20f
+                val lo = -bot(s) * 0.92f
+                val hi = if (s < 0.2f) mouthY(s) - 0.008f else -0.024f + (-bot(s) * 0.3f + 0.024f) * min((s - 0.2f) / 0.1f, 1f)
+                val y = bend(s) - (lo + (hi - lo) * f) * L
+                if (i == 0) lines.moveTo(X(s), y) else lines.lineTo(X(s), y)
+            }
+        }
+        for (i in 0..16) {
+            val s = 0.2f * i / 16f
+            val y = bend(s) - mouthY(s) * L
+            if (i == 0) lines.moveTo(X(s), y) else lines.lineTo(X(s), y)
+        }
+
+        // Sao trên thân
+        for (i in 0 until SPECKS) {
+            val s = spS[i]; val v = spV[i]
+            val h = if (v >= 0f) top(s) else bot(s)
+            spBuf[i * 2] = X(s); spBuf[i * 2 + 1] = bend(s) - v * h * L
+        }
     }
 
-    /** Vẽ cả đàn lên màn hình rộng w, cao h tại thời điểm t (giây). */
+    /** Vẽ cá voi lên màn hình rộng w, cao h tại thời điểm t (giây). */
     fun draw(c: Canvas, t: Float, w: Float, h: Float) {
-        // Đường bơi của cá voi mẹ: một vòng chậm qua màn hình (~2 phút)
-        fun path(tt: Float, out: FloatArray) {
-            val k = tt * 0.045f
-            out[0] = w * (0.5f + 0.30f * sin(k)); out[1] = h * (0.47f + 0.20f * sin(k * 1.37f + 1.2f))
-        }
-        val p0 = FloatArray(2); val p1 = FloatArray(2)
-        path(t, p0); path(t + 0.5f, p1)
-        val hd = atan2(p1[1] - p0[1], p1[0] - p0[0])
-        val ch = cos(hd); val sh = sin(hd)
-        val L0 = min(w, h) * 0.7f
         val u = ctx.dp(1f)
-        val blue = 0xFF3CAFFF.toInt(); val spark = 0xFFAAF0FF.toInt()
+        val newL = min(w, h) * 0.78f
+        if (newL != shaderL) {
+            shaderL = newL
+            bodyShader = LinearGradient(0f, -0.1f * newL, 0f, 0.11f * newL,
+                intArrayOf(0xFF0A2259.toInt(), 0xFF1A53B5.toInt(), 0xFF3C92EC.toInt()),
+                floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+            finShader = LinearGradient(0f, 0f, 0f, 0.32f * newL,
+                0xFF2A80DC.toInt(), 0xFF8EE0FF.toInt(), Shader.TileMode.CLAMP)
+        }
+        L = newL
 
-        // Con xa vẽ trước, cá voi mẹ vẽ sau cùng
-        for (i in POD.indices.reversed()) {
-            val m = POD[i]
-            val sc = m[0]; val fade = m[3]
-            val bx = (m[1] + sin(t * 0.23f + i * 2.1f) * 0.05f) * L0
-            val sy = (m[2] + sin(t * 0.31f + i * 1.7f) * 0.06f) * L0
-            val cx = p0[0] + bx * ch - sy * sh
-            val cy = p0[1] + bx * sh + sy * ch
-            cnt.fill(0)
-            shape(t + m[4], cx, cy, L0 * sc, hd + sin(t * 0.4f + i) * 0.06f, if (sc < 0.5f) 2 else 1)
-            val sizeK = 0.7f + 0.3f * sc
-            for (ti in 0 until TIERS) {
-                if (cnt[ti] == 0) continue
-                paint.color = Hud.withAlpha(if (ti >= 3) spark else blue, (ALPHA[ti] * fade * 255).toInt())
-                paint.strokeWidth = SIZE[ti] * u * sizeK
-                c.drawPoints(buf[ti], 0, cnt[ti], paint)
-            }
-            // Quầng sáng nhẹ cho hạt sáng nhất
-            paint.color = Hud.withAlpha(spark, (0.12f * fade * 255).toInt()); paint.strokeWidth = 5f * u * sizeK
-            c.drawPoints(buf[3], 0, cnt[3], paint)
-            if (cnt[2] > 0 && rnd.nextFloat() < 0.27f) spawnDust(cnt[2], u)
+        // Đường bơi khắp màn hình (~85 giây một vòng)
+        val k = t * 0.075f
+        val cx = w * (0.5f + 0.36f * sin(k))
+        val cy = h * (0.5f + 0.34f * sin(1.83f * k + 0.7f))
+        val dxv = w * 0.36f * cos(k)
+        val dyv = h * 0.34f * 1.83f * cos(1.83f * k + 0.7f)
+        val sx = tanh(3.5f * cos(k))             // quay đầu: co lại rồi lật hướng
+        val sgn = if (sx >= 0f) 1f else -1f
+        val tilt = (atan2(dyv * sgn, abs(dxv)).coerceIn(-0.5f, 0.5f)) * abs(sx)
+
+        build(t)
+
+        c.save()
+        c.translate(cx, cy); c.rotate(tilt * 180f / PI.toFloat()); c.scale(sx, 1f)
+
+        fun glow(p: Path) {
+            line.color = Hud.withAlpha(GLOW, 14); line.strokeWidth = 16f * u; c.drawPath(p, line)
+            line.color = Hud.withAlpha(GLOW, 26); line.strokeWidth = 8f * u; c.drawPath(p, line)
+            line.color = Hud.withAlpha(GLOW, 50); line.strokeWidth = 3.5f * u; c.drawPath(p, line)
+        }
+        fun rim(p: Path, a: Int) {
+            line.color = Hud.withAlpha(RIM, a); line.strokeWidth = 1.3f * u; c.drawPath(p, line)
         }
 
-        // Bụi sao rơi lại phía sau
+        // Vây phía xa (tối hơn)
+        glow(farFin)
+        fill.shader = finShader; fill.alpha = 120; c.drawPath(farFin, fill)
+        // Đuôi + thân + vây lưng
+        glow(tail); glow(body)
+        fill.shader = finShader; fill.alpha = 225; c.drawPath(tail, fill)
+        fill.shader = bodyShader; fill.alpha = 235; c.drawPath(body, fill); c.drawPath(dorsal, fill)
+        rim(tail, 200); rim(body, 210); rim(dorsal, 170)
+        // Nếp họng, miệng
+        line.color = Hud.withAlpha(RIM, 95); line.strokeWidth = 0.8f * u; c.drawPath(lines, line)
+        // Sao lấm tấm
+        for (i in 0 until SPECKS) {
+            val tw = 0.45f + 0.55f * (0.5f + 0.5f * sin(t * (0.8f + spB[i]) + i * 1.7f))
+            dot.color = Hud.withAlpha(0xFFFFFFFF.toInt(), (tw * (90 + spB[i] * 150)).toInt())
+            dot.strokeWidth = (1f + spB[i] * 1.6f) * u
+            c.drawPoint(spBuf[i * 2], spBuf[i * 2 + 1], dot)
+        }
+        // Mắt
+        val ex = X(0.205f); val ey = bend(0.205f) - (mouthY(0.2f) + 0.013f) * L
+        dot.color = 0xFF0A1E4C.toInt(); dot.strokeWidth = 0.016f * L; c.drawPoint(ex, ey, dot)
+        line.color = Hud.withAlpha(RIM, 230); line.strokeWidth = 1.2f * u
+        c.drawCircle(ex, ey, 0.008f * L, line)
+        // Vây ngực phía gần
+        glow(fin)
+        fill.shader = finShader; fill.alpha = 240; c.drawPath(fin, fill)
+        rim(fin, 220)
+        c.restore()
+        fill.shader = null
+
+        // ---- Phun nước ----
         val dt = if (lastT < 0f) 0f else (t - lastT).coerceIn(0f, 0.1f)
         lastT = t
-        for (i in 0 until DUST) {
-            if (dl[i] <= 0f) continue
-            dl[i] -= dt / 4f
-            dx[i] += dvx[i] * dt; dy[i] += dvy[i] * dt
-            if (dl[i] <= 0f) continue
-            paint.color = Hud.withAlpha(0xFF8CE1FF.toInt(), (dl[i] * 0.6f * 0.55f * 255).toInt())
-            paint.strokeWidth = 1.8f * u
-            c.drawPoint(dx[i], dy[i], paint)
+        val ph = t % SPOUT_EVERY
+        if (ph < 1.7f && abs(sx) > 0.5f) {
+            // lỗ thở trên đỉnh đầu (s ≈ 0.25), đổi sang toạ độ màn hình
+            val lx = X(0.25f) * sx; val ly = bend(0.25f) - top(0.25f) * L
+            val ct = cos(tilt); val st = sin(tilt)
+            val hx = cx + lx * ct - ly * st; val hy = cy + lx * st + ly * ct
+            val strength = if (ph < 0.3f) ph / 0.3f else 1f - (ph - 0.3f) / 1.4f * 0.6f
+            val emit = (dt * 70f).toInt() + 1
+            repeat(emit) {
+                val plume = if (rnd.nextBoolean()) 1f else -1f
+                px[next] = hx + (rnd.nextFloat() - 0.5f) * 3f * u
+                py[next] = hy
+                vx[next] = (plume * (10f + rnd.nextFloat() * 16f) + (rnd.nextFloat() - 0.5f) * 8f) * u
+                vy[next] = -(70f + rnd.nextFloat() * 55f) * strength * u
+                life[next] = 1f
+                next = (next + 1) % SPRAY
+            }
         }
-    }
-
-    private fun spawnDust(count: Int, u: Float) {
-        val j = rnd.nextInt(count / 2) * 2
-        dx[dNext] = buf[2][j]; dy[dNext] = buf[2][j + 1]
-        dvx[dNext] = (rnd.nextFloat() - 0.5f) * 6f * u; dvy[dNext] = (-4f - rnd.nextFloat() * 8f) * u
-        dl[dNext] = 1f
-        dNext = (dNext + 1) % DUST
+        val drag = exp(-1.6f * dt)
+        for (i in 0 until SPRAY) {
+            if (life[i] <= 0f) continue
+            life[i] -= dt / 2.4f
+            if (life[i] <= 0f) continue
+            vx[i] *= drag; vy[i] = vy[i] * drag + 22f * u * dt
+            px[i] += vx[i] * dt; py[i] += vy[i] * dt
+            val a = life[i]
+            fill.color = Hud.withAlpha(0xFFBFEFFF.toInt(), (a * a * 70).toInt())
+            c.drawCircle(px[i], py[i], (1.5f + (1f - a) * 7f) * u, fill)
+            dot.color = Hud.withAlpha(0xFFFFFFFF.toInt(), (a * 200).toInt()); dot.strokeWidth = 1.5f * u
+            c.drawPoint(px[i], py[i], dot)
+        }
     }
 
     companion object {
-        private const val TIERS = 5
-        private const val DUST = 240
-        private val ALPHA = floatArrayOf(0.32f, 0.5f, 0.75f, 1f, 1f)
-        private val SIZE = floatArrayOf(1.4f, 1.8f, 2.2f, 3.4f, 4.4f)
+        private const val SPECKS = 70
+        private const val SPRAY = 220
+        private const val SPOUT_EVERY = 14f
+        private const val GLOW = 0xFF2FA8FF.toInt()
+        private const val RIM = 0xFF8FE3FF.toInt()
 
         // Bề dày lưng / bụng so với trục thân (theo chiều dài), tỉ lệ cá voi lưng gù
         private val PS = floatArrayOf(0f, .02f, .05f, .09f, .14f, .20f, .28f, .36f, .45f, .55f, .64f, .72f, .79f, .85f, .90f, .94f, 1f)
         private val TOP = floatArrayOf(0f, .028f, .045f, .058f, .068f, .078f, .088f, .093f, .093f, .086f, .074f, .058f, .042f, .028f, .018f, .012f, .008f)
         private val BOT = floatArrayOf(0f, .030f, .052f, .068f, .082f, .094f, .104f, .108f, .104f, .092f, .074f, .054f, .036f, .022f, .014f, .010f, .008f)
-
-        // Đàn: tỉ lệ kích thước, lùi sau cá voi mẹ, lệch ngang, độ mờ, lệch nhịp quẫy đuôi
-        private val POD = arrayOf(
-            floatArrayOf(1.00f, 0.00f, 0.00f, 0.55f, 0.0f),   // cá voi mẹ
-            floatArrayOf(0.42f, -0.05f, 0.20f, 0.50f, 1.1f),  // con non bơi sát mẹ
-            floatArrayOf(0.72f, -0.75f, -0.42f, 0.36f, 2.3f)  // con khác ở xa
-        )
     }
 }
