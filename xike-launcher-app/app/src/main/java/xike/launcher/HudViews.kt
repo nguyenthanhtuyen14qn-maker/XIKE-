@@ -157,6 +157,9 @@ class CoreOrb(ctx: Context) : View(ctx) {
         set(v) { field = v; if (v) postInvalidateOnAnimation() }
     /** Khi đang "nghe lệnh": quay nhanh hơn, sáng hơn. */
     var active = false
+    /** Không tự vẽ (hình nền động XI KE đang vẽ lõi đúng chỗ này), chỉ giữ chỗ và nhận chạm. */
+    var ghost = false
+        set(v) { field = v; invalidate() }
     /** Quay thật nhanh (trước khi mở Claude). */
     var spin = false
         set(v) { field = v; invalidate() }
@@ -222,7 +225,7 @@ class CoreOrb(ctx: Context) : View(ctx) {
     }
 
     override fun onDraw(c: Canvas) {
-        if (width == 0) return
+        if (width == 0 || ghost) return
         val t = (SystemClock.uptimeMillis() - start) / 1000f
         energy += ((if (active || spin) 1f else 0f) - energy) * 0.06f
         spinE += ((if (spin) 1f else 0f) - spinE) * (if (spin) 0.07f else 0.08f)

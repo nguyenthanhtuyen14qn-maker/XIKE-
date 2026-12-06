@@ -226,6 +226,8 @@ class LauncherActivity : Activity() {
     private lateinit var gestures: GestureDetector
     private lateinit var ripple: RippleOverlay
     private var claudeRun: Runnable? = null
+    /** Đang dùng hình nền động XI KE: hình nền vẽ nền, cá voi và lõi; launcher chỉ vẽ phần trên. */
+    private var wallpaperMode = false
 
     private val holoFilter by lazy { hologramFilter(Hud.accent) }
     private var lowPower = false
@@ -263,6 +265,7 @@ class LauncherActivity : Activity() {
         setAnimating(prefs.animations)
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         registerReceiver(powerReceiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
+        applyWallpaperMode()
         applyPowerMode()
         updateStats()
         main.postDelayed(statsRun, 5000)
@@ -276,7 +279,7 @@ class LauncherActivity : Activity() {
         runCatching { unregisterReceiver(powerReceiver) }
         main.removeCallbacks(statsRun)
         // Rời màn hình chính giữa chừng thì huỷ lượt mở Claude đang chờ
-        claudeRun?.let { main.removeCallbacks(it); claudeRun = null; orb.spin = false }
+        claudeRun?.let { main.removeCallbacks(it); claudeRun = null; orb.spin = false; SharedHud.spin = false }
     }
 
     override fun onDestroy() {
@@ -304,8 +307,8 @@ class LauncherActivity : Activity() {
     }
 
     private fun setAnimating(on: Boolean) {
-        hudBg.animating = on && prefs.animations
-        orb.animating = on && prefs.animations
+        hudBg.animating = on && prefs.animations && !wallpaperMode
+        orb.animating = on && prefs.animations && !wallpaperMode
         hudBg.lowPower = lowPower; orb.lowPower = lowPower
         if (!on) { hudBg.invalidate(); orb.invalidate() }
     }
@@ -356,6 +359,7 @@ class LauncherActivity : Activity() {
             override fun onSingleTapUp(e: MotionEvent): Boolean {
                 // Chạm vùng trống ở màn hình chính: gọi cá voi / chạm cá voi để nó phun nước
                 if (drawerOpen || lowPower || isOnControl(home, e.rawX, e.rawY)) return false
+                if (wallpaperMode) { SharedHud.whale?.onTap(e.rawX, e.rawY); return false }
                 val loc = IntArray(2).also { hudBg.getLocationOnScreen(it) }
                 hudBg.whale?.onTap(e.rawX - loc[0], e.rawY - loc[1])
                 return false
@@ -428,6 +432,7 @@ class LauncherActivity : Activity() {
             setOnClickListener { openClaude() }
             setOnLongClickListener { showSettings(); true }
             contentDescription = "Lõi XI KE – chạm để mở Claude"
+            addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> publishOrb() }
         }
         col.addView(orb, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dpi(6f); bottomMargin = dpi(6f) })
 
@@ -962,7 +967,7 @@ class LauncherActivity : Activity() {
             },
             "Cá voi ánh sao: ${onOff(prefs.whale)}" to {
                 prefs.whale = !prefs.whale
-                hudBg.whale = if (prefs.whale) WhaleLayer(this) else null
+                if (!wallpaperMode) hudBg.whale = if (prefs.whale) WhaleLayer(this) else null
             },
             "Nhìn xuyên hình nền điện thoại: ${onOff(prefs.showWallpaper)}" to {
                 prefs.showWallpaper = !prefs.showWallpaper
@@ -1033,11 +1038,11 @@ class LauncherActivity : Activity() {
     private fun openClaude() {
         // Vòng lõi quay thật nhanh trong 3 giây rồi mới mở Claude
         if (claudeRun != null) return
-        orb.spin = true
+        orb.spin = true; SharedHud.spin = true
         console.append("Đang kết nối Claude...")
         val run = Runnable {
             claudeRun = null
-            orb.spin = false
+            orb.spin = false; SharedHud.spin = false
             openClaudeNow()
         }
         claudeRun = run
@@ -1237,6 +1242,29 @@ class LauncherActivity : Activity() {
         private const val REQ_CONFIG_WIDGET = 102
         private const val REQ_BACKUP = 103
         private const val REQ_RESTORE = 104
+    }
+
+    // ---------- Đồng bộ với hình nền động XI KE ----------
+    /** Báo vị trí lõi cho hình nền động để nó vẽ lõi đúng chỗ. */
+    private fun publishOrb() {
+        if (orb.width == 0) return
+        val loc = IntArray(2).also { orb.getLocationOnScreen(it) }
+        SharedHud.saveOrb(this, loc[0] + orb.width / 2f, loc[1] + orb.height / 2f, minOf(orb.width, orb.height).toFloat())
+    }
+
+    private fun applyWallpaperMode() {
+        val mode = runCatching {
+            android.app.WallpaperManager.getInstance(this).wallpaperInfo?.packageName == packageName
+        }.getOrDefault(false)
+        val changed = mode != wallpaperMode
+        wallpaperMode = mode
+        orb.ghost = mode
+        hudBg.visibility = if (mode) View.INVISIBLE else View.VISIBLE
+        // Cá voi do hình nền vẽ thì launcher không vẽ thêm con nữa
+        if (mode) hudBg.whale = null
+        else if (prefs.whale && hudBg.whale == null) hudBg.whale = WhaleLayer(this)
+        if (changed) setAnimating(true)
+        orb.post { publishOrb() }
     }
 
     // ---------- Sao lưu / khôi phục ----------
