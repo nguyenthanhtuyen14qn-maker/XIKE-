@@ -4,6 +4,7 @@
 // lấm tấm sao, nhiều nếp gấp mảnh dưới họng, mắt sáng ngay trên khoé miệng,
 // vây lưng nhỏ móc ra sau, vây ngực sáng màu có các vòng sáng quanh gốc.
 // Bơi chậm khắp màn hình, quay đầu khi đổi hướng, thỉnh thoảng phun nước.
+// Dùng khi máy chạy Android 8.x (không phát được ảnh động WebP).
 // Bản xem trước trên web dùng cùng thuật toán: preview/whale3.js
 // =====================================================================
 package xike.launcher
@@ -26,7 +27,7 @@ import kotlin.math.sin
 import kotlin.math.tanh
 import kotlin.random.Random
 
-class WhaleLayer(private val ctx: Context) {
+class DrawnWhale(private val ctx: Context) {
     private val body = Path(); private val back = Path(); private val fin = Path(); private val farFin = Path()
     private val tail = Path(); private val dorsal = Path(); private val grooves = Path(); private val mouth = Path()
 
