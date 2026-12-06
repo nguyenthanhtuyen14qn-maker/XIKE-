@@ -10,6 +10,9 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.ActivityManager
 import android.app.AlertDialog
+import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -100,6 +103,11 @@ class LauncherPrefs(ctx: Context) {
         get() = p.getString("name", "chỉ huy") ?: "chỉ huy"
         set(v) { p.edit().putString("name", v.trim().ifEmpty { "chỉ huy" }).apply() }
 
+    /** Danh sách id tiện ích (widget) trên màn hình chính, theo thứ tự. */
+    var widgets: List<Int>
+        get() = (p.getString("widgets", "") ?: "").split(',').mapNotNull { it.trim().toIntOrNull() }
+        set(v) { p.edit().putString("widgets", v.joinToString(",")).apply() }
+
     companion object { const val MAX_DOCK = 5 }
 }
 
@@ -134,6 +142,11 @@ class LauncherActivity : Activity() {
     private var drawerOpen = false
     private var booted = false
 
+    private lateinit var widgetManager: AppWidgetManager
+    private lateinit var widgetHost: AppWidgetHost
+    private lateinit var widgetBox: LinearLayout
+    private var pendingWidget = -1
+
     private lateinit var gestures: GestureDetector
 
     private val holoFilter by lazy { hologramFilter(Hud.accent) }
@@ -146,10 +159,23 @@ class LauncherActivity : Activity() {
         val th = Hud.THEMES.getOrElse(prefs.theme) { Hud.THEMES[0] }
         Hud.accent = th.second; Hud.accent2 = th.third
 
+        widgetManager = AppWidgetManager.getInstance(this)
+        widgetHost = AppWidgetHost(this, WIDGET_HOST_ID)
         setupWindow()
         buildUi()
+        restoreWidgets()
         launcherApps.registerCallback(appsCallback, main)
         reloadApps()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        runCatching { widgetHost.startListening() }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        runCatching { widgetHost.stopListening() }
     }
 
     override fun onResume() {
@@ -302,6 +328,10 @@ class LauncherActivity : Activity() {
             setOnClickListener { openDrawer(focusSearch = true) }
         }
         col.addView(console, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dpi(10f) })
+
+        // Khu vực tiện ích (widget), ví dụ tiện ích của AI XI KE
+        widgetBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(widgetBox, LinearLayout.LayoutParams(-1, -2))
 
         // Bảng chỉ số hệ thống
         val stats = LinearLayout(this).apply {
@@ -461,6 +491,7 @@ class LauncherActivity : Activity() {
         when {
             q == "cai dat" || q == "settings" || q == "cau hinh xike" -> { closeDrawer(); showSettings() }
             q == "an" || q == "ung dung an" -> { closeDrawer(); showHiddenApps() }
+            q == "tien ich" || q == "widget" -> { closeDrawer(); pickWidget() }
             visibleApps.isNotEmpty() -> launch(visibleApps[0], null)
             else -> {
                 val web = Intent(Intent.ACTION_WEB_SEARCH).putExtra("query", text)
@@ -680,6 +711,8 @@ class LauncherActivity : Activity() {
                 runCatching { startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "Chọn hình nền")) }
             },
             "Tên gọi của bạn: ${prefs.commanderName}" to { askName() },
+            "＋ Thêm tiện ích (widget)" to { pickWidget() },
+            "－ Gỡ tiện ích (${prefs.widgets.size})" to { showRemoveWidgets() },
             "Ứng dụng đã ẩn (${prefs.hidden.size})" to { showHiddenApps() },
             "Cài đặt Android" to { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } }
         )
@@ -728,6 +761,126 @@ class LauncherActivity : Activity() {
             }
             .setNegativeButton("Huỷ", null)
             .show()
+    }
+
+    // ---------- Tiện ích (widget) ----------
+    private fun widgetLabel(info: AppWidgetProviderInfo): String {
+        val app = runCatching {
+            packageManager.getApplicationLabel(packageManager.getApplicationInfo(info.provider.packageName, 0)).toString()
+        }.getOrDefault(info.provider.packageName)
+        val name = runCatching { info.loadLabel(packageManager) }.getOrNull() ?: ""
+        return if (name.isBlank() || name == app) app else "$app — $name"
+    }
+
+    /** Bảng chọn tiện ích. Tiện ích của XI KE được xếp lên đầu. */
+    private fun pickWidget() {
+        val um = getSystemService(UserManager::class.java)!!
+        val list = um.userProfiles
+            .flatMap { runCatching { widgetManager.getInstalledProvidersForProfile(it) }.getOrDefault(emptyList()) }
+            .map { it to widgetLabel(it) }
+            .sortedWith(compareBy({ !AppEntry.fold(it.second + it.first.provider.packageName).contains("xike") }, { AppEntry.fold(it.second) }))
+        if (list.isEmpty()) { Toast.makeText(this, "Máy chưa có ứng dụng nào cung cấp tiện ích", Toast.LENGTH_LONG).show(); return }
+        dialog().setTitle("Chọn tiện ích")
+            .setItems(list.map { it.second }.toTypedArray()) { _, i -> addWidget(list[i].first) }
+            .setNegativeButton("Huỷ", null)
+            .show()
+    }
+
+    private fun addWidget(info: AppWidgetProviderInfo) {
+        val id = widgetHost.allocateAppWidgetId()
+        pendingWidget = id
+        val ok = runCatching { widgetManager.bindAppWidgetIdIfAllowed(id, info.profile, info.provider, null) }.getOrDefault(false)
+        if (ok) { configureWidget(id, info); return }
+        // Lần đầu: Android hỏi bạn có cho phép XI KE đặt tiện ích không
+        val ask = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER_PROFILE, info.profile)
+        try {
+            @Suppress("DEPRECATION") startActivityForResult(ask, REQ_BIND_WIDGET)
+        } catch (e: Exception) {
+            widgetHost.deleteAppWidgetId(id)
+            Toast.makeText(this, "Máy không cho phép đặt tiện ích này", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun configureWidget(id: Int, info: AppWidgetProviderInfo) {
+        if (info.configure != null) {
+            try {
+                widgetHost.startAppWidgetConfigureActivityForResult(this, id, 0, REQ_CONFIG_WIDGET, null)
+                return
+            } catch (_: Exception) { /* không mở được màn hình thiết lập: đặt luôn */ }
+        }
+        finishWidget(id)
+    }
+
+    @Deprecated("Deprecated in Java")
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val id = data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, pendingWidget) ?: pendingWidget
+        if (id == -1) return
+        when (requestCode) {
+            REQ_BIND_WIDGET -> {
+                val info = widgetManager.getAppWidgetInfo(id)
+                if (resultCode == RESULT_OK && info != null) configureWidget(id, info)
+                else widgetHost.deleteAppWidgetId(id)
+            }
+            REQ_CONFIG_WIDGET -> {
+                if (resultCode == RESULT_OK) finishWidget(id) else widgetHost.deleteAppWidgetId(id)
+            }
+        }
+    }
+
+    private fun finishWidget(id: Int) {
+        pendingWidget = -1
+        if (id in prefs.widgets) return
+        prefs.widgets = prefs.widgets + id
+        attachWidget(id)?.let { console.append("Đã đặt tiện ích ${it}.") }
+    }
+
+    private fun restoreWidgets() {
+        widgetBox.removeAllViews()
+        val ok = prefs.widgets.filter { attachWidget(it) != null }
+        if (ok.size != prefs.widgets.size) prefs.widgets = ok
+    }
+
+    /** Thêm khung hiển thị tiện ích vào màn hình chính. Trả về tên, hoặc null nếu tiện ích không còn. */
+    private fun attachWidget(id: Int): String? {
+        val info = widgetManager.getAppWidgetInfo(id) ?: run { widgetHost.deleteAppWidgetId(id); return null }
+        val view = widgetHost.createView(applicationContext, id, info)
+        view.setAppWidget(id, info)
+        val maxH = (resources.displayMetrics.heightPixels * 0.35f).toInt()
+        val h = maxOf(info.minHeight, dpi(56f)).coerceAtMost(maxH)
+        view.setPadding(0, 0, 0, 0)
+        widgetBox.addView(view, LinearLayout.LayoutParams(-1, h).apply { bottomMargin = dpi(8f) })
+        // Báo cho tiện ích biết khung hiển thị rộng/cao bao nhiêu (đơn vị dp)
+        val d = resources.displayMetrics.density
+        val wDp = ((resources.displayMetrics.widthPixels - dpi(28f)) / d).toInt()
+        val hDp = (h / d).toInt()
+        @Suppress("DEPRECATION")
+        runCatching { view.updateAppWidgetSize(null, wDp, hDp, wDp, hDp) }
+        return widgetLabel(info)
+    }
+
+    private fun showRemoveWidgets() {
+        val ids = prefs.widgets
+        if (ids.isEmpty()) { Toast.makeText(this, "Chưa có tiện ích nào", Toast.LENGTH_SHORT).show(); return }
+        val names = ids.map { id -> widgetManager.getAppWidgetInfo(id)?.let { widgetLabel(it) } ?: "Tiện ích #$id" }
+        dialog().setTitle("Gỡ tiện ích nào?")
+            .setItems(names.toTypedArray()) { _, i ->
+                widgetHost.deleteAppWidgetId(ids[i])
+                prefs.widgets = ids - ids[i]
+                restoreWidgets()
+            }
+            .setNegativeButton("Huỷ", null)
+            .show()
+    }
+
+    companion object {
+        private const val WIDGET_HOST_ID = 0x58494B45
+        private const val REQ_BIND_WIDGET = 101
+        private const val REQ_CONFIG_WIDGET = 102
     }
 
     // ---------- Chỉ số hệ thống ----------

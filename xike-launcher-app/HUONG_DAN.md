@@ -23,6 +23,12 @@ App riêng, độc lập với app XI KE Agent. Không cần mạng, không thu 
 
 Lệnh đặc biệt trong ô lệnh: `cai dat` (bảng cấu hình), `an` (ứng dụng đã ẩn).
 
+## Tiện ích (widget), ví dụ "XIKE · giá vàng" của AI XI KE
+1. Nhấn giữ vùng trống trên màn hình chính → **＋ Thêm tiện ích (widget)** (hoặc gõ `tien ich` vào ô lệnh).
+2. Chọn **AIXIKE — XIKE · giá vàng** (tiện ích của XI KE luôn nằm đầu danh sách).
+3. Lần đầu, Android hỏi "Cho phép XI KE Launcher tạo tiện ích?" → bấm **Cho phép** (đánh dấu "Luôn cho phép" nếu có).
+4. Tiện ích hiện ở màn hình chính, dưới dòng hội thoại. Gỡ: Cấu hình → **－ Gỡ tiện ích**.
+
 ## Bảng cấu hình
 Đặt làm màn hình chính mặc định • 5 màu giao diện (Xanh lượng tử, Tím plasma, Lục ma trận, Cam hồng ngoại, Đỏ báo động) • Biểu tượng hologram (biểu tượng nhuộm theo màu giao diện) • Bật/tắt hiệu ứng chuyển động (tiết kiệm pin) • Nhìn xuyên hình nền điện thoại • Đổi hình nền • Tên XI KE gọi bạn • Ứng dụng đã ẩn.
 
