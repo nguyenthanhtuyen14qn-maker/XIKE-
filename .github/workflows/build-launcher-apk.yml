@@ -5,6 +5,8 @@ on:
       - "xike-launcher-app/**"
       - ".github/workflows/build-launcher-apk.yml"
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -25,3 +27,14 @@ jobs:
         with:
           name: XiKeLauncher-apk
           path: xike-launcher-app/app/build/outputs/apk/release/*.apk
+      - name: Tạo bản phát hành để tải APK trực tiếp
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/release/*.apk XiKeLauncher.apk
+          TAG="launcher-v1.0.${{ github.run_number }}"
+          gh release create "$TAG" XiKeLauncher.apk \
+            --target "${{ github.sha }}" \
+            --title "XI KE Launcher 1.0 (bản ${{ github.run_number }})" \
+            --notes "Tải file XiKeLauncher.apk bên dưới, cài trên Android 8.0 trở lên. Bấm nút Home, chọn XI KE Launcher, rồi Luôn luôn." \
+            --latest
