@@ -58,6 +58,10 @@ Nhấn giữ lõi rồi nói, hoặc gõ vào ô lệnh. Ví dụ:
 - "giá vàng hôm nay", hoặc hỏi bất cứ điều gì
 AI tự làm nhiều bước liên tiếp, trả lời ngắn và đọc to. Nói đúng tên ứng dụng thì mở ngay, không cần chờ AI.
 
+## Trợ lý Gemini của máy
+Nói hoặc gõ "Gemini", "mở Gemini", "nói chuyện với Gemini": mở trợ lý Gemini của máy (giống nhấn giữ nút nguồn) để nói chuyện trực tiếp.
+Muốn nhấn giữ lõi là mở Gemini luôn: bảng cấu hình → 🤖 Trợ lý AI → "Nhấn giữ lõi".
+
 ## Lõi theo pin
 - Pin ≤ 15% (không sạc): lõi chuyển đỏ, nhấp nháy chậm, ghi "PIN YẾU • x%".
 - Đang sạc: tia năng lượng chạy từ vòng ngoài vào lõi, ghi "ĐANG SẠC • x%".

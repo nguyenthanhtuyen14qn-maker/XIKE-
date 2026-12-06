@@ -152,6 +152,10 @@ class LauncherPrefs(ctx: Context) {
     var aiModelClaude: String
         get() = p.getString("aiModelClaude", XikeAgent.DEFAULT_CLAUDE) ?: XikeAgent.DEFAULT_CLAUDE
         set(v) { p.edit().putString("aiModelClaude", v.trim().ifEmpty { XikeAgent.DEFAULT_CLAUDE }).apply() }
+    /** Nhấn giữ lõi mở thẳng trợ lý Gemini của máy thay cho XI KE nghe lệnh. */
+    var holdGemini: Boolean
+        get() = p.getBoolean("holdGemini", false)
+        set(v) { p.edit().putBoolean("holdGemini", v).apply() }
     var aiSpeak: Boolean
         get() = p.getBoolean("aiSpeak", true)
         set(v) { p.edit().putBoolean("aiSpeak", v).apply() }
@@ -458,7 +462,7 @@ class LauncherActivity : Activity() {
         // Lõi AI
         orb = CoreOrb(this).apply {
             setOnClickListener { openClaude() }
-            setOnLongClickListener { startVoice(); true }
+            setOnLongClickListener { if (prefs.holdGemini) openGemini() else startVoice(); true }
             contentDescription = "Lõi XI KE – chạm để mở Claude, nhấn giữ để ra lệnh bằng giọng nói"
             addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> publishOrb() }
         }
@@ -637,6 +641,7 @@ class LauncherActivity : Activity() {
                 if (voiceDone) return
                 val part = partialResults?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION) ?: return
                 for (p in part) {
+                    if (isGeminiCmd(p)) { voiceDone = true; stopVoice(null); openGemini(); return }
                     val app = quickApp(p) ?: continue
                     voiceDone = true
                     stopVoice(null)
@@ -668,7 +673,7 @@ class LauncherActivity : Activity() {
         listOf("mo ung dung ", "mo app ", "mo giup ", "mo cho toi ", "mo ", "bat ", "chay ", "vao ", "open ")
             .firstOrNull { q.startsWith(it) }?.let { q = q.removePrefix(it).trim() }
         val nq = q.replace(" ", "")
-        if (nq.length < 3 || nq == "claude" || nq == "caidat" || nq == "cauhinh" || nq == "ungdung") return null
+        if (nq.length < 3 || nq == "claude" || isGeminiCmd(text) || nq == "caidat" || nq == "cauhinh" || nq == "ungdung") return null
         val hidden = prefs.hidden
         val hits = allApps.filter { it.key !in hidden && norm(it.label).replace(" ", "") == nq }
         return hits.singleOrNull()
@@ -745,6 +750,7 @@ class LauncherActivity : Activity() {
     /** Xử lý câu nói: "mở Zalo", "Zalo", "tìm thời tiết", "cài đặt", "hỏi Claude"... */
     private fun runVoice(heard: List<String>) {
         val said = heard[0].trim()
+        if (heard.any { isGeminiCmd(it) }) { openGemini(); return }
         if (aiConfig() != null) {
             // Có trợ lý AI: mở thẳng nếu câu nói đúng tên ứng dụng, còn lại để AI hiểu và làm
             heard.firstNotNullOfOrNull { quickApp(it) }?.let { closeDrawer(); launch(it, null); return }
@@ -965,6 +971,7 @@ class LauncherActivity : Activity() {
                 "open_drawer" -> { openDrawer(focusSearch = false); "Đã mở kho ứng dụng." }
                 "settings" -> { showSettings(); "Đã mở bảng cấu hình XI KE." }
                 "open_claude" -> { openClaude(); "Đang mở Claude." }
+                "open_gemini" -> { openGemini(); "Đã mở trợ lý Gemini của máy." }
                 else -> "Thao tác không hợp lệ."
             }
             else -> "Công cụ không tồn tại."
@@ -1025,6 +1032,8 @@ class LauncherActivity : Activity() {
             "Claude API key: ${mask(prefs.aiKeyClaude)}" to { askSecret("Claude API key", false) },
             "Mô hình Claude: ${prefs.aiModelClaude}" to {
                 askLong("Mô hình Claude", prefs.aiModelClaude) { prefs.aiModelClaude = it; showAiSettings() } },
+            "Nhấn giữ lõi: ${if (prefs.holdGemini) "mở trợ lý Gemini của máy" else "XI KE nghe lệnh"}" to {
+                prefs.holdGemini = !prefs.holdGemini; showAiSettings() },
             "Đọc to câu trả lời: ${if (prefs.aiSpeak) "BẬT" else "TẮT"}" to { prefs.aiSpeak = !prefs.aiSpeak; showAiSettings() },
             "Xoá trí nhớ hội thoại" to { agent.forget(); console.append("Đã xoá trí nhớ hội thoại.") },
         )
@@ -1120,6 +1129,7 @@ class LauncherActivity : Activity() {
         val q = AppEntry.fold(text)
         when {
             q == "cai dat" || q == "settings" || q == "cau hinh xike" -> { closeDrawer(); showSettings() }
+            isGeminiCmd(text) -> openGemini()
             q == "an" || q == "ung dung an" -> { closeDrawer(); showHiddenApps() }
             q == "tien ich" || q == "widget" -> { closeDrawer(); pickWidget() }
             visibleApps.isNotEmpty() && !(aiConfig() != null && looksLikeRequest(q)) -> launch(visibleApps[0], null)
@@ -1553,6 +1563,24 @@ class LauncherActivity : Activity() {
         }
         claudeRun = run
         main.postDelayed(run, 3000)
+    }
+
+    /** Câu lệnh gọi trợ lý Gemini của máy: "Gemini", "mở Gemini", "nói chuyện với Gemini"... */
+    private fun isGeminiCmd(text: String): Boolean {
+        val q = norm(text).removePrefix("xi ke ").removePrefix("xike ").trim()
+        return q.matches(Regex("(mo |goi |bat |hey |ok |noi chuyen (voi )?|chat (voi )?|tro ly )?(gemini|gem mi ni|gemi ni|je mi ni|ge mi ni)( live| di| oi)?"))
+    }
+
+    /** Mở trợ lý Gemini của máy (giống nhấn giữ nút nguồn), để nói chuyện trực tiếp với Gemini. */
+    private fun openGemini() {
+        if (listening) stopVoice(null)
+        closeDrawer()
+        console.append("Đang gọi trợ lý Gemini...")
+        val ok = startOrFail(Intent(Intent.ACTION_ASSIST)) ||
+            startOrFail(Intent(Intent.ACTION_VOICE_COMMAND)) ||
+            (packageManager.getLaunchIntentForPackage("com.google.android.apps.bard")?.let { startOrFail(it) } ?: false) ||
+            startOrFail(Intent(Intent.ACTION_VIEW, Uri.parse("https://gemini.google.com/app")))
+        if (!ok) console.append("Máy chưa có trợ lý Gemini.")
     }
 
     private fun openClaudeNow() {

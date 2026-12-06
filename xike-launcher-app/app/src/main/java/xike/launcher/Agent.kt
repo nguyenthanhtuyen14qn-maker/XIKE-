@@ -259,7 +259,7 @@ Gọi người dùng là "${cfg.userName}".
                 listOf(p("query", "string", "Tên bài, ca sĩ hoặc nội dung cần phát")), listOf("query")),
             AgentTool("device_status", "Xem pin, đang sạc hay không, bộ nhớ RAM, dung lượng trống của máy."),
             AgentTool("launcher_action", "Thao tác trên launcher XI KE.",
-                listOf(p("action", "string", "Một trong: open_drawer (mở kho ứng dụng), settings (bảng cấu hình XI KE), open_claude (mở app Claude)")),
+                listOf(p("action", "string", "Một trong: open_drawer (mở kho ứng dụng), settings (bảng cấu hình XI KE), open_claude (mở app Claude), open_gemini (mở trợ lý Gemini của máy để người dùng nói chuyện trực tiếp với Gemini)")),
                 listOf("action")),
         )
     }
