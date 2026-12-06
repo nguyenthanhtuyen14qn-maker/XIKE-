@@ -1448,6 +1448,8 @@ function alSay(t, kind) {
   if (nm &amp;&amp; newsViewOn()) { nm.hidden = !t; nm.textContent = t; nm.className = &#x27;note &#x27; + (kind || &#x27;info&#x27;); }
   const el = $(&#x27;alMsg&#x27;);
   if (!el) return;
+  // Báo ngay trong ô vừa bấm (mỗi mục cảnh báo là một ô riêng)
+  try { const ae = XK_HOST.activeElement, card = ae &amp;&amp; ae.closest ? ae.closest(&#x27;.al-card&#x27;) : null; if (card &amp;&amp; el.parentElement !== card) card.appendChild(el); } catch (err) { /* bỏ qua */ }
   el.textContent = t;
   el.className = &#x27;note &#x27; + (kind || &#x27;info&#x27;);
 }
