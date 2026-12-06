@@ -224,7 +224,9 @@ class LauncherActivity : Activity() {
     private var pendingWidget = -1
 
     private lateinit var gestures: GestureDetector
-    private lateinit var ripple: RippleOverlay
+    // Launcher đang hiện trên màn hình từ lúc nào (để nhận ra cử chỉ "về màn hình chính" khi đã ở sẵn đây)
+    private var started = false
+    private var startedAt = 0L
     private var claudeRun: Runnable? = null
     /** Đang dùng hình nền động XI KE: hình nền vẽ nền, cá voi và lõi; launcher chỉ vẽ phần trên. */
     private var wallpaperMode = false
@@ -252,11 +254,13 @@ class LauncherActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        started = true; startedAt = android.os.SystemClock.uptimeMillis()
         runCatching { widgetHost.startListening() }
     }
 
     override fun onStop() {
         super.onStop()
+        started = false
         runCatching { widgetHost.stopListening() }
     }
 
@@ -290,8 +294,11 @@ class LauncherActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        // Bấm nút Home khi đang ở launcher: đóng kho ứng dụng
+        // Cử chỉ "về màn hình chính" (vuốt sát mép dưới / nút Home) khi đang ở sẵn launcher:
+        // kho ứng dụng đang mở thì đóng, đang đóng thì mở. Quay về từ ứng dụng khác thì không mở.
+        val alreadyHome = started && android.os.SystemClock.uptimeMillis() - startedAt > 500
         if (drawerOpen) closeDrawer()
+        else if (alreadyHome && intent.action == Intent.ACTION_MAIN) openDrawer(focusSearch = false)
     }
 
     @Deprecated("Deprecated in Java")
@@ -350,9 +357,6 @@ class LauncherActivity : Activity() {
                 pad + insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
             insets
         }
-        // Lớp sóng radar khi mở ứng dụng (nằm trên cùng, không nhận chạm)
-        ripple = RippleOverlay(this)
-        root.addView(ripple, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
 
         gestures = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
@@ -870,11 +874,7 @@ class LauncherActivity : Activity() {
 
     // ---------- Mở ứng dụng ----------
     private fun launch(app: AppEntry, from: View?) {
-        if (from == null || !prefs.animations) { startApp(app, from); return }
-        // Sóng radar lan ra từ biểu tượng, rồi mới mở ứng dụng
-        val loc = IntArray(2).also { from.getLocationOnScreen(it) }
-        ripple.burst(loc[0] + from.width / 2f, loc[1] + if (from is AppTile) from.icon.height / 2f else from.height / 2f)
-        main.postDelayed({ startApp(app, from) }, 420)
+        startApp(app, from)
     }
 
     private fun startApp(app: AppEntry, from: View?) {
