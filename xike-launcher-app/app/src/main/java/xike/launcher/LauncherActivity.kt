@@ -96,6 +96,9 @@ class LauncherPrefs(ctx: Context) {
     var animations: Boolean
         get() = p.getBoolean("anim", true)
         set(v) { p.edit().putBoolean("anim", v).apply() }
+    var whale: Boolean
+        get() = p.getBoolean("whale", true)
+        set(v) { p.edit().putBoolean("whale", v).apply() }
     var showWallpaper: Boolean
         get() = p.getBoolean("wallpaper", false)
         set(v) { p.edit().putBoolean("wallpaper", v).apply() }
@@ -236,7 +239,10 @@ class LauncherActivity : Activity() {
     @SuppressLint("ClickableViewAccessibility")
     private fun buildUi() {
         root = FrameLayout(this)
-        hudBg = HudBackground(this).apply { bgAlpha = if (prefs.showWallpaper) 150 else 255 }
+        hudBg = HudBackground(this).apply {
+            bgAlpha = if (prefs.showWallpaper) 150 else 255
+            if (prefs.whale) whale = WhaleLayer(this@LauncherActivity)
+        }
         root.addView(hudBg, FrameLayout.LayoutParams(-1, -1))
 
         home = buildHome()
@@ -701,6 +707,10 @@ class LauncherActivity : Activity() {
             },
             "Hiệu ứng chuyển động: ${onOff(prefs.animations)}" to {
                 prefs.animations = !prefs.animations; setAnimating(true); adapter.notifyDataSetChanged(); renderDock()
+            },
+            "Cá voi ánh sao: ${onOff(prefs.whale)}" to {
+                prefs.whale = !prefs.whale
+                hudBg.whale = if (prefs.whale) WhaleLayer(this) else null
             },
             "Nhìn xuyên hình nền điện thoại: ${onOff(prefs.showWallpaper)}" to {
                 prefs.showWallpaper = !prefs.showWallpaper

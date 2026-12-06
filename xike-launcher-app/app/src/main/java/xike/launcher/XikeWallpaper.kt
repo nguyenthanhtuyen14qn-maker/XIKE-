@@ -23,7 +23,7 @@ fun applySavedTheme(ctx: Context) {
 
 /** Cảnh XI KE: nền lưới + lõi AI ở giữa, vẽ được lên bất kỳ Canvas nào. */
 class XikeScene(ctx: Context, private val w: Int, private val h: Int) {
-    private val bg = HudBackground(ctx)
+    private val bg = HudBackground(ctx).apply { if (LauncherPrefs(ctx).whale) whale = WhaleLayer(ctx) }
     private val orb = CoreOrb(ctx)
     private val size = (min(w, h) * 0.8f).toInt()
 

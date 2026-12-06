@@ -73,6 +73,9 @@ class HudBackground(ctx: Context) : View(ctx) {
     /** 255 = nền đặc; nhỏ hơn thì nhìn xuyên thấy hình nền điện thoại. */
     var bgAlpha = 255
         set(v) { field = v; invalidate() }
+    /** Cá voi ánh sao bơi ở lớp nền (null = tắt). */
+    var whale: WhaleLayer? = null
+        set(v) { field = v; invalidate() }
 
     private val start = SystemClock.uptimeMillis()
     private val gridPaint = Paint().apply { color = Hud.withAlpha(Hud.accent, 22); strokeWidth = 1f }
@@ -120,6 +123,9 @@ class HudBackground(ctx: Context) : View(ctx) {
             dotPaint.color = Hud.withAlpha(Hud.accent, (40 + 150 * tw).toInt())
             c.drawCircle(p[0] * w, py * h, context.dp(0.8f + 1.4f * p[2]), dotPaint)
         }
+
+        // Cá voi ánh sao (lớp nền, phía sau lõi)
+        whale?.draw(c, t, w, h)
 
         // Tia quét chạy từ trên xuống
         val period = 7f
