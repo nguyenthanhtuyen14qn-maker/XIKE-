@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-06T23:31:49Z">
+<meta name="xike-build" content="2026-12-06T23:50:11Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -5158,7 +5158,11 @@ const POS_OPEN = new Set();   // số lệnh đang mở thông số
 let POS_ALL = false;          // lúc chụp ảnh (AI, ảnh lệnh): hiện đủ thông số mọi lệnh
 function posToggle(h) {
   const p = h.pos, tk = h.tk, name = (p.type === &#x27;BUY&#x27; ? &#x27;Mua &#x27; : &#x27;Bán &#x27;) + Number(p.volume).toFixed(2) + &#x27; #&#x27; + tk;
-  if (POS_OPEN.has(tk)) { POS_OPEN.delete(tk); say(&#x27;Đã thu gọn lệnh &#x27; + name + &#x27;.&#x27;, 2500); }
+  if (POS_OPEN.has(tk) || (posPend &amp;&amp; posPend.tk === tk)) {
+    POS_OPEN.delete(tk);
+    if (posPend &amp;&amp; posPend.tk === tk) posCfHide();             // đang chờ xác nhận dời SL/TP của lệnh này: huỷ luôn
+    say(&#x27;Đã thu gọn lệnh &#x27; + name + &#x27;.&#x27;, 2500);
+  }
   else { POS_OPEN.add(tk); say(&#x27;Lệnh &#x27; + name + &#x27;: kéo nhãn SL / TP để sửa. Chạm vào lệnh lần nữa để thu gọn.&#x27;, 4000); }
   schedule();
 }
@@ -7006,7 +7010,7 @@ function bindPointer() {
     if (ph &amp;&amp; ph.kind !== &#x27;entry&#x27;) {
       const v0 = Number(ph.kind === &#x27;sl&#x27; ? ph.pos.sl : ph.pos.tp);
       posCfHide();
-      posDrag = { tk: ph.tk, kind: ph.kind, p0: v0, p: v0, pos: ph.pos, moved: false, off: ph.lineY - p.y, lab: ph.cy - ph.lineY };
+      posDrag = { tk: ph.tk, kind: ph.kind, p0: v0, p: v0, pos: ph.pos, moved: false, off: ph.lineY - p.y, lab: ph.cy - ph.lineY, y0: p.y };
       drag = null;
       pinch = null;
       S.cross = null;
@@ -7048,9 +7052,11 @@ function bindPointer() {
     if (!hasData) return;
     if (posDrag) {
       if (!pts.has(e.pointerId)) return;
+      // Ngón tay rung khi chạm không tính là kéo: phải đi quá 8 px mới dời SL/TP
+      if (!posDrag.moved &amp;&amp; Math.abs(p.y - posDrag.y0) &lt; 8) return;
       const y = clamp(p.y + (posDrag.off || 0), LAY.candleTop + 4, LAY.candleBottom - 4);
       posDrag.p = posPx(priceAtY(y));
-      if (Math.abs(posDrag.p - posDrag.p0) &gt;= 0.05) posDrag.moved = true;
+      posDrag.moved = true;
       const K = posDrag.kind === &#x27;sl&#x27; ? &#x27;SL &#x27; : &#x27;TP &#x27;;
       say(K + posDrag.p.toFixed(2) + &#x27; · nếu chạm &#x27; + posMoney(posPnlAt(posDrag.pos, posDrag.p)) + &#x27; · thả tay để xác nhận&#x27;, 1500);
       schedule();

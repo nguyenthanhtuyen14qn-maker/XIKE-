@@ -1541,7 +1541,11 @@ const POS_OPEN = new Set();   // số lệnh đang mở thông số
 let POS_ALL = false;          // lúc chụp ảnh (AI, ảnh lệnh): hiện đủ thông số mọi lệnh
 function posToggle(h) {
   const p = h.pos, tk = h.tk, name = (p.type === &#x27;BUY&#x27; ? &#x27;Mua &#x27; : &#x27;Bán &#x27;) + Number(p.volume).toFixed(2) + &#x27; #&#x27; + tk;
-  if (POS_OPEN.has(tk)) { POS_OPEN.delete(tk); say(&#x27;Đã thu gọn lệnh &#x27; + name + &#x27;.&#x27;, 2500); }
+  if (POS_OPEN.has(tk) || (posPend &amp;&amp; posPend.tk === tk)) {
+    POS_OPEN.delete(tk);
+    if (posPend &amp;&amp; posPend.tk === tk) posCfHide();             // đang chờ xác nhận dời SL/TP của lệnh này: huỷ luôn
+    say(&#x27;Đã thu gọn lệnh &#x27; + name + &#x27;.&#x27;, 2500);
+  }
   else { POS_OPEN.add(tk); say(&#x27;Lệnh &#x27; + name + &#x27;: kéo nhãn SL / TP để sửa. Chạm vào lệnh lần nữa để thu gọn.&#x27;, 4000); }
   schedule();
 }
