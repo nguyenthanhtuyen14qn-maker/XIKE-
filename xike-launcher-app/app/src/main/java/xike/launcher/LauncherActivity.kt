@@ -370,6 +370,7 @@ class LauncherActivity : Activity() {
         if (v.visibility != View.VISIBLE) return false
         val loc = IntArray(2).also { v.getLocationOnScreen(it) }
         if (x < loc[0] || y < loc[1] || x > loc[0] + v.width || y > loc[1] + v.height) return false
+        if (v === orb) return orb.isInCore(x - loc[0], y - loc[1])
         if (v !== home && (v.isClickable || v.isLongClickable)) return true
         if (v is ViewGroup) for (i in 0 until v.childCount) if (isOnControl(v.getChildAt(i), x, y)) return true
         return false

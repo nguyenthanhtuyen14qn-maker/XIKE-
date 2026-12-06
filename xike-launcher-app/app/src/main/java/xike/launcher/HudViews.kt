@@ -180,6 +180,20 @@ class CoreOrb(ctx: Context) : View(ctx) {
         setMeasuredDimension(w, if (hm == MeasureSpec.EXACTLY) h else s)
     }
 
+    /** Điểm (toạ độ trong view) có nằm trong vùng lõi sáng "XI KE" ở giữa không. */
+    fun isInCore(x: Float, y: Float): Boolean {
+        val dx = x - width / 2f; val dy = y - height / 2f
+        val cr = r * 0.5f
+        return dx * dx + dy * dy <= cr * cr
+    }
+
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: android.view.MotionEvent): Boolean {
+        // Chỉ nhận chạm ở lõi sáng; chạm vào các vòng bên ngoài thì bỏ qua (không mở Claude)
+        if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN && !isInCore(e.x, e.y)) return false
+        return super.onTouchEvent(e)
+    }
+
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         r = min(w, h) / 2f * 0.92f
         core.shader = RadialGradient(0f, 0f, r * 0.42f,
