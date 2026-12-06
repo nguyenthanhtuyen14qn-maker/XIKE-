@@ -282,6 +282,7 @@ class LauncherActivity : Activity() {
         runCatching { unregisterReceiver(batteryReceiver) }
         runCatching { unregisterReceiver(powerReceiver) }
         main.removeCallbacks(statsRun)
+        if (listening) stopVoice(null)
         // Rời màn hình chính giữa chừng thì huỷ lượt mở Claude đang chờ
         claudeRun?.let { main.removeCallbacks(it); claudeRun = null; orb.spin = false; SharedHud.spin = false }
     }
@@ -555,24 +556,80 @@ class LauncherActivity : Activity() {
     // ---------- Ra lệnh bằng giọng nói ----------
     private var listening = false
 
-    /** Nhấn giữ lõi: mở bộ nhận giọng nói của máy (không cần quyền micro cho launcher). */
+    private var recognizer: android.speech.SpeechRecognizer? = null
+
+    /**
+     * Nhấn giữ lõi: launcher tự nghe bằng dịch vụ nhận giọng nói của máy (không mở trợ lý Gemini).
+     * Lần đầu sẽ xin quyền micro.
+     */
     private fun startVoice() {
-        if (listening) return
+        if (listening) { stopVoice("Đã huỷ nghe lệnh."); return }
         orb.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            console.append("Cho phép XI KE dùng micro để nghe lệnh nhé.")
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_MIC)
+            return
+        }
+        if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) {
+            console.append("Máy chưa có dịch vụ nhận giọng nói. Cài hoặc cập nhật ứng dụng Google để dùng.")
+            Toast.makeText(this, "Máy chưa có dịch vụ nhận giọng nói (cần ứng dụng Google)", Toast.LENGTH_LONG).show()
+            return
+        }
+        val sr = android.speech.SpeechRecognizer.createSpeechRecognizer(this)
+        recognizer = sr
+        sr.setRecognitionListener(object : android.speech.RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) { console.append("Đang nghe... hãy nói, vd: \"mở Zalo\"") }
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(rmsdB: Float) { orb.voice = ((rmsdB + 2f) / 12f) }
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() { orb.voice = 0f }
+            override fun onError(error: Int) {
+                val msg = when (error) {
+                    android.speech.SpeechRecognizer.ERROR_NO_MATCH,
+                    android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Không nghe rõ. Nhấn giữ lõi rồi nói lại nhé."
+                    android.speech.SpeechRecognizer.ERROR_NETWORK,
+                    android.speech.SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Mất mạng, chưa nhận được giọng nói."
+                    android.speech.SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Chưa có quyền micro."
+                    android.speech.SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Bộ nhận giọng nói đang bận, thử lại sau giây lát."
+                    else -> "Không nhận được giọng nói (lỗi $error)."
+                }
+                stopVoice(msg)
+            }
+            override fun onResults(results: Bundle?) {
+                val heard = results?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)
+                stopVoice(null)
+                if (heard.isNullOrEmpty()) console.append("Không nghe rõ. Nhấn giữ lõi rồi nói lại nhé.") else runVoice(heard)
+            }
+            override fun onPartialResults(partialResults: Bundle?) {}
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+        })
         val i = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "vi-VN")
-            .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "XI KE đang nghe… (vd: \"mở Zalo\")")
             .putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 5)
-        try {
-            @Suppress("DEPRECATION") startActivityForResult(i, REQ_VOICE)
-            listening = true
-            orb.active = true; orb.invalidate()
-            console.append("Đang nghe lệnh...")
-        } catch (_: Exception) {
-            console.append("Máy chưa có dịch vụ nhận giọng nói. Cài hoặc bật ứng dụng Google để dùng.")
-            Toast.makeText(this, "Máy chưa có dịch vụ nhận giọng nói (cần ứng dụng Google)", Toast.LENGTH_LONG).show()
-        }
+            .putExtra(android.speech.RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+        listening = true
+        orb.active = true; orb.invalidate()
+        try { sr.startListening(i) } catch (e: Exception) { stopVoice("Không bật được micro: ${e.message}") }
+    }
+
+    /** Dừng nghe; msg != null thì báo lên dòng hội thoại. */
+    private fun stopVoice(msg: String?) {
+        recognizer?.let { runCatching { it.cancel() }; runCatching { it.destroy() } }
+        recognizer = null
+        val was = listening
+        listening = false
+        orb.voice = 0f
+        if (!drawerOpen) { orb.active = false; orb.invalidate() }
+        if (was && msg != null) console.append(msg)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        @Suppress("DEPRECATION") super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQ_MIC) return
+        if (grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) startVoice()
+        else console.append("Chưa có quyền micro nên chưa nghe lệnh được. Có thể bật lại trong Cài đặt > Ứng dụng > XI KE Launcher > Quyền.")
     }
 
     /** Bỏ dấu, bỏ dấu câu ("Mở Zalo." -> "mo zalo"), gộp khoảng trắng. */
@@ -1150,6 +1207,7 @@ class LauncherActivity : Activity() {
     // ---------- Chạm lõi: mở Claude ----------
     private fun openClaude() {
         // Vòng lõi quay thật nhanh trong 3 giây rồi mới mở Claude
+        if (listening) { stopVoice("Đã huỷ nghe lệnh."); return }   // chạm lõi khi đang nghe = huỷ
         if (claudeRun != null) return
         orb.spin = true; SharedHud.spin = true
         console.append("Đang kết nối Claude...")
@@ -1282,17 +1340,6 @@ class LauncherActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQ_VOICE) {
-            listening = false
-            if (!drawerOpen) { orb.active = false; orb.invalidate() }
-            val heard = data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)
-            if (resultCode == RESULT_OK && !heard.isNullOrEmpty()) runVoice(heard)
-            else {
-                console.append("Không nghe rõ. Nhấn giữ lõi rồi nói lại nhé.")
-                Toast.makeText(this, "Không nghe rõ, nhấn giữ lõi rồi nói lại", Toast.LENGTH_SHORT).show()
-            }
-            return
-        }
         if (requestCode == REQ_BACKUP || requestCode == REQ_RESTORE) {
             val uri = data?.data
             if (resultCode == RESULT_OK && uri != null) {
@@ -1366,7 +1413,7 @@ class LauncherActivity : Activity() {
         private const val REQ_CONFIG_WIDGET = 102
         private const val REQ_BACKUP = 103
         private const val REQ_RESTORE = 104
-        private const val REQ_VOICE = 105
+        private const val REQ_MIC = 105
         private val PKG_NOISE = setOf("com", "android", "app", "apps", "mobile", "google", "vn", "org", "net", "client", "launcher", "main")
     }
 

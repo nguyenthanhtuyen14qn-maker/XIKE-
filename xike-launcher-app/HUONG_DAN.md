@@ -20,7 +20,7 @@ App riêng, độc lập với app XI KE Agent. Không cần mạng, không thu 
 | Vuốt xuống ở màn hình chính | Kéo thanh thông báo |
 | Vuốt xuống ở đầu kho / Back / Home | Đóng kho |
 | Nhấn giữ ứng dụng | Mở, ghim/bỏ ghim dock, dời trái, ẩn, thông tin, gỡ cài đặt |
-| Nhấn giữ lõi XI KE | Ra lệnh bằng giọng nói: "mở Zalo", "Zalo", "tìm thời tiết Hà Nội", "cài đặt", "hỏi Claude" |
+| Nhấn giữ lõi XI KE | Lõi tự nghe lệnh (lần đầu xin quyền micro, không qua Gemini; chạm lõi để huỷ): "mở Zalo", "Zalo", "tìm thời tiết Hà Nội", "cài đặt", "hỏi Claude" |
 | Nhấn giữ vùng trống | Bảng cấu hình |
 
 Lệnh đặc biệt trong ô lệnh: `cai dat` (bảng cấu hình), `an` (ứng dụng đã ẩn).

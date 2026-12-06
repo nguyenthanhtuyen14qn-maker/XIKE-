@@ -172,6 +172,10 @@ class CoreOrb(ctx: Context) : View(ctx) {
         set(v) { if (field != v) { field = v; invalidate() } }
     var charging = false
         set(v) { if (field != v) { field = v; invalidate() } }
+    /** Âm lượng giọng nói đang nghe (0..1): sóng quanh lõi nhảy theo tiếng nói. */
+    var voice = 0f
+        set(v) { field = v.coerceIn(0f, 1f); invalidate() }
+    private var voiceE = 0f
     private var lowE = 0f        // 0..1: mức chuyển sang màu đỏ
     private var chargeE = 0f     // 0..1: mức hiện tia sạc
     private val coreRed = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -255,6 +259,7 @@ class CoreOrb(ctx: Context) : View(ctx) {
         val nowMs = SystemClock.uptimeMillis()
         ph += (if (lastMs == 0L) 0f else ((nowMs - lastMs) / 1000f).coerceIn(0f, 0.1f)) * speed
         lastMs = nowMs
+        voiceE += (voice - voiceE) * 0.25f
         val low = battery <= 15 && !charging
         lowE += ((if (low) 1f else 0f) - lowE) * 0.05f
         chargeE += ((if (charging) 1f else 0f) - chargeE) * 0.05f
@@ -292,7 +297,7 @@ class CoreOrb(ctx: Context) : View(ctx) {
             val ang = (i.toFloat() / n) * 2f * PI.toFloat()
             val amp = 0.5f + 0.5f * sin(ph * 3.1f + i * 0.55f) * sin(t * 1.3f + i * 0.21f)
             val inner = r * 0.48f
-            val outer = inner + r * (0.04f + 0.11f * amp * (0.4f + energy * 0.9f))
+            val outer = inner + r * (0.04f + 0.11f * amp * (0.4f + energy * 0.9f + voiceE * 1.6f))
             bar.color = Hud.withAlpha(if (i % 8 == 0) b else a, (110 + 130 * amp).toInt())
             c.drawLine(cos(ang) * inner, sin(ang) * inner, cos(ang) * outer, sin(ang) * outer, bar)
         }
