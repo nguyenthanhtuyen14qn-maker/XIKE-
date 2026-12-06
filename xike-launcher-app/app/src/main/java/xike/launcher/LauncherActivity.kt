@@ -1701,8 +1701,12 @@ class LauncherActivity : Activity() {
         closeDrawer()
         stopWake()
         console.append("Đang gọi ${prefs.geminiName}...")
-        val ok = startOrFail(Intent(Intent.ACTION_ASSIST)) ||
-            startOrFail(Intent(Intent.ACTION_VOICE_COMMAND)) ||
+        // Gọi thẳng Gemini (nằm trong ứng dụng Google) để không hiện bảng "Mở bằng" chọn Claude/ChatGPT/Grok...
+        val google = "com.google.android.googlequicksearchbox"
+        val ok = startOrFail(Intent(Intent.ACTION_ASSIST).setPackage(google)) ||
+            startOrFail(Intent(Intent.ACTION_VOICE_COMMAND).setPackage(google)) ||
+            (packageManager.getLaunchIntentForPackage("com.google.android.apps.bard")?.let { startOrFail(it) } ?: false) ||
+            startOrFail(Intent(Intent.ACTION_ASSIST)) ||
             (packageManager.getLaunchIntentForPackage("com.google.android.apps.bard")?.let { startOrFail(it) } ?: false) ||
             startOrFail(Intent(Intent.ACTION_VIEW, Uri.parse("https://gemini.google.com/app")))
         if (!ok) console.append("Máy chưa có trợ lý Gemini.")
