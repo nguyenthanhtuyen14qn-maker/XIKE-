@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XI KE Launcher – Bản thử v3 (nhẹ nhàng)</title>
+<style>
+  :root { --a: #00E5FF; --b: #FF2BD6; --dim: #7FA9B8; --bg: #02060C; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #111; display: flex; gap: 40px; justify-content: center; align-items: flex-start;
+         min-height: 100vh; padding: 30px; font-family: "DejaVu Sans Mono", Menlo, Consolas, monospace; flex-wrap: wrap; }
+  .phone { width: 390px; height: 858px; border-radius: 46px; border: 10px solid #1d1f24; position: relative;
+           overflow: hidden; background: radial-gradient(ellipse at 50% 40%, #0A1A2A, #050C16 55%, var(--bg)); box-shadow: 0 30px 80px rgba(0,0,0,.6); }
+  .grid-bg { position: absolute; inset: 0; background-image:
+      linear-gradient(rgba(0,229,255,.04) 1px, transparent 1px), linear-gradient(90deg, rgba(0,229,255,.04) 1px, transparent 1px);
+      background-size: 34px 34px; }
+  .sb { position: absolute; top: 0; left: 0; right: 0; height: 30px; display: flex; justify-content: space-between;
+        padding: 9px 26px 0; color: #fff; font: 600 12px system-ui, sans-serif; z-index: 5; }
+  .drawer { position: absolute; inset: 0; background: rgba(2,6,12,.88); padding: 40px 12px 0; display: flex; flex-direction: column; }
+  .dtitle { color: var(--dim); font-size: 11px; letter-spacing: .12em; margin-bottom: 7px; }
+
+  /* Ô tìm kiếm: thấp còn 1/2 */
+  .cmd { display: flex; align-items: center; height: 30px; padding: 0 8px 0 10px; margin-bottom: 12px;
+         background: rgba(0,229,255,.05); border: 1px solid rgba(0,229,255,.35); border-radius: 15px; }
+  .cmd b { color: var(--a); font-size: 13px; opacity: .8; }
+  .cmd .in { flex: 1; font-size: 12px; padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--dim); }
+  .cmd .in .c { color: var(--a); animation: blink 1s steps(1) infinite; }
+  .cmd .x { color: var(--dim); font-size: 12px; }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* Lưới 5 cột, ô tròn nhỏ */
+  .grid { display: grid; grid-template-columns: repeat(5, 1fr); row-gap: 10px; column-gap: 2px; overflow: hidden; }
+  .tile { display: flex; flex-direction: column; align-items: center; cursor: pointer; }
+  .orbit { position: relative; width: 56px; height: 56px; }
+  .orbit svg { position: absolute; inset: 0; overflow: visible; }
+  .orbit .base { fill: rgba(0,229,255,.035); stroke: rgba(0,229,255,.16); stroke-width: .8; }
+  .orbit .r1 { fill: none; stroke: rgba(0,229,255,.55); stroke-width: 1.1; stroke-linecap: round; }
+  .spin { transform-origin: 28px 28px; animation: spin var(--d, 14s) linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .ic { position: absolute; left: 12px; top: 12px; width: 32px; height: 32px; border-radius: 50%; overflow: hidden;
+        display: flex; align-items: center; justify-content: center; color: #fff; font: 700 14px system-ui, sans-serif; }
+  .tile span { color: #c9d6dc; font-size: 9px; margin-top: 3px; max-width: 70px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .tile:hover .orbit, .tile.press .orbit { --d: 3s; }
+  .tile:hover .r1, .tile.press .r1 { stroke: rgba(0,229,255,.9); }
+  .tile:hover .base, .tile.press .base { fill: rgba(0,229,255,.1); }
+
+  .cap { color: #bbb; font: 13px system-ui, sans-serif; text-align: center; margin-top: 12px; max-width: 390px; line-height: 1.5; }
+  .compare { display: flex; flex-direction: column; gap: 16px; color: #ddd; font: 13px system-ui, sans-serif; max-width: 300px; padding-top: 40px; }
+  .compare h3 { font-size: 16px; color: #fff; }
+  .compare .big { display: flex; gap: 30px; align-items: center; }
+  .compare .big .orbit { transform: scale(2); margin: 30px; }
+</style>
+</head>
+<body>
+
+<div>
+  <div class="phone">
+    <div class="grid-bg"></div>
+    <div class="sb"><span>11:49</span><span>5G ▮▮▮ 81%</span></div>
+    <div class="drawer">
+      <div class="dtitle">// KHO ỨNG DỤNG [109]</div>
+      <div class="cmd"><b>&gt;</b><div class="in"><span class="c">▌</span>nhập lệnh hoặc tên ứng dụng…</div><span class="x">✕</span></div>
+      <div class="grid" id="grid"></div>
+    </div>
+  </div>
+  <div class="cap">Bản thử v3 (nhẹ nhàng): vòng mảnh một màu, trôi chậm, không chói. Rê chuột vào một ô để xem lúc bấm.</div>
+</div>
+
+<div class="compare">
+  <h3>Phóng to một ô</h3>
+  <div class="big"><div id="big"></div></div>
+  <div>• Chỉ một màu xanh, nét mảnh, độ sáng giảm<br>• Một cung duy nhất trôi rất chậm (~14 giây/vòng)<br>• Bỏ cung hồng, chấm chạy nhanh và quầng sáng<br>• Khi bấm: cung sáng rõ hơn và quay nhanh hơn một chút</div>
+</div>
+
+<script>
+const APPS = ['1.1.1.1','1688','AI Studio','AIXIKE','An toàn','Ảnh','Ảnh','ARPlan 3D','Authenticator','AutoCAD','Between','Cài đặt',
+  'Camera','Canva','CapCut','ChatGPT','Chrome','Clash of Clans','Claude','Claude Platform','Code on the Go','CodeWords','Community',
+  'Cửa hàng Play','Đám mây HeyTap','Danh bạ','Dịch','Dịch','Điện thoại','Đồng hồ','Drive','Facebook','Gmail','Google','Lịch',
+  'Máy tính','Messenger','Nhạc','Shopee','TikTok','YouTube','Zalo'];
+const COLORS = ['#F4511E','#1A73E8','#34A853','#8E24AA','#E91E63','#00897B','#FBBC04','#5E35B1','#EA4335','#0068FF','#26C6DA','#6D4C41'];
+
+function orbit(name, i) {
+  const R = 26, C = 2 * Math.PI * R;
+  const d = (12 + (i * 0.37) % 4).toFixed(2);
+  const delay = -((i * 1.9) % 14).toFixed(2);
+  return `<div class="orbit" style="--d:${d}s">
+    <svg viewBox="0 0 56 56">
+      <circle class="base" cx="28" cy="28" r="23"/>
+      <g class="spin" style="animation-delay:${delay}s"><circle class="r1" cx="28" cy="28" r="${R}" stroke-dasharray="${C*0.3} ${C}"/></g>
+    </svg>
+    <div class="ic" style="background:${COLORS[i % COLORS.length]}">${name[0].toUpperCase()}</div>
+  </div>`;
+}
+document.getElementById('grid').innerHTML = APPS.map((n, i) =>
+  `<div class="tile">${orbit(n, i)}<span>${n}</span></div>`).join('');
+document.getElementById('big').innerHTML = orbit('Claude', 18);
+document.querySelectorAll('#grid .tile')[6].classList.add('press');
+</script>
+</body>
+</html>
