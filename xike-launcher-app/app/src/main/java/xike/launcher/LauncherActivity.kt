@@ -136,6 +136,26 @@ class LauncherPrefs(ctx: Context) {
         get() = p.getInt("notifiedBuild", 0)
         set(v) { p.edit().putInt("notifiedBuild", v).apply() }
 
+    // Trợ lý AI: "off" | "gemini" | "claude". Key không được sao lưu ra file.
+    var aiProvider: String
+        get() = p.getString("aiProvider", "off") ?: "off"
+        set(v) { p.edit().putString("aiProvider", v).apply() }
+    var aiKeyGemini: String
+        get() = p.getString("aiKeyGemini", "") ?: ""
+        set(v) { p.edit().putString("aiKeyGemini", v.trim()).apply() }
+    var aiKeyClaude: String
+        get() = p.getString("aiKeyClaude", "") ?: ""
+        set(v) { p.edit().putString("aiKeyClaude", v.trim()).apply() }
+    var aiModelGemini: String
+        get() = p.getString("aiModelGemini", XikeAgent.DEFAULT_GEMINI) ?: XikeAgent.DEFAULT_GEMINI
+        set(v) { p.edit().putString("aiModelGemini", v.trim().ifEmpty { XikeAgent.DEFAULT_GEMINI }).apply() }
+    var aiModelClaude: String
+        get() = p.getString("aiModelClaude", XikeAgent.DEFAULT_CLAUDE) ?: XikeAgent.DEFAULT_CLAUDE
+        set(v) { p.edit().putString("aiModelClaude", v.trim().ifEmpty { XikeAgent.DEFAULT_CLAUDE }).apply() }
+    var aiSpeak: Boolean
+        get() = p.getBoolean("aiSpeak", true)
+        set(v) { p.edit().putBoolean("aiSpeak", v).apply() }
+
     /** Sao lưu toàn bộ cài đặt (trừ tiện ích và thông tin cập nhật) ra JSON. */
     fun exportJson(): String {
         val o = JSONObject()
@@ -183,7 +203,7 @@ class LauncherPrefs(ctx: Context) {
     companion object {
         const val MAX_DOCK = 5
         const val FOLDER = "folder:"
-        private val NO_BACKUP = setOf("widgets", "lastUpdateCheck", "notifiedBuild")
+        private val NO_BACKUP = setOf("widgets", "lastUpdateCheck", "notifiedBuild", "aiKeyGemini", "aiKeyClaude")
     }
 }
 
@@ -291,6 +311,8 @@ class LauncherActivity : Activity() {
         super.onDestroy()
         runCatching { launcherApps.unregisterCallback(appsCallback) }
         recognizer?.let { runCatching { it.destroy() } }; recognizer = null
+        tts?.let { runCatching { it.shutdown() } }; tts = null
+        aiExec.shutdownNow()
         io.shutdownNow()
     }
 
@@ -718,6 +740,11 @@ class LauncherActivity : Activity() {
     /** Xử lý câu nói: "mở Zalo", "Zalo", "tìm thời tiết", "cài đặt", "hỏi Claude"... */
     private fun runVoice(heard: List<String>) {
         val said = heard[0].trim()
+        if (aiConfig() != null) {
+            // Có trợ lý AI: mở thẳng nếu câu nói đúng tên ứng dụng, còn lại để AI hiểu và làm
+            heard.firstNotNullOfOrNull { quickApp(it) }?.let { closeDrawer(); launch(it, null); return }
+            askAgent(said); return
+        }
         console.append("Bạn nói: \"$said\"")
         val prefixes = listOf("mo ung dung ", "mo app ", "mo giup ", "mo cho toi ", "mo ", "bat ", "chay ", "vao ", "khoi dong ", "open ")
         var wantedOpen = false
@@ -763,6 +790,235 @@ class LauncherActivity : Activity() {
         try { startActivity(web) } catch (_: Exception) { runCatching { startActivity(fallback) } }
         console.append("Đang tìm trên mạng: \"$text\"")
         closeDrawer()
+    }
+
+    // ---------- Trợ lý AI ----------
+    private val aiExec = Executors.newSingleThreadExecutor()
+    private var tts: android.speech.tts.TextToSpeech? = null
+    private var ttsReady = false
+    private var aiBusy = false
+    private val agent by lazy { XikeAgent(hands) }
+
+    private fun aiConfig(): XikeAgent.Config? = when (prefs.aiProvider) {
+        "gemini" -> prefs.aiKeyGemini.takeIf { it.isNotBlank() }?.let {
+            XikeAgent.Config(XikeAgent.Provider.GEMINI, it, prefs.aiModelGemini, prefs.commanderName) }
+        "claude" -> prefs.aiKeyClaude.takeIf { it.isNotBlank() }?.let {
+            XikeAgent.Config(XikeAgent.Provider.CLAUDE, it, prefs.aiModelClaude, prefs.commanderName) }
+        else -> null
+    }
+
+    private fun aiLabel() = when (prefs.aiProvider) {
+        "gemini" -> if (prefs.aiKeyGemini.isBlank()) "Gemini (chưa nhập key)" else "Gemini"
+        "claude" -> if (prefs.aiKeyClaude.isBlank()) "Claude (chưa nhập key)" else "Claude"
+        else -> "TẮT"
+    }
+
+    /** Câu gõ trông giống một yêu cầu (từ 3 chữ) thì để AI xử lý thay vì mở ứng dụng khớp tên. */
+    private fun looksLikeRequest(q: String) = q.trim().split(Regex("\\s+")).size >= 3
+
+    private fun askAgent(text: String) {
+        val cfg = aiConfig() ?: return
+        if (aiBusy) { console.append("XI KE đang xử lý yêu cầu trước, chờ chút nhé."); return }
+        aiBusy = true
+        tts?.stop()
+        console.append("Bạn: \"$text\"")
+        console.append("XI KE đang suy nghĩ...")
+        orb.active = true; orb.invalidate()
+        val now = java.text.SimpleDateFormat("HH:mm, EEEE dd/MM/yyyy", java.util.Locale("vi", "VN")).format(java.util.Date())
+        aiExec.execute {
+            val answer = try {
+                agent.ask(cfg, text, "Bây giờ: $now") { tool -> main.post { console.append(TOOL_NAMES[tool] ?: "Đang làm...") } }
+            } catch (e: XikeAgent.AgentError) { e.message ?: "Lỗi trợ lý AI." }
+            catch (e: Exception) { "Lỗi trợ lý AI: ${e.message}" }
+            main.post {
+                aiBusy = false
+                if (!drawerOpen) { orb.active = false; orb.invalidate() }
+                val clean = answer.replace(Regex("[*#_`>]+"), "").replace(Regex("\\s+"), " ").trim()
+                console.append(clean)
+                if (prefs.aiSpeak) speak(clean)
+            }
+        }
+    }
+
+    private fun speak(text: String) {
+        val t = tts
+        if (t != null && ttsReady) { t.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "xike"); return }
+        if (t != null) return
+        tts = android.speech.tts.TextToSpeech(this) { status ->
+            if (status == android.speech.tts.TextToSpeech.SUCCESS) {
+                tts?.language = java.util.Locale("vi", "VN")
+                ttsReady = true
+                tts?.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "xike")
+            }
+        }
+    }
+
+    /** Chạy trên luồng giao diện và chờ kết quả (gọi từ luồng của trợ lý AI). */
+    private fun <T> onMain(block: () -> T): T {
+        val latch = java.util.concurrent.CountDownLatch(1)
+        var r: Result<T>? = null
+        main.post { r = runCatching(block); latch.countDown() }
+        latch.await(10, java.util.concurrent.TimeUnit.SECONDS)
+        return (r ?: Result.failure(IllegalStateException("hết thời gian"))).getOrThrow()
+    }
+
+    private fun startOrFail(i: Intent): Boolean = try {
+        startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
+    } catch (_: Exception) { false }
+
+    private val hands = object : AgentHands {
+        override fun run(tool: String, args: JSONObject): String = onMain { doTool(tool, args) }
+    }
+
+    private fun doTool(tool: String, a: JSONObject): String {
+        fun s(k: String) = a.optString(k).trim()
+        return when (tool) {
+            "open_app" -> {
+                val app = quickApp(s("name")) ?: bestApp(s("name"))
+                if (app == null) "Không tìm thấy ứng dụng \"${s("name")}\". Hãy gọi list_apps để xem tên đúng."
+                else { closeDrawer(); launch(app, null); "Đã mở ${app.label}." }
+            }
+            "list_apps" -> allApps.filter { it.key !in prefs.hidden }.joinToString(", ") { it.label }
+            "web_search" -> { webSearch(s("query")); "Đã mở kết quả tìm kiếm trong trình duyệt." }
+            "open_url" -> {
+                val u = s("url").let { if (it.startsWith("http")) it else "https://$it" }
+                if (startOrFail(Intent(Intent.ACTION_VIEW, Uri.parse(u)))) "Đã mở $u." else "Không mở được địa chỉ này."
+            }
+            "set_timer" -> {
+                val sec = a.optInt("seconds", 0)
+                if (sec <= 0) "Số giây không hợp lệ." else {
+                    val i = Intent(android.provider.AlarmClock.ACTION_SET_TIMER)
+                        .putExtra(android.provider.AlarmClock.EXTRA_LENGTH, sec)
+                        .putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true)
+                    if (s("label").isNotEmpty()) i.putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, s("label"))
+                    if (startOrFail(i)) "Đã đặt hẹn giờ ${sec / 60} phút ${sec % 60} giây." else "Ứng dụng đồng hồ không nhận hẹn giờ."
+                }
+            }
+            "set_alarm" -> {
+                val h = a.optInt("hour").coerceIn(0, 23); val m = a.optInt("minute").coerceIn(0, 59)
+                val i = Intent(android.provider.AlarmClock.ACTION_SET_ALARM)
+                    .putExtra(android.provider.AlarmClock.EXTRA_HOUR, h)
+                    .putExtra(android.provider.AlarmClock.EXTRA_MINUTES, m)
+                    .putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true)
+                if (s("label").isNotEmpty()) i.putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, s("label"))
+                if (startOrFail(i)) "Đã đặt báo thức $h:${"%02d".format(m)}." else "Ứng dụng đồng hồ không nhận báo thức."
+            }
+            "dial" -> if (startOrFail(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(s("number"))))))
+                "Đã mở trình gọi với số ${s("number")}, người dùng tự bấm gọi." else "Không mở được trình gọi điện."
+            "compose_sms" -> if (startOrFail(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(s("number")))).putExtra("sms_body", s("text"))))
+                "Đã soạn sẵn tin nhắn, người dùng tự bấm gửi." else "Không mở được ứng dụng tin nhắn."
+            "navigate" -> {
+                val d = Uri.encode(s("destination"))
+                if (startOrFail(Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$d"))) ||
+                    startOrFail(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=$d"))))
+                    "Đã mở chỉ đường tới ${s("destination")}." else "Không có ứng dụng bản đồ."
+            }
+            "flashlight" -> {
+                val cm = getSystemService(android.hardware.camera2.CameraManager::class.java)
+                val id = cm?.cameraIdList?.firstOrNull {
+                    cm.getCameraCharacteristics(it).get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+                }
+                if (cm == null || id == null) "Máy không có đèn pin." else {
+                    val on = a.optBoolean("on", true)
+                    cm.setTorchMode(id, on); if (on) "Đã bật đèn pin." else "Đã tắt đèn pin."
+                }
+            }
+            "open_settings" -> {
+                val act = when (s("page").lowercase()) {
+                    "wifi" -> Settings.ACTION_WIFI_SETTINGS
+                    "bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS
+                    "display" -> Settings.ACTION_DISPLAY_SETTINGS
+                    "sound" -> Settings.ACTION_SOUND_SETTINGS
+                    "battery" -> Intent.ACTION_POWER_USAGE_SUMMARY
+                    "location" -> Settings.ACTION_LOCATION_SOURCE_SETTINGS
+                    "apps" -> Settings.ACTION_APPLICATION_SETTINGS
+                    "data" -> Settings.ACTION_DATA_USAGE_SETTINGS
+                    "notifications" -> "android.settings.NOTIFICATION_SETTINGS"
+                    else -> Settings.ACTION_SETTINGS
+                }
+                if (startOrFail(Intent(act)) || startOrFail(Intent(Settings.ACTION_SETTINGS))) "Đã mở cài đặt." else "Không mở được cài đặt."
+            }
+            "play_media" -> {
+                val q = s("query")
+                val yt = Intent(Intent.ACTION_SEARCH).setPackage("com.google.android.youtube").putExtra("query", q)
+                val play = Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).putExtra(android.app.SearchManager.QUERY, q)
+                when {
+                    startOrFail(yt) -> "Đã tìm \"$q\" trên YouTube."
+                    startOrFail(play) -> "Đã phát \"$q\"."
+                    startOrFail(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(q)))) -> "Đã mở YouTube tìm \"$q\"."
+                    else -> "Không có ứng dụng phát nhạc hay video."
+                }
+            }
+            "device_status" -> {
+                val mi = ActivityManager.MemoryInfo().also { getSystemService(ActivityManager::class.java)!!.getMemoryInfo(it) }
+                val st = StatFs(Environment.getDataDirectory().path)
+                "Pin ${orb.battery}%${if (orb.charging) ", đang sạc" else ""}. RAM đang dùng ${((1f - mi.availMem.toFloat() / mi.totalMem) * 100).toInt()}%. " +
+                    "Bộ nhớ trống ${st.availableBytes / 1_000_000_000} GB trên ${st.totalBytes / 1_000_000_000} GB."
+            }
+            "launcher_action" -> when (s("action")) {
+                "open_drawer" -> { openDrawer(focusSearch = false); "Đã mở kho ứng dụng." }
+                "settings" -> { showSettings(); "Đã mở bảng cấu hình XI KE." }
+                "open_claude" -> { openClaude(); "Đang mở Claude." }
+                else -> "Thao tác không hợp lệ."
+            }
+            else -> "Công cụ không tồn tại."
+        }
+    }
+
+    private fun showAiSettings() {
+        fun mask(k: String) = if (k.isBlank()) "chưa nhập" else "••••" + k.takeLast(4)
+        val items = listOf<Pair<String, () -> Unit>>(
+            "Bộ não AI: ${aiLabel()}" to {
+                val opts = arrayOf("Tắt (chỉ mở ứng dụng theo tên)", "Gemini", "Claude")
+                val cur = when (prefs.aiProvider) { "gemini" -> 1; "claude" -> 2; else -> 0 }
+                dialog().setTitle("Bộ não AI").setSingleChoiceItems(opts, cur) { d, i ->
+                    d.dismiss()
+                    prefs.aiProvider = arrayOf("off", "gemini", "claude")[i]
+                    agent.forget()
+                    if (i > 0 && aiConfig() == null) askSecret(if (i == 1) "Gemini API key" else "Claude API key", i == 1)
+                    else showAiSettings()
+                }.show()
+            },
+            "Gemini API key: ${mask(prefs.aiKeyGemini)}" to { askSecret("Gemini API key", true) },
+            "Mô hình Gemini: ${prefs.aiModelGemini}" to {
+                askLong("Mô hình Gemini", prefs.aiModelGemini) { prefs.aiModelGemini = it; showAiSettings() } },
+            "Claude API key: ${mask(prefs.aiKeyClaude)}" to { askSecret("Claude API key", false) },
+            "Mô hình Claude: ${prefs.aiModelClaude}" to {
+                askLong("Mô hình Claude", prefs.aiModelClaude) { prefs.aiModelClaude = it; showAiSettings() } },
+            "Đọc to câu trả lời: ${if (prefs.aiSpeak) "BẬT" else "TẮT"}" to { prefs.aiSpeak = !prefs.aiSpeak; showAiSettings() },
+            "Xoá trí nhớ hội thoại" to { agent.forget(); console.append("Đã xoá trí nhớ hội thoại.") },
+        )
+        dialog().setTitle("🤖  TRỢ LÝ AI XI KE")
+            .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
+            .setNegativeButton("Đóng", null).show()
+    }
+
+    private fun askSecret(title: String, gemini: Boolean) {
+        val input = EditText(this).apply {
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            hint = if (gemini) "Dán key từ aistudio.google.com" else "Dán key từ console.anthropic.com"
+        }
+        val wrap = FrameLayout(this).apply { setPadding(dpi(20f), dpi(8f), dpi(20f), 0); addView(input) }
+        dialog().setTitle(title).setView(wrap)
+            .setPositiveButton("Lưu") { _, _ ->
+                val k = input.text.toString().trim()
+                if (k.isNotEmpty()) {
+                    if (gemini) prefs.aiKeyGemini = k else prefs.aiKeyClaude = k
+                    agent.forget()
+                    console.append("Đã lưu $title. Nhấn giữ lõi XI KE rồi nói yêu cầu.")
+                }
+                showAiSettings()
+            }
+            .setNegativeButton("Huỷ") { _, _ -> showAiSettings() }.show()
+    }
+
+    private fun askLong(title: String, initial: String, onOk: (String) -> Unit) {
+        val input = EditText(this).apply { setText(initial); setSelection(text.length); isSingleLine = true }
+        val wrap = FrameLayout(this).apply { setPadding(dpi(20f), dpi(8f), dpi(20f), 0); addView(input) }
+        dialog().setTitle(title).setView(wrap)
+            .setPositiveButton("OK") { _, _ -> onOk(input.text.toString().trim()); agent.forget() }
+            .setNegativeButton("Huỷ", null).show()
     }
 
     // ---------- Kho ứng dụng ----------
@@ -826,7 +1082,8 @@ class LauncherActivity : Activity() {
             q == "cai dat" || q == "settings" || q == "cau hinh xike" -> { closeDrawer(); showSettings() }
             q == "an" || q == "ung dung an" -> { closeDrawer(); showHiddenApps() }
             q == "tien ich" || q == "widget" -> { closeDrawer(); pickWidget() }
-            visibleApps.isNotEmpty() -> launch(visibleApps[0], null)
+            visibleApps.isNotEmpty() && !(aiConfig() != null && looksLikeRequest(q)) -> launch(visibleApps[0], null)
+            aiConfig() != null -> { closeDrawer(); askAgent(text) }
             else -> webSearch(text)
         }
     }
@@ -1185,6 +1442,7 @@ class LauncherActivity : Activity() {
             "Đổi hình nền điện thoại" to {
                 runCatching { startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "Chọn hình nền")) }
             },
+            "🤖 Trợ lý AI: ${aiLabel()}" to { showAiSettings() },
             "Tên gọi của bạn: ${prefs.commanderName}" to { askName() },
             "＋ Thêm tiện ích (widget)" to { pickWidget() },
             "－ Gỡ tiện ích (${prefs.widgets.size})" to { showRemoveWidgets() },
@@ -1451,6 +1709,15 @@ class LauncherActivity : Activity() {
         private const val REQ_BACKUP = 103
         private const val REQ_RESTORE = 104
         private const val REQ_MIC = 105
+        private val TOOL_NAMES = mapOf(
+            "open_app" to "Đang mở ứng dụng...", "list_apps" to "Đang xem danh sách ứng dụng...",
+            "web_search" to "Đang tìm trên mạng...", "open_url" to "Đang mở trang web...",
+            "set_timer" to "Đang đặt hẹn giờ...", "set_alarm" to "Đang đặt báo thức...",
+            "dial" to "Đang mở trình gọi điện...", "compose_sms" to "Đang soạn tin nhắn...",
+            "navigate" to "Đang mở chỉ đường...", "flashlight" to "Đang chỉnh đèn pin...",
+            "open_settings" to "Đang mở cài đặt...", "play_media" to "Đang tìm nhạc/video...",
+            "device_status" to "Đang kiểm tra máy...", "launcher_action" to "Đang thao tác trên XI KE...",
+        )
         private val PKG_NOISE = setOf("com", "android", "app", "apps", "mobile", "google", "vn", "org", "net", "client", "launcher", "main")
     }
 

@@ -45,6 +45,19 @@ Muốn đổi cả giao diện Cài đặt/thanh thông báo thành HUD như lau
 ## Bảng cấu hình
 Đặt làm màn hình chính mặc định • 5 màu giao diện (Xanh lượng tử, Tím plasma, Lục ma trận, Cam hồng ngoại, Đỏ báo động) • Biểu tượng hologram (biểu tượng nhuộm theo màu giao diện) • Bật/tắt hiệu ứng chuyển động (tiết kiệm pin) • Nhìn xuyên hình nền điện thoại • Đổi hình nền • Tên XI KE gọi bạn • Ứng dụng đã ẩn.
 
+## Trợ lý AI (AI agent)
+Bật trong bảng cấu hình → 🤖 Trợ lý AI: chọn bộ não Gemini hoặc Claude rồi dán API key
+(Gemini: aistudio.google.com, có gói miễn phí; Claude: console.anthropic.com, trả phí theo lượt).
+Key chỉ lưu trong máy, không nằm trong file sao lưu.
+
+Nhấn giữ lõi rồi nói, hoặc gõ vào ô lệnh. Ví dụ:
+- "đặt báo thức 6 giờ sáng", "hẹn giờ 10 phút luộc trứng"
+- "bật đèn pin", "mở cài đặt wifi", "pin còn bao nhiêu"
+- "chỉ đường tới hồ Hoàn Kiếm", "mở nhạc Sơn Tùng"
+- "nhắn cho 0912345678 là tối nay về muộn", "gọi 0912345678" (máy điền sẵn, bạn tự bấm gửi/gọi)
+- "giá vàng hôm nay", hoặc hỏi bất cứ điều gì
+AI tự làm nhiều bước liên tiếp, trả lời ngắn và đọc to. Nói đúng tên ứng dụng thì mở ngay, không cần chờ AI.
+
 ## Lõi theo pin
 - Pin ≤ 15% (không sạc): lõi chuyển đỏ, nhấp nháy chậm, ghi "PIN YẾU • x%".
 - Đang sạc: tia năng lượng chạy từ vòng ngoài vào lõi, ghi "ĐANG SẠC • x%".
