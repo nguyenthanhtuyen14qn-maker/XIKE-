@@ -86,9 +86,6 @@ class HudBackground(ctx: Context) : View(ctx) {
     private val scanPaint = Paint()
     private val vignette = Paint()
     private val bgPaint = Paint()
-    private val cornerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; strokeWidth = ctx.dp(2f); color = Hud.withAlpha(Hud.accent, 170)
-    }
     private val particles = List(46) { floatArrayOf(Random.nextFloat(), Random.nextFloat(), 0.2f + Random.nextFloat(), Random.nextFloat() * 6.28f) }
     private var scanH = 1f
 
@@ -136,15 +133,6 @@ class HudBackground(ctx: Context) : View(ctx) {
         c.save(); c.translate(0f, sy); c.drawRect(0f, 0f, w, scanH, scanPaint); c.restore()
 
         c.drawRect(0f, 0f, w, h, vignette)
-
-        // Ngoặc 4 góc màn hình
-        val m = context.dp(10f); val l = context.dp(26f)
-        c.drawLines(floatArrayOf(
-            m, m, m + l, m, m, m, m, m + l,
-            w - m, m, w - m - l, m, w - m, m, w - m, m + l,
-            m, h - m, m + l, h - m, m, h - m, m, h - m - l,
-            w - m, h - m, w - m - l, h - m, w - m, h - m, w - m, h - m - l
-        ), cornerPaint)
 
         if (animating) { if (lowPower) postInvalidateDelayed(66) else postInvalidateOnAnimation() }
     }
