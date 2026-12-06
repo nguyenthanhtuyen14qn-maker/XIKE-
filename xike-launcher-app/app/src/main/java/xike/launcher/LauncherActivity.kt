@@ -18,8 +18,6 @@ import android.content.IntentFilter
 import android.content.pm.LauncherActivityInfo
 import android.content.pm.LauncherApps
 import android.graphics.Color
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
 import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.net.Uri
@@ -49,7 +47,6 @@ import android.widget.BaseAdapter
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.GridView
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextClock
 import android.widget.TextView
@@ -91,8 +88,8 @@ class LauncherPrefs(ctx: Context) {
         get() = p.getInt("theme", 0)
         set(v) { p.edit().putInt("theme", v).apply() }
     var hologramIcons: Boolean
-        get() = p.getBoolean("holo", false)
-        set(v) { p.edit().putBoolean("holo", v).apply() }
+        get() = p.getBoolean("holo2", true)
+        set(v) { p.edit().putBoolean("holo2", v).apply() }
     var animations: Boolean
         get() = p.getBoolean("anim", true)
         set(v) { p.edit().putBoolean("anim", v).apply() }
@@ -139,18 +136,7 @@ class LauncherActivity : Activity() {
 
     private lateinit var gestures: GestureDetector
 
-    private val holoFilter by lazy {
-        val gray = ColorMatrix().apply { setSaturation(0f) }
-        val r = Color.red(Hud.accent) / 255f; val g = Color.green(Hud.accent) / 255f; val b = Color.blue(Hud.accent) / 255f
-        val tint = ColorMatrix(floatArrayOf(
-            r, 0f, 0f, 0f, 0f,
-            0f, g, 0f, 0f, 0f,
-            0f, 0f, b, 0f, 0f,
-            0f, 0f, 0f, 0.95f, 0f
-        ))
-        gray.postConcat(tint)
-        ColorMatrixColorFilter(gray)
-    }
+    private val holoFilter by lazy { hologramFilter(Hud.accent) }
 
     // ---------- Vòng đời ----------
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -363,19 +349,23 @@ class LauncherActivity : Activity() {
         // Ô lệnh
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            background = ChamferDrawable(this@LauncherActivity, Hud.accent, Hud.withAlpha(Hud.accent, 25), 10f)
-            setPadding(dpi(14f), dpi(4f), dpi(10f), dpi(4f))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(100f)
+                setColor(Hud.withAlpha(Hud.accent, 13))
+                setStroke(dpi(1f), Hud.withAlpha(Hud.accent, 90))
+            }
+            setPadding(dpi(12f), 0, dpi(4f), 0)
         }
-        bar.addView(label(">", 18f, Hud.accent, bold = true))
+        bar.addView(label(">", 13f, Hud.accent, bold = true, glow = false))
         search = EditText(this).apply {
-            hudStyle(16f, Color.WHITE, glow = false)
+            hudStyle(13f, Color.WHITE, glow = false)
             hint = "nhập lệnh hoặc tên ứng dụng…"
             setHintTextColor(Hud.TEXT_DIM)
             background = null
             isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions = EditorInfo.IME_ACTION_GO
-            setPadding(dpi(10f), dpi(10f), dpi(6f), dpi(10f))
+            setPadding(dpi(8f), dpi(6f), dpi(6f), dpi(6f))
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
                 override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -386,19 +376,19 @@ class LauncherActivity : Activity() {
             }
         }
         bar.addView(search, LinearLayout.LayoutParams(0, -2, 1f))
-        val clear = label("✕", 16f, Hud.TEXT_DIM, glow = false).apply {
-            setPadding(dpi(8f), dpi(8f), dpi(8f), dpi(8f))
+        val clear = label("✕", 12f, Hud.TEXT_DIM, glow = false).apply {
+            setPadding(dpi(8f), dpi(4f), dpi(8f), dpi(4f))
             setOnClickListener { if (search.text.isEmpty()) closeDrawer() else search.setText("") }
         }
         bar.addView(clear)
         col.addView(bar, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dpi(12f) })
 
         grid = GridView(this).apply {
-            numColumns = 4
-            verticalSpacing = dpi(12f)
-            horizontalSpacing = dpi(8f)
+            numColumns = 5
+            verticalSpacing = dpi(8f)
+            horizontalSpacing = dpi(2f)
             stretchMode = GridView.STRETCH_COLUMN_WIDTH
-            selector = ChamferDrawable(this@LauncherActivity, Color.TRANSPARENT, Color.TRANSPARENT)
+            selector = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             clipToPadding = false
@@ -493,36 +483,29 @@ class LauncherActivity : Activity() {
         }
     }
 
-    /** Ô ứng dụng: biểu tượng trong khung vát góc + tên kiểu terminal. */
+    /** Ô ứng dụng: biểu tượng tròn kiểu lõi XI KE thu nhỏ + tên kiểu terminal. */
     private inner class AppTile(ctx: Context, small: Boolean = false) : LinearLayout(ctx) {
-        val icon = ImageView(ctx)
-        val name = TextView(ctx).hudStyle(if (small) 9f else 10f, Color.WHITE, glow = false)
+        val icon = OrbitIconView(ctx, if (small) 52f else 56f)
+        val name = TextView(ctx).hudStyle(9f, 0xFFC9D6DC.toInt(), glow = false)
 
         init {
             orientation = VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            val frame = FrameLayout(ctx).apply {
-                background = ChamferDrawable(ctx, cutDp = 8f)
-                val p = dpi(if (small) 8f else 9f)
-                setPadding(p, p, p, p)
-                isDuplicateParentStateEnabled = true
-            }
-            val s = dpi(if (small) 38f else 42f)
-            frame.addView(icon, FrameLayout.LayoutParams(s, s))
-            addView(frame)
+            addView(icon)
             name.apply {
                 maxLines = 1; isSingleLine = true
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 gravity = Gravity.CENTER
-                setPadding(0, dpi(5f), 0, 0)
+                setPadding(0, dpi(2f), 0, 0)
             }
             addView(name, LayoutParams(-1, -2))
         }
 
         fun bind(app: AppEntry, holo: Boolean) {
             name.text = app.label
-            icon.setImageDrawable(app.icon)
-            icon.colorFilter = if (holo) holoFilter else null
+            icon.icon = app.icon
+            icon.iconFilter = if (holo) holoFilter else null
+            icon.animating = prefs.animations
             contentDescription = app.label
         }
     }
@@ -683,11 +666,11 @@ class LauncherActivity : Activity() {
                     .onFailure { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } }
             },
             "Màu giao diện: $themeName" to { pickTheme() },
-            "Biểu tượng hologram: ${onOff(prefs.hologramIcons)}" to {
+            "Nhuộm biểu tượng theo màu giao diện: ${onOff(prefs.hologramIcons)}" to {
                 prefs.hologramIcons = !prefs.hologramIcons; adapter.notifyDataSetChanged(); renderDock()
             },
             "Hiệu ứng chuyển động: ${onOff(prefs.animations)}" to {
-                prefs.animations = !prefs.animations; setAnimating(true)
+                prefs.animations = !prefs.animations; setAnimating(true); adapter.notifyDataSetChanged(); renderDock()
             },
             "Nhìn xuyên hình nền điện thoại: ${onOff(prefs.showWallpaper)}" to {
                 prefs.showWallpaper = !prefs.showWallpaper

@@ -25,6 +25,7 @@ import android.os.SystemClock
 import android.view.View
 import android.widget.TextView
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
@@ -374,4 +375,117 @@ class TypewriterView(ctx: Context) : TextView(ctx) {
     }
 
     override fun onDetachedFromWindow() { super.onDetachedFromWindow(); h.removeCallbacksAndMessages(null) }
+}
+
+// ---------------- Bộ lọc nhuộm biểu tượng theo màu giao diện ----------------
+/** Chuyển biểu tượng sang đơn sắc theo màu chủ đạo, giữ độ sáng tối để vẫn nhận ra hình. */
+fun hologramFilter(accent: Int): ColorFilter {
+    val r = Color.red(accent) / 255f; val g = Color.green(accent) / 255f; val b = Color.blue(accent) / 255f
+    val k = 0.95f; val base = 0.16f * 255f
+    fun row(c: Float) = floatArrayOf(c * k * 0.299f, c * k * 0.587f, c * k * 0.114f, 0f, c * base)
+    return android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix(
+        row(r) + row(g) + row(b) + floatArrayOf(0f, 0f, 0f, 1f, 0f)
+    ))
+}
+
+// ---------------- Biểu tượng tròn kiểu lõi XI KE thu nhỏ ----------------
+class OrbitIconView(ctx: Context, private val sizeDp: Float = 56f) : View(ctx) {
+    var icon: Drawable? = null
+        set(v) { field = v; invalidate() }
+    var iconFilter: ColorFilter? = null
+        set(v) { field = v; invalidate() }
+    var animating = true
+        set(v) { field = v; invalidate() }
+
+    // Mỗi ô lệch nhịp nhau cho tự nhiên
+    private var p1 = Random.nextFloat() * 360f
+    private var p2 = Random.nextFloat() * 360f
+    private var p3 = Random.nextFloat() * 360f
+    private val s1 = 360f / (14f + Random.nextFloat() * 4f)   // cung xanh ~14–18 giây/vòng
+    private val s2 = 360f / (19f + Random.nextFloat() * 5f)   // cung hồng ~19–24 giây/vòng
+    private var last = 0L
+    private var speed = 1f
+
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+    private val oval = RectF()
+    private val clip = Path()
+
+    init { isDuplicateParentStateEnabled = true }
+
+    override fun onMeasure(wSpec: Int, hSpec: Int) {
+        val s = context.dpi(sizeDp)
+        setMeasuredDimension(s, s)
+    }
+
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        if (isVisible) { last = 0L; invalidate() }
+    }
+
+    private fun arc(c: Canvas, r: Float, start: Float, sweep: Float, color: Int, w: Float) {
+        oval.set(-r, -r, r, r)
+        line.color = Hud.withAlpha(color, 45); line.strokeWidth = w * 3f   // quầng sáng nhẹ
+        c.drawArc(oval, start, sweep, false, line)
+        line.color = color; line.strokeWidth = w
+        c.drawArc(oval, start, sweep, false, line)
+    }
+
+    override fun onDraw(c: Canvas) {
+        val now = SystemClock.uptimeMillis()
+        val dt = if (last == 0L) 0f else ((now - last) / 1000f).coerceIn(0f, 0.1f)
+        last = now
+        val target = if (isPressed) 4f else 1f
+        speed += (target - speed) * 0.15f
+        if (animating) { p1 += dt * s1 * speed; p2 -= dt * s2 * speed; p3 += dt * 6f }
+
+        val u = min(width, height) / 56f
+        val a = Hud.accent; val b = Hud.accent2
+        c.save()
+        c.translate(width / 2f, height / 2f)
+
+        // Nền tròn
+        fill.color = Hud.withAlpha(a, if (isPressed) 40 else 14)
+        c.drawCircle(0f, 0f, 20.5f * u, fill)
+        line.color = Hud.withAlpha(a, 56); line.strokeWidth = 0.8f * u
+        c.drawCircle(0f, 0f, 20.5f * u, line)
+
+        // Vòng vạch chia (trôi rất chậm)
+        c.save(); c.rotate(p3)
+        line.color = Hud.withAlpha(a, 90); line.strokeWidth = 0.6f * u
+        c.drawCircle(0f, 0f, 27f * u, line)
+        for (i in 0 until 48) {
+            val big = i % 6 == 0
+            val ang = Math.toRadians(i * 7.5).toFloat()
+            val r0 = (if (big) 24.4f else 25.4f) * u; val r1 = 26.8f * u
+            line.color = Hud.withAlpha(a, if (big) 190 else 100)
+            line.strokeWidth = (if (big) 1.3f else 0.6f) * u
+            c.drawLine(cos(ang) * r0, sin(ang) * r0, cos(ang) * r1, sin(ang) * r1, line)
+        }
+        c.restore()
+
+        // Cung xanh quay thuận, cung hồng quay ngược
+        arc(c, 23.4f * u, p1, 72f, a, 1.5f * u)
+        arc(c, 23.4f * u, p1 + 180f, 40f, a, 1.5f * u)
+        arc(c, 22f * u, p2, 58f, Hud.withAlpha(b, 215), 1.2f * u)
+        arc(c, 22f * u, p2 + 209f, 22f, Hud.withAlpha(b, 215), 1.2f * u)
+
+        // Biểu tượng cắt tròn
+        val ir = 15.5f * u
+        icon?.let { d ->
+            c.save()
+            clip.reset(); clip.addCircle(0f, 0f, ir, Path.Direction.CW)
+            c.clipPath(clip)
+            val h = (ir * 1.06f).toInt()
+            d.setBounds(-h, -h, h, h)
+            d.colorFilter = iconFilter
+            d.draw(c)
+            c.restore()
+        }
+        line.color = Hud.withAlpha(a, 120); line.strokeWidth = 0.8f * u
+        c.drawCircle(0f, 0f, ir, line)
+
+        c.restore()
+        if ((animating || abs(speed - target) > 0.01f) && isShown) postInvalidateOnAnimation()
+    }
 }
