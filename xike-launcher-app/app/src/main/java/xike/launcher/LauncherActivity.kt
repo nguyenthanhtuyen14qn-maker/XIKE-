@@ -30,6 +30,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.StatFs
 import android.os.UserHandle
 import android.os.UserManager
@@ -54,6 +55,8 @@ import android.widget.LinearLayout
 import android.widget.TextClock
 import android.widget.TextView
 import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
 import java.text.Normalizer
 import java.util.Calendar
 import java.util.concurrent.Executors
@@ -111,7 +114,77 @@ class LauncherPrefs(ctx: Context) {
         get() = (p.getString("widgets", "") ?: "").split(',').mapNotNull { it.trim().toIntOrNull() }
         set(v) { p.edit().putString("widgets", v.joinToString(",")).apply() }
 
-    companion object { const val MAX_DOCK = 5 }
+    /** Thư mục trên dock: tên -> danh sách khoá ứng dụng. Dock ghi "folder:<tên>". */
+    var folders: Map<String, List<String>>
+        get() = runCatching {
+            val o = JSONObject(p.getString("folders", "{}") ?: "{}")
+            o.keys().asSequence().associateWith { k ->
+                val a = o.getJSONArray(k); List(a.length()) { a.getString(it) }
+            }
+        }.getOrDefault(emptyMap())
+        set(v) {
+            val o = JSONObject(); v.forEach { (k, l) -> o.put(k, JSONArray(l)) }
+            p.edit().putString("folders", o.toString()).apply()
+        }
+    var autoBattery: Boolean
+        get() = p.getBoolean("autoBattery", true)
+        set(v) { p.edit().putBoolean("autoBattery", v).apply() }
+    var lastUpdateCheck: Long
+        get() = p.getLong("lastUpdateCheck", 0L)
+        set(v) { p.edit().putLong("lastUpdateCheck", v).apply() }
+    var notifiedBuild: Int
+        get() = p.getInt("notifiedBuild", 0)
+        set(v) { p.edit().putInt("notifiedBuild", v).apply() }
+
+    /** Sao lưu toàn bộ cài đặt (trừ tiện ích và thông tin cập nhật) ra JSON. */
+    fun exportJson(): String {
+        val o = JSONObject()
+        for ((k, v) in p.all) {
+            if (k in NO_BACKUP) continue
+            val e = JSONObject()
+            when (v) {
+                is String -> e.put("t", "s").put("v", v)
+                is Int -> e.put("t", "i").put("v", v)
+                is Long -> e.put("t", "l").put("v", v)
+                is Boolean -> e.put("t", "b").put("v", v)
+                is Float -> e.put("t", "f").put("v", v.toDouble())
+                is Set<*> -> e.put("t", "set").put("v", JSONArray(v.map { it.toString() }))
+                else -> continue
+            }
+            o.put(k, e)
+        }
+        return JSONObject().put("app", "xike-launcher").put("v", 1).put("prefs", o).toString(2)
+    }
+
+    /** Nạp lại cài đặt từ file sao lưu. Trả về số mục đã nạp. */
+    fun importJson(text: String): Int {
+        val root = JSONObject(text)
+        require(root.optString("app") == "xike-launcher") { "Không phải file sao lưu XI KE" }
+        val o = root.getJSONObject("prefs")
+        val ed = p.edit(); var n = 0
+        for (k in o.keys()) {
+            if (k in NO_BACKUP) continue
+            val e = o.getJSONObject(k)
+            when (e.getString("t")) {
+                "s" -> ed.putString(k, e.getString("v"))
+                "i" -> ed.putInt(k, e.getInt("v"))
+                "l" -> ed.putLong(k, e.getLong("v"))
+                "b" -> ed.putBoolean(k, e.getBoolean("v"))
+                "f" -> ed.putFloat(k, e.getDouble("v").toFloat())
+                "set" -> { val a = e.getJSONArray("v"); ed.putStringSet(k, (0 until a.length()).map { a.getString(it) }.toSet()) }
+                else -> continue
+            }
+            n++
+        }
+        ed.apply()
+        return n
+    }
+
+    companion object {
+        const val MAX_DOCK = 5
+        const val FOLDER = "folder:"
+        private val NO_BACKUP = setOf("widgets", "lastUpdateCheck", "notifiedBuild")
+    }
 }
 
 // ---------------- Màn hình chính ----------------
@@ -153,6 +226,9 @@ class LauncherActivity : Activity() {
     private lateinit var gestures: GestureDetector
 
     private val holoFilter by lazy { hologramFilter(Hud.accent) }
+    private var lowPower = false
+    private var update: Updater.Release? = null
+    private var updating = false
 
     // ---------- Vòng đời ----------
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -184,14 +260,21 @@ class LauncherActivity : Activity() {
         super.onResume()
         setAnimating(prefs.animations)
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        registerReceiver(powerReceiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
+        applyPowerMode()
+        XikeNotificationListener.onChange = { refreshBadges() }
+        refreshBadges()
         updateStats()
         main.postDelayed(statsRun, 5000)
+        autoCheckUpdate()
     }
 
     override fun onPause() {
         super.onPause()
         setAnimating(false)
         runCatching { unregisterReceiver(batteryReceiver) }
+        runCatching { unregisterReceiver(powerReceiver) }
+        XikeNotificationListener.onChange = null
         main.removeCallbacks(statsRun)
     }
 
@@ -222,6 +305,7 @@ class LauncherActivity : Activity() {
     private fun setAnimating(on: Boolean) {
         hudBg.animating = on && prefs.animations
         orb.animating = on && prefs.animations
+        hudBg.lowPower = lowPower; orb.lowPower = lowPower
         if (!on) { hudBg.invalidate(); orb.invalidate() }
     }
 
@@ -265,6 +349,13 @@ class LauncherActivity : Activity() {
         setContentView(root)
 
         gestures = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onSingleTapUp(e: MotionEvent): Boolean {
+                // Chạm vùng trống ở màn hình chính: gọi cá voi / chạm cá voi để nó phun nước
+                if (drawerOpen || lowPower || isOnControl(home, e.rawX, e.rawY)) return false
+                val loc = IntArray(2).also { hudBg.getLocationOnScreen(it) }
+                hudBg.whale?.onTap(e.rawX - loc[0], e.rawY - loc[1])
+                return false
+            }
             override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
                 val start = e1 ?: return false
                 val dy = e2.y - start.y
@@ -275,6 +366,16 @@ class LauncherActivity : Activity() {
                 return false
             }
         })
+    }
+
+    /** Điểm chạm có nằm trên một nút/ô bấm được (không tính nền màn hình chính) không. */
+    private fun isOnControl(v: View, x: Float, y: Float): Boolean {
+        if (v.visibility != View.VISIBLE) return false
+        val loc = IntArray(2).also { v.getLocationOnScreen(it) }
+        if (x < loc[0] || y < loc[1] || x > loc[0] + v.width || y > loc[1] + v.height) return false
+        if (v !== home && (v.isClickable || v.isLongClickable)) return true
+        if (v is ViewGroup) for (i in 0 until v.childCount) if (isOnControl(v.getChildAt(i), x, y)) return true
+        return false
     }
 
     private fun label(text: String, size: Float, color: Int = Hud.accent, bold: Boolean = false, glow: Boolean = true) =
@@ -542,8 +643,18 @@ class LauncherActivity : Activity() {
             name.text = app.label
             icon.icon = app.icon
             icon.iconFilter = if (holo) holoFilter else null
-            icon.animating = prefs.animations
+            icon.animating = prefs.animations && !lowPower
+            icon.badge = XikeNotificationListener.count(app.component.packageName)
             contentDescription = app.label
+        }
+
+        fun bindFolder(name: String, apps: List<AppEntry>, holo: Boolean) {
+            this.name.text = name
+            icon.icon = FolderIcon(apps.map { it.icon })
+            icon.iconFilter = if (holo) holoFilter else null
+            icon.animating = prefs.animations && !lowPower
+            icon.badge = apps.sumOf { XikeNotificationListener.count(it.component.packageName) }
+            contentDescription = "Thư mục $name"
         }
     }
 
@@ -551,22 +662,141 @@ class LauncherActivity : Activity() {
     private fun renderDock() {
         dock.removeAllViews()
         val byKey = allApps.associateBy { it.key }
-        val apps = prefs.pinned.mapNotNull { byKey[it] }.take(LauncherPrefs.MAX_DOCK)
-        if (apps.isEmpty()) {
+        val folders = prefs.folders
+        val items = prefs.pinned.filter { it.startsWith(LauncherPrefs.FOLDER) && folders.containsKey(it.removePrefix(LauncherPrefs.FOLDER)) || byKey.containsKey(it) }
+            .take(LauncherPrefs.MAX_DOCK)
+        if (items.isEmpty()) {
             dock.addView(label("[ DOCK TRỐNG — NHẤN GIỮ ỨNG DỤNG TRONG KHO ĐỂ GHIM ]", 9.5f, Hud.TEXT_DIM, glow = false).apply {
                 gravity = Gravity.CENTER; setPadding(0, dpi(10f), 0, dpi(10f))
                 setOnClickListener { openDrawer(focusSearch = false) }
             }, LinearLayout.LayoutParams(-1, -2))
             return
         }
-        for (app in apps) {
+        for (key in items) {
             val tile = AppTile(this, small = true)
-            tile.bind(app, prefs.hologramIcons)
             tile.isClickable = true
-            tile.setOnClickListener { launch(app, it) }
-            tile.setOnLongClickListener { showAppMenu(app); true }
+            if (key.startsWith(LauncherPrefs.FOLDER)) {
+                val fname = key.removePrefix(LauncherPrefs.FOLDER)
+                val members = folders[fname].orEmpty().mapNotNull { byKey[it] }
+                tile.bindFolder(fname, members, prefs.hologramIcons)
+                tile.setOnClickListener { showFolder(fname) }
+                tile.setOnLongClickListener { showFolderMenu(fname); true }
+            } else {
+                val app = byKey.getValue(key)
+                tile.bind(app, prefs.hologramIcons)
+                tile.setOnClickListener { launch(app, it) }
+                tile.setOnLongClickListener { showAppMenu(app); true }
+            }
             dock.addView(tile, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dpi(3f); rightMargin = dpi(3f) })
         }
+    }
+
+    // ---------- Thư mục ----------
+    private fun showFolder(name: String) {
+        val byKey = allApps.associateBy { it.key }
+        val apps = prefs.folders[name].orEmpty().mapNotNull { byKey[it] }
+        if (apps.isEmpty()) { Toast.makeText(this, "Thư mục trống", Toast.LENGTH_SHORT).show(); return }
+        var dlg: AlertDialog? = null
+        val g = GridView(this).apply {
+            numColumns = 4
+            verticalSpacing = dpi(10f)
+            setPadding(dpi(10f), dpi(14f), dpi(10f), dpi(6f))
+            adapter = object : BaseAdapter() {
+                override fun getCount() = apps.size
+                override fun getItem(i: Int) = apps[i]
+                override fun getItemId(i: Int) = i.toLong()
+                override fun getView(i: Int, cv: View?, parent: ViewGroup): View =
+                    ((cv as? AppTile) ?: AppTile(this@LauncherActivity)).also { it.bind(apps[i], prefs.hologramIcons) }
+            }
+            setOnItemClickListener { _, v, i, _ -> dlg?.dismiss(); launch(apps[i], v) }
+            setOnItemLongClickListener { _, _, i, _ ->
+                dlg?.dismiss()
+                dialog().setTitle(apps[i].label)
+                    .setItems(arrayOf("▶  Mở", "⇱  Bỏ khỏi thư mục $name")) { _, which ->
+                        if (which == 0) launch(apps[i], null) else removeFromFolder(name, apps[i].key)
+                    }.show()
+                true
+            }
+        }
+        dlg = dialog().setTitle("▦  $name").setView(g).setNegativeButton("Đóng", null).show()
+    }
+
+    private fun showFolderMenu(name: String) {
+        val key = LauncherPrefs.FOLDER + name
+        val items = mutableListOf<Pair<String, () -> Unit>>()
+        items += "▦  Mở thư mục" to { showFolder(name) }
+        items += "✎  Đổi tên" to {
+            askText("Tên thư mục", name) { nn ->
+                if (nn == name) return@askText
+                if (prefs.folders.containsKey(nn)) { Toast.makeText(this, "Đã có thư mục $nn", Toast.LENGTH_SHORT).show(); return@askText }
+                prefs.folders = prefs.folders.mapKeys { if (it.key == name) nn else it.key }
+                prefs.pinned = prefs.pinned.map { if (it == key) LauncherPrefs.FOLDER + nn else it }
+                renderDock()
+            }
+        }
+        if (prefs.pinned.indexOf(key) > 0) items += "◀  Dời sang trái trong dock" to {
+            val l = prefs.pinned.toMutableList(); val i = l.indexOf(key)
+            l.removeAt(i); l.add(i - 1, key); prefs.pinned = l; renderDock()
+        }
+        items += "✕  Xoá thư mục (ứng dụng vẫn còn trong kho)" to {
+            prefs.folders = prefs.folders - name
+            prefs.pinned = prefs.pinned - key
+            renderDock()
+        }
+        dialog().setTitle("Thư mục $name")
+            .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
+            .show()
+    }
+
+    private fun addToFolder(app: AppEntry) {
+        val names = prefs.folders.keys.toList()
+        val labels = names.map { "▦  $it" } + "＋  Thư mục mới…"
+        dialog().setTitle("Thêm ${app.label} vào thư mục")
+            .setItems(labels.toTypedArray()) { _, i ->
+                if (i < names.size) putInFolder(names[i], app)
+                else askText("Tên thư mục mới", "") { n -> putInFolder(n, app) }
+            }.show()
+    }
+
+    private fun putInFolder(name: String, app: AppEntry) {
+        val f = prefs.folders.toMutableMap()
+        val list = f[name].orEmpty()
+        if (app.key !in list) f[name] = list + app.key
+        prefs.folders = f
+        // Ứng dụng đã vào thư mục thì bỏ ô riêng trên dock; thư mục mới thì ghim vào dock
+        var pinned = prefs.pinned - app.key
+        val key = LauncherPrefs.FOLDER + name
+        if (key !in pinned) {
+            if (pinned.size >= LauncherPrefs.MAX_DOCK) Toast.makeText(this, "Dock đã đầy, bỏ ghim bớt để hiện thư mục $name", Toast.LENGTH_LONG).show()
+            else pinned = pinned + key
+        }
+        prefs.pinned = pinned
+        renderDock()
+        console.append("Đã cho ${app.label} vào thư mục $name.")
+    }
+
+    private fun removeFromFolder(name: String, appKey: String) {
+        val f = prefs.folders.toMutableMap()
+        val rest = f[name].orEmpty() - appKey
+        if (rest.isEmpty()) { f.remove(name); prefs.pinned = prefs.pinned - (LauncherPrefs.FOLDER + name) } else f[name] = rest
+        prefs.folders = f
+        renderDock()
+    }
+
+    private fun askText(title: String, initial: String, onOk: (String) -> Unit) {
+        val input = EditText(this).apply { setText(initial); setSelection(text.length); isSingleLine = true }
+        val wrap = FrameLayout(this).apply { setPadding(dpi(20f), dpi(8f), dpi(20f), 0); addView(input) }
+        dialog().setTitle(title).setView(wrap)
+            .setPositiveButton("OK") { _, _ ->
+                val v = input.text.toString().trim().replace("\n", " ")
+                if (v.isNotEmpty()) onOk(v.take(24))
+            }
+            .setNegativeButton("Huỷ", null).show()
+    }
+
+    private fun refreshBadges() {
+        if (!::dock.isInitialized) return
+        adapter.notifyDataSetChanged(); renderDock()
     }
 
     // ---------- Nạp danh sách ứng dụng ----------
@@ -606,7 +836,13 @@ class LauncherActivity : Activity() {
         // Dọn các ứng dụng đã gỡ khỏi dock
         val keys = list.map { it.key }.toSet()
         val pinned = prefs.pinned
-        if (pinned.any { it !in keys } && list.isNotEmpty()) prefs.pinned = pinned.filter { it in keys }
+        if (list.isNotEmpty()) {
+            val folders = prefs.folders
+            val clean = folders.mapValues { (_, l) -> l.filter { it in keys } }.filterValues { it.isNotEmpty() }
+            if (clean != folders) prefs.folders = clean
+            val okPinned = pinned.filter { it in keys || it.startsWith(LauncherPrefs.FOLDER) && clean.containsKey(it.removePrefix(LauncherPrefs.FOLDER)) }
+            if (okPinned != pinned) prefs.pinned = okPinned
+        }
         applyFilter()
         renderDock()
         if (!booted) { booted = true; bootSequence(list.size) }
@@ -672,6 +908,10 @@ class LauncherActivity : Activity() {
             val l = pinned.toMutableList(); val i = l.indexOf(app.key)
             l.removeAt(i); l.add(i - 1, app.key); prefs.pinned = l; renderDock()
         }
+        items += "▦  Thêm vào thư mục…" to { addToFolder(app) }
+        prefs.folders.filterValues { app.key in it }.keys.forEach { f ->
+            items += "⇱  Bỏ khỏi thư mục $f" to { removeFromFolder(f, app.key) }
+        }
         items += "⊘  Ẩn khỏi kho ứng dụng" to {
             prefs.hidden = prefs.hidden + app.key
             prefs.pinned = prefs.pinned - app.key
@@ -697,7 +937,9 @@ class LauncherActivity : Activity() {
     private fun showSettings() {
         fun onOff(b: Boolean) = if (b) "BẬT" else "TẮT"
         val themeName = Hud.THEMES.getOrElse(prefs.theme) { Hud.THEMES[0] }.first
-        val items = listOf<Pair<String, () -> Unit>>(
+        val items = mutableListOf<Pair<String, () -> Unit>>()
+        update?.let { u -> items += "⬆  CẬP NHẬT LÊN BẢN 1.0.${u.build}" to { startUpdate(u) } }
+        items += listOf<Pair<String, () -> Unit>>(
             "Đặt XI KE làm màn hình chính mặc định" to {
                 runCatching { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) }
                     .onFailure { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } }
@@ -708,6 +950,13 @@ class LauncherActivity : Activity() {
             },
             "Hiệu ứng chuyển động: ${onOff(prefs.animations)}" to {
                 prefs.animations = !prefs.animations; setAnimating(true); adapter.notifyDataSetChanged(); renderDock()
+            },
+            "Tự tiết kiệm pin khi máy bật chế độ tiết kiệm: ${onOff(prefs.autoBattery)}" to {
+                prefs.autoBattery = !prefs.autoBattery; applyPowerMode()
+            },
+            "Chấm thông báo trên biểu tượng: ${if (XikeNotificationListener.isEnabled(this)) "ĐÃ BẬT" else "CHƯA CẤP QUYỀN"}" to {
+                Toast.makeText(this, "Bật/tắt XI KE Launcher trong danh sách này", Toast.LENGTH_LONG).show()
+                runCatching { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
             },
             "Cá voi ánh sao: ${onOff(prefs.whale)}" to {
                 prefs.whale = !prefs.whale
@@ -726,6 +975,9 @@ class LauncherActivity : Activity() {
             "＋ Thêm tiện ích (widget)" to { pickWidget() },
             "－ Gỡ tiện ích (${prefs.widgets.size})" to { showRemoveWidgets() },
             "Ứng dụng đã ẩn (${prefs.hidden.size})" to { showHiddenApps() },
+            "⤓  Sao lưu cài đặt ra file" to { backupPrefs() },
+            "⤒  Khôi phục cài đặt từ file" to { restorePrefs() },
+            "⟳  Kiểm tra cập nhật (đang dùng bản 1.0.${Updater.currentBuild(this)})" to { checkUpdate(manual = true) },
             "Cài đặt Android" to { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } }
         )
         dialog().setTitle("⚙  CẤU HÌNH XI KE")
@@ -899,6 +1151,13 @@ class LauncherActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_BACKUP || requestCode == REQ_RESTORE) {
+            val uri = data?.data
+            if (resultCode == RESULT_OK && uri != null) {
+                if (requestCode == REQ_BACKUP) writeBackup(uri) else readBackup(uri)
+            }
+            return
+        }
         val id = data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, pendingWidget) ?: pendingWidget
         if (id == -1) return
         when (requestCode) {
@@ -963,6 +1222,111 @@ class LauncherActivity : Activity() {
         private const val CLAUDE_PACKAGE = "com.anthropic.claude"
         private const val REQ_BIND_WIDGET = 101
         private const val REQ_CONFIG_WIDGET = 102
+        private const val REQ_BACKUP = 103
+        private const val REQ_RESTORE = 104
+    }
+
+    // ---------- Sao lưu / khôi phục ----------
+    @Suppress("DEPRECATION")
+    private fun backupPrefs() {
+        val day = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
+        runCatching {
+            startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("application/json").putExtra(Intent.EXTRA_TITLE, "xike-launcher-$day.json"), REQ_BACKUP)
+        }.onFailure { Toast.makeText(this, "Máy không mở được trình chọn file", Toast.LENGTH_SHORT).show() }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun restorePrefs() {
+        runCatching {
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("*/*"), REQ_RESTORE)
+        }.onFailure { Toast.makeText(this, "Máy không mở được trình chọn file", Toast.LENGTH_SHORT).show() }
+    }
+
+    private fun writeBackup(uri: Uri) {
+        val ok = runCatching {
+            contentResolver.openOutputStream(uri, "wt")!!.use { it.write(prefs.exportJson().toByteArray()) }
+        }.isSuccess
+        if (ok) console.append("Đã sao lưu cài đặt XI KE.")
+        else Toast.makeText(this, "Không ghi được file sao lưu", Toast.LENGTH_LONG).show()
+    }
+
+    private fun readBackup(uri: Uri) {
+        runCatching {
+            val text = contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) }
+            prefs.importJson(text)
+        }.onSuccess {
+            Toast.makeText(this, "Đã khôi phục cài đặt XI KE", Toast.LENGTH_SHORT).show()
+            recreate()
+        }.onFailure {
+            Toast.makeText(this, "File không hợp lệ: ${it.message ?: ""}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    // ---------- Cập nhật ----------
+    private fun autoCheckUpdate() {
+        // Tự kiểm tra tối đa 6 giờ một lần
+        if (System.currentTimeMillis() - prefs.lastUpdateCheck < 6 * 3600_000L) return
+        checkUpdate(manual = false)
+    }
+
+    private fun checkUpdate(manual: Boolean) {
+        if (manual) console.append("Đang kiểm tra bản mới...")
+        Thread {
+            val rel = runCatching { Updater.findNewer(this) }
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                if (rel.isFailure) {
+                    if (manual) Toast.makeText(this, "Không kết nối được máy chủ cập nhật", Toast.LENGTH_SHORT).show()
+                    return@post
+                }
+                prefs.lastUpdateCheck = System.currentTimeMillis()
+                val r = rel.getOrNull()
+                update = r
+                if (r == null) { if (manual) console.append("Bạn đang dùng bản mới nhất."); return@post }
+                console.append("Có bản XI KE mới: 1.0.${r.build}. Nhấn giữ màn hình để cập nhật.")
+                if (manual || prefs.notifiedBuild < r.build) {
+                    prefs.notifiedBuild = r.build
+                    dialog().setTitle("⬆  Có bản XI KE mới")
+                        .setMessage("Bản 1.0.${r.build} (${r.size / 1048576} MB) đã sẵn sàng. Cập nhật sẽ giữ nguyên ứng dụng ghim, thư mục, tiện ích và cài đặt.")
+                        .setPositiveButton("Cập nhật") { _, _ -> startUpdate(r) }
+                        .setNegativeButton("Để sau", null).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun startUpdate(r: Updater.Release) {
+        if (updating) return
+        if (!Updater.ensureInstallAllowed(this)) return
+        updating = true
+        console.append("Đang tải bản 1.0.${r.build}...")
+        Thread {
+            val res = runCatching {
+                Updater.downloadAndInstall(this, r) { pct -> main.post { console.append("Đang tải bản mới: $pct%") } }
+            }
+            main.post {
+                updating = false
+                if (res.isSuccess) console.append("Đang cài bản 1.0.${r.build}. XI KE sẽ khởi động lại.")
+                else Toast.makeText(this, "Tải bản mới không thành công. Thử lại sau.", Toast.LENGTH_LONG).show()
+            }
+        }.start()
+    }
+
+    // ---------- Tiết kiệm pin ----------
+    private val powerReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) = applyPowerMode()
+    }
+
+    private fun applyPowerMode() {
+        val saver = getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
+        val lp = prefs.autoBattery && saver
+        if (lp == lowPower) return
+        lowPower = lp
+        hudBg.lowPower = lp; orb.lowPower = lp
+        adapter.notifyDataSetChanged(); renderDock()
+        console.append(if (lp) "Chế độ tiết kiệm pin: tạm ẩn cá voi, giảm hiệu ứng." else "Đã tắt tiết kiệm pin: hiệu ứng chạy lại đầy đủ.")
     }
 
     // ---------- Chỉ số hệ thống ----------

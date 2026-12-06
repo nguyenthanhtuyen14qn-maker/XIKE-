@@ -44,8 +44,28 @@ Muốn đổi cả giao diện Cài đặt/thanh thông báo thành HUD như lau
 ## Bảng cấu hình
 Đặt làm màn hình chính mặc định • 5 màu giao diện (Xanh lượng tử, Tím plasma, Lục ma trận, Cam hồng ngoại, Đỏ báo động) • Biểu tượng hologram (biểu tượng nhuộm theo màu giao diện) • Bật/tắt hiệu ứng chuyển động (tiết kiệm pin) • Nhìn xuyên hình nền điện thoại • Đổi hình nền • Tên XI KE gọi bạn • Ứng dụng đã ẩn.
 
+## Cá voi
+- Chạm vào cá voi: nó phun nước.
+- Chạm vùng trống trên màn hình chính: cá voi bơi về phía chỗ chạm, rồi từ từ quay lại đường bơi.
+- Bật/tắt: Cấu hình → **Cá voi ánh sao**.
+
+## Thư mục trên dock
+Nhấn giữ một ứng dụng → **▦ Thêm vào thư mục…** → chọn thư mục có sẵn hoặc **＋ Thư mục mới…**. Thư mục hiện trên dock (tính vào 5 ô), biểu tượng là 4 ứng dụng nhỏ bên trong. Chạm để mở; nhấn giữ để đổi tên, dời chỗ hoặc xoá thư mục (ứng dụng vẫn còn trong kho).
+
+## Chấm thông báo
+Cấu hình → **Chấm thông báo trên biểu tượng** → bật **XI KE Launcher** trong danh sách *Truy cập thông báo*. Ứng dụng có thông báo chưa đọc sẽ có chấm sáng kèm số ở góc biểu tượng (thư mục cộng dồn).
+
+## Tiết kiệm pin
+Khi máy bật *Tiết kiệm pin*, XI KE tự ẩn cá voi, vẽ thưa hơn và dừng hiệu ứng quanh biểu tượng; tắt tiết kiệm pin là chạy lại đầy đủ. Có thể tắt tính năng này trong Cấu hình.
+
+## Sao lưu / khôi phục
+Cấu hình → **⤓ Sao lưu cài đặt ra file** (lưu ứng dụng ghim, thư mục, ứng dụng ẩn, màu, tên...) và **⤒ Khôi phục cài đặt từ file**. Tiện ích (widget) không sao lưu được, cần thêm lại.
+
+## Cập nhật
+XI KE tự kiểm tra bản mới (tối đa 6 giờ/lần) và hỏi **Cập nhật**. Lần đầu Android hỏi quyền *Cài ứng dụng từ nguồn này* → bật cho XI KE Launcher rồi bấm cập nhật lại. Bản mới cài đè, giữ nguyên mọi thứ. Kiểm tra tay: Cấu hình → **⟳ Kiểm tra cập nhật**.
+
 ## Cài đặt
-1. Vào tab **Actions** của repo → **Build XI KE Launcher APK** → bản chạy mới nhất → tải `XiKeLauncher-apk` → giải nén ra file `.apk`.
+1. Tải `XiKeLauncher.apk` ở mục **Releases** của repo (bản mới nhất). Từ bản 1.0.18 trở đi các bản cài đè lên nhau được.
 2. Cài APK trên điện thoại (cho phép cài từ nguồn không xác định).
 3. Bấm nút Home → chọn **XI KE Launcher** → **Luôn luôn**. Hoặc mở app → nhấn giữ vùng trống → "Đặt XI KE làm màn hình chính mặc định".
 

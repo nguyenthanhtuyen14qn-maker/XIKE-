@@ -3,6 +3,10 @@
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
+    <!-- Tự cập nhật: xem bản mới trên GitHub, tải và cài đè -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <!-- Android 11+: được xem danh sách các app có biểu tượng trên launcher -->
     <queries>
@@ -35,6 +39,20 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Chấm thông báo trên biểu tượng (người dùng tự bật quyền Truy cập thông báo) -->
+        <service
+            android:name="xike.launcher.XikeNotificationListener"
+            android:label="XI KE – chấm thông báo"
+            android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!-- Nhận kết quả khi tự cài bản mới -->
+        <receiver android:name="xike.launcher.InstallReceiver" android:exported="false" />
 
         <!-- Hình nền động XI KE (màn hình khóa / màn hình chính) -->
         <service

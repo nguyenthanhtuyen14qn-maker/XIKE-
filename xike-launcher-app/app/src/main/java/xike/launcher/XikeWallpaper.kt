@@ -36,6 +36,11 @@ class XikeScene(ctx: Context, private val w: Int, private val h: Int) {
         orb.layout(0, 0, size, size)
     }
 
+    /** Chế độ tiết kiệm pin: ẩn cá voi. */
+    var lowPower: Boolean
+        get() = bg.lowPower
+        set(v) { bg.lowPower = v; orb.lowPower = v }
+
     fun draw(c: Canvas) {
         bg.draw(c)
         c.save()
@@ -66,10 +71,15 @@ class XikeWallpaperService : WallpaperService() {
         private var theme = -1
 
         private val choreo by lazy { Choreographer.getInstance() }
+        private val power by lazy { getSystemService(android.os.PowerManager::class.java) }
+        private var frameNo = 0
         // Vẽ theo nhịp làm tươi của màn hình (90/120 Hz trên máy hỗ trợ)
         private val frame = object : Choreographer.FrameCallback {
             override fun doFrame(frameTimeNanos: Long) {
-                drawFrame()
+                // Máy đang tiết kiệm pin: ẩn cá voi và chỉ vẽ 1/4 số khung hình
+                val saver = power?.isPowerSaveMode == true && LauncherPrefs(this@XikeWallpaperService).autoBattery
+                scene?.lowPower = saver
+                if (!saver || frameNo++ % 4 == 0) drawFrame()
                 if (visible) choreo.postFrameCallback(this)
             }
         }

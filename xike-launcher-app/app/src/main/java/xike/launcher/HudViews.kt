@@ -76,6 +76,9 @@ class HudBackground(ctx: Context) : View(ctx) {
     /** Cá voi ánh sao bơi ở lớp nền (null = tắt). */
     var whale: WhaleLayer? = null
         set(v) { field = v; invalidate() }
+    /** Chế độ tiết kiệm pin: ẩn cá voi, vẽ thưa hơn (~15 hình/giây). */
+    var lowPower = false
+        set(v) { field = v; invalidate() }
 
     private val start = SystemClock.uptimeMillis()
     private val gridPaint = Paint().apply { color = Hud.withAlpha(Hud.accent, 22); strokeWidth = 1f }
@@ -125,7 +128,7 @@ class HudBackground(ctx: Context) : View(ctx) {
         }
 
         // Cá voi ánh sao (lớp nền, phía sau lõi)
-        whale?.draw(c, t, w, h)
+        if (!lowPower) whale?.draw(c, t, w, h)
 
         // Tia quét chạy từ trên xuống
         val period = 7f
@@ -143,7 +146,7 @@ class HudBackground(ctx: Context) : View(ctx) {
             w - m, h - m, w - m - l, h - m, w - m, h - m, w - m, h - m - l
         ), cornerPaint)
 
-        if (animating) postInvalidateOnAnimation()
+        if (animating) { if (lowPower) postInvalidateDelayed(66) else postInvalidateOnAnimation() }
     }
 }
 
@@ -153,6 +156,8 @@ class CoreOrb(ctx: Context) : View(ctx) {
         set(v) { field = v; if (v) postInvalidateOnAnimation() }
     /** Khi đang "nghe lệnh": quay nhanh hơn, sáng hơn. */
     var active = false
+    /** Chế độ tiết kiệm pin: vẽ thưa hơn. */
+    var lowPower = false
 
     private val start = SystemClock.uptimeMillis()
     private var energy = 0f
@@ -249,7 +254,7 @@ class CoreOrb(ctx: Context) : View(ctx) {
         c.drawText(if (active) "ĐANG NGHE LỆNH" else "AI CORE • ONLINE", 0f, title.textSize * 0.35f + sub.textSize * 2f, sub)
 
         c.restore()
-        if (animating || energy > 0.01f) postInvalidateOnAnimation()
+        if (animating || energy > 0.01f) { if (lowPower && energy <= 0.01f) postInvalidateDelayed(66) else postInvalidateOnAnimation() }
     }
 }
 
@@ -402,6 +407,9 @@ class OrbitIconView(ctx: Context, private val sizeDp: Float = 56f) : View(ctx) {
         set(v) { field = v; invalidate() }
     var animating = true
         set(v) { field = v; invalidate() }
+    /** Số thông báo chưa đọc (0 = không hiện chấm). */
+    var badge = 0
+        set(v) { if (field != v) { field = v; invalidate() } }
 
     // Mỗi ô lệch nhịp nhau cho tự nhiên
     private var p1 = Random.nextFloat() * 360f
@@ -416,6 +424,9 @@ class OrbitIconView(ctx: Context, private val sizeDp: Float = 56f) : View(ctx) {
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     private val oval = RectF()
     private val clip = Path()
+    private val badgeText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE; textAlign = Paint.Align.CENTER; typeface = Hud.MONO_BOLD
+    }
 
     init { isDuplicateParentStateEnabled = true }
 
@@ -507,6 +518,16 @@ class OrbitIconView(ctx: Context, private val sizeDp: Float = 56f) : View(ctx) {
         }
         line.color = Hud.withAlpha(a, 120); line.strokeWidth = 0.8f * u
         c.drawCircle(0f, 0f, ir, line)
+
+        // Chấm thông báo chưa đọc (góc trên bên phải)
+        if (badge > 0) {
+            val bx = 17.5f * u; val by = -17.5f * u; val br = 6.2f * u
+            fill.color = Hud.withAlpha(Hud.accent2, 70); c.drawCircle(bx, by, br * 1.6f, fill)
+            fill.color = Hud.accent2; c.drawCircle(bx, by, br, fill)
+            line.color = Color.WHITE; line.strokeWidth = 0.8f * u; c.drawCircle(bx, by, br, line)
+            badgeText.textSize = 7.5f * u
+            c.drawText(if (badge > 9) "9+" else badge.toString(), bx, by + 2.7f * u, badgeText)
+        }
 
         c.restore()
         if ((animating || abs(speed - target) > 0.01f) && isShown) postInvalidateOnAnimation()
