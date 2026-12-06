@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XI KE Launcher – Bản thử chiều sâu 3D</title>
+<style>
+  :root { --a: #00E5FF; --b: #FF2A3D; --dim: #7FA9B8; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #111; display: flex; gap: 40px; justify-content: center; align-items: flex-start;
+         min-height: 100vh; padding: 30px; font-family: "DejaVu Sans Mono", Menlo, Consolas, monospace; flex-wrap: wrap; }
+  .phone { width: 390px; height: 844px; border-radius: 46px; border: 10px solid #1d1f24; position: relative;
+           overflow: hidden; background: #02060C; box-shadow: 0 30px 80px rgba(0,0,0,.6); }
+  canvas#scene { position: absolute; inset: 0; }
+  .sb { position: absolute; top: 0; left: 0; right: 0; display: flex; justify-content: space-between;
+        padding: 9px 26px 0; color: #fff; font: 600 12px system-ui, sans-serif; z-index: 5; }
+  .ui { position: absolute; inset: 0; padding: 38px 14px 10px; display: flex; flex-direction: column; color: var(--a); pointer-events: none; }
+  .glow { text-shadow: 0 0 6px rgba(0,229,255,.8); }
+  .top { display: flex; justify-content: space-between; font-size: 11px; }
+  .dimtxt { color: var(--dim); }
+  .clock { text-align: center; color: #fff; font-weight: 700; font-size: 64px; letter-spacing: .06em; margin-top: 10px; line-height: 1.1;
+           text-shadow: 0 0 18px var(--a), 0 6px 14px rgba(0,0,0,.8); }
+  .date { text-align: center; font-size: 13px; letter-spacing: .15em; }
+  .spacer { flex: 1; }
+  .console { font-size: 12.5px; line-height: 1.45; margin-bottom: 10px; white-space: pre-wrap; }
+  .panel { position: relative; padding: 10px 14px; border: 1px solid rgba(0,229,255,.55);
+           background: linear-gradient(180deg, rgba(0,229,255,.10), rgba(0,229,255,.02));
+           box-shadow: 0 14px 28px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.12), inset 0 -10px 20px rgba(0,0,0,.35);
+           clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px); }
+  .row { display: flex; align-items: center; margin: 3px 0; font-size: 10.5px; }
+  .row .n { width: 92px; color: var(--dim); }
+  .row .v { width: 48px; text-align: right; }
+  .seg { flex: 1; display: flex; gap: 2px; height: 8px; }
+  .seg i { flex: 1; background: rgba(0,229,255,.13); }
+  .seg i.on { background: linear-gradient(180deg, #9ff6ff, #00E5FF 45%, #008aa0); box-shadow: 0 0 4px rgba(0,229,255,.6); }
+  .hint { text-align: center; font-size: 10px; letter-spacing: .1em; color: var(--dim); padding: 12px 0 6px; }
+  .cap { color: #bbb; font: 13px system-ui, sans-serif; text-align: center; margin-top: 12px; max-width: 390px; line-height: 1.5; }
+  .notes { color: #ddd; font: 14px/1.7 system-ui, sans-serif; max-width: 330px; padding-top: 40px; }
+  .notes h3 { color: #fff; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+<div>
+  <div class="phone" id="phone">
+    <canvas id="scene"></canvas>
+    <div class="sb"><span>13:05</span><span>5G ▮▮▮ 70%</span></div>
+    <div class="ui" id="ui">
+      <div class="top"><span class="dimtxt">XI KE // OS v1.0</span><span class="glow">● TRỰC TUYẾN</span></div>
+      <div class="clock">13:05</div>
+      <div class="date glow">CHỦ NHẬT  •  06.12.2026</div>
+      <div class="spacer"></div>
+      <div class="console glow">&gt; Đồng bộ 109 ứng dụng... OK
+&gt; Chào buổi trưa, chỉ huy. Chạm lõi để gặp Claude.▌</div>
+      <div class="panel">
+        <div class="row"><span class="n">NĂNG LƯỢNG</span><div class="seg" data-v="0.70"></div><span class="v glow">70%</span></div>
+        <div class="row"><span class="n">BỘ NHỚ RAM</span><div class="seg" data-v="0.67"></div><span class="v glow">67%</span></div>
+        <div class="row"><span class="n">LƯU TRỮ</span><div class="seg" data-v="0.55"></div><span class="v glow">55%</span></div>
+      </div>
+      <div class="hint">︿  VUỐT LÊN ĐỂ MỞ KHO ỨNG DỤNG  ︿</div>
+    </div>
+  </div>
+  <div class="cap">Bản thử chiều sâu. Rê chuột trên điện thoại để giả lập nghiêng máy (các lớp xa/gần lệch nhau).</div>
+</div>
+<div class="notes">
+  <h3>Có gì mới</h3>
+  • <b>Sàn lưới phối cảnh</b> chạy về đường chân trời, trôi về phía người xem<br>
+  • <b>Lõi là quả cầu 3D</b>: có điểm sáng, bóng tối ở viền<br>
+  • <b>Vòng quỹ đạo nghiêng</b>: nửa sau khuất sau quả cầu, nửa trước đi qua mặt trước<br>
+  • <b>Bóng phản chiếu</b> của lõi trên sàn<br>
+  • <b>Hạt sáng xa gần</b>: gần thì to, sáng, nhanh; xa thì nhỏ, mờ<br>
+  • <b>Nghiêng máy</b>: lớp xa lệch ít, lớp gần lệch nhiều<br>
+  • Khung chỉ số nổi lên có bóng đổ
+</div>
+
+<script>
+const A = [0, 229, 255], B = [255, 42, 61];
+const col = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+const cv = document.getElementById('scene'), ctx = cv.getContext('2d');
+const W = 370, H = 824, D = 2;
+cv.width = W * D; cv.height = H * D; cv.style.width = W + 'px'; cv.style.height = H + 'px'; ctx.scale(D, D);
+const T0 = performance.now();
+let tiltX = 0, tiltY = 0, tx = 0, ty = 0;
+document.getElementById('phone').addEventListener('mousemove', e => {
+  const r = e.currentTarget.getBoundingClientRect();
+  tx = ((e.clientX - r.left) / r.width - .5) * 2; ty = ((e.clientY - r.top) / r.height - .5) * 2;
+});
+document.getElementById('phone').addEventListener('mouseleave', () => { tx = 0; ty = 0; });
+
+const parts = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), z: .15 + Math.random() * .85, p: Math.random() * 6.28 }));
+const HORIZON = H * 0.60, OCX = W / 2, OCY = H * 0.405, OR = 118;
+
+function floor(t, ox, oy) {
+  const vx = W / 2 + ox * 0.6, hy = HORIZON + oy * 0.3;
+  // vầng sáng chân trời
+  let g = ctx.createLinearGradient(0, hy - 60, 0, hy + 40);
+  g.addColorStop(0, 'rgba(0,229,255,0)'); g.addColorStop(.6, 'rgba(0,229,255,.10)'); g.addColorStop(1, 'rgba(0,229,255,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, hy - 60, W, 100);
+  ctx.save(); ctx.beginPath(); ctx.rect(0, hy, W, H - hy); ctx.clip();
+  // đường dọc hội tụ
+  for (let i = -14; i <= 14; i++) {
+    const xb = vx + i * 46;
+    const a = 0.22 - Math.abs(i) * 0.008;
+    const lg = ctx.createLinearGradient(0, hy, 0, H);
+    lg.addColorStop(0, col(A, 0)); lg.addColorStop(.35, col(A, Math.max(a, .05))); lg.addColorStop(1, col(A, Math.max(a, .05) * 1.4));
+    ctx.strokeStyle = lg; ctx.lineWidth = .7;
+    ctx.beginPath(); ctx.moveTo(vx + i * 2, hy); ctx.lineTo(vx + (xb - vx) * 3.2, H + 40); ctx.stroke();
+  }
+  // đường ngang dày dần về phía người xem
+  const speed = .35, n = 16;
+  for (let k = 0; k < n; k++) {
+    const f = ((k + (t * speed) % 1) / n);
+    const y = hy + (H - hy) * Math.pow(f, 2.2);
+    ctx.strokeStyle = col(A, 0.04 + 0.26 * f); ctx.lineWidth = .5 + f * 1.1;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function ringPoint(r, tilt, roll, th) {
+  const x = r * Math.cos(th), y = r * Math.sin(th) * Math.cos(tilt), z = r * Math.sin(th) * Math.sin(tilt);
+  const cr = Math.cos(roll), sr = Math.sin(roll);
+  return [x * cr - y * sr, x * sr + y * cr, z];
+}
+// vẽ cung trên vòng nghiêng; front=true chỉ vẽ phần phía trước (z>0)
+function ring3d(r, tilt, roll, from, len, c, w, front, glow) {
+  const steps = 48;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < steps; i++) {
+    const a0 = from + len * i / steps, a1 = from + len * (i + 1) / steps;
+    const p0 = ringPoint(r, tilt, roll, a0), p1 = ringPoint(r, tilt, roll, a1);
+    const isFront = (p0[2] + p1[2]) / 2 > 0;
+    if (isFront !== front) continue;
+    const depth = (p0[2] / r + 1) / 2;           // 0 xa .. 1 gần
+    const alpha = front ? 0.55 + 0.45 * depth : 0.18 + 0.3 * depth;
+    ctx.strokeStyle = col(c, alpha); ctx.lineWidth = w * (0.6 + 0.6 * depth);
+    if (glow && front) { ctx.shadowColor = col(c, .9); ctx.shadowBlur = 10; } else ctx.shadowBlur = 0;
+    ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.stroke();
+  }
+  ctx.shadowBlur = 0;
+}
+function orbitRing(r, tilt, roll, front, c) { // vòng mảnh đầy đủ làm quỹ đạo
+  ring3d(r, tilt, roll, 0, Math.PI * 2, c, .7, front, false);
+}
+
+function orb(t, ox, oy) {
+  ctx.save(); ctx.translate(OCX + ox, OCY + oy);
+  const tilt1 = 1.15 + oy * .004, tilt2 = 1.25 - oy * .003;
+  const rings = [
+    { r: OR * 0.98, tilt: tilt1, roll: -0.35 + ox * .003, segs: [[t * 0.7, 1.3], [t * 0.7 + 3.4, 0.7]], c: A, w: 3.6 },
+    { r: OR * 0.86, tilt: tilt2, roll: 0.55 + ox * .003, segs: [[-t * 1.0, 1.6], [-t * 1.0 + 3.8, 0.5]], c: B, w: 2.8 },
+  ];
+  // vòng vạch chia phẳng ở ngoài cùng (khung)
+  ctx.save(); ctx.rotate(t * .1);
+  ctx.strokeStyle = col(A, .28); ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(0, 0, OR * 1.12, 0, 7); ctx.stroke();
+  for (let i = 0; i < 72; i++) {
+    const a = i * 5 * Math.PI / 180, big = i % 6 == 0, R = OR * 1.12, L = big ? 8 : 4;
+    ctx.strokeStyle = col(A, big ? .75 : .35);
+    ctx.beginPath(); ctx.moveTo(Math.cos(a) * R, Math.sin(a) * R); ctx.lineTo(Math.cos(a) * (R - L), Math.sin(a) * (R - L)); ctx.stroke();
+  }
+  ctx.restore();
+  // nửa sau các vòng (khuất sau quả cầu)
+  for (const g of rings) { orbitRing(g.r, g.tilt, g.roll, false, g.c); for (const s of g.segs) ring3d(g.r, g.tilt, g.roll, s[0], s[1], g.c, g.w, false, false); }
+  // quầng sáng sau quả cầu
+  let gr = ctx.createRadialGradient(0, 0, OR * .3, 0, 0, OR * .95);
+  gr.addColorStop(0, col(A, .35)); gr.addColorStop(1, col(A, 0));
+  ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(0, 0, OR * .95, 0, 7); ctx.fill();
+  // vòng sóng quanh cầu (nằm trên mặt phẳng nghiêng nhẹ)
+  for (let i = 0; i < 64; i++) {
+    const th = i / 64 * Math.PI * 2, amp = .5 + .5 * Math.sin(t * 3.1 + i * .55) * Math.sin(t * 1.3 + i * .21);
+    const p0 = ringPoint(OR * .55, .35, 0, th), p1 = ringPoint(OR * (.55 + .05 + .07 * amp), .35, 0, th);
+    const depth = (p0[2] / (OR * .55) + 1) / 2;
+    ctx.strokeStyle = col(i % 8 == 0 ? B : A, (.25 + .55 * depth) * (.6 + .4 * amp)); ctx.lineWidth = 2.2 * (.7 + .5 * depth); ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.stroke();
+  }
+  // quả cầu 3D: điểm sáng lệch trên-trái, viền tối
+  const pulse = 1 + .03 * Math.sin(t * 2.4), SR = OR * .42 * pulse;
+  const hx = -SR * .35 - ox * .25, hy = -SR * .4 - oy * .25;
+  gr = ctx.createRadialGradient(hx, hy, SR * .05, 0, 0, SR);
+  gr.addColorStop(0, '#ffffff'); gr.addColorStop(.18, '#b9fbff'); gr.addColorStop(.45, '#16d6f0');
+  gr.addColorStop(.8, '#05506a'); gr.addColorStop(1, '#021a26');
+  ctx.shadowColor = col(A, .9); ctx.shadowBlur = 30;
+  ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(0, 0, SR, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+  // viền sáng phản quang phía dưới
+  ctx.strokeStyle = col(A, .5); ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(0, 0, SR - 1, Math.PI * .15, Math.PI * .85); ctx.stroke();
+  // chữ
+  ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.shadowColor = 'rgba(0,40,60,.9)'; ctx.shadowBlur = 8;
+  ctx.font = 'bold 24px "DejaVu Sans Mono", monospace'; ctx.fillText('XI KE', 0, 8);
+  ctx.shadowBlur = 0; ctx.fillStyle = 'rgba(220,250,255,.85)'; ctx.font = '9px "DejaVu Sans Mono", monospace';
+  ctx.fillText('AI CORE • ONLINE', 0, 24);
+  // nửa trước các vòng (đi qua mặt trước quả cầu)
+  for (const g of rings) { orbitRing(g.r, g.tilt, g.roll, true, g.c); for (const s of g.segs) ring3d(g.r, g.tilt, g.roll, s[0], s[1], g.c, g.w, true, true); }
+  ctx.restore();
+}
+
+function reflection(t, ox, oy) {
+  // bóng phản chiếu của lõi trên sàn
+  const y = HORIZON + 46 + oy * .5, x = OCX + ox * .8;
+  const g = ctx.createRadialGradient(x, y, 0, x, y, 120);
+  g.addColorStop(0, col(A, .30 + .05 * Math.sin(t * 2.4))); g.addColorStop(1, col(A, 0));
+  ctx.save(); ctx.translate(x, y); ctx.scale(1, .18); ctx.translate(-x, -y);
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 120, 0, 7); ctx.fill(); ctx.restore();
+}
+
+function particles(t, ox, oy, near) {
+  for (const p of parts) {
+    if ((p.z > .6) !== near) continue;
+    const y = (((p.y - t * .02 * p.z) % 1) + 1) % 1;
+    const tw = .5 + .5 * Math.sin(t * 1.7 * p.z + p.p);
+    ctx.fillStyle = col(A, (.12 + .7 * tw) * p.z);
+    if (near) { ctx.shadowColor = col(A, .8); ctx.shadowBlur = 6 * p.z; }
+    ctx.beginPath(); ctx.arc(p.x * W + ox * p.z * 2.2, y * H + oy * p.z * 2.2, .5 + 2.4 * p.z * p.z, 0, 7); ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+}
+
+function frame() {
+  const t = (performance.now() - T0) / 1000 + 3;
+  tiltX += (tx - tiltX) * .08; tiltY += (ty - tiltY) * .08;
+  const ox = tiltX * 10, oy = tiltY * 10;
+  let g = ctx.createRadialGradient(W / 2, OCY, 0, W / 2, OCY, H * .8);
+  g.addColorStop(0, '#0B1E30'); g.addColorStop(.5, '#050C16'); g.addColorStop(1, '#010308');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  particles(t, ox * .4, oy * .4, false);
+  floor(t, ox * .5, oy * .5);
+  reflection(t, ox * .7, oy * .7);
+  orb(t, ox * .9, oy * .9);
+  particles(t, ox * 1.6, oy * 1.6, true);
+  // giao diện chữ/khung lệch theo lớp gần nhất
+  document.getElementById('ui').style.transform = `translate(${(-tiltX * 3).toFixed(2)}px, ${(-tiltY * 3).toFixed(2)}px)`;
+  requestAnimationFrame(frame);
+}
+document.querySelectorAll('.seg').forEach(s => {
+  const lit = Math.round(+s.dataset.v * 24);
+  s.innerHTML = Array.from({ length: 24 }, (_, i) => `<i class="${i < lit ? 'on' : ''}"></i>`).join('');
+});
+frame();
+</script>
+</body>
+</html>
