@@ -312,9 +312,9 @@ class LauncherActivity : Activity() {
 
         // Lõi AI
         orb = CoreOrb(this).apply {
-            setOnClickListener { openDrawer(focusSearch = true) }
+            setOnClickListener { openClaude() }
             setOnLongClickListener { showSettings(); true }
-            contentDescription = "Lõi XI KE – chạm để ra lệnh"
+            contentDescription = "Lõi XI KE – chạm để mở Claude"
         }
         col.addView(orb, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dpi(6f); bottomMargin = dpi(6f) })
 
@@ -618,7 +618,7 @@ class LauncherActivity : Activity() {
         console.play(
             "Khởi động lõi XI KE... OK",
             "Đồng bộ $appCount ứng dụng... OK",
-            "$greet Chạm lõi để ra lệnh."
+            "$greet Chạm lõi để gặp Claude."
         )
     }
 
@@ -762,6 +762,20 @@ class LauncherActivity : Activity() {
             }
             .setNegativeButton("Huỷ", null)
             .show()
+    }
+
+    // ---------- Chạm lõi: mở Claude ----------
+    private fun openClaude() {
+        // Lõi sáng lên một nhịp rồi mở app Claude
+        orb.active = true; orb.invalidate()
+        main.postDelayed({ orb.active = false; orb.invalidate() }, 600)
+        val app = allApps.firstOrNull { it.component.packageName == CLAUDE_PACKAGE }
+            ?: allApps.firstOrNull { AppEntry.fold(it.label) == "claude" }
+        if (app != null) { launch(app, orb); return }
+        // Chưa cài app Claude: mở bản web
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://claude.ai/new"))) }
+            .onSuccess { console.append("Đang mở Claude trên web...") }
+            .onFailure { Toast.makeText(this, "Không mở được Claude", Toast.LENGTH_SHORT).show() }
     }
 
     // ---------- Hình nền XI KE ----------
@@ -922,6 +936,7 @@ class LauncherActivity : Activity() {
 
     companion object {
         private const val WIDGET_HOST_ID = 0x58494B45
+        private const val CLAUDE_PACKAGE = "com.anthropic.claude"
         private const val REQ_BIND_WIDGET = 101
         private const val REQ_CONFIG_WIDGET = 102
     }
