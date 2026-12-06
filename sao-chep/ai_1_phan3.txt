@@ -644,7 +644,7 @@ function bindPointer() {
     pts.set(e.pointerId, p);
     // Chạm vào nhãn SL / TP của lệnh thật: kéo để sửa (không kéo biểu đồ)
     const ph = pts.size === 1 &amp;&amp; S.mode === &#x27;pan&#x27; &amp;&amp; hasData ? posHitAt(p) : null;
-    if (ph) {
+    if (ph &amp;&amp; ph.kind !== &#x27;entry&#x27;) {
       const v0 = Number(ph.kind === &#x27;sl&#x27; ? ph.pos.sl : ph.pos.tp);
       posCfHide();
       posDrag = { tk: ph.tk, kind: ph.kind, p0: v0, p: v0, pos: ph.pos, moved: false, off: ph.lineY - p.y, lab: ph.cy - ph.lineY };
@@ -659,7 +659,8 @@ function bindPointer() {
         x0: p.x, y0: p.y, a0: S.anchor, moved: false,
         // Kéo trong ô giá: dọc = dời thang giá; kéo trên cột giá bên phải = co giãn thang giá
         inMain: p.y &lt; LAY.candleBottom + 6, onAxis: p.x &gt; LAY.plotW &amp;&amp; p.y &lt; LAY.candleBottom + 6,
-        vp0: { pMin: VP.pMin, pMax: VP.pMax }, vert: false
+        vp0: { pMin: VP.pMin, pMax: VP.pMax }, vert: false,
+        pos: ph &amp;&amp; ph.kind === &#x27;entry&#x27; ? ph : null                 // chạm vào lệnh: nhấc tay không kéo thì mở / thu gọn
       };
       pinch = null;
       S.cross = p;
@@ -758,6 +759,7 @@ function bindPointer() {
         const q = S.mode === &#x27;pan&#x27; ? { x: drag.x0, y: drag.y0 } : rel(e);
         // Chạm vào cột giá khi đang chỉnh tay: trở lại tự co giãn
         if (drag.onAxis &amp;&amp; Y_LOCK) yAuto();
+        else if (S.mode === &#x27;pan&#x27; &amp;&amp; drag.pos) posToggle(drag.pos);
         else if (S.mode === &#x27;pan&#x27; &amp;&amp; dblTap(q)) { /* chạm 2 lần: phóng to / thu nhỏ ô */ }
         else onTap(q.x, q.y);
       }
@@ -2323,6 +2325,7 @@ function takeShot(fit) {
   indsVer += 1;
   legendKey = &#x27;&#x27;;
   XK_FIT = fit &amp;&amp; Number.isFinite(fit.lo) &amp;&amp; Number.isFinite(fit.hi) ? fit : null;
+  POS_ALL = true;                     // ảnh gửi AI và ảnh lệnh: hiện đủ SL, TP của lệnh
   render();
   const r = cv.getBoundingClientRect();
   let out = null;
@@ -2337,6 +2340,7 @@ function takeShot(fit) {
     };
   }
   XK_FIT = null;
+  POS_ALL = false;
   MAXP = mx0;
   hidden.forEach(x =&gt; { x.on = true; });
   indsVer += 1;

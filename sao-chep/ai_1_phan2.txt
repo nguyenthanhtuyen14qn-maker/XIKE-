@@ -1536,6 +1536,15 @@ const POS_COL = { entry: &#x27;#c7cbd4&#x27;, step: &#x27;rgba(232, 184, 74, .6)
 let posHits = [];        // vùng chạm của nhãn SL/TP ở lần vẽ gần nhất (toạ độ CSS)
 let posDrag = null;      // đang kéo: { tk, kind: &#x27;sl&#x27; | &#x27;tp&#x27;, p0, p, pos, moved, off: ngón tay → đường, lab: đường → nhãn }
 let posPend = null;      // chờ xác nhận: { tk, kind, from, to, pos }
+// Lệnh thu gọn: mặc định chỉ hiện đường giá vào và nhãn nhỏ; chạm vào lệnh thì mở SL, TP, lãi/lỗ, mốc dời SL, chạm lần nữa thì thu lại
+const POS_OPEN = new Set();   // số lệnh đang mở thông số
+let POS_ALL = false;          // lúc chụp ảnh (AI, ảnh lệnh): hiện đủ thông số mọi lệnh
+function posToggle(h) {
+  const p = h.pos, tk = h.tk, name = (p.type === &#x27;BUY&#x27; ? &#x27;Mua &#x27; : &#x27;Bán &#x27;) + Number(p.volume).toFixed(2) + &#x27; #&#x27; + tk;
+  if (POS_OPEN.has(tk)) { POS_OPEN.delete(tk); say(&#x27;Đã thu gọn lệnh &#x27; + name + &#x27;.&#x27;, 2500); }
+  else { POS_OPEN.add(tk); say(&#x27;Lệnh &#x27; + name + &#x27;: kéo nhãn SL / TP để sửa. Chạm vào lệnh lần nữa để thu gọn.&#x27;, 4000); }
+  schedule();
+}
 function posChartList() {
   const list = acctLast.positions;
   if (!Array.isArray(list) || !list.length || Date.now() - (acctLast.at || 0) &gt; 180000) return [];
@@ -1601,10 +1610,26 @@ function drawPositions(L, tags) {
   if (!list.length) return;
   const top = L.candleTop, bot = L.candleBottom;
   const inView = y =&gt; y &gt;= top + 2 &amp;&amp; y &lt;= bot - 2;
-  const edge = [], labs = [];
+  const edge = [], labs = [], lines = [];
+  const alive = new Set(list.map(p =&gt; Number(p.ticket)));
+  for (const tk of [...POS_OPEN]) if (!alive.has(tk)) POS_OPEN.delete(tk);
   for (const p of list) {
     const tk = Number(p.ticket), entry = Number(p.price_open), vol = Number(p.volume).toFixed(2);
     const side = p.type === &#x27;BUY&#x27; ? &#x27;Mua&#x27; : &#x27;Bán&#x27;;
+    const open = POS_ALL || POS_OPEN.has(tk) || !!(posDrag &amp;&amp; posDrag.tk === tk) || !!(posPend &amp;&amp; posPend.tk === tk);
+    if (!open) {
+      // Thu gọn: chỉ đường giá vào (mờ) và nhãn &quot;▸ Mua 3795.49&quot;; chạm nhãn hoặc đường để mở thông số
+      const y = yOf(entry);
+      if (!inView(y)) { edge.push({ up: y &lt; top, text: side + &#x27; &#x27; + vol + &#x27; &#x27; + entry.toFixed(2), col: POS_COL.entry }); continue; }
+      const yy = thinY(y);
+      cx.setLineDash([]); cx.strokeStyle = POS_COL.entry; cx.lineWidth = thinW(); cx.globalAlpha = 0.7;
+      cx.beginPath(); cx.moveTo(0, yy); cx.lineTo(L.plotW, yy); cx.stroke();
+      cx.globalAlpha = 1;
+      const hit = { tk, kind: &#x27;entry&#x27;, pos: p };
+      labs.push({ y: yy, text: &#x27;▸ &#x27; + side + &#x27; &#x27; + entry.toFixed(2), bg: POS_COL.stepBg, fg: p.type === &#x27;BUY&#x27; ? COL.up : COL.down, col: POS_COL.entry, hit });
+      lines.push({ y: yy, hit });
+      continue;
+    }
     let sl = Number(p.sl) || 0, tp = Number(p.tp) || 0;
     const live = posDrag &amp;&amp; posDrag.tk === tk ? { kind: posDrag.kind, v: posDrag.p } : posPend &amp;&amp; posPend.tk === tk ? { kind: posPend.kind, v: posPend.to } : null;
     if (live &amp;&amp; live.kind === &#x27;sl&#x27;) sl = live.v;
@@ -1641,7 +1666,8 @@ function drawPositions(L, tags) {
       const txt = it.kind === &#x27;entry&#x27; ? side + &#x27; &#x27; + vol + &#x27; · &#x27; + posMoney(pnl) : (it.kind === &#x27;sl&#x27; ? &#x27;↕ SL &#x27; : &#x27;↕ TP &#x27;) + posMoney(pnl);
       const bg = it.kind === &#x27;entry&#x27; ? (pnl &gt;= 0 ? COL.up : COL.down) : col;
       const lab = { y: yy, text: txt, bg, fg: &#x27;#ffffff&#x27;, col: bg };
-      if (it.kind !== &#x27;entry&#x27;) lab.hit = { tk, kind: it.kind, pos: p };
+      lab.hit = { tk, kind: it.kind, pos: p };                    // nhãn giá vào: chạm để thu gọn; SL / TP: kéo để sửa
+      if (it.kind === &#x27;entry&#x27;) lines.push({ y: yy, hit: lab.hit });
       if (posDrag &amp;&amp; posDrag.tk === tk &amp;&amp; posDrag.kind === it.kind &amp;&amp; Number.isFinite(posDrag.lab)) lab.pin = yy + posDrag.lab;
       labs.push(lab);
       tags.push({ y: yy, text: it.v.toFixed(2), bg: col, fg: it.kind === &#x27;entry&#x27; ? &#x27;#000000&#x27; : &#x27;#ffffff&#x27; });
@@ -1665,6 +1691,8 @@ function drawPositions(L, tags) {
       cx.beginPath(); cx.moveTo(6 + W, b.ly); cx.lineTo(6 + W + 12, b.y); cx.stroke();
     }
   }
+  // Chạm gần đường giá vào (cả bề ngang biểu đồ) cũng mở / thu gọn lệnh
+  for (const ln of lines) posHits.push({ x0: 0, y0: ln.y - 9, x1: L.plotW, y1: ln.y + 9, cy: ln.y, lineY: ln.y, ...ln.hit });
   // Mức nằm ngoài khung nhìn: nhãn nhỏ giữa mép trên / dưới
   let iu = 0, id = 0;
   for (const e of edge) {
