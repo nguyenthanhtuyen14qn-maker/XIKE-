@@ -687,6 +687,11 @@ class LauncherActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         @Suppress("DEPRECATION") super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_CONTACTS) {
+            console.append(if (grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED)
+                "Đã có quyền danh bạ. Nói lại yêu cầu gọi/nhắn tin nhé." else "Chưa có quyền danh bạ nên chưa tìm được số theo tên.")
+            return
+        }
         if (requestCode != REQ_MIC) return
         if (grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) startVoice()
         else console.append("Chưa có quyền micro nên chưa nghe lệnh được. Có thể bật lại trong Cài đặt > Ứng dụng > XI KE Launcher > Quyền.")
@@ -903,6 +908,7 @@ class LauncherActivity : Activity() {
                 if (s("label").isNotEmpty()) i.putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, s("label"))
                 if (startOrFail(i)) "Đã đặt báo thức $h:${"%02d".format(m)}." else "Ứng dụng đồng hồ không nhận báo thức."
             }
+            "find_contact" -> findContact(s("name"))
             "dial" -> if (startOrFail(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(s("number"))))))
                 "Đã mở trình gọi với số ${s("number")}, người dùng tự bấm gọi." else "Không mở được trình gọi điện."
             "compose_sms" -> if (startOrFail(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(s("number")))).putExtra("sms_body", s("text"))))
@@ -963,6 +969,40 @@ class LauncherActivity : Activity() {
             }
             else -> "Công cụ không tồn tại."
         }
+    }
+
+    /** Tìm trong danh bạ (bỏ dấu, khớp gần đúng). Lần đầu sẽ xin quyền đọc danh bạ. */
+    private fun findContact(name: String): String {
+        if (checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.READ_CONTACTS), REQ_CONTACTS)
+            return "Chưa có quyền đọc danh bạ. Máy đang hỏi quyền: nhờ người dùng bấm Cho phép rồi nói lại yêu cầu."
+        }
+        val q = norm(name).removePrefix("cho ").trim()
+        if (q.isEmpty()) return "Thiếu tên cần tìm."
+        val nq = q.replace(" ", "")
+        val found = LinkedHashMap<String, MutableSet<String>>()
+        val proj = arrayOf(android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+            android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER)
+        contentResolver.query(android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI, proj, null, null, null)?.use { c ->
+            while (c.moveToNext()) {
+                val n = c.getString(0) ?: continue
+                val num = c.getString(1)?.replace(Regex("[^0-9+]"), "") ?: continue
+                found.getOrPut(n) { linkedSetOf() }.add(num)
+            }
+        }
+        if (found.isEmpty()) return "Danh bạ trống hoặc không đọc được."
+        val scored = found.entries.map { (n, nums) ->
+            val nn = norm(n); val flat = nn.replace(" ", "")
+            val sc = when {
+                nn == q -> 1f
+                nn.split(' ').any { it == q } || flat == nq -> 0.95f
+                nn.contains(q) || flat.contains(nq) -> 0.85f
+                else -> maxOf(similar(nq, flat), nn.split(' ').maxOfOrNull { similar(nq, it) } ?: 0f) * 0.8f
+            }
+            Triple(n, nums, sc)
+        }.filter { it.third >= 0.5f }.sortedByDescending { it.third }.take(5)
+        if (scored.isEmpty()) return "Không thấy ai tên \"$name\" trong danh bạ."
+        return scored.joinToString("; ") { (n, nums, _) -> "$n: ${nums.joinToString(", ")}" }
     }
 
     private fun showAiSettings() {
@@ -1709,11 +1749,12 @@ class LauncherActivity : Activity() {
         private const val REQ_BACKUP = 103
         private const val REQ_RESTORE = 104
         private const val REQ_MIC = 105
+        private const val REQ_CONTACTS = 106
         private val TOOL_NAMES = mapOf(
             "open_app" to "Đang mở ứng dụng...", "list_apps" to "Đang xem danh sách ứng dụng...",
             "web_search" to "Đang tìm trên mạng...", "open_url" to "Đang mở trang web...",
             "set_timer" to "Đang đặt hẹn giờ...", "set_alarm" to "Đang đặt báo thức...",
-            "dial" to "Đang mở trình gọi điện...", "compose_sms" to "Đang soạn tin nhắn...",
+            "dial" to "Đang mở trình gọi điện...", "find_contact" to "Đang tìm trong danh bạ...", "compose_sms" to "Đang soạn tin nhắn...",
             "navigate" to "Đang mở chỉ đường...", "flashlight" to "Đang chỉnh đèn pin...",
             "open_settings" to "Đang mở cài đặt...", "play_media" to "Đang tìm nhạc/video...",
             "device_status" to "Đang kiểm tra máy...", "launcher_action" to "Đang thao tác trên XI KE...",

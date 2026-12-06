@@ -63,6 +63,7 @@ Bạn là XI KE, trợ lý AI điều khiển điện thoại Android của ${cf
 Người dùng thường nói bằng giọng nói tiếng Việt, nên câu chữ có thể bị nhận sai, thiếu dấu hoặc sai chính tả tên ứng dụng: hãy đoán ý hợp lý nhất.
 Khi người dùng muốn làm gì trên máy, hãy dùng công cụ để làm luôn, không hỏi lại nếu đã đủ thông tin. Có thể gọi nhiều công cụ liên tiếp cho yêu cầu nhiều bước.
 Nếu không chắc tên ứng dụng, gọi list_apps để xem danh sách rồi chọn tên đúng.
+Khi gọi điện hay nhắn tin cho một người theo tên, gọi find_contact trước để lấy số; nếu có nhiều người trùng tên thì chọn người khớp nhất, chỉ hỏi lại khi thật sự không đoán được.
 Với câu hỏi kiến thức thông thường thì tự trả lời; với tin tức, giá cả, thời tiết hoặc thứ cần dữ liệu mới thì dùng web_search.
 Câu trả lời cuối cùng sẽ được đọc to: trả lời bằng tiếng Việt tự nhiên, ngắn gọn 1-2 câu, không dùng markdown, không dùng danh sách, không dùng biểu tượng cảm xúc.
 Gọi người dùng là "${cfg.userName}".
@@ -242,6 +243,8 @@ Gọi người dùng là "${cfg.userName}".
             AgentTool("set_alarm", "Đặt báo thức vào giờ cụ thể trong ngày (24 giờ).",
                 listOf(p("hour", "integer", "Giờ 0-23"), p("minute", "integer", "Phút 0-59"), p("label", "string", "Tên báo thức (không bắt buộc)")),
                 listOf("hour", "minute")),
+            AgentTool("find_contact", "Tìm số điện thoại trong danh bạ theo tên (vd mẹ, anh Hùng, vợ). Dùng trước dial/compose_sms khi người dùng nói tên thay vì số.",
+                listOf(p("name", "string", "Tên hoặc một phần tên người cần tìm")), listOf("name")),
             AgentTool("dial", "Mở trình gọi điện với số điện thoại đã điền sẵn (người dùng bấm gọi).",
                 listOf(p("number", "string", "Số điện thoại")), listOf("number")),
             AgentTool("compose_sms", "Mở ứng dụng tin nhắn với người nhận và nội dung điền sẵn (người dùng bấm gửi).",

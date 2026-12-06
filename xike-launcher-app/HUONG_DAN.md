@@ -54,7 +54,7 @@ Nhấn giữ lõi rồi nói, hoặc gõ vào ô lệnh. Ví dụ:
 - "đặt báo thức 6 giờ sáng", "hẹn giờ 10 phút luộc trứng"
 - "bật đèn pin", "mở cài đặt wifi", "pin còn bao nhiêu"
 - "chỉ đường tới hồ Hoàn Kiếm", "mở nhạc Sơn Tùng"
-- "nhắn cho 0912345678 là tối nay về muộn", "gọi 0912345678" (máy điền sẵn, bạn tự bấm gửi/gọi)
+- "gọi cho mẹ", "nhắn anh Hùng là tối nay về muộn" (tìm số trong danh bạ, lần đầu xin quyền; máy điền sẵn, bạn tự bấm gọi/gửi)
 - "giá vàng hôm nay", hoặc hỏi bất cứ điều gì
 AI tự làm nhiều bước liên tiếp, trả lời ngắn và đọc to. Nói đúng tên ứng dụng thì mở ngay, không cần chờ AI.
 
