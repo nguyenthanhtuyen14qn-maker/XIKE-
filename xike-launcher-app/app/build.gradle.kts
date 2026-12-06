@@ -10,7 +10,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = "1.0"
+        versionName = "1.1"
     }
     // Khoá ký cố định (từ secret LAUNCHER_KEYSTORE_B64 của repo) để các bản sau cài đè được.
     // Chưa có secret thì dùng khoá debug như trước.
