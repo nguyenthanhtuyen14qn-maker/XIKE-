@@ -75,6 +75,7 @@ class XikeScene(private val ctx: Context, private val w: Int, private val h: Int
         orb.measure(View.MeasureSpec.makeMeasureSpec(base, ex), View.MeasureSpec.makeMeasureSpec(base, ex))
         orb.layout(0, 0, base, base)
         syncWhale()
+        syncBattery()
     }
 
     /** Bật/tắt cá voi theo cài đặt của launcher. */
@@ -82,6 +83,9 @@ class XikeScene(private val ctx: Context, private val w: Int, private val h: Int
         val want = LauncherPrefs(ctx).whale
         if (want != (bg.whale != null)) bg.whale = if (want) WhaleLayer(ctx) else null
     }
+
+    /** Lõi đổi màu theo pin (đọc lại mỗi lần gọi). */
+    fun syncBattery() { runCatching { orb.readBattery() } }
 
     /** Cá voi của cảnh này (để nhận chạm từ launcher). */
     val whale: WhaleLayer? get() = bg.whale
@@ -164,7 +168,7 @@ class XikeWallpaperService : WallpaperService() {
                     sc.lowPower = saver
                     // Đổi màu / bật tắt cá voi trong launcher thì hình nền theo ngay
                     val prefs = LauncherPrefs(this@XikeWallpaperService)
-                    if (theme != prefs.theme) rebuild() else if (frameNo % 30 == 0) sc.syncWhale()
+                    if (theme != prefs.theme) rebuild() else if (frameNo % 30 == 0) { sc.syncWhale(); sc.syncBattery() }
                     if (!isPreview) SharedHud.whale = scene?.whale
                 }
                 frameNo++

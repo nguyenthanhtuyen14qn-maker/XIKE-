@@ -167,6 +167,26 @@ class CoreOrb(ctx: Context) : View(ctx) {
     private var lastMs = 0L
     /** Chế độ tiết kiệm pin: vẽ thưa hơn. */
     var lowPower = false
+    /** Pin (%) và đang sạc: lõi đỏ khi pin yếu, có tia năng lượng chạy vào khi sạc. */
+    var battery = 100
+        set(v) { if (field != v) { field = v; invalidate() } }
+    var charging = false
+        set(v) { if (field != v) { field = v; invalidate() } }
+    private var lowE = 0f        // 0..1: mức chuyển sang màu đỏ
+    private var chargeE = 0f     // 0..1: mức hiện tia sạc
+    private val coreRed = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val streak = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
+
+    /** Đọc trạng thái pin hiện tại của máy. */
+    fun readBattery() {
+        val i = context.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)) ?: return
+        val level = i.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1)
+        val scale = i.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100)
+        if (level < 0) return
+        val st = i.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1)
+        battery = level * 100 / maxOf(scale, 1)
+        charging = st == android.os.BatteryManager.BATTERY_STATUS_CHARGING || st == android.os.BatteryManager.BATTERY_STATUS_FULL
+    }
 
     private val start = SystemClock.uptimeMillis()
     private var energy = 0f
@@ -208,6 +228,9 @@ class CoreOrb(ctx: Context) : View(ctx) {
         core.shader = RadialGradient(0f, 0f, r * 0.42f,
             intArrayOf(Color.WHITE, Hud.withAlpha(Hud.accent, 230), Hud.withAlpha(Hud.accent, 60), Color.TRANSPARENT),
             floatArrayOf(0f, 0.25f, 0.7f, 1f), Shader.TileMode.CLAMP)
+        coreRed.shader = RadialGradient(0f, 0f, r * 0.42f,
+            intArrayOf(0xFFFFE0E0.toInt(), Hud.withAlpha(RED, 235), Hud.withAlpha(RED, 70), Color.TRANSPARENT),
+            floatArrayOf(0f, 0.25f, 0.7f, 1f), Shader.TileMode.CLAMP)
         glow.maskFilter = BlurMaskFilter(context.dp(8f), BlurMaskFilter.Blur.NORMAL)
         title.textSize = r * 0.2f
         sub.textSize = r * 0.075f
@@ -232,7 +255,12 @@ class CoreOrb(ctx: Context) : View(ctx) {
         val nowMs = SystemClock.uptimeMillis()
         ph += (if (lastMs == 0L) 0f else ((nowMs - lastMs) / 1000f).coerceIn(0f, 0.1f)) * speed
         lastMs = nowMs
-        val a = Hud.accent; val b = Hud.accent2
+        val low = battery <= 15 && !charging
+        lowE += ((if (low) 1f else 0f) - lowE) * 0.05f
+        chargeE += ((if (charging) 1f else 0f) - chargeE) * 0.05f
+        // Pin yếu: cả lõi chuyển dần sang đỏ và nhấp nháy chậm như báo động
+        val alarm = if (lowE > 0.01f) lowE * (0.75f + 0.25f * sin(t * 3.2f)) else 0f
+        val a = mix(Hud.accent, RED, alarm); val b = mix(Hud.accent2, 0xFFFF8A3B.toInt(), alarm)
 
         c.save()
         c.translate(width / 2f, height / 2f)
@@ -269,20 +297,73 @@ class CoreOrb(ctx: Context) : View(ctx) {
             c.drawLine(cos(ang) * inner, sin(ang) * inner, cos(ang) * outer, sin(ang) * outer, bar)
         }
 
+        // Đang sạc: các tia năng lượng từ ngoài chạy vào lõi
+        if (chargeE > 0.01f) drawCharge(c, t, b)
+
         // Lõi phát sáng đập như nhịp tim
-        val pulse = 1f + 0.06f * sin(ph * 2.4f) + energy * 0.08f
-        c.save(); c.scale(pulse, pulse); c.drawCircle(0f, 0f, r * 0.42f, core); c.restore()
+        val pulse = 1f + 0.06f * sin(ph * 2.4f) + energy * 0.08f + chargeE * 0.03f * sin(t * 6f)
+        c.save(); c.scale(pulse, pulse)
+        core.alpha = (255 * (1f - alarm)).toInt()
+        c.drawCircle(0f, 0f, r * 0.42f, core)
+        if (alarm > 0.01f) { coreRed.alpha = (255 * alarm).toInt(); c.drawCircle(0f, 0f, r * 0.42f, coreRed) }
+        c.restore()
 
         // Chữ ở tâm
         title.color = Color.WHITE
         title.setShadowLayer(context.dp(10f), 0f, 0f, a)
         c.drawText("XI KE", 0f, title.textSize * 0.35f, title)
         sub.color = Hud.withAlpha(Color.WHITE, 210)
-        c.drawText(if (active) "ĐANG NGHE LỆNH" else "AI CORE • ONLINE", 0f, title.textSize * 0.35f + sub.textSize * 2f, sub)
+        val status = when {
+            active -> "ĐANG NGHE LỆNH"
+            charging -> "ĐANG SẠC • $battery%"
+            battery <= 15 -> "PIN YẾU • $battery%"
+            else -> "AI CORE • ONLINE"
+        }
+        c.drawText(status, 0f, title.textSize * 0.35f + sub.textSize * 2f, sub)
 
         c.restore()
-        if (animating || energy > 0.01f || spinE > 0.01f) { if (lowPower && energy <= 0.01f) postInvalidateDelayed(66) else postInvalidateOnAnimation() }
+        if (animating || energy > 0.01f || spinE > 0.01f || abs(lowE - (if (battery <= 15 && !charging) 1f else 0f)) > 0.01f ||
+            abs(chargeE - (if (charging) 1f else 0f)) > 0.01f) { if (lowPower && energy <= 0.01f) postInvalidateDelayed(66) else postInvalidateOnAnimation() }
     }
+
+    /** Tia năng lượng: mỗi tia chạy từ vòng ngoài vào lõi, sáng dần rồi tan vào lõi. */
+    private fun drawCharge(c: Canvas, t: Float, color: Int) {
+        val n = 14
+        for (i in 0 until n) {
+            val cyc = t * 0.55f + i * 0.618f
+            val p = cyc - kotlin.math.floor(cyc)                 // 0 = ở ngoài, 1 = chạm lõi
+            val k = kotlin.math.floor(cyc).toInt()
+            val ang = ((i * 360f / n) + ((k * 37 + i * 11) % 23) - 11f) * (PI / 180f).toFloat()
+            val ease = p * p
+            val head = r * (1.08f - 0.62f * ease)
+            val tail = head + r * (0.06f + 0.16f * ease)
+            val fade = sin(p * PI.toFloat()) * chargeE
+            val ca = cos(ang); val sa = sin(ang)
+            streak.strokeWidth = r * 0.03f
+            streak.color = Hud.withAlpha(color, (90 * fade).toInt())
+            streak.maskFilter = glow.maskFilter
+            c.drawLine(ca * tail, sa * tail, ca * head, sa * head, streak)
+            streak.maskFilter = null
+            streak.strokeWidth = r * 0.011f
+            streak.color = Hud.withAlpha(Color.WHITE, (235 * fade).toInt())
+            c.drawLine(ca * tail, sa * tail, ca * head, sa * head, streak)
+            bar.color = Hud.withAlpha(Color.WHITE, (255 * fade).toInt())
+            c.drawCircle(ca * head, sa * head, r * 0.012f, bar)
+        }
+        // Vòng sáng nhẹ quanh lõi khi đang nạp
+        ring.color = Hud.withAlpha(color, (60 + 50 * sin(t * 4f)).toInt().coerceIn(0, 255).let { (it * chargeE).toInt() })
+        ring.strokeWidth = r * 0.02f
+        c.drawCircle(0f, 0f, r * 0.45f, ring)
+    }
+
+    private fun mix(x: Int, y: Int, k: Float): Int {
+        if (k <= 0f) return x
+        val kk = k.coerceIn(0f, 1f)
+        fun ch(sh: Int) = ((x shr sh and 255) + ((y shr sh and 255) - (x shr sh and 255)) * kk).toInt()
+        return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+    }
+
+    companion object { private const val RED = 0xFFFF3B4E.toInt() }
 }
 
 // ---------------- Thanh chỉ số chia đoạn ----------------

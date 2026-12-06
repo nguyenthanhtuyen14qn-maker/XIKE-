@@ -434,8 +434,8 @@ class LauncherActivity : Activity() {
         // Lõi AI
         orb = CoreOrb(this).apply {
             setOnClickListener { openClaude() }
-            setOnLongClickListener { showSettings(); true }
-            contentDescription = "Lõi XI KE – chạm để mở Claude"
+            setOnLongClickListener { startVoice(); true }
+            contentDescription = "Lõi XI KE – chạm để mở Claude, nhấn giữ để ra lệnh bằng giọng nói"
             addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> publishOrb() }
         }
         col.addView(orb, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dpi(6f); bottomMargin = dpi(6f) })
@@ -552,6 +552,79 @@ class LauncherActivity : Activity() {
         return col
     }
 
+    // ---------- Ra lệnh bằng giọng nói ----------
+    private var listening = false
+
+    /** Nhấn giữ lõi: mở bộ nhận giọng nói của máy (không cần quyền micro cho launcher). */
+    private fun startVoice() {
+        if (listening) return
+        orb.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        val i = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "vi-VN")
+            .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "XI KE đang nghe… (vd: \"mở Zalo\")")
+            .putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+        try {
+            @Suppress("DEPRECATION") startActivityForResult(i, REQ_VOICE)
+            listening = true
+            orb.active = true; orb.invalidate()
+            console.append("Đang nghe lệnh...")
+        } catch (_: Exception) {
+            console.append("Máy chưa có dịch vụ nhận giọng nói. Cài hoặc bật ứng dụng Google để dùng.")
+        }
+    }
+
+    /** Ứng dụng khớp tên nhất với từ khoá (đã bỏ dấu). */
+    private fun bestApp(q: String): AppEntry? {
+        if (q.isEmpty()) return null
+        val hidden = prefs.hidden
+        val base = allApps.filter { it.key !in hidden }
+        val nq = q.replace(" ", "")
+        return base.firstOrNull { it.search == q }
+            ?: base.firstOrNull { it.search.replace(" ", "") == nq }
+            ?: base.firstOrNull { it.search.startsWith(q) }
+            ?: base.firstOrNull { it.search.replace(" ", "").startsWith(nq) }
+            ?: base.firstOrNull { it.search.split(' ').any { w -> w.startsWith(q) } }
+            ?: base.firstOrNull { it.search.contains(q) }
+            ?: base.firstOrNull { q.length >= 3 && it.search.replace(" ", "").contains(nq) }
+    }
+
+    /** Xử lý câu nói: "mở Zalo", "Zalo", "tìm thời tiết", "cài đặt", "hỏi Claude"... */
+    private fun runVoice(heard: List<String>) {
+        val said = heard[0].trim()
+        console.append("Bạn nói: \"$said\"")
+        val prefixes = listOf("mo ung dung ", "mo app ", "mo ", "bat ", "chay ", "vao ", "khoi dong ")
+        for (h in heard) {
+            val full = AppEntry.fold(h.trim())
+            val xk = if (full.startsWith("xi ke ")) 2 else if (full.startsWith("xike ")) 1 else 0
+            var q = full.removePrefix("xi ke ").removePrefix("xike ").trim()
+            when {
+                q == "cai dat" || q == "cau hinh" || q == "cai dat xike" -> { closeDrawer(); showSettings(); return }
+                q == "ung dung" || q == "kho ung dung" || q == "mo kho ung dung" -> { openDrawer(focusSearch = false); return }
+                q == "claude" || q == "mo claude" || q.startsWith("hoi claude") || q == "tro ly" -> { openClaude(); return }
+            }
+            val sp = listOf("tim kiem ", "tim ", "tra cuu ", "google ").firstOrNull { q.startsWith(it) }
+            if (sp != null) {
+                val drop = sp.trim().split(' ').size + xk
+                webSearch(h.trim().split(Regex("\\s+")).drop(drop).joinToString(" ")); return
+            }
+            prefixes.firstOrNull { q.startsWith(it) }?.let { q = q.removePrefix(it).trim() }
+            val app = bestApp(q)
+            if (app != null) { closeDrawer(); launch(app, null); return }
+        }
+        // Không khớp ứng dụng nào: tìm trên mạng
+        webSearch(said)
+    }
+
+    private fun webSearch(text: String) {
+        if (text.isEmpty()) return
+        val web = Intent(Intent.ACTION_WEB_SEARCH).putExtra("query", text)
+        val fallback = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(text)))
+        try { startActivity(web) } catch (_: Exception) { runCatching { startActivity(fallback) } }
+        console.append("Đang tìm trên mạng: \"$text\"")
+        closeDrawer()
+    }
+
     // ---------- Kho ứng dụng ----------
     private fun openDrawer(focusSearch: Boolean) {
         if (drawerOpen) return
@@ -614,13 +687,7 @@ class LauncherActivity : Activity() {
             q == "an" || q == "ung dung an" -> { closeDrawer(); showHiddenApps() }
             q == "tien ich" || q == "widget" -> { closeDrawer(); pickWidget() }
             visibleApps.isNotEmpty() -> launch(visibleApps[0], null)
-            else -> {
-                val web = Intent(Intent.ACTION_WEB_SEARCH).putExtra("query", text)
-                val fallback = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(text)))
-                try { startActivity(web) } catch (_: Exception) { runCatching { startActivity(fallback) } }
-                console.append("Đang tìm trên mạng: \"$text\"")
-                closeDrawer()
-            }
+            else -> webSearch(text)
         }
     }
 
@@ -1169,6 +1236,14 @@ class LauncherActivity : Activity() {
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_VOICE) {
+            listening = false
+            if (!drawerOpen) { orb.active = false; orb.invalidate() }
+            val heard = data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)
+            if (resultCode == RESULT_OK && !heard.isNullOrEmpty()) runVoice(heard)
+            else console.append("Không nghe rõ. Nhấn giữ lõi rồi nói lại nhé.")
+            return
+        }
         if (requestCode == REQ_BACKUP || requestCode == REQ_RESTORE) {
             val uri = data?.data
             if (resultCode == RESULT_OK && uri != null) {
@@ -1242,6 +1317,7 @@ class LauncherActivity : Activity() {
         private const val REQ_CONFIG_WIDGET = 102
         private const val REQ_BACKUP = 103
         private const val REQ_RESTORE = 104
+        private const val REQ_VOICE = 105
     }
 
     // ---------- Đồng bộ với hình nền động XI KE ----------
@@ -1386,6 +1462,7 @@ class LauncherActivity : Activity() {
                 else -> Hud.accent
             }
             batteryBar.value = pct / 100f
+            orb.battery = pct; orb.charging = charging
             batteryText.text = if (charging) "⚡$pct%" else "$pct%"
         }
     }

@@ -20,7 +20,8 @@ App riêng, độc lập với app XI KE Agent. Không cần mạng, không thu 
 | Vuốt xuống ở màn hình chính | Kéo thanh thông báo |
 | Vuốt xuống ở đầu kho / Back / Home | Đóng kho |
 | Nhấn giữ ứng dụng | Mở, ghim/bỏ ghim dock, dời trái, ẩn, thông tin, gỡ cài đặt |
-| Nhấn giữ vùng trống hoặc lõi | Bảng cấu hình |
+| Nhấn giữ lõi XI KE | Ra lệnh bằng giọng nói: "mở Zalo", "Zalo", "tìm thời tiết Hà Nội", "cài đặt", "hỏi Claude" |
+| Nhấn giữ vùng trống | Bảng cấu hình |
 
 Lệnh đặc biệt trong ô lệnh: `cai dat` (bảng cấu hình), `an` (ứng dụng đã ẩn).
 
@@ -43,6 +44,10 @@ Muốn đổi cả giao diện Cài đặt/thanh thông báo thành HUD như lau
 
 ## Bảng cấu hình
 Đặt làm màn hình chính mặc định • 5 màu giao diện (Xanh lượng tử, Tím plasma, Lục ma trận, Cam hồng ngoại, Đỏ báo động) • Biểu tượng hologram (biểu tượng nhuộm theo màu giao diện) • Bật/tắt hiệu ứng chuyển động (tiết kiệm pin) • Nhìn xuyên hình nền điện thoại • Đổi hình nền • Tên XI KE gọi bạn • Ứng dụng đã ẩn.
+
+## Lõi theo pin
+- Pin ≤ 15% (không sạc): lõi chuyển đỏ, nhấp nháy chậm, ghi "PIN YẾU • x%".
+- Đang sạc: tia năng lượng chạy từ vòng ngoài vào lõi, ghi "ĐANG SẠC • x%".
 
 ## Cá voi
 - Chạm vào cá voi: nó phun nước.
