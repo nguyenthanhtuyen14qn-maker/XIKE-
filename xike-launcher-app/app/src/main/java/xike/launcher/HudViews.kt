@@ -402,7 +402,7 @@ class OrbitIconView(ctx: Context, private val sizeDp: Float = 56f) : View(ctx) {
     private var p2 = Random.nextFloat() * 360f
     private var p3 = Random.nextFloat() * 360f
     private val s1 = 360f / (14f + Random.nextFloat() * 4f)   // cung xanh ~14–18 giây/vòng
-    private val s2 = 360f / (19f + Random.nextFloat() * 5f)   // cung hồng ~19–24 giây/vòng
+    private val s2 = 360f / (7f + Random.nextFloat() * 2f)    // 3 tia sáng ~7–9 giây/vòng
     private var last = 0L
     private var speed = 1f
 
@@ -412,6 +412,8 @@ class OrbitIconView(ctx: Context, private val sizeDp: Float = 56f) : View(ctx) {
     private val clip = Path()
 
     init { isDuplicateParentStateEnabled = true }
+
+    companion object { private const val COMET = 0xFFCFFBFF.toInt() }
 
     override fun onMeasure(wSpec: Int, hSpec: Int) {
         val s = context.dpi(sizeDp)
@@ -440,7 +442,7 @@ class OrbitIconView(ctx: Context, private val sizeDp: Float = 56f) : View(ctx) {
         if (animating) { p1 += dt * s1 * speed; p2 -= dt * s2 * speed; p3 += dt * 6f }
 
         val u = min(width, height) / 56f
-        val a = Hud.accent; val b = Hud.accent2
+        val a = Hud.accent
         c.save()
         c.translate(width / 2f, height / 2f)
 
@@ -467,8 +469,23 @@ class OrbitIconView(ctx: Context, private val sizeDp: Float = 56f) : View(ctx) {
         // Cung xanh quay thuận, cung hồng quay ngược
         arc(c, 23.4f * u, p1, 72f, a, 1.5f * u)
         arc(c, 23.4f * u, p1 + 180f, 40f, a, 1.5f * u)
-        arc(c, 22f * u, p2, 58f, Hud.withAlpha(b, 215), 1.2f * u)
-        arc(c, 22f * u, p2 + 209f, 22f, Hud.withAlpha(b, 215), 1.2f * u)
+        // 3 tia sáng chạy đuổi nhau (ngược chiều kim đồng hồ), đuôi mờ dần
+        val cr = 22f * u
+        oval.set(-cr, -cr, cr, cr)
+        line.strokeCap = Paint.Cap.BUTT
+        for (k in 0 until 3) {
+            val head = p2 + k * 120f
+            for (j in 0 until 10) {
+                val f = 1f - j / 10f
+                line.color = Hud.withAlpha(COMET, (255 * f * f).toInt())
+                line.strokeWidth = (1.7f - j * 0.09f) * u
+                c.drawArc(oval, head + j * 4.5f, 4.8f, false, line)
+            }
+            val hr = Math.toRadians(head.toDouble())
+            fill.color = Hud.withAlpha(COMET, 110)
+            c.drawCircle(cos(hr).toFloat() * cr, sin(hr).toFloat() * cr, 1.7f * u, fill)
+        }
+        line.strokeCap = Paint.Cap.ROUND
 
         // Biểu tượng cắt tròn
         val ir = 15.5f * u

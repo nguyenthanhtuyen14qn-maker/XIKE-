@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XI KE Launcher – Bản v6 (3 tia sáng đuổi nhau)</title>
+<style>
+  :root { --a: #00E5FF; --b: #FF2BD6; --dim: #7FA9B8; --bg: #02060C; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #111; display: flex; gap: 40px; justify-content: center; align-items: flex-start;
+         min-height: 100vh; padding: 30px; font-family: "DejaVu Sans Mono", Menlo, Consolas, monospace; flex-wrap: wrap; }
+  .phone { width: 390px; height: 858px; border-radius: 46px; border: 10px solid #1d1f24; position: relative;
+           overflow: hidden; background: radial-gradient(ellipse at 50% 40%, #0A1A2A, #050C16 55%, var(--bg)); box-shadow: 0 30px 80px rgba(0,0,0,.6); }
+  .grid-bg { position: absolute; inset: 0; background-image:
+      linear-gradient(rgba(0,229,255,.04) 1px, transparent 1px), linear-gradient(90deg, rgba(0,229,255,.04) 1px, transparent 1px);
+      background-size: 34px 34px; }
+  .sb { position: absolute; top: 0; left: 0; right: 0; height: 30px; display: flex; justify-content: space-between;
+        padding: 9px 26px 0; color: #fff; font: 600 12px system-ui, sans-serif; z-index: 5; }
+  .drawer { position: absolute; inset: 0; background: rgba(2,6,12,.88); padding: 40px 12px 0; display: flex; flex-direction: column; }
+  .dtitle { color: var(--dim); font-size: 11px; letter-spacing: .12em; margin-bottom: 7px; }
+
+  /* Ô tìm kiếm: thấp còn 1/2 */
+  .cmd { display: flex; align-items: center; height: 30px; padding: 0 8px 0 10px; margin-bottom: 12px;
+         background: rgba(0,229,255,.05); border: 1px solid rgba(0,229,255,.35); border-radius: 15px; }
+  .cmd b { color: var(--a); font-size: 13px; opacity: .8; }
+  .cmd .in { flex: 1; font-size: 12px; padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--dim); }
+  .cmd .in .c { color: var(--a); animation: blink 1s steps(1) infinite; }
+  .cmd .x { color: var(--dim); font-size: 12px; }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* Lưới 5 cột, ô tròn nhỏ */
+  .grid { display: grid; grid-template-columns: repeat(5, 1fr); row-gap: 10px; column-gap: 2px; overflow: hidden; }
+  .tile { display: flex; flex-direction: column; align-items: center; cursor: pointer; }
+  .orbit { position: relative; width: 56px; height: 56px; }
+  .orbit svg { position: absolute; inset: 0; overflow: visible; }
+  .orbit .base { fill: rgba(0,229,255,.05); stroke: rgba(0,229,255,.22); stroke-width: .8; }
+  .orbit .ring { fill: none; stroke: rgba(0,229,255,.35); stroke-width: .6; }
+  .orbit .tk { fill: none; stroke: rgba(0,229,255,.4); stroke-width: 1.6; }
+  .orbit .tk2 { fill: none; stroke: rgba(0,229,255,.75); stroke-width: 2.6; }
+  .orbit .r1 { fill: none; stroke: #00E5FF; stroke-width: 1.5; stroke-linecap: round; filter: drop-shadow(0 0 2px rgba(0,229,255,.7)); }
+  .orbit .cm { fill: none; stroke: #CFFBFF; stroke-linecap: round; }
+  .orbit .r2 { fill: none; stroke: #FF2BD6; stroke-width: 1.2; stroke-linecap: round; opacity: .85; filter: drop-shadow(0 0 2px rgba(255,43,214,.6)); }
+  .spin  { transform-origin: 28px 28px; animation: spin var(--d, 16s) linear infinite; }
+  .spinr { transform-origin: 28px 28px; animation: spin var(--d2, 8s) linear infinite reverse; }
+  .spint { transform-origin: 28px 28px; animation: spin 60s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .ic { position: absolute; left: 12.5px; top: 12.5px; width: 31px; height: 31px; border-radius: 50%; overflow: hidden;
+        display: flex; align-items: center; justify-content: center; color: rgba(2,20,26,.85); font: 700 14px system-ui, sans-serif; }
+  .tile span { color: #c9d6dc; font-size: 9px; margin-top: 3px; max-width: 70px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .tile:hover .orbit, .tile.press .orbit { --d: 4s; --d2: 2.5s; }
+  .tile:hover .base, .tile.press .base { fill: rgba(0,229,255,.1); }
+
+  .cap { color: #bbb; font: 13px system-ui, sans-serif; text-align: center; margin-top: 12px; max-width: 390px; line-height: 1.5; }
+  .compare { display: flex; flex-direction: column; gap: 16px; color: #ddd; font: 13px system-ui, sans-serif; max-width: 300px; padding-top: 40px; }
+  .compare h3 { font-size: 16px; color: #fff; }
+  .compare .big { display: flex; gap: 30px; align-items: center; }
+  .compare .big .orbit { transform: scale(2); margin: 30px; }
+</style>
+</head>
+<body>
+
+<div>
+  <div class="phone">
+    <div class="grid-bg"></div>
+    <div class="sb"><span>11:49</span><span>5G ▮▮▮ 81%</span></div>
+    <div class="drawer">
+      <div class="dtitle">// KHO ỨNG DỤNG [109]</div>
+      <div class="cmd"><b>&gt;</b><div class="in"><span class="c">▌</span>nhập lệnh hoặc tên ứng dụng…</div><span class="x">✕</span></div>
+      <div class="grid" id="grid"></div>
+    </div>
+  </div>
+  <div class="cap">Bản v6: cung hồng đổi thành 3 tia sáng chạy đuổi nhau. Mở file .html để xem chuyển động.</div>
+</div>
+
+<div class="compare">
+  <h3>Phóng to một ô</h3>
+  <div class="big"><div id="big"></div></div>
+  <div>• Biểu tượng nhuộm xanh theo màu giao diện (tắt được trong Cấu hình)<br>• Giống lõi XI KE ở màn hình chính, thu nhỏ<br>• Vòng ngoài có vạch chia (8 vạch đậm), trôi rất chậm<br>• Cung xanh quay thuận, chậm (~15 giây/vòng)<br>• Thay cung hồng bằng 3 tia sáng có đuôi mờ, đuổi nhau ngược chiều (~8 giây/vòng)<br>• Không có chấm chạy nhanh, quầng sáng nhẹ<br>• Khi bấm: các cung quay nhanh hơn</div>
+</div>
+
+<script>
+const APPS = ['1.1.1.1','1688','AI Studio','AIXIKE','An toàn','Ảnh','Ảnh','ARPlan 3D','Authenticator','AutoCAD','Between','Cài đặt',
+  'Camera','Canva','CapCut','ChatGPT','Chrome','Clash of Clans','Claude','Claude Platform','Code on the Go','CodeWords','Community',
+  'Cửa hàng Play','Đám mây HeyTap','Danh bạ','Dịch','Dịch','Điện thoại','Đồng hồ','Drive','Facebook','Gmail','Google','Lịch',
+  'Máy tính','Messenger','Nhạc','Shopee','TikTok','YouTube','Zalo'];
+const COLORS = ['#1E9EB4','#0F6E80','#2BB8CF','#0C5866','#5FD3E4','#167F92','#8FE3EF','#0A4652','#25A9BF','#126978','#41C4D8','#0E5F6D'];
+
+function comets() {
+  // 3 tia cách nhau 120°, mỗi tia: đầu sáng + đuôi 10 đoạn mờ dần (chạy ngược chiều kim đồng hồ)
+  const r = 22, C = 2 * Math.PI * r, seg = C * 4.5 / 360; let out = '';
+  for (let k = 0; k < 3; k++) for (let j = 0; j < 10; j++) {
+    const start = (k * 120 + j * 4.5) / 360 * C;
+    const op = (1 - j / 10) ** 1.6, w = 1.5 - j * 0.08;
+    out += `<circle class="cm" cx="28" cy="28" r="${r}" stroke-width="${w}" stroke-opacity="${op.toFixed(2)}"
+      stroke-dasharray="${seg.toFixed(2)} ${C}" stroke-dashoffset="${(-start).toFixed(2)}"/>`;
+  }
+  return out;
+}
+function orbit(name, i) {
+  const C1 = 2 * Math.PI * 23.4, C2 = 2 * Math.PI * 22;
+  const d = (14 + (i * 0.37) % 4).toFixed(2), d2 = (7 + (i * 0.53) % 2).toFixed(2);
+  const delay = -((i * 2.3) % 20).toFixed(2);
+  return `<div class="orbit" style="--d:${d}s;--d2:${d2}s">
+    <svg viewBox="0 0 56 56">
+      <circle class="base" cx="28" cy="28" r="20.5"/>
+      <g class="spint" style="animation-delay:${delay}s">
+        <circle class="ring" cx="28" cy="28" r="27"/>
+        <circle class="tk" cx="28" cy="28" r="26" stroke-dasharray="0.6 ${(2*Math.PI*26/48 - 0.6).toFixed(3)}"/>
+        <circle class="tk2" cx="28" cy="28" r="25.4" stroke-dasharray="0.9 ${(2*Math.PI*25.4/8 - 0.9).toFixed(3)}"/>
+      </g>
+      <g class="spin" style="animation-delay:${delay}s">
+        <circle class="r1" cx="28" cy="28" r="23.4" stroke-dasharray="${C1*0.2} ${C1*0.3} ${C1*0.11} ${C1}"/></g>
+      <g class="spinr" style="animation-delay:${delay}s">${comets()}</g>
+    </svg>
+    <div class="ic" style="background:${COLORS[i % COLORS.length]}">${name[0].toUpperCase()}</div>
+  </div>`;
+}
+document.getElementById('grid').innerHTML = APPS.map((n, i) =>
+  `<div class="tile">${orbit(n, i)}<span>${n}</span></div>`).join('');
+document.getElementById('big').innerHTML = orbit('Claude', 18);
+document.querySelectorAll('#grid .tile')[6].classList.add('press');
+</script>
+</body>
+</html>
