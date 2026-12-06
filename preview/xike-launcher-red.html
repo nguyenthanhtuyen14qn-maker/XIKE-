@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XI KE Launcher – màu đỏ</title>
+<style>
+  :root { --a: #00E5FF; --b: #FF2A3D; --dim: #7FA9B8; --bg: #02060C; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #111; display: flex; gap: 40px; justify-content: center; align-items: center;
+         min-height: 100vh; padding: 30px; font-family: "DejaVu Sans Mono", Menlo, Consolas, monospace; flex-wrap: wrap; }
+  .phone { width: 390px; height: 844px; border-radius: 46px; border: 10px solid #1d1f24; position: relative;
+           overflow: hidden; background: var(--bg); box-shadow: 0 30px 80px rgba(0,0,0,.6); }
+  canvas.bg { position: absolute; inset: 0; }
+  .sb { position: absolute; top: 0; left: 0; right: 0; height: 30px; display: flex; justify-content: space-between;
+        padding: 8px 26px 0; color: #fff; font: 600 12px system-ui, sans-serif; z-index: 5; }
+  .home { position: absolute; inset: 0; padding: 38px 14px 10px; display: flex; flex-direction: column; color: var(--a); }
+  .glow { text-shadow: 0 0 6px color-mix(in srgb, var(--a) 80%, transparent); }
+  .top { display: flex; justify-content: space-between; font-size: 11px; }
+  .dimtxt { color: var(--dim); }
+  .blink { animation: blink 1.8s infinite; }
+  @keyframes blink { 50% { opacity: .35; } }
+  .clock { text-align: center; color: #fff; font-weight: 700; font-size: 64px; letter-spacing: .06em; margin-top: 10px;
+           text-shadow: 0 0 18px var(--a); line-height: 1.1; }
+  .date { text-align: center; font-size: 13px; letter-spacing: .15em; text-transform: uppercase; }
+  .orbwrap { flex: 1; display: flex; align-items: center; justify-content: center; margin: 6px 0; min-height: 0; }
+  .console { font-size: 12.5px; line-height: 1.45; min-height: 3.5em; margin-bottom: 10px; white-space: pre-wrap; }
+  .panel { position: relative; padding: 10px 14px; clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+           background: color-mix(in srgb, var(--a) 7%, transparent); }
+  .frame { position: absolute; inset: 0; pointer-events: none; }
+  .row { display: flex; align-items: center; margin: 3px 0; font-size: 10.5px; }
+  .row .n { width: 92px; color: var(--dim); }
+  .row .v { width: 48px; text-align: right; }
+  .seg { flex: 1; display: flex; gap: 2px; height: 8px; }
+  .seg i { flex: 1; background: color-mix(in srgb, var(--a) 14%, transparent); }
+  .seg i.on { background: var(--a); }
+  .dock { display: flex; margin-top: 12px; }
+  .tile { flex: 1; display: flex; flex-direction: column; align-items: center; margin: 0 3px; }
+  .ic { position: relative; width: 56px; height: 56px; display: flex; align-items: center; justify-content: center; }
+  .ic .sym { width: 38px; height: 38px; border-radius: 10px; display: flex; align-items: center; justify-content: center;
+             color: #fff; font: 700 18px system-ui, sans-serif; }
+  .tile span { color: #fff; font-size: 9px; margin-top: 5px; max-width: 70px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .hint { text-align: center; font-size: 10px; letter-spacing: .1em; color: var(--dim); padding: 8px 0 6px; }
+  .drawer { position: absolute; inset: 0; background: rgba(2,6,12,.93); padding: 40px 14px 0; display: flex; flex-direction: column; }
+  .dtitle { color: var(--dim); font-size: 12px; letter-spacing: .12em; margin-bottom: 8px; }
+  .cmd { position: relative; display: flex; align-items: center; padding: 4px 10px 4px 14px; margin-bottom: 12px;
+         background: color-mix(in srgb, var(--a) 10%, transparent);
+         clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
+  .cmd b { font-size: 18px; }
+  .cmd .in { flex: 1; color: #fff; font-size: 16px; padding: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cmd .in .c { animation: blink 1s steps(1) infinite; color: var(--a); }
+  .cmd .x { color: var(--dim); padding: 8px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); row-gap: 12px; column-gap: 8px; }
+  .grid .ic { width: 62px; height: 62px; }
+  .grid .ic .sym { width: 42px; height: 42px; }
+  .grid .tile span { font-size: 10px; }
+  .grid .tile.hit .ic { filter: drop-shadow(0 0 8px var(--a)); }
+  .cap { color: #aaa; font: 13px system-ui, sans-serif; text-align: center; margin-top: 12px; }
+</style>
+</head>
+<body>
+
+<div>
+  <div class="phone" id="p1">
+    <canvas class="bg"></canvas>
+    <div class="sb"><span>9:41</span><span>5G ▮▮▮ 87%</span></div>
+    <div class="home">
+      <div class="top"><span class="dimtxt">XI KE // OS v1.0</span><span class="glow blink">● TRỰC TUYẾN</span></div>
+      <div class="clock">09:41</div>
+      <div class="date glow">Chủ nhật  •  06.12.2026</div>
+      <div class="orbwrap"><canvas class="orb" width="560" height="560" style="width:280px;height:280px"></canvas></div>
+      <div class="console glow" data-lines="Khởi động lõi XI KE... OK|Đồng bộ 63 ứng dụng... OK|Chào buổi trưa, chỉ huy. Chạm lõi để gặp Claude."></div>
+      <div class="panel">
+        <svg class="frame"></svg>
+        <div class="row"><span class="n">NĂNG LƯỢNG</span><div class="seg" data-v="0.87"></div><span class="v glow">⚡87%</span></div>
+        <div class="row"><span class="n">BỘ NHỚ RAM</span><div class="seg" data-v="0.58"></div><span class="v glow">58%</span></div>
+        <div class="row"><span class="n">LƯU TRỮ</span><div class="seg" data-v="0.41"></div><span class="v glow">41%</span></div>
+      </div>
+      <div class="dock" data-apps="Điện thoại,Tin nhắn,Chrome,Camera,Zalo"></div>
+      <div class="hint">︿  VUỐT LÊN ĐỂ MỞ KHO ỨNG DỤNG  ︿</div>
+    </div>
+  </div>
+  <div class="cap">Màn hình chính</div>
+</div>
+
+<div>
+  <div class="phone" id="p2">
+    <canvas class="bg"></canvas>
+    <div class="sb"><span>9:41</span><span>5G ▮▮▮ 87%</span></div>
+    <div class="drawer">
+      <div class="dtitle">// KHO ỨNG DỤNG [19]</div>
+      <div class="cmd"><svg class="frame"></svg><b class="glow">&gt;</b><div class="in"><span class="c">▌</span><span style="color:var(--dim)">nhập lệnh hoặc tên ứng dụng…</span></div><span class="x">✕</span></div>
+      <div class="grid" data-apps="Ảnh,Bản đồ,Cài đặt,Camera,Chrome,Danh bạ,Đồng hồ,Facebook,Ghi chú,Gmail,Máy tính,Ngân hàng,Nhạc,Shopee,Thời tiết,TikTok,Tin nhắn,YouTube,Zalo"></div>
+    </div>
+  </div>
+  <div class="cap">Kho ứng dụng + ô lệnh (vuốt lên hoặc chạm lõi)</div>
+</div>
+
+<script>
+const A = '#00E5FF', B = '#FF2A3D';
+const rgba = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n>>16},${(n>>8)&255},${n&255},${a/255})`; };
+const T0 = performance.now();
+const t = () => (performance.now() - T0) / 1000 + 2.3;
+
+// ---- Nền HUD (chép từ HudBackground) ----
+document.querySelectorAll('canvas.bg').forEach(cv => {
+  const W = 370, H = 824, d = 2; cv.width = W * d; cv.height = H * d; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  const c = cv.getContext('2d'); c.scale(d, d);
+  const parts = Array.from({ length: 46 }, () => [Math.random(), Math.random(), 0.2 + Math.random(), Math.random() * 6.28]);
+  function draw() {
+    const tt = t();
+    let g = c.createRadialGradient(W/2, H*.42, 0, W/2, H*.42, H*.75);
+    g.addColorStop(0, '#0A1A2A'); g.addColorStop(.55, '#050C16'); g.addColorStop(1, '#02060C');
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    c.strokeStyle = rgba(A, 22); c.lineWidth = .5; const step = 34, drift = (tt*6) % step;
+    c.beginPath();
+    for (let x = (W/2) % step; x < W; x += step) { c.moveTo(x, 0); c.lineTo(x, H); }
+    for (let y = drift; y < H; y += step) { c.moveTo(0, y); c.lineTo(W, y); }
+    c.stroke();
+    for (const p of parts) {
+      const py = (((p[1] - tt*.012*p[2]) % 1) + 1) % 1, tw = .5 + .5*Math.sin(tt*1.7*p[2] + p[3]);
+      c.fillStyle = rgba(A, 40 + 150*tw); c.beginPath(); c.arc(p[0]*W, py*H, .8 + 1.4*p[2], 0, 7); c.fill();
+    }
+    const sh = 120, sy = ((tt % 7) / 7) * (H + sh) - sh;
+    g = c.createLinearGradient(0, sy, 0, sy + sh);
+    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(.85, rgba(A, 28)); g.addColorStop(1, rgba(A, 70));
+    c.fillStyle = g; c.fillRect(0, sy, W, sh);
+    g = c.createRadialGradient(W/2, H/2, 0, W/2, H/2, H*.8);
+    g.addColorStop(.55, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.6)'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+    c.strokeStyle = rgba(A, 170); c.lineWidth = 2; const m = 10, l = 26;
+    c.beginPath();
+    [[m,m,1,1],[W-m,m,-1,1],[m,H-m,1,-1],[W-m,H-m,-1,-1]].forEach(([x,y,sx,sy2]) => { c.moveTo(x+sx*l, y); c.lineTo(x, y); c.lineTo(x, y+sy2*l); });
+    c.stroke();
+    requestAnimationFrame(draw);
+  }
+  draw();
+});
+
+// ---- Lõi AI (chép từ CoreOrb) ----
+document.querySelectorAll('canvas.orb').forEach(cv => {
+  const c = cv.getContext('2d'), S = 280; c.scale(2, 2);
+  const r = S/2 * .92;
+  function arc(rad, st, sw, col, w, glow) {
+    c.save(); if (glow) { c.shadowColor = col; c.shadowBlur = 14; }
+    c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.arc(0, 0, rad, st*Math.PI/180, (st+sw)*Math.PI/180); c.stroke(); c.restore();
+  }
+  function draw() {
+    const tt = t(), sp = 1;
+    c.clearRect(0, 0, S, S); c.save(); c.translate(S/2, S/2);
+    c.save(); c.rotate(tt*6*sp*Math.PI/180);
+    c.strokeStyle = rgba(A, 90); c.lineWidth = 1; c.beginPath(); c.arc(0, 0, r, 0, 7); c.stroke();
+    for (let i = 0; i < 72; i++) {
+      const a = i*5*Math.PI/180, len = i % 6 == 0 ? r*.07 : r*.03;
+      c.strokeStyle = rgba(A, i % 6 == 0 ? 220 : 110); c.beginPath();
+      c.moveTo(Math.cos(a)*r, Math.sin(a)*r); c.lineTo(Math.cos(a)*(r-len), Math.sin(a)*(r-len)); c.stroke();
+    }
+    c.restore();
+    arc(r*.86, tt*40, 70, A, 3, true); arc(r*.86, tt*40+180, 40, A, 3, true);
+    arc(r*.78, -tt*65, 110, rgba(B, 230), 2, true); arc(r*.78, -tt*65+200, 25, rgba(B, 230), 2, false);
+    arc(r*.70, tt*25+90, 200, rgba(A, 70), 6, false);
+    c.lineCap = 'round'; c.lineWidth = r*.018;
+    for (let i = 0; i < 64; i++) {
+      const a = i/64*2*Math.PI, amp = .5 + .5*Math.sin(tt*3.1 + i*.55)*Math.sin(tt*1.3 + i*.21);
+      const inn = r*.48, out = inn + r*(.04 + .11*amp*.4);
+      c.strokeStyle = rgba(i % 8 == 0 ? B : A, 110 + 130*amp); c.beginPath();
+      c.moveTo(Math.cos(a)*inn, Math.sin(a)*inn); c.lineTo(Math.cos(a)*out, Math.sin(a)*out); c.stroke();
+    }
+    const pulse = 1 + .06*Math.sin(tt*2.4);
+    c.save(); c.scale(pulse, pulse);
+    const g = c.createRadialGradient(0, 0, 0, 0, 0, r*.42);
+    g.addColorStop(0, '#fff'); g.addColorStop(.25, rgba(A, 230)); g.addColorStop(.7, rgba(A, 60)); g.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = g; c.beginPath(); c.arc(0, 0, r*.42, 0, 7); c.fill(); c.restore();
+    c.textAlign = 'center'; c.fillStyle = '#fff'; c.shadowColor = A; c.shadowBlur = 10;
+    c.font = `bold ${r*.2}px "DejaVu Sans Mono", monospace`; c.fillText('XI KE', 0, r*.2*.35);
+    c.shadowBlur = 0; c.fillStyle = 'rgba(255,255,255,.82)'; c.font = `${r*.075}px "DejaVu Sans Mono", monospace`;
+    c.fillText('AI CORE • ONLINE', 0, r*.2*.35 + r*.075*2);
+    c.restore(); requestAnimationFrame(draw);
+  }
+  draw();
+});
+
+// ---- Thanh chỉ số ----
+document.querySelectorAll('.seg').forEach(s => {
+  const lit = Math.round(+s.dataset.v * 24);
+  s.innerHTML = Array.from({ length: 24 }, (_, i) => `<i class="${i < lit ? 'on' : ''}"></i>`).join('');
+});
+
+// ---- Khung vát góc (chép từ ChamferDrawable) ----
+function chamfer(svg, cut) {
+  const w = svg.parentElement.offsetWidth, h = svg.parentElement.offsetHeight, s = .6;
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`); svg.setAttribute('width', w); svg.setAttribute('height', h);
+  svg.innerHTML = `<path d="M${s+cut},${s} L${w-s},${s} L${w-s},${h-s-cut} L${w-s-cut},${h-s} L${s},${h-s} L${s},${s+cut} Z"
+     fill="none" stroke="${rgba(A,170)}" stroke-width="1.2"/>
+     <line x1="${s+cut}" y1="${s+1}" x2="${s+cut+12}" y2="${s+1}" stroke="${B}" stroke-width="2.5"/>`;
+}
+
+// ---- Biểu tượng giả lập ----
+const COLORS = ['#34A853','#1A73E8','#FBBC04','#EA4335','#0068FF','#8E24AA','#00897B','#F4511E','#5E35B1','#E91E63'];
+function tile(name, i) {
+  const hit = name.endsWith('*'); name = name.replace('*', '');
+  return `<div class="tile ${hit ? 'hit' : ''}"><div class="ic"><svg class="frame"></svg>
+    <div class="sym" style="background:${COLORS[i % COLORS.length]}">${name[0]}</div></div><span>${name}</span></div>`;
+}
+document.querySelectorAll('[data-apps]').forEach(el => {
+  el.innerHTML = el.dataset.apps.split(',').map(tile).join('');
+});
+document.querySelectorAll('.panel > .frame').forEach(s => chamfer(s, 12));
+document.querySelectorAll('.cmd > .frame').forEach(s => chamfer(s, 10));
+document.querySelectorAll('.ic > .frame').forEach(s => chamfer(s, 8));
+
+// ---- Dòng chữ đánh máy ----
+document.querySelectorAll('.console').forEach(el => {
+  const lines = el.dataset.lines.split('|'); let li = 0, ci = 0, done = '';
+  (function tick() {
+    if (li >= lines.length) { el.textContent = done + '▌'; return; }
+    const cur = lines[li];
+    if (ci <= cur.length) { el.textContent = done + '> ' + cur.slice(0, ci++) + '▌'; setTimeout(tick, 28); }
+    else { done += (li < lines.length - 1 ? '> ' + cur + '\n' : ''); if (li == lines.length - 1) { el.textContent = done + '> ' + cur + ' ▌'; return; } li++; ci = 0; setTimeout(tick, 260); }
+  })();
+});
+</script>
+</body>
+</html>
