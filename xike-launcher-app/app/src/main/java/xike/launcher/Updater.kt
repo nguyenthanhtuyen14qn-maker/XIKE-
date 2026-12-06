@@ -19,7 +19,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 object Updater {
-    private const val RELEASES = "https://api.github.com/repos/nguyenthanhtuyen14qn-maker/XIKE-/releases?per_page=30"
+    private const val RELEASES = "https://api.github.com/repos/nguyenthanhtuyen14qn-maker/XIKE-/releases?per_page=100"
+    private const val LATEST = "https://api.github.com/repos/nguyenthanhtuyen14qn-maker/XIKE-/releases/latest"
     private val TAG = Regex("^launcher-v1\\.0\\.(\\d+)$")
     private const val ACTION_DONE = "xike.launcher.INSTALL_DONE"
 
@@ -28,31 +29,37 @@ object Updater {
     fun currentBuild(ctx: Context): Long =
         runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).longVersionCode }.getOrDefault(0L)
 
-    /** Chạy ở luồng nền. Trả về bản mới hơn bản đang cài, hoặc null. */
-    fun findNewer(ctx: Context): Release? {
-        val c = (URL(RELEASES).openConnection() as HttpURLConnection).apply {
+    private fun getJson(url: String): String? {
+        val c = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 10000; readTimeout = 15000
             setRequestProperty("Accept", "application/vnd.github+json")
             setRequestProperty("User-Agent", "XiKeLauncher")
         }
         try {
-            if (c.responseCode != 200) return null
-            val arr = JSONArray(c.inputStream.bufferedReader().use { it.readText() })
-            var best: Release? = null
-            for (i in 0 until arr.length()) {
-                val r = arr.getJSONObject(i)
-                if (r.optBoolean("draft") || r.optBoolean("prerelease")) continue
-                val n = TAG.find(r.optString("tag_name"))?.groupValues?.get(1)?.toIntOrNull() ?: continue
-                val assets = r.optJSONArray("assets") ?: continue
-                for (j in 0 until assets.length()) {
-                    val a = assets.getJSONObject(j)
-                    if (a.optString("name").endsWith(".apk") && (best == null || n > best.build)) {
-                        best = Release(n, a.getString("browser_download_url"), a.optLong("size"))
-                    }
+            return if (c.responseCode == 200) c.inputStream.bufferedReader().use { it.readText() } else null
+        } finally { c.disconnect() }
+    }
+
+    /** Chạy ở luồng nền. Trả về bản mới hơn bản đang cài, hoặc null. */
+    fun findNewer(ctx: Context): Release? {
+        // GitHub xếp danh sách theo tên tag (1.0.9 đứng trước 1.0.19), nên đọc cả bản "mới nhất" lẫn 100 bản gần đây
+        val list = getJson(RELEASES) ?: throw java.io.IOException("Không đọc được danh sách bản phát hành")
+        val arr = JSONArray(list)
+        getJson(LATEST)?.let { runCatching { arr.put(org.json.JSONObject(it)) } }
+        var best: Release? = null
+        for (i in 0 until arr.length()) {
+            val r = arr.getJSONObject(i)
+            if (r.optBoolean("draft") || r.optBoolean("prerelease")) continue
+            val n = TAG.find(r.optString("tag_name"))?.groupValues?.get(1)?.toIntOrNull() ?: continue
+            val assets = r.optJSONArray("assets") ?: continue
+            for (j in 0 until assets.length()) {
+                val a = assets.getJSONObject(j)
+                if (a.optString("name").endsWith(".apk") && (best == null || n > best.build)) {
+                    best = Release(n, a.getString("browser_download_url"), a.optLong("size"))
                 }
             }
-            return best?.takeIf { it.build > currentBuild(ctx) }
-        } finally { c.disconnect() }
+        }
+        return best?.takeIf { it.build > currentBuild(ctx) }
     }
 
     /** Máy đã cho phép launcher cài ứng dụng chưa; nếu chưa thì mở trang cho phép. */
