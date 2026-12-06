@@ -869,7 +869,7 @@ class LauncherActivity : Activity() {
         // Sóng radar lan ra từ biểu tượng, rồi mới mở ứng dụng
         val loc = IntArray(2).also { from.getLocationOnScreen(it) }
         ripple.burst(loc[0] + from.width / 2f, loc[1] + if (from is AppTile) from.icon.height / 2f else from.height / 2f)
-        main.postDelayed({ startApp(app, from) }, 280)
+        main.postDelayed({ startApp(app, from) }, 420)
     }
 
     private fun startApp(app: AppEntry, from: View?) {

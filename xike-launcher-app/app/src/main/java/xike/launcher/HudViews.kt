@@ -17,6 +17,7 @@ import android.graphics.PixelFormat
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.SweepGradient
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.os.Handler
@@ -224,8 +225,8 @@ class CoreOrb(ctx: Context) : View(ctx) {
         if (width == 0) return
         val t = (SystemClock.uptimeMillis() - start) / 1000f
         energy += ((if (active || spin) 1f else 0f) - energy) * 0.06f
-        spinE += ((if (spin) 1f else 0f) - spinE) * (if (spin) 0.05f else 0.08f)
-        val speed = 1f + energy * 2.5f + spinE * 9f
+        spinE += ((if (spin) 1f else 0f) - spinE) * (if (spin) 0.07f else 0.08f)
+        val speed = 1f + energy * 2.5f + spinE * 26f
         val nowMs = SystemClock.uptimeMillis()
         ph += (if (lastMs == 0L) 0f else ((nowMs - lastMs) / 1000f).coerceIn(0f, 0.1f)) * speed
         lastMs = nowMs
@@ -559,11 +560,14 @@ class OrbitIconView(ctx: Context, private val sizeDp: Float = 56f) : View(ctx) {
 }
 
 // ---------------- Sóng radar khi mở ứng dụng ----------------
+/** Hiệu ứng radar HUD: chớp sáng, tia quét, vòng vạch chia, vòng hồng nét đứt, tia lửa bắn ra. */
 class RippleOverlay(ctx: Context) : View(ctx) {
     private class Burst(val x: Float, val y: Float, val start: Long)
     private val bursts = ArrayList<Burst>()
-    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val flash = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val ln = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val oval = RectF()
+    private val mtx = android.graphics.Matrix()
 
     init { isClickable = false; isFocusable = false }
 
@@ -574,30 +578,92 @@ class RippleOverlay(ctx: Context) : View(ctx) {
         invalidate()
     }
 
+    private fun circle(c: Canvas, x: Float, y: Float, r: Float, color: Int, alpha: Float, w: Float) {
+        ln.color = Hud.withAlpha(color, (alpha * 255).toInt()); ln.strokeWidth = w
+        c.drawCircle(x, y, r, ln)
+    }
+
     override fun onDraw(c: Canvas) {
         val now = SystemClock.uptimeMillis()
         bursts.removeAll { now - it.start > DUR }
-        val maxR = context.dp(150f)
-        for (b in bursts) {
-            val f = (now - b.start) / DUR.toFloat()
-            // chớp sáng ở tâm
-            val fl = (1f - f / 0.35f).coerceAtLeast(0f)
+        val u = context.dp(1f)
+        val a = Hud.accent; val b = Hud.accent2
+        for (bs in bursts) {
+            val f = (now - bs.start) / DUR.toFloat()
+            val cx = bs.x; val cy = bs.y
+            val fade = 1f - f
+            val e = 1f - (1f - f) * (1f - f) * (1f - f)
+            val R = 120f * u * e
+            val rot = f * 720f                                  // tia quét quay 2 vòng
+
+            // Chớp sáng ở tâm
+            val fl = (1f - f / 0.4f).coerceAtLeast(0f)
             if (fl > 0f) {
-                flash.color = Hud.withAlpha(Hud.accent, (fl * 120).toInt())
-                c.drawCircle(b.x, b.y, context.dp(26f) * (0.6f + f), flash)
+                val fr = 34f * u * (0.5f + f)
+                fill.shader = RadialGradient(cx, cy, fr,
+                    intArrayOf(Hud.withAlpha(Color.WHITE, (fl * 255).toInt()), Hud.withAlpha(a, (fl * 200).toInt()), Hud.withAlpha(a, 0)),
+                    floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP)
+                c.drawCircle(cx, cy, fr, fill)
+                fill.shader = null
             }
-            // 3 vòng sóng lan ra, mờ dần
-            for (k in 0 until 3) {
-                val g = f - k * 0.14f
-                if (g <= 0f || g >= 1f) continue
-                val e = 1f - (1f - g) * (1f - g)
-                ring.color = Hud.withAlpha(if (k == 1) Hud.accent2 else Hud.accent, ((1f - g) * 220).toInt())
-                ring.strokeWidth = context.dp(2.5f) * (1f - g) + context.dp(0.6f)
-                c.drawCircle(b.x, b.y, maxR * e, ring)
+            if (R < 1f) continue
+
+            // Vùng quét radar (vệt sáng phía sau tia quét)
+            val sg = SweepGradient(cx, cy, intArrayOf(Hud.withAlpha(a, 0), Hud.withAlpha(a, 0), Hud.withAlpha(a, (0.35f * fade * 255).toInt())),
+                floatArrayOf(0f, 0.75f, 1f))
+            mtx.setRotate(rot, cx, cy); sg.setLocalMatrix(mtx)
+            fill.shader = sg; c.drawCircle(cx, cy, R, fill); fill.shader = null
+            val rr = Math.toRadians(rot.toDouble())
+            ln.color = Hud.withAlpha(a, (0.9f * fade * 255).toInt()); ln.strokeWidth = 1.5f * u
+            c.drawLine(cx, cy, cx + cos(rr).toFloat() * R, cy + sin(rr).toFloat() * R, ln)
+
+            // Vòng sóng chính: quầng + nét sáng
+            circle(c, cx, cy, R, a, 0.18f * fade, 12f * u)
+            circle(c, cx, cy, R, a, 0.35f * fade, 5f * u)
+            circle(c, cx, cy, R, 0xFFDCFAFF.toInt(), fade, 1.6f * u)
+
+            // Vạch chia trên vòng
+            for (i in 0 until 36) {
+                val ang = Math.toRadians(i * 10.0 + rot * 0.3)
+                val big = i % 3 == 0
+                val r0 = R - (if (big) 7f else 4f) * u; val r1 = R + (if (big) 4f else 2f) * u
+                ln.color = Hud.withAlpha(a, ((if (big) 0.9f else 0.5f) * fade * 255).toInt())
+                ln.strokeWidth = (if (big) 1.4f else 0.8f) * u
+                val ca = cos(ang).toFloat(); val sa = sin(ang).toFloat()
+                c.drawLine(cx + ca * r0, cy + sa * r0, cx + ca * r1, cy + sa * r1, ln)
+            }
+
+            // Vòng hồng nét đứt (chậm hơn một nhịp)
+            val f2 = f - 0.12f
+            if (f2 > 0f) {
+                val g = f2 / 0.88f
+                val R2 = 120f * u * 0.72f * (1f - (1f - g) * (1f - g) * (1f - g)); val fd2 = 1f - g
+                ln.pathEffect = android.graphics.DashPathEffect(floatArrayOf(10f * u, 7f * u), -f * 120f * u)
+                circle(c, cx, cy, R2, b, 0.25f * fd2, 5f * u)
+                ln.pathEffect = null
+                oval.set(cx - R2, cy - R2, cx + R2, cy + R2)
+                ln.color = Hud.withAlpha(b, (0.95f * fd2 * 255).toInt()); ln.strokeWidth = 1.6f * u
+                c.drawArc(oval, -rot, 252f, false, ln)
+            }
+
+            // Ba cung trong quay ngược
+            val Ri = R * 0.45f
+            oval.set(cx - Ri, cy - Ri, cx + Ri, cy + Ri)
+            ln.color = Hud.withAlpha(a, (0.8f * fade * 255).toInt()); ln.strokeWidth = 2f * u
+            for (k in 0 until 3) c.drawArc(oval, -rot * 1.5f + k * 120f, 52f, false, ln)
+
+            // Tia lửa bắn ra
+            ln.color = Hud.withAlpha(0xFFCFFBFF.toInt(), (fade * 255).toInt()); ln.strokeWidth = 1.4f * u
+            for (i in 0 until 16) {
+                val ang = i * 0.3927 + 0.2 + (i % 2) * 0.1
+                val d = R * (0.7f + ((i * 37) % 10) / 25f)
+                val l = (10f * fade + 2f) * u
+                val ca = cos(ang).toFloat(); val sa = sin(ang).toFloat()
+                c.drawLine(cx + ca * d, cy + sa * d, cx + ca * (d - l), cy + sa * (d - l), ln)
             }
         }
         if (bursts.isNotEmpty()) postInvalidateOnAnimation()
     }
 
-    companion object { private const val DUR = 520L }
+    companion object { private const val DUR = 620L }
 }
