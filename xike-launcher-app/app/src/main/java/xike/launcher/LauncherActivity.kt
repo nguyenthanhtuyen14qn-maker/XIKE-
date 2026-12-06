@@ -156,8 +156,7 @@ class LauncherActivity : Activity() {
         super.onCreate(savedInstanceState)
         prefs = LauncherPrefs(this)
         launcherApps = getSystemService(LauncherApps::class.java)!!
-        val th = Hud.THEMES.getOrElse(prefs.theme) { Hud.THEMES[0] }
-        Hud.accent = th.second; Hud.accent2 = th.third
+        applySavedTheme(this)
 
         widgetManager = AppWidgetManager.getInstance(this)
         widgetHost = AppWidgetHost(this, WIDGET_HOST_ID)
@@ -707,6 +706,8 @@ class LauncherActivity : Activity() {
                 prefs.showWallpaper = !prefs.showWallpaper
                 hudBg.bgAlpha = if (prefs.showWallpaper) 150 else 255
             },
+            "◉ Hình nền động XI KE (màn hình khóa)" to { setLiveWallpaper() },
+            "▣ Ảnh nền XI KE cho cả máy (màn hình chính + khóa)" to { confirmStaticWallpaper() },
             "Đổi hình nền điện thoại" to {
                 runCatching { startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "Chọn hình nền")) }
             },
@@ -761,6 +762,48 @@ class LauncherActivity : Activity() {
             }
             .setNegativeButton("Huỷ", null)
             .show()
+    }
+
+    // ---------- Hình nền XI KE ----------
+    private fun setLiveWallpaper() {
+        val direct = Intent(android.app.WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
+            .putExtra(android.app.WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
+                ComponentName(this, XikeWallpaperService::class.java))
+        try { startActivity(direct) }
+        catch (_: Exception) {
+            runCatching { startActivity(Intent(android.app.WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER)) }
+                .onFailure { Toast.makeText(this, "Máy không hỗ trợ hình nền động", Toast.LENGTH_LONG).show() }
+        }
+    }
+
+    private fun confirmStaticWallpaper() {
+        dialog().setTitle("Đặt ảnh nền XI KE?")
+            .setMessage("Ảnh nền hiện tại của màn hình chính và màn hình khóa sẽ được thay bằng ảnh XI KE. " +
+                "Sau đó vào Cài đặt → Hình nền và kiểu để lấy màu xanh từ hình nền cho toàn hệ thống.")
+            .setPositiveButton("Đặt") { _, _ -> setStaticWallpaper() }
+            .setNegativeButton("Huỷ", null)
+            .show()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun setStaticWallpaper() {
+        val dm = android.util.DisplayMetrics()
+        windowManager.defaultDisplay.getRealMetrics(dm)
+        val w = dm.widthPixels; val h = dm.heightPixels
+        console.append("Đang tạo ảnh nền XI KE...")
+        io.execute {
+            val ok = runCatching {
+                val bmp = XikeScene.bitmap(this, w, h)
+                val wm = android.app.WallpaperManager.getInstance(this)
+                wm.setBitmap(bmp, null, true,
+                    android.app.WallpaperManager.FLAG_SYSTEM or android.app.WallpaperManager.FLAG_LOCK)
+                bmp.recycle()
+            }.isSuccess
+            main.post {
+                if (ok) console.append("Đã đặt ảnh nền XI KE cho cả máy.")
+                else Toast.makeText(this, "Không đặt được ảnh nền", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     // ---------- Tiện ích (widget) ----------

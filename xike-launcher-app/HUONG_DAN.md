@@ -29,6 +29,17 @@ Lệnh đặc biệt trong ô lệnh: `cai dat` (bảng cấu hình), `an` (ứn
 3. Lần đầu, Android hỏi "Cho phép XI KE Launcher tạo tiện ích?" → bấm **Cho phép** (đánh dấu "Luôn cho phép" nếu có).
 4. Tiện ích hiện ở màn hình chính, dưới dòng hội thoại. Gỡ: Cấu hình → **－ Gỡ tiện ích**.
 
+## Đưa phong cách XI KE ra toàn bộ điện thoại
+Launcher chỉ thay được màn hình chính. Cài đặt, thanh thông báo, bàn phím do hệ thống (ColorOS) vẽ, app ngoài không đổi được. Làm như sau để cả máy đồng bộ:
+
+1. **Hình nền động XI KE** (lõi quay trên màn hình khóa): nhấn giữ vùng trống → Cấu hình → **◉ Hình nền động XI KE** → **Đặt hình nền** → chọn *Màn hình chính và màn hình khóa*. Nếu máy không cho hình nền động ở màn hình khóa, dùng bước 2.
+2. **Ảnh nền XI KE tĩnh**: Cấu hình → **▣ Ảnh nền XI KE cho cả máy** → **Đặt**.
+3. **Chế độ tối**: Cài đặt → **Màn hình và độ sáng** → **Chế độ tối**.
+4. **Màu hệ thống xanh** (nút bấm, công tắc, thanh thông báo): Cài đặt → **Hình nền và kiểu** → **Màu** → chọn màu lấy từ hình nền (tông xanh). Có thể chọn sẵn màu xanh lam/xanh ngọc nếu máy cho.
+5. **Phông chữ** (tuỳ chọn): Hình nền và kiểu → **Phông chữ**, chọn kiểu gọn, hiện đại.
+
+Muốn đổi cả giao diện Cài đặt/thanh thông báo thành HUD như launcher thì phải là gói *Chủ đề* đăng trên Kho chủ đề OPPO; app ngoài không cài được loại này.
+
 ## Bảng cấu hình
 Đặt làm màn hình chính mặc định • 5 màu giao diện (Xanh lượng tử, Tím plasma, Lục ma trận, Cam hồng ngoại, Đỏ báo động) • Biểu tượng hologram (biểu tượng nhuộm theo màu giao diện) • Bật/tắt hiệu ứng chuyển động (tiết kiệm pin) • Nhìn xuyên hình nền điện thoại • Đổi hình nền • Tên XI KE gọi bạn • Ứng dụng đã ẩn.
 

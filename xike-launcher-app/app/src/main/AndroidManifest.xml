@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
 
     <!-- Android 11+: được xem danh sách các app có biểu tượng trên launcher -->
     <queries>
@@ -34,5 +35,19 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Hình nền động XI KE (màn hình khóa / màn hình chính) -->
+        <service
+            android:name="xike.launcher.XikeWallpaperService"
+            android:label="XI KE Live"
+            android:exported="true"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.wallpaper"
+                android:resource="@xml/xike_wallpaper" />
+        </service>
     </application>
 </manifest>
