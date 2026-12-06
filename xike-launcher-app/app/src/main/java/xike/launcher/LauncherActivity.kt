@@ -152,6 +152,14 @@ class LauncherPrefs(ctx: Context) {
     var aiModelClaude: String
         get() = p.getString("aiModelClaude", XikeAgent.DEFAULT_CLAUDE) ?: XikeAgent.DEFAULT_CLAUDE
         set(v) { p.edit().putString("aiModelClaude", v.trim().ifEmpty { XikeAgent.DEFAULT_CLAUDE }).apply() }
+    /** Tên gọi trợ lý Gemini của máy. */
+    var geminiName: String
+        get() = p.getString("geminiName", "SOPHIA") ?: "SOPHIA"
+        set(v) { p.edit().putString("geminiName", v.trim().ifEmpty { "SOPHIA" }).apply() }
+    /** Gọi tên rảnh tay: ở màn hình chính, gọi tên là tự mở Gemini. */
+    var wakeWord: Boolean
+        get() = p.getBoolean("wakeWord", false)
+        set(v) { p.edit().putBoolean("wakeWord", v).apply() }
     /** Nhấn giữ lõi mở thẳng trợ lý Gemini của máy thay cho XI KE nghe lệnh. */
     var holdGemini: Boolean
         get() = p.getBoolean("holdGemini", false)
@@ -290,6 +298,8 @@ class LauncherActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        resumedNow = true
+        main.postDelayed(wakeRun, 900)
         setAnimating(prefs.animations)
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         registerReceiver(powerReceiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
@@ -307,6 +317,8 @@ class LauncherActivity : Activity() {
         runCatching { unregisterReceiver(powerReceiver) }
         main.removeCallbacks(statsRun)
         if (listening) stopVoice(null)
+        resumedNow = false
+        stopWake()
         // Rời màn hình chính giữa chừng thì huỷ lượt mở Claude đang chờ
         claudeRun?.let { main.removeCallbacks(it); claudeRun = null; orb.spin = false; SharedHud.spin = false }
     }
@@ -591,6 +603,7 @@ class LauncherActivity : Activity() {
      */
     private fun startVoice() {
         if (listening) { stopVoice("Đã huỷ nghe lệnh."); return }
+        stopWake()
         orb.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             console.append("Cho phép XI KE dùng micro để nghe lệnh nhé.")
@@ -687,11 +700,86 @@ class LauncherActivity : Activity() {
         orb.voice = 0f
         if (!drawerOpen) { orb.active = false; orb.invalidate() }
         if (was && msg != null) console.append(msg)
+        if (resumedNow) { main.removeCallbacks(wakeRun); main.postDelayed(wakeRun, 1200) }
+    }
+
+    // ---------- Gọi tên rảnh tay ----------
+    private var resumedNow = false
+    private var wakeRec: android.speech.SpeechRecognizer? = null
+    private var wakeOnDevice = true          // ưu tiên nhận giọng ngay trên máy (không kêu "bíp", không cần mạng)
+    private val wakeRun = Runnable { startWake() }
+
+    /** Nghe liên tục để bắt tiếng gọi tên trợ lý (chỉ khi đang ở màn hình chính). */
+    private fun startWake() {
+        main.removeCallbacks(wakeRun)
+        if (!prefs.wakeWord || !resumedNow || listening || aiBusy || lowPower || wakeRec != null) return
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        val onDevice = wakeOnDevice && Build.VERSION.SDK_INT >= 31 &&
+            runCatching { android.speech.SpeechRecognizer.isOnDeviceRecognitionAvailable(this) }.getOrDefault(false)
+        if (!onDevice && !android.speech.SpeechRecognizer.isRecognitionAvailable(this)) return
+        val rec = runCatching {
+            if (onDevice) android.speech.SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+            else android.speech.SpeechRecognizer.createSpeechRecognizer(this)
+        }.getOrNull() ?: return
+        wakeRec = rec
+        fun check(b: Bundle?): Boolean {
+            val l = b?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION) ?: return false
+            if (l.any { hasName(it) || isGeminiCmd(it) }) {
+                stopWake()
+                orb.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                openGemini()
+                return true
+            }
+            return false
+        }
+        rec.setRecognitionListener(object : android.speech.RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) {}
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() {}
+            override fun onPartialResults(partialResults: Bundle?) { check(partialResults) }
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+            override fun onResults(results: Bundle?) { if (!check(results)) restartWake(250) }
+            override fun onError(error: Int) {
+                when (error) {
+                    android.speech.SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> { stopWake(); return }
+                    12, 13 -> wakeOnDevice = false       // máy chưa có gói tiếng Việt ngoại tuyến: dùng bộ nhận qua mạng
+                }
+                restartWake(if (error == android.speech.SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
+                    error == android.speech.SpeechRecognizer.ERROR_NETWORK) 3000 else 400)
+            }
+        })
+        val i = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "vi-VN")
+            .putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+        try { rec.startListening(i) } catch (_: Exception) { restartWake(3000) }
+    }
+
+    private fun restartWake(delay: Long) {
+        wakeRec?.let { runCatching { it.destroy() } }
+        wakeRec = null
+        if (resumedNow && prefs.wakeWord) { main.removeCallbacks(wakeRun); main.postDelayed(wakeRun, delay) }
+    }
+
+    private fun stopWake() {
+        main.removeCallbacks(wakeRun)
+        wakeRec?.let { runCatching { it.cancel() }; runCatching { it.destroy() } }
+        wakeRec = null
     }
 
     @Deprecated("Deprecated in Java")
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         @Suppress("DEPRECATION") super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_WAKE) {
+            if (grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) startWake()
+            else { prefs.wakeWord = false; console.append("Chưa có quyền micro nên chưa bật được gọi tên rảnh tay.") }
+            return
+        }
         if (requestCode == REQ_CONTACTS) {
             console.append(if (grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED)
                 "Đã có quyền danh bạ. Nói lại yêu cầu gọi/nhắn tin nhé." else "Chưa có quyền danh bạ nên chưa tìm được số theo tên.")
@@ -831,6 +919,7 @@ class LauncherActivity : Activity() {
         val cfg = aiConfig() ?: return
         if (aiBusy) { console.append("XI KE đang xử lý yêu cầu trước, chờ chút nhé."); return }
         aiBusy = true
+        stopWake()
         tts?.stop()
         console.append("Bạn: \"$text\"")
         console.append("XI KE đang suy nghĩ...")
@@ -843,6 +932,7 @@ class LauncherActivity : Activity() {
             catch (e: Exception) { "Lỗi trợ lý AI: ${e.message}" }
             main.post {
                 aiBusy = false
+                main.postDelayed(wakeRun, 1500)
                 if (!drawerOpen) { orb.active = false; orb.invalidate() }
                 val clean = answer.replace(Regex("[*#_`>]+"), "").replace(Regex("\\s+"), " ").trim()
                 console.append(clean)
@@ -1032,7 +1122,19 @@ class LauncherActivity : Activity() {
             "Claude API key: ${mask(prefs.aiKeyClaude)}" to { askSecret("Claude API key", false) },
             "Mô hình Claude: ${prefs.aiModelClaude}" to {
                 askLong("Mô hình Claude", prefs.aiModelClaude) { prefs.aiModelClaude = it; showAiSettings() } },
-            "Nhấn giữ lõi: ${if (prefs.holdGemini) "mở trợ lý Gemini của máy" else "XI KE nghe lệnh"}" to {
+            "Tên trợ lý Gemini: ${prefs.geminiName}" to {
+                askLong("Tên gọi trợ lý Gemini", prefs.geminiName) { prefs.geminiName = it.uppercase(); showAiSettings() } },
+            "Gọi ${prefs.geminiName} rảnh tay ở màn hình chính: ${if (prefs.wakeWord) "BẬT" else "TẮT"}" to {
+                prefs.wakeWord = !prefs.wakeWord
+                if (prefs.wakeWord) {
+                    if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                        requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_WAKE)
+                    else startWake()
+                    console.append("Cứ gọi \"${prefs.geminiName}\" khi đang ở màn hình chính là mở Gemini.")
+                } else stopWake()
+                showAiSettings()
+            },
+            "Nhấn giữ lõi: ${if (prefs.holdGemini) "mở ${prefs.geminiName} (Gemini)" else "XI KE nghe lệnh"}" to {
                 prefs.holdGemini = !prefs.holdGemini; showAiSettings() },
             "Đọc to câu trả lời: ${if (prefs.aiSpeak) "BẬT" else "TẮT"}" to { prefs.aiSpeak = !prefs.aiSpeak; showAiSettings() },
             "Xoá trí nhớ hội thoại" to { agent.forget(); console.append("Đã xoá trí nhớ hội thoại.") },
@@ -1568,14 +1670,37 @@ class LauncherActivity : Activity() {
     /** Câu lệnh gọi trợ lý Gemini của máy: "Gemini", "mở Gemini", "nói chuyện với Gemini"... */
     private fun isGeminiCmd(text: String): Boolean {
         val q = norm(text).removePrefix("xi ke ").removePrefix("xike ").trim()
-        return q.matches(Regex("(mo |goi |bat |hey |ok |noi chuyen (voi )?|chat (voi )?|tro ly )?(gemini|gem mi ni|gemi ni|je mi ni|ge mi ni)( live| di| oi)?"))
+        if (q.matches(Regex("(mo |goi |bat |hey |ok |noi chuyen (voi )?|chat (voi )?|tro ly )?(gemini|gem mi ni|gemi ni|je mi ni|ge mi ni)( live| di| oi)?"))) return true
+        // Gọi tên riêng (mặc định SOPHIA): "Sophia", "Sophia ơi", "hey Sophia", "nói chuyện với Sophia"
+        val rest = q.replace(Regex("^(mo |goi |bat |hey |ok |e |noi chuyen (voi )?|chat (voi )?)+"), "")
+            .replace(Regex("( oi| di| a| nhe)+$"), "").trim()
+        return rest.isNotEmpty() && rest.split(' ').size <= 3 && nameLike(rest)
+    }
+
+    /** So tên đã gọi với tên trợ lý, chấp nhận nhận dạng sai kiểu "Xô phi a", "Sofia". */
+    private fun canon(s: String) = norm(s).replace(" ", "").replace("ph", "f").replace('x', 's').replace('y', 'i').replace("ia", "a")
+    private fun nameLike(t: String): Boolean {
+        val n = canon(prefs.geminiName); val c = canon(t)
+        if (n.length < 2 || c.isEmpty()) return false
+        return c == n || similar(c, n) >= (if (n.length <= 4) 0.8f else 0.7f)
+    }
+
+    /** Trong một câu dài, có tiếng gọi tên trợ lý không (xét từng cụm 1-3 chữ). */
+    private fun hasName(text: String): Boolean {
+        val w = norm(text).split(' ').filter { it.isNotEmpty() }
+        for (i in w.indices) for (k in 1..3) {
+            if (i + k > w.size) break
+            if (nameLike(w.subList(i, i + k).joinToString(" "))) return true
+        }
+        return false
     }
 
     /** Mở trợ lý Gemini của máy (giống nhấn giữ nút nguồn), để nói chuyện trực tiếp với Gemini. */
     private fun openGemini() {
         if (listening) stopVoice(null)
         closeDrawer()
-        console.append("Đang gọi trợ lý Gemini...")
+        stopWake()
+        console.append("Đang gọi ${prefs.geminiName}...")
         val ok = startOrFail(Intent(Intent.ACTION_ASSIST)) ||
             startOrFail(Intent(Intent.ACTION_VOICE_COMMAND)) ||
             (packageManager.getLaunchIntentForPackage("com.google.android.apps.bard")?.let { startOrFail(it) } ?: false) ||
@@ -1778,6 +1903,7 @@ class LauncherActivity : Activity() {
         private const val REQ_RESTORE = 104
         private const val REQ_MIC = 105
         private const val REQ_CONTACTS = 106
+        private const val REQ_WAKE = 107
         private val TOOL_NAMES = mapOf(
             "open_app" to "Đang mở ứng dụng...", "list_apps" to "Đang xem danh sách ứng dụng...",
             "web_search" to "Đang tìm trên mạng...", "open_url" to "Đang mở trang web...",

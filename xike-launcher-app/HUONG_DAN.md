@@ -60,6 +60,9 @@ AI tự làm nhiều bước liên tiếp, trả lời ngắn và đọc to. Nó
 
 ## Trợ lý Gemini của máy
 Nói hoặc gõ "Gemini", "mở Gemini", "nói chuyện với Gemini": mở trợ lý Gemini của máy (giống nhấn giữ nút nguồn) để nói chuyện trực tiếp.
+Trợ lý Gemini tên SOPHIA (đổi được trong 🤖 Trợ lý AI → Tên trợ lý Gemini): nói "Sophia", "Sophia ơi" cũng mở Gemini.
+Gọi rảnh tay: 🤖 Trợ lý AI → "Gọi SOPHIA rảnh tay" → BẬT. Khi đang ở màn hình chính, chỉ cần gọi "Sophia" là tự mở Gemini
+(micro nghe liên tục khi ở màn hình chính nên tốn pin hơn; tự tắt khi sang ứng dụng khác, tắt màn hình hoặc tiết kiệm pin).
 Muốn nhấn giữ lõi là mở Gemini luôn: bảng cấu hình → 🤖 Trợ lý AI → "Nhấn giữ lõi".
 
 ## Lõi theo pin
