@@ -1,6 +1,6 @@
 // =====================================================================
 // XI KE LAUNCHER - CÁ VOI PHUN NƯỚC (theo video mẫu)
-// assets/whale.webp: ảnh động có nền trong suốt cắt từ video cá voi phun nước.
+// assets/whale.webp: ảnh động 1120×580 (đúng độ nét màn hình 2K) có nền trong suốt cắt từ video cá voi phun nước.
 // Nửa đầu cá voi bơi sang trái rồi quay người sang phải, nửa sau là bản lật
 // gương, nên vòng lặp liền mạch. Lớp này dời ảnh động qua lại khắp màn hình
 // cùng nhịp với hướng mặt cá voi trong từng khung hình.
@@ -19,7 +19,7 @@ class WhaleLayer(ctx: Context) {
     private val anim: AnimatedImageDrawable? =
         if (Build.VERSION.SDK_INT >= 28) try {
             (ImageDecoder.decodeDrawable(ImageDecoder.createSource(ctx.assets, "whale.webp")) as? AnimatedImageDrawable)
-                ?.apply { repeatCount = 0 }          // chạy một lượt, lớp này tự chạy lại để giữ đúng nhịp
+                ?.apply { repeatCount = 0; isFilterBitmap = true }          // chạy một lượt, lớp này tự chạy lại để giữ đúng nhịp
         } catch (e: Exception) { null } else null
     private val fallback: DrawnWhale? = if (anim == null) DrawnWhale(ctx) else null
     private var startT = -1f
@@ -46,7 +46,7 @@ class WhaleLayer(ctx: Context) {
 
     companion object {
         private const val LOOP = 144 * 0.067f      // 144 khung × 67 ms
-        private const val SPRITE_W = 480f
-        private const val SPRITE_H = 249f
+        private const val SPRITE_W = 1120f
+        private const val SPRITE_H = 580f
     }
 }

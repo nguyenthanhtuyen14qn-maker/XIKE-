@@ -229,6 +229,7 @@ class LauncherActivity : Activity() {
     private fun setupWindow() {
         window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
         window.statusBarColor = Color.TRANSPARENT
+        useHighestRefreshRate()
         window.navigationBarColor = Color.TRANSPARENT
         window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_LAYOUT_STABLE
             or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
@@ -590,7 +591,7 @@ class LauncherActivity : Activity() {
             // Hiện danh sách ngay, biểu tượng nạp dần
             main.post { onAppsLoaded(list) }
             for (app in list) {
-                app.icon = runCatching { app.info.getBadgedIcon(density) }.getOrNull()
+                app.icon = runCatching { app.info.getBadgedIcon(maxOf(density, android.util.DisplayMetrics.DENSITY_XXXHIGH)) }.getOrNull()
             }
             main.post { adapter.notifyDataSetChanged(); renderDock() }
         }
@@ -807,6 +808,19 @@ class LauncherActivity : Activity() {
             .setPositiveButton("Đặt") { _, _ -> setStaticWallpaper() }
             .setNegativeButton("Huỷ", null)
             .show()
+    }
+
+    /** Chạy ở tần số quét cao nhất của màn hình (vd 120 Hz), giữ nguyên độ phân giải hiện tại. */
+    @Suppress("DEPRECATION")
+    private fun useHighestRefreshRate() {
+        runCatching {
+            val d = windowManager.defaultDisplay
+            val cur = d.mode
+            val best = d.supportedModes
+                .filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
+                .maxByOrNull { it.refreshRate } ?: return
+            window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
+        }
     }
 
     @Suppress("DEPRECATION")

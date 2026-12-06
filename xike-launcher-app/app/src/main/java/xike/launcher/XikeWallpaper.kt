@@ -11,6 +11,7 @@ import android.graphics.Canvas
 import android.os.Handler
 import android.os.Looper
 import android.service.wallpaper.WallpaperService
+import android.view.Choreographer
 import android.view.SurfaceHolder
 import android.view.View
 import kotlin.math.min
@@ -52,7 +53,7 @@ class XikeScene(ctx: Context, private val w: Int, private val h: Int) {
     }
 }
 
-/** Hình nền động XI KE: chỉ chạy khi đang hiện trên màn hình (~30 hình/giây) để tiết kiệm pin. */
+/** Hình nền động XI KE: chỉ chạy khi đang hiện trên màn hình (theo tần số quét của màn hình, 90/120 Hz) để tiết kiệm pin. */
 class XikeWallpaperService : WallpaperService() {
     override fun onCreateEngine(): Engine = XikeEngine()
 
@@ -64,10 +65,12 @@ class XikeWallpaperService : WallpaperService() {
         private var visible = false
         private var theme = -1
 
-        private val frame = object : Runnable {
-            override fun run() {
+        private val choreo by lazy { Choreographer.getInstance() }
+        // Vẽ theo nhịp làm tươi của màn hình (90/120 Hz trên máy hỗ trợ)
+        private val frame = object : Choreographer.FrameCallback {
+            override fun doFrame(frameTimeNanos: Long) {
                 drawFrame()
-                if (visible) handler.postDelayed(this, 33L)
+                if (visible) choreo.postFrameCallback(this)
             }
         }
 
@@ -87,23 +90,23 @@ class XikeWallpaperService : WallpaperService() {
 
         override fun onVisibilityChanged(v: Boolean) {
             visible = v
-            handler.removeCallbacks(frame)
+            choreo.removeFrameCallback(frame)
             if (v) {
                 // Đổi màu giao diện trong launcher thì hình nền đổi theo
                 if (theme != LauncherPrefs(this@XikeWallpaperService).theme) rebuild()
-                handler.post(frame)
+                choreo.postFrameCallback(frame)
             }
         }
 
         override fun onSurfaceDestroyed(holder: SurfaceHolder) {
             visible = false
-            handler.removeCallbacks(frame)
+            choreo.removeFrameCallback(frame)
             super.onSurfaceDestroyed(holder)
         }
 
         override fun onDestroy() {
             visible = false
-            handler.removeCallbacks(frame)
+            choreo.removeFrameCallback(frame)
             super.onDestroy()
         }
 
