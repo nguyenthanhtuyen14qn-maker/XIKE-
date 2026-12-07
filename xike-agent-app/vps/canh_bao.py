@@ -126,7 +126,45 @@ def macd_power(hist, i, n=MACD_PCT_N):
                     run += 1
                 else:
                     break
-    return {"pct": pct, "dir": d, "grow": grow, "run": run, "age": age}
+    # So với các cột trước trong cùng đợt và đợt ngay trước (giống macdPower trong app)
+    peak, peak_ago = a, 0
+    for k in range(1, age):
+        x = abs(hist[i - k])
+        if x > peak:
+            peak, peak_ago = x, k
+    of_peak = int(round(a / peak * 100)) if peak > 0 else 100
+    prev_shrink = 0
+    j0 = i - age
+    if j0 >= 1 and _fin(hist[j0]):
+        pd = 1 if hist[j0] > 0 else -1
+        while (j0 - prev_shrink - 1 >= 0 and _fin(hist[j0 - prev_shrink - 1]) and (1 if hist[j0 - prev_shrink - 1] > 0 else -1) == pd
+               and abs(hist[j0 - prev_shrink]) < abs(hist[j0 - prev_shrink - 1])):
+            prev_shrink += 1
+    return {"pct": pct, "dir": d, "grow": grow, "run": run, "age": age, "peak_ago": peak_ago, "of_peak": of_peak, "prev_shrink": prev_shrink}
+
+
+def macd_force(w):
+    """Lực mua / bán so với các cột MACD trước (giống macdForce trong app): mạnh lên, yếu đi, vừa bắt đầu.
+    Trả {state: up / down / new / flat, tag, text} hoặc None."""
+    if not w:
+        return None
+    s, o = ("mua", "bán") if w["dir"] > 0 else ("bán", "mua")
+    hi, lo = ("cao", "thấp") if w["dir"] > 0 else ("sâu", "nông")
+    if w["age"] == 1:
+        return {"state": "new", "tag": "Lực " + s + " vừa bắt đầu",
+                "text": "MACD vừa cắt " + ("lên" if w["dir"] > 0 else "xuống") + " đường tín hiệu"
+                        + (", trước đó lực " + o + " yếu dần " + str(w.get("prev_shrink", 0)) + " nến liền" if w.get("prev_shrink", 0) >= 2 else "")}
+    if w["grow"] > 0:
+        return {"state": "up", "tag": "Lực " + s + " đang mạnh lên",
+                "text": ("cột " + hi + " dần " + str(w["run"]) + " nến liền" if w["run"] > 1 else "cột " + hi + " hơn cột trước")
+                        + (", mạnh nhất từ đầu đợt " + s + " (" + str(w["age"]) + " nến)" if w.get("peak_ago", 0) == 0 else
+                           ", bằng " + str(w.get("of_peak", 100)) + "% cột mạnh nhất của đợt (" + str(w.get("peak_ago", 0)) + " nến trước)")}
+    if w["grow"] < 0:
+        return {"state": "down", "tag": "Lực " + s + " đang yếu đi",
+                "text": ("cột " + lo + " dần " + str(w["run"]) + " nến liền" if w["run"] > 1 else "cột " + lo + " hơn cột trước")
+                        + ", còn " + str(w.get("of_peak", 100)) + "% so với cột mạnh nhất của đợt (" + str(w.get("peak_ago", 0)) + " nến trước)"
+                        + (": coi chừng MACD cắt ngược" if w["run"] >= 3 else "")}
+    return {"state": "flat", "tag": "Lực " + s + " giữ nguyên", "text": "cột bằng cột trước"}
 
 
 def sr_state(k):
@@ -185,8 +223,9 @@ def pow_word(p):
 def pow_text(w):
     if not w:
         return ""
+    f = macd_force(w)
     return (("tăng " if w["dir"] > 0 else "giảm ") + str(w["pct"]) + "% (" + pow_word(w["pct"]) + ")"
-            + (", " + grow_text(w) if w["grow"] else ", vừa cắt" if w["age"] == 1 else ""))
+            + (" · " + f["tag"].lower() + ": " + f["text"] if f else ""))
 
 
 def grow_text(w):
@@ -1540,10 +1579,9 @@ class Alerts:
                             "." + (" Vượt lên 80 là MUA MẠNH." if buy else " Xuống dưới 20 là BÁN MẠNH.")))
         if htf:
             lines.append("Khung lớn: " + htf + ".")
-        if pw and pw["grow"]:
-            g = grow_text(pw)
-            lines.append("Cột MACD" + g[3:] + (": xu hướng đang mạnh lên." if pw["grow"] > 0 else
-                                                ": xu hướng đang yếu đi" + (", coi chừng MACD cắt ngược." if pw["run"] >= 3 else ".")))
+        f = macd_force(pw)
+        if f:
+            lines.append(f["tag"] + ": " + f["text"] + ".")
         if pw and pw["pct"] < 40:
             lines.append("Cột MACD còn thấp (" + str(pw["pct"]) + "%): xu hướng yếu, dễ đi ngang hoặc đảo, nên đánh lot nhỏ.")
         if strong and prev[0] == side:

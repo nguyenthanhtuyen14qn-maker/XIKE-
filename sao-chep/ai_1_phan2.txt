@@ -601,7 +601,39 @@ function macdPower(hist, i, n) {
       }
     }
   }
-  return { pct, dir, grow, run, age };
+  // So với các cột trước trong cùng đợt: cột cao nhất của đợt, cách bao nhiêu nến, cột hiện tại bằng bao nhiêu % cột đó
+  let peak = a, peakAgo = 0;
+  for (let k = 1; k &lt; age; k++) { const x = Math.abs(hist[i - k]); if (x &gt; peak) { peak = x; peakAgo = k; } }
+  const ofPeak = peak &gt; 0 ? Math.round(a / peak * 100) : 100;
+  // Đợt ngay trước (phía ngược lại): số nến liền thấp dần ngay trước khi MACD cắt
+  let prevShrink = 0;
+  const j0 = i - age;
+  if (j0 &gt;= 1 &amp;&amp; Number.isFinite(hist[j0])) {
+    const pd = side(hist[j0]);
+    while (j0 - prevShrink - 1 &gt;= 0 &amp;&amp; Number.isFinite(hist[j0 - prevShrink - 1]) &amp;&amp; side(hist[j0 - prevShrink - 1]) === pd &amp;&amp;
+      Math.abs(hist[j0 - prevShrink]) &lt; Math.abs(hist[j0 - prevShrink - 1])) prevShrink++;
+  }
+  return { pct, dir, grow, run, age, peakAgo, ofPeak, prevShrink };
+}
+/* Lực mua / bán theo cột MACD so với các cột trước (VPS tính giống: canh_bao.macd_force).
+   Cột trên 0 là phía mua, dưới 0 là phía bán. Cột cao (sâu) hơn cột trước: lực đang mạnh lên; thấp (nông) hơn: đang yếu đi;
+   vừa đổi phía: lực phía mới vừa bắt đầu. Trả { state: &#x27;up&#x27; | &#x27;down&#x27; | &#x27;new&#x27; | &#x27;flat&#x27;, tag, text }. */
+function macdForce(w) {
+  if (!w) return null;
+  const S = w.dir &gt; 0 ? &#x27;mua&#x27; : &#x27;bán&#x27;, O = w.dir &gt; 0 ? &#x27;bán&#x27; : &#x27;mua&#x27;;
+  if (w.age === 1) {
+    return { state: &#x27;new&#x27;, tag: &#x27;Lực &#x27; + S + &#x27; vừa bắt đầu&#x27;, text: &#x27;MACD vừa cắt &#x27; + (w.dir &gt; 0 ? &#x27;lên&#x27; : &#x27;xuống&#x27;) + &#x27; đường tín hiệu&#x27; +
+      (w.prevShrink &gt;= 2 ? &#x27;, trước đó lực &#x27; + O + &#x27; yếu dần &#x27; + w.prevShrink + &#x27; nến liền&#x27; : &#x27;&#x27;) };
+  }
+  if (w.grow &gt; 0) {
+    return { state: &#x27;up&#x27;, tag: &#x27;Lực &#x27; + S + &#x27; đang mạnh lên&#x27;, text: (w.run &gt; 1 ? &#x27;cột &#x27; + (w.dir &gt; 0 ? &#x27;cao&#x27; : &#x27;sâu&#x27;) + &#x27; dần &#x27; + w.run + &#x27; nến liền&#x27; : &#x27;cột &#x27; + (w.dir &gt; 0 ? &#x27;cao&#x27; : &#x27;sâu&#x27;) + &#x27; hơn cột trước&#x27;) +
+      (w.peakAgo === 0 ? &#x27;, mạnh nhất từ đầu đợt &#x27; + S + &#x27; (&#x27; + w.age + &#x27; nến)&#x27; : &#x27;, bằng &#x27; + w.ofPeak + &#x27;% cột mạnh nhất của đợt (&#x27; + w.peakAgo + &#x27; nến trước)&#x27;) };
+  }
+  if (w.grow &lt; 0) {
+    return { state: &#x27;down&#x27;, tag: &#x27;Lực &#x27; + S + &#x27; đang yếu đi&#x27;, text: (w.run &gt; 1 ? &#x27;cột &#x27; + (w.dir &gt; 0 ? &#x27;thấp&#x27; : &#x27;nông&#x27;) + &#x27; dần &#x27; + w.run + &#x27; nến liền&#x27; : &#x27;cột &#x27; + (w.dir &gt; 0 ? &#x27;thấp&#x27; : &#x27;nông&#x27;) + &#x27; hơn cột trước&#x27;) +
+      &#x27;, còn &#x27; + w.ofPeak + &#x27;% so với cột mạnh nhất của đợt (&#x27; + w.peakAgo + &#x27; nến trước)&#x27; + (w.run &gt;= 3 ? &#x27;: coi chừng MACD cắt ngược&#x27; : &#x27;&#x27;) };
+  }
+  return { state: &#x27;flat&#x27;, tag: &#x27;Lực &#x27; + S + &#x27; giữ nguyên&#x27;, text: &#x27;cột bằng cột trước&#x27; };
 }
 function powWord(p) { return p &gt;= 70 ? &#x27;mạnh&#x27; : p &gt;= 40 ? &#x27;vừa&#x27; : &#x27;yếu&#x27;; }
 /* Trạng thái Stoch RSI K theo luật của bạn, tính lần lượt từ nến đầu tới nến n − 1 (VPS tính giống: canh_bao.sr_state):
@@ -641,8 +673,8 @@ function srText(c, run) {
 }
 function powText(w) {
   if (!w) return &#x27;&#x27;;
-  return (w.dir &gt; 0 ? &#x27;tăng &#x27; : &#x27;giảm &#x27;) + w.pct + &#x27;% (&#x27; + powWord(w.pct) + &#x27;)&#x27; +
-    (w.grow ? &#x27;, &#x27; + growText(w) : w.age === 1 ? &#x27;, vừa cắt&#x27; : &#x27;&#x27;);
+  const f = macdForce(w);
+  return (w.dir &gt; 0 ? &#x27;tăng &#x27; : &#x27;giảm &#x27;) + w.pct + &#x27;% (&#x27; + powWord(w.pct) + &#x27;)&#x27; + (f ? &#x27; · &#x27; + f.tag.toLowerCase() + &#x27;: &#x27; + f.text : &#x27;&#x27;);
 }
 function growText(w) {
   const hi = w.grow &gt; 0;
@@ -2528,219 +2560,4 @@ function renderActive() {
     list.appendChild(li);
   }
 }
-
-/* ===== Chấm điểm tín hiệu BUY/SELL =====
-   Mỗi tín hiệu: vào ở giá đóng cửa nến có tín hiệu, ĐÚNG nếu giá đi theo hướng tín hiệu k ATR trước khi đi ngược k ATR,
-   SAI nếu đi ngược trước (cùng một nến chạm cả hai mốc thì tính SAI cho chắc), quá H nến chưa chạm mốc nào thì bỏ ra ngoài. */
-const SC_KEY = &#x27;xike-score-v1&#x27;, SC_TFS = [&#x27;M5&#x27;, &#x27;M15&#x27;, &#x27;M30&#x27;, &#x27;H1&#x27;, &#x27;H4&#x27;], SC_MIN_BARS = 150, SC_MIN_SIG = 20;
-let SC = { k: 1, h: 20 }, scSeq = 0, scSel = &#x27;&#x27;;
-try {
-  const v = JSON.parse(localStorage.getItem(SC_KEY) || &#x27;null&#x27;);
-  if (v &amp;&amp; [0.5, 1, 2].includes(Number(v.k)) &amp;&amp; [10, 20, 50].includes(Number(v.h))) SC = { k: Number(v.k), h: Number(v.h) };
-} catch (err) { /* dùng mặc định */ }
-const scMemo = new Map();
-function scBarsKey(bars) { const b = bars[bars.length - 1]; return bars.length + &#x27;|&#x27; + (b ? b.t + &#x27;|&#x27; + b.c : &#x27;&#x27;); }
-function scRemember(key, make) {
-  if (scMemo.has(key)) return scMemo.get(key);
-  if (scMemo.size &gt; 400) scMemo.clear();
-  const v = make();
-  scMemo.set(key, v);
-  return v;
-}
-function scAtr(bars) {
-  const N = bars.length, tr = NAN_ARR(N);
-  for (let i = 0; i &lt; N; i++) {
-    tr[i] = i === 0 ? bars[0].h - bars[0].l
-      : Math.max(bars[i].h - bars[i].l, Math.abs(bars[i].h - bars[i - 1].c), Math.abs(bars[i].l - bars[i - 1].c));
-  }
-  return rma(tr, 14);
-}
-// Các dòng cần chấm: mỗi chỉ báo có nút BUY/SELL; EMA 34/80 tách 2 loại tín hiệu (cắt nhau, hồi về EMA)
-function scRows() {
-  const rows = [];
-  for (const inst of S.inds) {
-    const tg = SIG_TOGGLES[inst.id], def = IND_BY_ID[inst.id];
-    if (!tg || !inst.p || !def) continue;
-    for (const t of tg) {
-      const p = Object.assign({}, inst.p);
-      for (const x of tg) p[x.k] = x.k === t.k ? 1 : 0;   // bật đúng loại tín hiệu cần chấm, kể cả khi nhãn đang tắt
-      rows.push({ uid: inst.uid, key: inst.uid + &#x27;:&#x27; + t.k, id: inst.id, p, color: def.color,
-        label: def.label(inst.p) + (tg.length &gt; 1 ? (t.k === &#x27;cross&#x27; ? &#x27; · cắt nhau&#x27; : &#x27; · hồi về EMA&#x27;) : &#x27;&#x27;) });
-    }
-  }
-  return rows;
-}
-function scScore(bars, marks, atr, k, H) {
-  const N = bars.length, r = { n: 0, w: 0, l: 0, x: 0, wait: 0, bw: 0, bl: 0, sw: 0, sl: 0 };
-  for (const m of marks) {
-    const i = Number.isFinite(m.at) ? m.at : m.i;   // Gann: tính từ nến TRIX cắt (lúc tín hiệu mới có), không từ đáy / đỉnh
-    if (!(i &gt;= 0 &amp;&amp; i &lt; N)) continue;
-    const a = atr[i], e = bars[i].c;
-    if (!(a &gt; 0) || !Number.isFinite(e)) continue;
-    r.n++;
-    const up = !!m.up, tg = up ? e + k * a : e - k * a, st = up ? e - k * a : e + k * a;
-    let res = 0;
-    for (let j = i + 1, end = Math.min(N - 1, i + H); j &lt;= end; j++) {
-      const b = bars[j];
-      if (up ? b.l &lt;= st : b.h &gt;= st) { res = -1; break; }
-      if (up ? b.h &gt;= tg : b.l &lt;= tg) { res = 1; break; }
-    }
-    if (!res &amp;&amp; i + H &gt; N - 1) { r.wait++; continue; }   // tín hiệu gần đây, chưa đủ nến để kết luận
-    if (res &gt; 0) { r.w++; if (up) r.bw++; else r.sw++; }
-    else if (res &lt; 0) { r.l++; if (up) r.bl++; else r.sl++; }
-    else r.x++;
-  }
-  return r;
-}
-function scForBars(tf, bars, rows) {
-  const bk = tf + &#x27;|&#x27; + scBarsKey(bars), out = {};
-  const atr = scRemember(&#x27;atr|&#x27; + bk, () =&gt; scAtr(bars));
-  for (const r of rows) {
-    out[r.key] = scRemember(bk + &#x27;|&#x27; + SC.k + &#x27;|&#x27; + SC.h + &#x27;|&#x27; + r.id + JSON.stringify(r.p), () =&gt; {
-      let marks = [];
-      try { marks = IND_BY_ID[r.id].calc(bars, r.p).marks || []; } catch (err) { marks = []; }
-      return scScore(bars, marks, atr, SC.k, SC.h);
-    });
-  }
-  return out;
-}
-const scDone = r =&gt; r.w + r.l;
-const scPct = r =&gt; (scDone(r) ? Math.round(r.w / scDone(r) * 100) : null);
-const scTone = r =&gt; (scDone(r) &lt; SC_MIN_SIG ? &#x27;few&#x27; : scPct(r) &gt;= 55 ? &#x27;good&#x27; : scPct(r) &lt;= 45 ? &#x27;bad&#x27; : &#x27;&#x27;);
-// Điểm của khung đang xem (dùng cho danh sách Đang dùng và bảng tín hiệu của app)
-function scNow() {
-  if (!hasData) return null;
-  const bars = series(S.tf).bars;
-  if (bars.length &lt; SC_MIN_BARS) return null;
-  const rows = scRows();
-  return { rows, res: scForBars(S.tf, bars, rows) };
-}
-function scShort(r) {
-  const p = scPct(r);
-  return p === null ? &#x27;chưa có tín hiệu đủ nến&#x27; : p + &#x27;% đúng · &#x27; + scDone(r) + &#x27; tín hiệu&#x27; + (scDone(r) &lt; SC_MIN_SIG ? &#x27; (ít)&#x27; : &#x27;&#x27;);
-}
-function xikeScoreNow() {
-  const s = scNow();
-  if (!s) return null;
-  return { k: SC.k, h: SC.h, tf: S.tf, rows: s.rows.map(r =&gt; {
-    const x = s.res[r.key], t = scTone(x);
-    return { label: r.label, text: scShort(x), tone: t === &#x27;good&#x27; ? &#x27;up&#x27; : t === &#x27;bad&#x27; ? &#x27;down&#x27; : &#x27;&#x27; };
-  }) };
-}
-// Nến của từng khung: nguồn VPS tải thẳng khung đó (có cả khung nhỏ), nguồn khác gộp từ nến đang có
-async function scBarsFor(tf) {
-  const def = TFS.find(t =&gt; t.id === tf);
-  if (!def || !hasData) return null;
-  if (def.sec === baseSec) return series(tf).bars;
-  if (vpsLive()) {
-    const hit = VPS_TF_CACHE[tf];
-    if (hit &amp;&amp; Date.now() - hit.at &lt; VPS_TF_KEEP) return hit.bars;
-    const bars = await tdFetch(Object.assign({}, tdStored(), { tf }), 5000);
-    if (bars.length &gt;= 2) VPS_TF_CACHE[tf] = { bars, at: Date.now() };
-    return bars;
-  }
-  return def.sec &gt; baseSec ? series(tf).bars : null;
-}
-function scOpen() {
-  showSheetView(&#x27;score&#x27;);
-  scRender();
-}
-function scSetOpts() {
-  for (const b of $(&#x27;scK&#x27;).querySelectorAll(&#x27;button&#x27;)) b.classList.toggle(&#x27;on&#x27;, Number(b.dataset.k) === SC.k);
-  for (const b of $(&#x27;scH&#x27;).querySelectorAll(&#x27;button&#x27;)) b.classList.toggle(&#x27;on&#x27;, Number(b.dataset.h) === SC.h);
-  $(&#x27;scHow&#x27;).textContent = &#x27;Mỗi tín hiệu tính ĐÚNG nếu sau đó giá đi theo hướng tín hiệu &#x27; + SC.k + &#x27; ATR trước khi đi ngược &#x27; + SC.k +
-    &#x27; ATR, trong tối đa &#x27; + SC.h + &#x27; nến. Hai mốc cách đều nhau nên 50% là ngang tung đồng xu. Chưa tính phí, spread và trượt giá.&#x27;;
-}
-async function scRender() {
-  const seq = ++scSeq, box = $(&#x27;scTable&#x27;);
-  scSetOpts();
-  box.textContent = &#x27;&#x27;;
-  $(&#x27;scDetail&#x27;).textContent = &#x27;&#x27;;
-  $(&#x27;scMsg&#x27;).textContent = &#x27;&#x27;;
-  if (!hasData) { $(&#x27;scMsg&#x27;).textContent = &#x27;Chưa có nến. Tải nến ở ⚙️ Cài đặt → Dữ liệu trước.&#x27;; return; }
-  const rows = scRows();
-  if (!rows.length) { $(&#x27;scMsg&#x27;).textContent = &#x27;Chưa có chỉ báo nào có tín hiệu BUY/SELL. Thêm TRIX, MACD, Stoch RSI, Gann Fan hoặc EMA 34/80 ở danh sách chỉ báo.&#x27;; return; }
-  const vps = vpsLive();
-  const ids = SC_TFS.concat(SC_TFS.includes(S.tf) ? [] : [S.tf]).map(id =&gt; TFS.find(t =&gt; t.id === id)).filter(Boolean)
-    .sort((a, b) =&gt; a.sec - b.sec).map(t =&gt; t.id);
-  const avail = ids.filter(id =&gt; vps || TFS.find(t =&gt; t.id === id).sec &gt;= baseSec);
-  const miss = ids.filter(id =&gt; !avail.includes(id));
-  box.style.setProperty(&#x27;--n&#x27;, String(avail.length));
-  const head = document.createElement(&#x27;div&#x27;);
-  head.className = &#x27;sc-row head&#x27;;
-  head.appendChild(document.createElement(&#x27;span&#x27;));
-  for (const id of avail) {
-    const s = document.createElement(&#x27;span&#x27;);
-    s.textContent = tfLabel(id);
-    if (id === S.tf) s.className = &#x27;cur&#x27;;
-    head.appendChild(s);
-  }
-  box.appendChild(head);
-  const cells = {};
-  for (const r of rows) {
-    const line = document.createElement(&#x27;div&#x27;);
-    line.className = &#x27;sc-row&#x27;;
-    const nm = document.createElement(&#x27;div&#x27;);
-    nm.className = &#x27;sc-name&#x27;;
-    const sw = document.createElement(&#x27;i&#x27;);
-    sw.style.background = r.color;
-    nm.append(sw, document.createTextNode(r.label));
-    line.appendChild(nm);
-    for (const id of avail) {
-      const c = document.createElement(&#x27;button&#x27;);
-      c.type = &#x27;button&#x27;;
-      c.className = &#x27;sc-cell&#x27; + (id === S.tf ? &#x27; cur&#x27; : &#x27;&#x27;);
-      c.innerHTML = &#x27;&lt;b&gt;…&lt;/b&gt;&lt;small&gt;&amp;nbsp;&lt;/small&gt;&#x27;;
-      c.disabled = true;
-      cells[r.key + &#x27;@&#x27; + id] = c;
-      line.appendChild(c);
-    }
-    box.appendChild(line);
-  }
-  const notes = [];
-  if (miss.length) notes.push(&#x27;Khung &#x27; + miss.map(tfLabel).join(&#x27;, &#x27;) + &#x27; nhỏ hơn khung nến đang tải (&#x27; + tfLabel((TFS.find(t =&gt; t.sec === baseSec) || {}).id || S.tf) + &#x27;), nên chưa chấm được. Dùng nguồn VPS, hoặc tải nến khung nhỏ hơn ở ⚙️ Cài đặt → Dữ liệu.&#x27;);
-  for (const id of avail) {
-    let bars = null, err = &#x27;&#x27;;
-    try { bars = await scBarsFor(id); } catch (e) { err = e.message || &#x27;lỗi không rõ&#x27;; }
-    if (seq !== scSeq) return;
-    let res = null;
-    if (bars &amp;&amp; bars.length &gt;= SC_MIN_BARS) {
-      try { res = scForBars(id, bars, rows); } catch (e) { err = e.message || &#x27;lỗi không rõ&#x27;; }
-    }
-    if (!res) notes.push(tfLabel(id) + &#x27;: &#x27; + (err ? &#x27;không tải được nến (&#x27; + err + &#x27;)&#x27; : &#x27;chỉ có &#x27; + (bars ? bars.length : 0) + &#x27; nến, cần ít nhất &#x27; + SC_MIN_BARS + &#x27;.&#x27;));
-    for (const r of rows) {
-      const c = cells[r.key + &#x27;@&#x27; + id];
-      if (!res) { c.innerHTML = &#x27;&lt;b&gt;—&lt;/b&gt;&lt;small&gt;&amp;nbsp;&lt;/small&gt;&#x27;; c.classList.add(&#x27;few&#x27;); continue; }
-      const x = res[r.key], p = scPct(x);
-      c.disabled = false;
-      c.classList.add(...(scTone(x) ? [scTone(x)] : []));
-      c.querySelector(&#x27;b&#x27;).textContent = p === null ? &#x27;—&#x27; : p + &#x27;%&#x27;;
-      c.querySelector(&#x27;small&#x27;).textContent = scDone(x) + &#x27; lần&#x27;;
-      const from = fmtTs(bars[0].t, &#x27;dhm&#x27;), to = fmtTs(bars[bars.length - 1].t, &#x27;dhm&#x27;);
-      c.addEventListener(&#x27;click&#x27;, () =&gt; {
-        for (const o of box.querySelectorAll(&#x27;.sc-cell.sel&#x27;)) o.classList.remove(&#x27;sel&#x27;);
-        c.classList.add(&#x27;sel&#x27;);
-        scSel = r.key + &#x27;@&#x27; + id;
-        const bp = x.bw + x.bl ? Math.round(x.bw / (x.bw + x.bl) * 100) + &#x27;% (&#x27; + (x.bw + x.bl) + &#x27;)&#x27; : &#x27;—&#x27;;
-        const sp = x.sw + x.sl ? Math.round(x.sw / (x.sw + x.sl) * 100) + &#x27;% (&#x27; + (x.sw + x.sl) + &#x27;)&#x27; : &#x27;—&#x27;;
-        $(&#x27;scDetail&#x27;).textContent = r.label + &#x27; · &#x27; + tfLabel(id) + &#x27;: &#x27; + x.n + &#x27; tín hiệu, &#x27; + x.w + &#x27; đúng, &#x27; + x.l + &#x27; sai&#x27; +
-          (x.x ? &#x27;, &#x27; + x.x + &#x27; quá &#x27; + SC.h + &#x27; nến chưa chạm mốc nào&#x27; : &#x27;&#x27;) + (x.wait ? &#x27;, &#x27; + x.wait + &#x27; tín hiệu mới chưa đủ nến&#x27; : &#x27;&#x27;) +
-          &#x27;. BUY đúng &#x27; + bp + &#x27; · SELL đúng &#x27; + sp + &#x27;. Nến từ &#x27; + from + &#x27; đến &#x27; + to + &#x27; (&#x27; + bars.length + &#x27; nến).&#x27; +
-          (scDone(x) &lt; SC_MIN_SIG ? &#x27; Dưới &#x27; + SC_MIN_SIG + &#x27; tín hiệu: chưa đủ để tin.&#x27; : &#x27;&#x27;) +
-          (r.id === &#x27;gann_fan&#x27; ? &#x27; Gann Fan chỉ biết được đáy / đỉnh gốc khi TRIX cắt nhau, nên được chấm từ lúc TRIX cắt (giống TRIX), không từ đáy / đỉnh vẽ trên biểu đồ.&#x27; : &#x27;&#x27;);
-      });
-      if (scSel === r.key + &#x27;@&#x27; + id) c.click();
-    }
-    await new Promise(ok =&gt; setTimeout(ok, 0));   // nhường máy vẽ lại giữa các khung
-  }
-  if (seq !== scSeq) return;
-  if (!$(&#x27;scDetail&#x27;).textContent) $(&#x27;scDetail&#x27;).textContent = &#x27;Chạm vào một ô để xem chi tiết: số tín hiệu đúng / sai, BUY và SELL riêng.&#x27;;
-  $(&#x27;scMsg&#x27;).textContent = notes.join(&#x27; &#x27;);
-}
-function scBind() {
-  for (const b of $(&#x27;scK&#x27;).querySelectorAll(&#x27;button&#x27;)) b.addEventListener(&#x27;click&#x27;, () =&gt; { SC.k = Number(b.dataset.k); scSave(); scRender(); });
-  for (const b of $(&#x27;scH&#x27;).querySelectorAll(&#x27;button&#x27;)) b.addEventListener(&#x27;click&#x27;, () =&gt; { SC.h = Number(b.dataset.h); scSave(); scRender(); });
-  $(&#x27;bScore&#x27;).addEventListener(&#x27;click&#x27;, scOpen);
-}
-function scSave() { try { localStorage.setItem(SC_KEY, JSON.stringify(SC)); } catch (err) { /* bỏ qua */ } }
 

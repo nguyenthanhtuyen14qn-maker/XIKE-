@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-06T23:50:11Z">
+<meta name="xike-build" content="2026-12-07T01:42:02Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -421,6 +421,16 @@ html.scifi .vd-htf b { border-radius: 3px; font-family: var(--hud-font); }
 .vd-hist rect.up { fill: var(--buy); opacity: .45; }
 .vd-hist rect.down { fill: var(--sell); opacity: .45; }
 .vd-hist rect.now { opacity: 1; }
+/* Lực mua / bán so với các cột MACD trước */
+.vd-force { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--line); border-left-width: 3px; border-radius: 8px; background: rgba(255, 255, 255, .03); }
+.vd-force b { display: block; font-size: 15px; font-weight: 800; color: var(--text); }
+.vd-force span { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.vd-force.buy.up, .vd-force.buy.new { border-color: var(--buy); }
+.vd-force.sell.up, .vd-force.sell.new { border-color: var(--sell); }
+.vd-force.buy.up b, .vd-force.buy.new b { color: var(--buy); }
+.vd-force.sell.up b, .vd-force.sell.new b { color: var(--sell); }
+.vd-force.down { border-color: var(--amber, #ffb020); }
+.vd-force.down b { color: var(--amber, #ffb020); }
 .vd-pow > small { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; line-height: 1.45; }
 .vd-zone { position: relative; display: grid; grid-template-columns: 20fr 60fr 20fr; gap: 2px; height: 10px; margin-top: 6px; }
 .vd-zone span { border-radius: 5px; background: var(--line); }
@@ -4218,7 +4228,39 @@ function macdPower(hist, i, n) {
       }
     }
   }
-  return { pct, dir, grow, run, age };
+  // So với các cột trước trong cùng đợt: cột cao nhất của đợt, cách bao nhiêu nến, cột hiện tại bằng bao nhiêu % cột đó
+  let peak = a, peakAgo = 0;
+  for (let k = 1; k &lt; age; k++) { const x = Math.abs(hist[i - k]); if (x &gt; peak) { peak = x; peakAgo = k; } }
+  const ofPeak = peak &gt; 0 ? Math.round(a / peak * 100) : 100;
+  // Đợt ngay trước (phía ngược lại): số nến liền thấp dần ngay trước khi MACD cắt
+  let prevShrink = 0;
+  const j0 = i - age;
+  if (j0 &gt;= 1 &amp;&amp; Number.isFinite(hist[j0])) {
+    const pd = side(hist[j0]);
+    while (j0 - prevShrink - 1 &gt;= 0 &amp;&amp; Number.isFinite(hist[j0 - prevShrink - 1]) &amp;&amp; side(hist[j0 - prevShrink - 1]) === pd &amp;&amp;
+      Math.abs(hist[j0 - prevShrink]) &lt; Math.abs(hist[j0 - prevShrink - 1])) prevShrink++;
+  }
+  return { pct, dir, grow, run, age, peakAgo, ofPeak, prevShrink };
+}
+/* Lực mua / bán theo cột MACD so với các cột trước (VPS tính giống: canh_bao.macd_force).
+   Cột trên 0 là phía mua, dưới 0 là phía bán. Cột cao (sâu) hơn cột trước: lực đang mạnh lên; thấp (nông) hơn: đang yếu đi;
+   vừa đổi phía: lực phía mới vừa bắt đầu. Trả { state: &#x27;up&#x27; | &#x27;down&#x27; | &#x27;new&#x27; | &#x27;flat&#x27;, tag, text }. */
+function macdForce(w) {
+  if (!w) return null;
+  const S = w.dir &gt; 0 ? &#x27;mua&#x27; : &#x27;bán&#x27;, O = w.dir &gt; 0 ? &#x27;bán&#x27; : &#x27;mua&#x27;;
+  if (w.age === 1) {
+    return { state: &#x27;new&#x27;, tag: &#x27;Lực &#x27; + S + &#x27; vừa bắt đầu&#x27;, text: &#x27;MACD vừa cắt &#x27; + (w.dir &gt; 0 ? &#x27;lên&#x27; : &#x27;xuống&#x27;) + &#x27; đường tín hiệu&#x27; +
+      (w.prevShrink &gt;= 2 ? &#x27;, trước đó lực &#x27; + O + &#x27; yếu dần &#x27; + w.prevShrink + &#x27; nến liền&#x27; : &#x27;&#x27;) };
+  }
+  if (w.grow &gt; 0) {
+    return { state: &#x27;up&#x27;, tag: &#x27;Lực &#x27; + S + &#x27; đang mạnh lên&#x27;, text: (w.run &gt; 1 ? &#x27;cột &#x27; + (w.dir &gt; 0 ? &#x27;cao&#x27; : &#x27;sâu&#x27;) + &#x27; dần &#x27; + w.run + &#x27; nến liền&#x27; : &#x27;cột &#x27; + (w.dir &gt; 0 ? &#x27;cao&#x27; : &#x27;sâu&#x27;) + &#x27; hơn cột trước&#x27;) +
+      (w.peakAgo === 0 ? &#x27;, mạnh nhất từ đầu đợt &#x27; + S + &#x27; (&#x27; + w.age + &#x27; nến)&#x27; : &#x27;, bằng &#x27; + w.ofPeak + &#x27;% cột mạnh nhất của đợt (&#x27; + w.peakAgo + &#x27; nến trước)&#x27;) };
+  }
+  if (w.grow &lt; 0) {
+    return { state: &#x27;down&#x27;, tag: &#x27;Lực &#x27; + S + &#x27; đang yếu đi&#x27;, text: (w.run &gt; 1 ? &#x27;cột &#x27; + (w.dir &gt; 0 ? &#x27;thấp&#x27; : &#x27;nông&#x27;) + &#x27; dần &#x27; + w.run + &#x27; nến liền&#x27; : &#x27;cột &#x27; + (w.dir &gt; 0 ? &#x27;thấp&#x27; : &#x27;nông&#x27;) + &#x27; hơn cột trước&#x27;) +
+      &#x27;, còn &#x27; + w.ofPeak + &#x27;% so với cột mạnh nhất của đợt (&#x27; + w.peakAgo + &#x27; nến trước)&#x27; + (w.run &gt;= 3 ? &#x27;: coi chừng MACD cắt ngược&#x27; : &#x27;&#x27;) };
+  }
+  return { state: &#x27;flat&#x27;, tag: &#x27;Lực &#x27; + S + &#x27; giữ nguyên&#x27;, text: &#x27;cột bằng cột trước&#x27; };
 }
 function powWord(p) { return p &gt;= 70 ? &#x27;mạnh&#x27; : p &gt;= 40 ? &#x27;vừa&#x27; : &#x27;yếu&#x27;; }
 /* Trạng thái Stoch RSI K theo luật của bạn, tính lần lượt từ nến đầu tới nến n − 1 (VPS tính giống: canh_bao.sr_state):
@@ -4258,8 +4300,8 @@ function srText(c, run) {
 }
 function powText(w) {
   if (!w) return &#x27;&#x27;;
-  return (w.dir &gt; 0 ? &#x27;tăng &#x27; : &#x27;giảm &#x27;) + w.pct + &#x27;% (&#x27; + powWord(w.pct) + &#x27;)&#x27; +
-    (w.grow ? &#x27;, &#x27; + growText(w) : w.age === 1 ? &#x27;, vừa cắt&#x27; : &#x27;&#x27;);
+  const f = macdForce(w);
+  return (w.dir &gt; 0 ? &#x27;tăng &#x27; : &#x27;giảm &#x27;) + w.pct + &#x27;% (&#x27; + powWord(w.pct) + &#x27;)&#x27; + (f ? &#x27; · &#x27; + f.tag.toLowerCase() + &#x27;: &#x27; + f.text : &#x27;&#x27;);
 }
 function growText(w) {
   const hi = w.grow &gt; 0;
@@ -8824,7 +8866,7 @@ function xkVerdict(bars, gann) {
   const hArr = NAN_ARR(N);
   for (let j = 0; j &lt;= i; j++) if (Number.isFinite(mac[j]) &amp;&amp; Number.isFinite(sg[j])) hArr[j] = mac[j] - sg[j];
   const pw = macdPower(hArr, i);
-  const power = pw ? Object.assign({ hist: Array.from(hArr.slice(Math.max(0, i - 39), i + 1)) }, pw) : null;
+  const power = pw ? Object.assign({ hist: Array.from(hArr.slice(Math.max(0, i - 39), i + 1)), force: macdForce(pw) }, pw) : null;
   add(&#x27;MACD · xu hướng chính&#x27;, m, &#x27;MACD &#x27; + (m &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; đường tín hiệu (hist &#x27; + hist.toFixed(2) + &#x27;)&#x27; +
     (pw ? &#x27; · cột MACD &#x27; + powText(pw) : &#x27;&#x27;), &#x27;macd&#x27;);
   add(&#x27;TRIX · xác nhận&#x27;, t, &#x27;TRIX &#x27; + (t &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; đường tín hiệu: &#x27; + (t === m ? &#x27;cùng chiều MACD&#x27; : &#x27;ngược chiều MACD, tín hiệu yếu hơn&#x27;) + &#x27; · không đổi Kết quả&#x27;, &#x27;trix&#x27;);
@@ -13569,6 +13611,13 @@ function powerBox(w, el) {
   num.append(el("i", up ? "up" : "down", up ? "Tăng" : "Giảm"), document.createTextNode(w.pct + "%"));
   head.appendChild(num);
   box.appendChild(head);
+  // Lực mua / bán so với các cột trước: mạnh lên, yếu đi hay vừa bắt đầu
+  const f = w.force;
+  if (f) {
+    const fr = el("div", "vd-force " + f.state + (up ? " buy" : " sell"));
+    fr.append(el("b", "", f.tag), el("span", "", f.text.charAt(0).toUpperCase() + f.text.slice(1) + "."));
+    box.appendChild(fr);
+  }
   const bar = el("div", "vd-meter");
   bar.setAttribute("role", "meter");
   bar.setAttribute("aria-valuemin", "0");
@@ -13611,7 +13660,7 @@ function powerBox(w, el) {
   }
   const how = w.grow ? (w.run > 1 ? "cột " + (w.grow > 0 ? "cao" : "thấp") + " dần " + w.run + " nến liền" : "cột " + (w.grow > 0 ? "cao" : "thấp") + " hơn cột trước") +
     (w.grow > 0 ? ", xu hướng đang mạnh lên" : ", xu hướng đang yếu đi") : w.age === 1 ? "MACD vừa cắt đường tín hiệu" : "cột bằng cột trước";
-  box.appendChild(el("small", "", "Cột MACD vừa đóng cao hơn " + w.pct + "% số cột trong 200 nến gần nhất · " + how + " · MACD ở " + (up ? "trên" : "dưới") + " đường tín hiệu " + w.age + " nến."));
+  box.appendChild(el("small", "", "Cột MACD vừa đóng cao hơn " + w.pct + "% số cột trong 200 nến gần nhất · " + (f ? "" : how + " · ") + "MACD ở " + (up ? "trên" : "dưới") + " đường tín hiệu " + w.age + " nến."));
   return box;
 }
 // Trạng thái Stoch RSI (giống srState trong biểu đồ): 2 mua mạnh, 1 đang mua, −1 đang bán, −2 bán mạnh, −3 chưa qua 50, 0 chưa rõ
@@ -13689,7 +13738,7 @@ function verdictCard(v) {
   top.append(el("span", "", "Kết quả " + v.tf), el("small", "", "nến đóng " + v.at));
   card.appendChild(top);
   card.appendChild(el("div", "vd-act", vdWord(v)));
-  card.appendChild(el("div", "vd-sub", "Xu hướng (MACD): " + (v.trend > 0 ? "tăng" : v.trend < 0 ? "giảm" : "chưa rõ") + (v.power ? " " + v.power.pct + "%" : "") + ("trix" in v ? (v.trix === v.trend ? " · TRIX cùng chiều" : " · TRIX ngược chiều") : "") +
+  card.appendChild(el("div", "vd-sub", "Xu hướng (MACD): " + (v.trend > 0 ? "tăng" : v.trend < 0 ? "giảm" : "chưa rõ") + (v.power ? " " + v.power.pct + "%" + (v.power.force ? " · " + v.power.force.tag.toLowerCase() : "") : "") + ("trix" in v ? (v.trix === v.trend ? " · TRIX cùng chiều" : " · TRIX ngược chiều") : "") +
     (v.stoch && v.stoch.c ? " · Stoch RSI " + SR_WORD[v.stoch.c] : "") +
     (kind === "wait" && v.lean ? " · chỉ báo đã đủ (" + (v.lean === "BUY" ? "MUA" : "BÁN") + (v.strong ? " MẠNH" : "") + ")" + ", đứng ngoài vì sắp có tin mạnh" : "")));
   // Đồng thuận nhiều khung: Kết quả của 2 khung lớn hơn, ✓ cùng hướng, ✗ ngược hướng

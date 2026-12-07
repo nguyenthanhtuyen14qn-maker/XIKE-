@@ -1793,6 +1793,13 @@ function powerBox(w, el) {
   num.append(el("i", up ? "up" : "down", up ? "Tăng" : "Giảm"), document.createTextNode(w.pct + "%"));
   head.appendChild(num);
   box.appendChild(head);
+  // Lực mua / bán so với các cột trước: mạnh lên, yếu đi hay vừa bắt đầu
+  const f = w.force;
+  if (f) {
+    const fr = el("div", "vd-force " + f.state + (up ? " buy" : " sell"));
+    fr.append(el("b", "", f.tag), el("span", "", f.text.charAt(0).toUpperCase() + f.text.slice(1) + "."));
+    box.appendChild(fr);
+  }
   const bar = el("div", "vd-meter");
   bar.setAttribute("role", "meter");
   bar.setAttribute("aria-valuemin", "0");
@@ -1835,7 +1842,7 @@ function powerBox(w, el) {
   }
   const how = w.grow ? (w.run > 1 ? "cột " + (w.grow > 0 ? "cao" : "thấp") + " dần " + w.run + " nến liền" : "cột " + (w.grow > 0 ? "cao" : "thấp") + " hơn cột trước") +
     (w.grow > 0 ? ", xu hướng đang mạnh lên" : ", xu hướng đang yếu đi") : w.age === 1 ? "MACD vừa cắt đường tín hiệu" : "cột bằng cột trước";
-  box.appendChild(el("small", "", "Cột MACD vừa đóng cao hơn " + w.pct + "% số cột trong 200 nến gần nhất · " + how + " · MACD ở " + (up ? "trên" : "dưới") + " đường tín hiệu " + w.age + " nến."));
+  box.appendChild(el("small", "", "Cột MACD vừa đóng cao hơn " + w.pct + "% số cột trong 200 nến gần nhất · " + (f ? "" : how + " · ") + "MACD ở " + (up ? "trên" : "dưới") + " đường tín hiệu " + w.age + " nến."));
   return box;
 }
 // Trạng thái Stoch RSI (giống srState trong biểu đồ): 2 mua mạnh, 1 đang mua, −1 đang bán, −2 bán mạnh, −3 chưa qua 50, 0 chưa rõ
@@ -1913,7 +1920,7 @@ function verdictCard(v) {
   top.append(el("span", "", "Kết quả " + v.tf), el("small", "", "nến đóng " + v.at));
   card.appendChild(top);
   card.appendChild(el("div", "vd-act", vdWord(v)));
-  card.appendChild(el("div", "vd-sub", "Xu hướng (MACD): " + (v.trend > 0 ? "tăng" : v.trend < 0 ? "giảm" : "chưa rõ") + (v.power ? " " + v.power.pct + "%" : "") + ("trix" in v ? (v.trix === v.trend ? " · TRIX cùng chiều" : " · TRIX ngược chiều") : "") +
+  card.appendChild(el("div", "vd-sub", "Xu hướng (MACD): " + (v.trend > 0 ? "tăng" : v.trend < 0 ? "giảm" : "chưa rõ") + (v.power ? " " + v.power.pct + "%" + (v.power.force ? " · " + v.power.force.tag.toLowerCase() : "") : "") + ("trix" in v ? (v.trix === v.trend ? " · TRIX cùng chiều" : " · TRIX ngược chiều") : "") +
     (v.stoch && v.stoch.c ? " · Stoch RSI " + SR_WORD[v.stoch.c] : "") +
     (kind === "wait" && v.lean ? " · chỉ báo đã đủ (" + (v.lean === "BUY" ? "MUA" : "BÁN") + (v.strong ? " MẠNH" : "") + ")" + ", đứng ngoài vì sắp có tin mạnh" : "")));
   // Đồng thuận nhiều khung: Kết quả của 2 khung lớn hơn, ✓ cùng hướng, ✗ ngược hướng
