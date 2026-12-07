@@ -348,7 +348,19 @@ class LauncherActivity : Activity() {
         // Ở màn hình chính thì nút Back không làm gì (launcher không được thoát)
     }
 
+    private var edgeTouch = false
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        // Chạm/vuốt sát mép trái phải (cử chỉ Back của máy) ở màn hình chính: bỏ qua,
+        // để không vô tình bấm dòng hội thoại (mở kho + bàn phím) hay ô bên cạnh
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            val edge = dp(22f)
+            edgeTouch = !drawerOpen && (ev.rawX < edge || ev.rawX > window.decorView.width - edge)
+        }
+        if (edgeTouch) {
+            if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) edgeTouch = false
+            return true
+        }
         gestures.onTouchEvent(ev)
         return super.dispatchTouchEvent(ev)
     }
