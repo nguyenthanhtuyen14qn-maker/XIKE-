@@ -27,6 +27,8 @@ import canh_bao as cb
 
 GEMINI_BASE = os.environ.get("XIKE_GEMINI_BASE", "https://generativelanguage.googleapis.com")
 KEEP_ITEMS = 60                      # giữ 60 lần phân tích gần nhất (cả ảnh)
+GEMINI_TIMEOUT = 180                 # chờ Gemini trả lời tối đa 3 phút mỗi lần gọi
+RETRY_AFTER = 120                    # Gemini không trả lời / mất mạng: 2 phút sau tự phân tích lại nến đó một lần
 RULES_MAX_CHARS = 24000
 
 # Giống LIVE_PROMPT trong app (ai_1.html) để kết quả cùng dạng, app vẽ được entry/SL/TP lên ảnh
@@ -168,6 +170,7 @@ class VpsAI:
         self._err_sent = {}           # lỗi -> lần báo gần nhất (không báo lặp)
         self._bar = {}                # (mã, khung) -> nến đã xét
         self._manual = None
+        self._retry = None            # phân tích lỗi vì Gemini không trả lời: {sym, tf, bar, reasons, at} để thử lại một lần
         self._load()
 
     # ----- lưu trữ -----
@@ -304,6 +307,12 @@ class VpsAI:
         if manual:
             self._run(sym, tf, bars, [manual], manual=True)
             return
+        rt = self._retry
+        if rt and time.time() >= rt["at"]:
+            self._retry = None
+            if rt["sym"] == sym and rt["tf"] == tf and bars[idx][0] == rt["bar"]:     # nến mới đã đóng thì thôi, chờ tín hiệu mới
+                self._run(sym, tf, bars, rt["reasons"], again=True)
+                return
         key = (sym, tf)
         first = key not in self._bar
         if self._bar.get(key) == bars[idx][0]:
@@ -321,7 +330,7 @@ class VpsAI:
         self._run(sym, tf, bars, reasons)                # mỗi nến đóng xét một lần (self._bar), không cần giãn cách
 
     # ----- một lần phân tích -----
-    def _run(self, sym, tf, bars, reasons, manual=False):
+    def _run(self, sym, tf, bars, reasons, manual=False, again=False):
         import chup_bieu_do
         if not self.key:
             self._error_once("Chưa có khoá Gemini trên VPS: nhập trong app, Cài đặt → Cảnh báo → AI trên VPS")
@@ -354,7 +363,14 @@ class VpsAI:
             text, model = self._gemini(prompt, img_b64)
         except Exception as e:
             self.busy = ""
-            self._error_once("Không phân tích được: " + str(e)[:300])
+            msg = str(e)
+            # Gemini không trả lời kịp / mất mạng (không phải khoá sai, hết lượt): 2 phút sau tự thử lại nến này một lần
+            slow = msg.startswith("Không gọi được Gemini")
+            if slow and not manual and not again:
+                self._retry = {"sym": sym, "tf": tf, "bar": bars[len(bars) - 2][0], "reasons": reasons, "at": time.time() + RETRY_AFTER}
+            self._error_once("Không phân tích được: " + msg[:300]
+                             + (" · VPS tự thử lại sau 2 phút" if slow and not manual and not again else
+                                " · đã thử lại vẫn lỗi, chờ tín hiệu sau" if slow and again else ""))
             return
         self.busy = ""
         self.last_error = ""
@@ -401,11 +417,15 @@ class VpsAI:
             "generationConfig": {"temperature": 0.3},
         }).encode("utf-8")
         last = ""
-        for model in models:
+        # Model chính tối đa 2 lần (lần 2 chỉ khi hết giờ / mất mạng), rồi model dự phòng 1 lần
+        for model in models[:1] * 2 + models[1:]:
+            if last.startswith("Gemini " + model + " "):    # model này đã trả lỗi HTTP / trả rỗng: không gọi lại
+                continue
             req = urllib.request.Request(GEMINI_BASE.rstrip("/") + "/v1beta/models/" + model + ":generateContent", data=body,
                                          headers={"Content-Type": "application/json", "x-goog-api-key": self.key}, method="POST")
             try:
-                with urllib.request.urlopen(req, timeout=120) as r:
+                self.busy = "AI đang phân tích (" + model + ")"
+                with urllib.request.urlopen(req, timeout=GEMINI_TIMEOUT) as r:
                     data = json.loads(r.read().decode("utf-8"))
             except urllib.error.HTTPError as e:
                 detail = e.read().decode("utf-8", "replace")[:300]
@@ -414,7 +434,8 @@ class VpsAI:
                 last = "Gemini " + model + " lỗi HTTP " + str(e.code) + ": " + detail
                 continue                                  # hết lượt / quá tải / model sai: thử model dự phòng
             except Exception as e:
-                last = "Không gọi được Gemini: " + str(e)[:200]
+                last = "Không gọi được Gemini " + model + " (chờ quá " + str(GEMINI_TIMEOUT // 60) + " phút hoặc mất mạng): " + str(e)[:160]
+                time.sleep(5)
                 continue
             parts = ((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
             text = "".join(p.get("text", "") for p in parts).strip()

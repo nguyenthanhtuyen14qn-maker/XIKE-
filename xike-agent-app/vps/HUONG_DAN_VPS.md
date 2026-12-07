@@ -194,6 +194,7 @@ Khoá Gemini lưu trong `C:\xike\vps\ai_khoa.json`, không bao giờ gửi ngư�
 
 Chrome trên VPS dùng để chụp biểu đồ. VPS chưa có Chrome thì `cai_dat.ps1` tự tải Chromium (khoảng 150 MB).
 Lỗi `Page.goto: Timeout 45000ms exceeded` (Chrome mở trang biểu đồ quá lâu, hay gặp khi VPS đang bận): từ bản này VPS không chờ tải trọn trang mà chỉ chờ khung biểu đồ sẵn sàng, mở không được thì tự đóng Chrome và thử lại thêm một lần. Vẫn lỗi thường xuyên thì khởi động lại VPS hoặc tắt bớt chương trình đang chạy trên VPS.
+Lỗi `Không gọi được Gemini ... timed out` (Gemini quá tải hoặc mạng VPS chậm): VPS chờ mỗi lần gọi tối đa 3 phút, hết giờ thì gọi lại model chính thêm một lần rồi mới sang model dự phòng; vẫn không được thì 2 phút sau tự phân tích lại đúng nến đó một lần (nếu chưa có nến mới đóng), không bỏ mất tín hiệu.
 
 ## 🩺 Báo sự cố VPS / MT5
 Hai lớp theo dõi, đều báo qua kênh cảnh báo ntfy:
