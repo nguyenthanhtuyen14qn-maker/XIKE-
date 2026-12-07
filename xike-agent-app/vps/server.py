@@ -899,7 +899,7 @@ AI = None                        # ai_vps.VpsAI: AI tự phân tích trên VPS (
 
 @app.route("/ai", methods=["GET", "POST"])
 def ai_cfg():
-    """Cấu hình và trạng thái AI trên VPS. POST: on, tf, macd, trix (phân tích khi cắt đường tín hiệu), srsi (khi Stoch RSI đổi trạng thái), day_max,
+    """Cấu hình và trạng thái AI trên VPS. POST: on, tf, macd, trix (phân tích khi cắt đường tín hiệu), srsi (khi Stoch RSI đổi trạng thái), force (khi lực MACD đổi trạng thái), day_max,
     model, fallback, key (khoá Gemini, chỉ ghi), rules ([{title, text}] từ app), run (phân tích ngay)."""
     if AI is None:
         return err("AI trên VPS chỉ có ở chế độ MT5", 501)
@@ -1020,7 +1020,7 @@ def restore():
     if AI is not None and (isinstance(d.get("ai"), dict) or d.get("ai_key")):
         src = d.get("ai") if isinstance(d.get("ai"), dict) else {}
         cfg = src.get("cfg") if isinstance(src.get("cfg"), dict) else {}
-        a = {k: cfg[k] for k in ("on", "tf", "macd", "trix", "srsi", "day_max", "model", "fallback") if k in cfg}
+        a = {k: cfg[k] for k in ("on", "tf", "macd", "trix", "srsi", "force", "day_max", "model", "fallback") if k in cfg}
         if isinstance(src.get("rules"), list) and src["rules"]:
             a["rules"] = src["rules"]
         if d.get("ai_key"):

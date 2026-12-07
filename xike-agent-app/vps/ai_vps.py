@@ -54,6 +54,7 @@ def default_config():
         "tf": "M15",
         "macd": True, "trix": True,  # phân tích khi MACD / TRIX cắt đường tín hiệu (bản cũ: chạm EMA, tín hiệu EMA, Stoch RSI)
         "srsi": False,               # và khi Stoch RSI đổi trạng thái (vượt 80, rời 80, xuống 20, lên qua 50)
+        "force": False,              # và khi lực mua / bán theo cột MACD đổi trạng thái (yếu dần 3 nến, mạnh lên trở lại)
         "day_max": 20,               # tối đa 20 lần phân tích mỗi ngày (giờ VN)
         "model": "gemini-3.8-flash", "fallback": "gemini-3.6-flash",
     }
@@ -61,8 +62,10 @@ def default_config():
 
 def crosses(bars, idx, want):
     """Lý do phân tích trên nến idx (đã đóng): MACD / TRIX vừa cắt đường tín hiệu. bars: (t, o, h, l, c).
-    want: tập {"macd", "trix", "srsi"}. Phía của MACD / TRIX tính giống Kết quả XIKE (canh_bao.verdict_dirs).
+    want: tập {"macd", "trix", "srsi", "force"}. Phía của MACD / TRIX tính giống Kết quả XIKE (canh_bao.verdict_dirs).
     srsi: trạng thái Stoch RSI (cb.sr_state) vừa đổi sang mua mạnh / đang bán / bán mạnh / đang mua ở nến idx.
+    force: lực mua / bán theo cột MACD (cb.macd_force) vừa yếu dần đủ 3 nến liền (coi chừng MACD cắt ngược),
+    hoặc vừa mạnh lên trở lại sau ít nhất 2 nến yếu dần.
     Trả [] nếu không có điểm cắt cần xét, không thì [lý do chính, MACD hist + % cột MACD + Stoch RSI]."""
     c = [b[4] for b in bars]
     mac = cb.macd_line(c, 12, 26)
@@ -81,7 +84,13 @@ def crosses(bars, idx, want):
     sc = cs != st[idx - 1] and cs not in (0, -3)          # vừa đổi sang mua mạnh / đang bán / bán mạnh / đang mua
     mt = (mc and "macd" in want) or (tc and "trix" in want)
     ss = sc and "srsi" in want
-    if not (mt or ss):
+    hs = [a - b if cb._fin(a) and cb._fin(b) else cb.NAN for a, b in zip(mac, sg)]
+    pw = cb.macd_power(hs, idx)
+    pw0 = cb.macd_power(hs, idx - 1)
+    weak3 = bool(pw and pw["age"] > 1 and pw["grow"] < 0 and pw["run"] == 3)                  # vừa yếu dần đủ 3 nến
+    back = bool(pw and pw0 and pw["age"] > 1 and pw["grow"] > 0 and pw0["grow"] < 0 and pw0["run"] >= 2)   # mạnh lên trở lại
+    ff = (weak3 or back) and "force" in want
+    if not (mt or ss or ff):
         return []
     ud = {1: "lên", -1: "xuống"}
     pos = {1: "trên", -1: "dưới"}
@@ -98,9 +107,14 @@ def crosses(bars, idx, want):
         parts.append("Stoch RSI " + cb.sr_text(cs, 1) + " (K " + str(round(kk)) + "), MACD đang " + pos[m] + ": "
                      + (("cùng chiều " + side[m] + (" (" + ("MUA" if m > 0 else "BÁN") + " MẠNH)" if abs(cs) == 2 else "")) if sd == m
                         else "ngược chiều (Kết quả XIKE đứng ngoài)"))
+    if ff:
+        f = cb.macd_force(pw)
+        if back:
+            parts.append(f["tag"].replace("đang mạnh lên", "mạnh lên trở lại") + " sau " + str(pw0["run"]) + " nến yếu dần: " + f["text"])
+        else:
+            parts.append(f["tag"] + ": " + f["text"])
     main = "; ".join(parts)
     extra = "MACD hist " + format(mac[idx] - sg[idx], "+.2f")
-    pw = cb.macd_power([a - b if cb._fin(a) and cb._fin(b) else cb.NAN for a, b in zip(mac, sg)], idx)
     if pw:
         extra += " · cột MACD " + cb.pow_text(pw)
     if cb._fin(kk):
@@ -201,7 +215,7 @@ class VpsAI:
     def update(self, body):
         with self.cfg_lock:
             c = self.cfg
-            for k in ("on", "macd", "trix", "srsi"):
+            for k in ("on", "macd", "trix", "srsi", "force"):
                 if k in body:
                     c[k] = bool(body[k])
             if body.get("tf") in cb.TF_SEC and body["tf"] != "D1":
@@ -297,7 +311,7 @@ class VpsAI:
         self._bar[key] = bars[idx][0]
         if first:                                        # vừa chạy: không phân tích nến cũ
             return
-        want = {k for k in ("macd", "trix", "srsi") if c.get(k)}
+        want = {k for k in ("macd", "trix", "srsi", "force") if c.get(k)}
         reasons = crosses([b[:5] for b in bars], idx, want)
         if not reasons:
             return

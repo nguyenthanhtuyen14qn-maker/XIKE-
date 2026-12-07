@@ -172,7 +172,8 @@ Luật lưu ở `bao_ve.json`. VPS chỉ chặn được lệnh gửi qua VPS (t
 VPS tự làm, kể cả khi tắt app. Mỗi khi một nến của khung đã chọn (mặc định M15) đóng mà:
 - **MACD** (12, 26, 9) vừa cắt lên / xuống đường tín hiệu, hoặc
 - **TRIX** (25, 15) vừa cắt lên / xuống đường tín hiệu, hoặc
-- **Stoch RSI** đổi trạng thái: vượt lên 80, từ trên 80 xuống dưới 80, xuống dưới 20, từ dưới 20 lên qua 50 (tuỳ chọn, mặc định tắt: tích ô "Stoch RSI đổi trạng thái" trong app),
+- **Stoch RSI** đổi trạng thái: vượt lên 80, từ trên 80 xuống dưới 80, xuống dưới 20, từ dưới 20 lên qua 50 (tuỳ chọn, mặc định tắt: tích ô "Stoch RSI đổi trạng thái" trong app), hoặc
+- **Lực mua / bán theo cột MACD** đổi trạng thái: cột thấp (nông) dần đủ 3 nến liền, tức lực đang yếu đi, coi chừng MACD cắt ngược; hoặc cột mạnh lên trở lại sau ít nhất 2 nến yếu dần (tuỳ chọn, mặc định tắt: tích ô "Lực MACD đổi trạng thái"),
 
 thì VPS làm các bước dưới. Chạm EMA 34/80 và tín hiệu EMA không làm AI phân tích. Lý do gửi AI ghi rõ chỉ báo còn lại đang ở phía nào (cùng chiều hay chưa), % sức mạnh xu hướng theo cột MACD và trạng thái Stoch RSI, giống Kết quả XIKE.
 
