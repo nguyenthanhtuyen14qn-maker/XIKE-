@@ -227,8 +227,9 @@ Nhật ký canh gác: `C:\xike\canh_gac.log`. Chạy thử (chỉ kiểm tra, kh
 - Ghép với MACD:
   - Stoch RSI cùng chiều MACD: Kết quả theo MACD. Ở vùng 80 (MACD tăng) hoặc vùng 20 (MACD giảm) là **MUA MẠNH / BÁN MẠNH**.
   - Ngược chiều MACD (ví dụ MACD tăng mà Stoch RSI đang bán, bán mạnh hoặc chưa qua 50): **ĐỨNG NGOÀI**.
+  - **Đảo chiều sớm**: ngược chiều MACD nhưng lực MACD phía đó đang yếu đi (cột MACD vừa đóng nông / thấp hơn cột trước): lực bán MACD yếu đi + Stoch RSI đang mua / mua mạnh là **MUA**; lực mua MACD yếu đi + Stoch RSI đang bán / bán mạnh là **BÁN** ("chưa qua 50" không tính). Vào ngược MACD nên lot nhỏ, SL chặt; thẻ Kết quả và thông báo ghi "Đảo chiều sớm".
 - Thẻ Kết quả có ô **Stoch RSI · mua / bán** giống ô MACD: thang 0–100 (vạch 20 / 50 / 80), đường K 40 nến gần nhất, trạng thái và từ mấy nến trước.
-- Phần 🧪 Kiểm tra trên dữ liệu cũ có dòng "Bản trước" (chỉ xét vùng 80 / 20) và "Cách cũ hơn" (K từ 80 thì chặn Mua) để so lời / lỗ trên giá thật.
+- Phần 🧪 Kiểm tra trên dữ liệu cũ có dòng "Bản trước: không đảo chiều sớm" để so quy tắc đảo chiều sớm với cách cũ, dòng "Bản trước" (chỉ xét vùng 80 / 20) và "Cách cũ hơn" (K từ 80 thì chặn Mua) để so lời / lỗ trên giá thật.
 
 **% sức mạnh xu hướng theo cột MACD** (cột Hist = MACD − đường tín hiệu):
 - Lấy độ cao cột MACD của nến vừa đóng, so với **200 cột gần nhất** (không kể màu xanh hay đỏ). Cột này cao hơn bao nhiêu % số cột đó thì xu hướng mạnh bấy nhiêu %. Ví dụ "Tăng 85%": cột xanh hiện tại cao hơn 85% số cột trong 200 nến.

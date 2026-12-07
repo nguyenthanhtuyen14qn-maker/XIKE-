@@ -659,6 +659,8 @@ def verdict_dirs(bars, detail_from=None):
     Xu hướng chính theo MACD: trên đường tín hiệu là Mua, dưới là Bán. TRIX chỉ để xác nhận (ghi trong thông báo).
     Stoch RSI theo trạng thái sr_state (vượt 80 mua mạnh, rời 80 đang bán, xuống 20 bán mạnh, lên qua 50 đang mua):
     ngược chiều MACD thì đứng ngoài; ở vùng 80 / 20 cùng chiều MACD là MUA MẠNH / BÁN MẠNH (vẫn là 1 / -1, info["strong"]).
+    Đảo chiều sớm (giống xkFlip trong app): lực MACD phía đó đang yếu đi (cột vừa đóng nông / thấp hơn cột trước, cùng phía)
+    mà Stoch RSI đang mua / mua mạnh (MACD bán) thì MUA, đang bán / bán mạnh (MACD mua) thì BÁN; info["flip"].
     bars: [(t, o, h, l, c), ...] cũ → mới. detail_from: chỉ số nến bắt đầu ghi chi tiết (để viết thông báo)."""
     n = len(bars)
     c = [b[4] for b in bars]
@@ -676,10 +678,13 @@ def verdict_dirs(bars, detail_from=None):
         trend = m
         sc = st[i]
         sd = 1 if sc > 0 else -1 if sc < 0 else 0
-        dirs[i] = 0 if trend and sd == -trend else trend
+        h0 = mac[i - 1] - sg[i - 1]
+        weak = _fin(hist) and _fin(h0) and (1 if h0 > 0 else -1) == m and abs(hist) < abs(h0)
+        flip = (1 if trend < 0 and sc in (1, 2) else -1 if trend > 0 and sc in (-1, -2) else 0) if weak else 0
+        dirs[i] = flip or (0 if trend and sd == -trend else trend)
         if detail_from is not None and i >= detail_from:
             info[i] = {"hist": hist, "macd": m, "trix": tx, "trend": trend, "k": k[i], "sst": sc, "srun": sr_run(st, i),
-                       "strong": bool(trend and sc == 2 * trend), "pow": macd_power(hs, i)}
+                       "strong": bool(trend and sc == 2 * trend), "pow": macd_power(hs, i), "flip": bool(flip)}
     return dirs, info
 
 
@@ -1567,22 +1572,27 @@ class Alerts:
             htf = self.htf_text(self.htf_dirs(sym, tf), side)
         except Exception:
             htf = ""
+        flip = bool(d.get("flip"))
         lines = ["Nến " + tf + " đóng " + _fmt(bars[idx][4]) + ".",
-                 "MACD " + ("trên" if buy else "dưới") + " đường tín hiệu: xu hướng " + ("tăng" if buy else "giảm")
-                 + (" " + str(pw["pct"]) + "%" if pw else "") + (" (" + ", ".join(why) + ")" if why else "") + ".",
+                 ("MACD còn " + ("dưới" if buy else "trên") + " đường tín hiệu nhưng lực " + ("bán" if buy else "mua")
+                  + " đang yếu đi" + (" (" + ", ".join(why) + ")" if why else "") + ", Stoch RSI đã sang phía "
+                  + ("mua" if buy else "bán") + ": ĐẢO CHIỀU SỚM, vào ngược MACD nên lot nhỏ, SL chặt; MACD cắt "
+                  + ("lên" if buy else "xuống") + " là xác nhận.") if flip else
+                 ("MACD " + ("trên" if buy else "dưới") + " đường tín hiệu: xu hướng " + ("tăng" if buy else "giảm")
+                  + (" " + str(pw["pct"]) + "%" if pw else "") + (" (" + ", ".join(why) + ")" if why else "") + "."),
                  "TRIX " + ("cùng chiều: tín hiệu mạnh hơn." if d.get("trix") == side else
                             "còn " + ("dưới" if buy else "trên") + " đường tín hiệu, chưa cùng chiều: tín hiệu yếu hơn, nên đánh lot nhỏ.")]
         if _fin(d.get("k", math.nan)):
             sc = d.get("sst", 0)
             lines.append("Stoch RSI K " + str(round(d["k"])) + ": " + sr_text(sc, d.get("srun", 1))
-                         + (", cùng chiều MACD." if sc and sc != -3 and (sc > 0) == buy else
+                         + (", tín hiệu đảo chiều sớm." if flip else ", cùng chiều MACD." if sc and sc != -3 and (sc > 0) == buy else
                             "." + (" Vượt lên 80 là MUA MẠNH." if buy else " Xuống dưới 20 là BÁN MẠNH.")))
         if htf:
             lines.append("Khung lớn: " + htf + ".")
         f = macd_force(pw)
         if f:
             lines.append(f["tag"] + ": " + f["text"] + ".")
-        if pw and pw["pct"] < 40:
+        if pw and pw["pct"] < 40 and not flip:
             lines.append("Cột MACD còn thấp (" + str(pw["pct"]) + "%): xu hướng yếu, dễ đi ngang hoặc đảo, nên đánh lot nhỏ.")
         if strong and prev[0] == side:
             lines.append("Kết quả đã là " + ("MUA" if buy else "BÁN") + " từ trước, giờ Stoch RSI cùng chiều: " + word + ".")

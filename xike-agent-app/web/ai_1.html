@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-07T08:21:43Z">
+<meta name="xike-build" content="2026-12-07T08:56:05Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -422,6 +422,7 @@ html.scifi .vd-htf b { border-radius: 3px; font-family: var(--hud-font); }
 .vd-hist rect.down { fill: var(--sell); opacity: .45; }
 .vd-hist rect.now { opacity: 1; }
 /* Lực mua / bán so với các cột MACD trước */
+.vd-flip { display: inline-block; margin: 2px 0 4px; padding: 3px 8px; border: 1px solid var(--amber, #ffb020); border-radius: 4px; color: var(--amber, #ffb020); font-size: 12.5px; font-weight: 700; }
 .vd-force { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--line); border-left-width: 3px; border-radius: 8px; background: rgba(255, 255, 255, .03); }
 .vd-force b { display: block; font-size: 15px; font-weight: 800; color: var(--text); }
 .vd-force span { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; line-height: 1.45; }
@@ -8658,7 +8659,7 @@ function aiTableText() {
   const side = x =&gt; (x.tag ? x.tag.text : x.v &gt; 0 ? &#x27;Mua&#x27; : x.v &lt; 0 ? &#x27;Bán&#x27; : &#x27;trung lập&#x27;);
   const g = v.final === &#x27;BUY&#x27; ? 1 : v.final === &#x27;SELL&#x27; ? -1 : 0;
   const out = [&#x27;BẢNG TÍN HIỆU CÁC CHỈ BÁO (app đã tính theo quy tắc của tôi, trên nến đóng lúc &#x27; + v.at + &#x27;, khung &#x27; + v.tf + &#x27;):&#x27;];
-  out.push(&#x27;- KẾT QUẢ XIKE: &#x27; + word(v.final, v.strong) + (g ? &#x27;&#x27; : &#x27; (MACD đang nghiêng &#x27; + (v.trend &gt; 0 ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + &#x27;)&#x27;));
+  out.push(&#x27;- KẾT QUẢ XIKE: &#x27; + word(v.final, v.strong) + (g ? (v.flip ? &#x27; (đảo chiều sớm: lực &#x27; + (v.trend &lt; 0 ? &#x27;bán&#x27; : &#x27;mua&#x27;) + &#x27; MACD yếu đi, Stoch RSI đã sang phía &#x27; + (g &gt; 0 ? &#x27;mua&#x27; : &#x27;bán&#x27;) + &#x27;)&#x27; : &#x27;&#x27;) : &#x27; (MACD đang nghiêng &#x27; + (v.trend &gt; 0 ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + &#x27;)&#x27;));
   for (const x of v.votes) {
     out.push(&#x27;- &#x27; + x.name + &#x27;: &#x27; + side(x) + &#x27; · &#x27; + x.why + (x.pct !== null &amp;&amp; x.cnt ? &#x27; · chấm điểm &#x27; + x.pct + &#x27;% đúng / &#x27; + x.cnt + &#x27; tín hiệu&#x27; : &#x27;&#x27;));
   }
@@ -8839,7 +8840,8 @@ function xkDirAt(bars) {
   const hist = mac[i] - sg[i];
   if (!Number.isFinite(hist)) return null;
   const trend = hist &gt; 0 ? 1 : -1, sk = srState(sr.k, i + 1)[i], sd = sk &gt; 0 ? 1 : sk &lt; 0 ? -1 : 0;
-  return { d: sd === -trend ? 0 : trend, strong: sk === 2 * trend };
+  const flip = xkFlip(trend, sk, histWeak([mac[i - 1] - sg[i - 1], hist], 1));
+  return { d: flip || (sd === -trend ? 0 : trend), strong: !flip &amp;&amp; sk === 2 * trend, flip: !!flip };
 }
 function xkHtfAgree(tf) {
   return (HTF2[tf] || []).map(id =&gt; {
@@ -8854,6 +8856,20 @@ function xkNewsHard() {
   if (!e) return &#x27;&#x27;;
   const m = Math.round(Math.abs(e.t - now) / 60);
   return (e.t &gt; now ? &#x27;Tin mạnh sau &#x27; + m + &#x27; phút&#x27; : &#x27;Tin mạnh vừa ra &#x27; + m + &#x27; phút trước&#x27;) + &#x27;: &#x27; + newsName(e) + &#x27; (&#x27; + fmtTs(e.t, &#x27;hm&#x27;) + &#x27;).&#x27;;
+}
+/* Đảo chiều sớm (quy tắc của bạn): lực MACD phía này đang yếu đi (cột vừa đóng nông / thấp hơn cột trước, cùng phía)
+   mà Stoch RSI đã sang phía kia: lực bán MACD yếu đi + Stoch RSI đang mua / mua mạnh → MUA; lực mua MACD yếu đi +
+   Stoch RSI đang bán / bán mạnh → BÁN. &quot;Chưa qua 50&quot; không tính. Trả 1 (MUA), -1 (BÁN) hoặc 0. VPS: canh_bao.verdict_dirs. */
+function xkFlip(trend, sk, weak) {
+  if (!trend || !weak) return 0;
+  if (trend &lt; 0 &amp;&amp; (sk === 1 || sk === 2)) return 1;
+  if (trend &gt; 0 &amp;&amp; (sk === -1 || sk === -2)) return -1;
+  return 0;
+}
+// Cột MACD (hist) ở nến i nông / thấp hơn cột i − 1 và cùng phía: lực phía đó đang yếu đi
+function histWeak(h, i) {
+  const a = h[i], b = h[i - 1];
+  return i &gt;= 1 &amp;&amp; Number.isFinite(a) &amp;&amp; Number.isFinite(b) &amp;&amp; (a &gt; 0 ? 1 : -1) === (b &gt; 0 ? 1 : -1) &amp;&amp; Math.abs(a) &lt; Math.abs(b);
 }
 function xkVerdict(bars, gann) {
   const N = bars.length, i = N - 2;
@@ -8887,9 +8903,10 @@ function xkVerdict(bars, gann) {
   add(&#x27;Stoch RSI · mua / bán&#x27;, sk === -3 ? 0 : sd, &#x27;K &#x27; + kTxt + &#x27;: &#x27; + srText(sk, srun) + (sk &amp;&amp; sk !== -3 ? (sd === m ? &#x27;, cùng chiều MACD&#x27; : &#x27;, ngược chiều MACD&#x27;) : &#x27;&#x27;),
     null, { text: SR_TAG[sk], cls: sk &gt; 0 ? &#x27;up&#x27; : sk === -1 || sk === -2 ? &#x27;down&#x27; : &#x27;&#x27; });
   const up = votes.filter(x =&gt; x.v &gt; 0).length, dn = votes.filter(x =&gt; x.v &lt; 0).length;
-  const blockSr = trend !== 0 &amp;&amp; sd === -trend;                       // Stoch RSI ngược chiều MACD
+  const flip = xkFlip(trend, sk, !!(pw &amp;&amp; pw.age &gt; 1 &amp;&amp; pw.grow &lt; 0));   // đảo chiều sớm: lực MACD yếu đi + Stoch RSI sang phía kia
+  const blockSr = trend !== 0 &amp;&amp; sd === -trend &amp;&amp; !flip;              // Stoch RSI ngược chiều MACD
   const strong = trend !== 0 &amp;&amp; sk === 2 * trend;                     // vùng 80 / 20 cùng chiều MACD: MUA MẠNH / BÁN MẠNH
-  const lean = blockSr ? &#x27;&#x27; : trend &gt; 0 ? &#x27;BUY&#x27; : trend &lt; 0 ? &#x27;SELL&#x27; : &#x27;&#x27;;
+  const lean = blockSr ? &#x27;&#x27; : flip ? (flip &gt; 0 ? &#x27;BUY&#x27; : &#x27;SELL&#x27;) : trend &gt; 0 ? &#x27;BUY&#x27; : trend &lt; 0 ? &#x27;SELL&#x27; : &#x27;&#x27;;
   const stand = [];
   const vnNow = Math.floor(Date.now() / 1000);
   let nh = &#x27;&#x27;;
@@ -8902,9 +8919,15 @@ function xkVerdict(bars, gann) {
   // Lưu ý thêm (không đổi kết quả)
   const notes = [];
   const g = lean === &#x27;BUY&#x27; ? 1 : lean === &#x27;SELL&#x27; ? -1 : 0;
-  if (g &amp;&amp; t !== m) notes.push(&#x27;TRIX còn &#x27; + (t &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; đường tín hiệu, chưa cùng chiều MACD: tín hiệu yếu hơn, nên đánh lot nhỏ.&#x27;);
-  if (g &amp;&amp; pw &amp;&amp; pw.pct &lt; 40) notes.push(&#x27;Cột MACD còn thấp (&#x27; + pw.pct + &#x27;%: thấp hơn phần lớn cột trong &#x27; + MACD_PCT_N + &#x27; nến gần nhất): xu hướng yếu, dễ đi ngang hoặc đảo, nên đánh lot nhỏ.&#x27;);
-  else if (g &amp;&amp; pw &amp;&amp; pw.grow &lt; 0 &amp;&amp; pw.run &gt;= 3) notes.push(&#x27;Cột MACD thấp dần &#x27; + pw.run + &#x27; nến liền: xu hướng đang yếu đi, coi chừng MACD cắt ngược.&#x27;);
+  if (flip) {
+    const f = macdForce(pw);
+    notes.push(&#x27;Đảo chiều sớm: lực &#x27; + (trend &lt; 0 ? &#x27;bán&#x27; : &#x27;mua&#x27;) + &#x27; MACD đang yếu đi&#x27; + (f ? &#x27; (&#x27; + f.text + &#x27;)&#x27; : &#x27;&#x27;) + &#x27; và Stoch RSI &#x27; +
+      SR_TAG[sk].toLowerCase() + &#x27; nên &#x27; + (flip &gt; 0 ? &#x27;MUA&#x27; : &#x27;BÁN&#x27;) + &#x27;, dù MACD còn &#x27; + (trend &lt; 0 ? &#x27;dưới&#x27; : &#x27;trên&#x27;) + &#x27; đường tín hiệu. &#x27; +
+      &#x27;Vào ngược MACD: đánh lot nhỏ, SL chặt; MACD cắt &#x27; + (flip &gt; 0 ? &#x27;lên&#x27; : &#x27;xuống&#x27;) + &#x27; là xác nhận, lực &#x27; + (trend &lt; 0 ? &#x27;bán&#x27; : &#x27;mua&#x27;) + &#x27; mạnh lên lại thì thoát.&#x27;);
+  }
+  if (g &amp;&amp; !flip &amp;&amp; t !== m) notes.push(&#x27;TRIX còn &#x27; + (t &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; đường tín hiệu, chưa cùng chiều MACD: tín hiệu yếu hơn, nên đánh lot nhỏ.&#x27;);
+  if (g &amp;&amp; !flip &amp;&amp; pw &amp;&amp; pw.pct &lt; 40) notes.push(&#x27;Cột MACD còn thấp (&#x27; + pw.pct + &#x27;%: thấp hơn phần lớn cột trong &#x27; + MACD_PCT_N + &#x27; nến gần nhất): xu hướng yếu, dễ đi ngang hoặc đảo, nên đánh lot nhỏ.&#x27;);
+  else if (g &amp;&amp; !flip &amp;&amp; pw &amp;&amp; pw.grow &lt; 0 &amp;&amp; pw.run &gt;= 3) notes.push(&#x27;Cột MACD thấp dần &#x27; + pw.run + &#x27; nến liền: xu hướng đang yếu đi, coi chừng MACD cắt ngược.&#x27;);
   if (g &amp;&amp; A &gt; 0 &amp;&amp; Math.abs(px - e34[N - 1]) &gt; 2 * A) notes.push(&#x27;Giá đang cách EMA 34 hơn 2 ATR (&#x27; + f2(Math.abs(px - e34[N - 1])) + &#x27;): dễ hồi, cân nhắc chờ.&#x27;);
   const agree = votes.filter(x =&gt; g &amp;&amp; x.v === g &amp;&amp; x.pct !== null &amp;&amp; x.cnt &gt;= SC_MIN_SIG);
   if (agree.length) {
@@ -8932,11 +8955,12 @@ function xkVerdict(bars, gann) {
     plan = { bias: lean, entry: r2(px), sl: r2(sl), tp: r2(tp), rr: (Math.abs(tp - px) / Math.abs(px - sl)).toFixed(1), src };
   }
   const stoch = Number.isFinite(k) ? { k, c: sk, run: srun, ks: Array.from(sr.k.slice(Math.max(0, i - 39), i + 1)) } : null;
-  return { tf: S.tf, at: fmtTs(bars[i].t, &#x27;dhm&#x27;), final, lean, strong, trend, trix: t, k, power, stoch, up, dn, n: votes.length, votes, stand, notes, plan };
+  return { tf: S.tf, at: fmtTs(bars[i].t, &#x27;dhm&#x27;), final, lean, strong, trend, flip, trix: t, k, power, stoch, up, dn, n: votes.length, votes, stand, notes, plan };
 }
 /* ===== 🧪 Kiểm tra Kết quả MUA/BÁN trên dữ liệu cũ =====
    Tính lại Kết quả trên từng nến đã đóng trong quá khứ, cùng cách với bảng Chỉ báo XIKE:
-   hướng theo MACD, Stoch RSI (vượt 80, rời 80, xuống 20, lên qua 50) ngược chiều MACD thì đứng ngoài.
+   hướng theo MACD, Stoch RSI (vượt 80, rời 80, xuống 20, lên qua 50) ngược chiều MACD thì đứng ngoài,
+   trừ khi lực MACD phía đó đang yếu đi: khi đó theo Stoch RSI (đảo chiều sớm, xkFlip).
    Kết quả vừa đổi sang MUA/BÁN thì vào lệnh ở giá mở nến kế tiếp, SL 1.5 ATR, TP 1.5 lần quãng SL (như gợi ý theo ATR).
    Mỗi lúc chỉ một lệnh. Một nến chạm cả SL lẫn TP thì tính chạm SL (thận trọng). Có trừ spread.
    Chưa tính tin tức và SL/TP theo Gann Fan (quá khứ không có lịch tin đầy đủ). */
@@ -8998,7 +9022,10 @@ function btDirs(bars, sec, o, hbars, hsec) {
     else if (mode === &#x27;strong&#x27;) lean = trend &amp;&amp; sc === 2 * trend ? trend : 0;
     else if (mode === &#x27;zone&#x27;) lean = trend &amp;&amp; hot === -trend ? 0 : trend;          // bản trước: chỉ vùng 80 / 20
     else if (mode === &#x27;ob&#x27;) lean = trend &amp;&amp; hot === trend ? 0 : trend;            // cách cũ hơn: chặn quá mua / quá bán
-    else lean = trend &amp;&amp; sd === -trend ? 0 : trend;                                // &#x27;&#x27; và &#x27;both&#x27;
+    else {                                                                         // &#x27;&#x27;, &#x27;noflip&#x27; và &#x27;both&#x27;
+      const fl = mode === &#x27;noflip&#x27; ? 0 : xkFlip(trend, sc, histWeak([mac[i - 1] - sg[i - 1], mac[i] - sg[i]], 1));
+      lean = fl || (trend &amp;&amp; sd === -trend ? 0 : trend);
+    }
     dirs[i] = lean;
   }
   return dirs;
@@ -9069,6 +9096,7 @@ async function xkBacktest() {
   const v = x =&gt; Object.assign({}, base, x);
   const main = run(base);
   const vars = [{ name: &#x27;Như Kết quả hiện tại&#x27;, s: main, cur: true }];
+  vars.push({ name: &#x27;Bản trước: không đảo chiều sớm (Stoch RSI ngược MACD là đứng ngoài)&#x27;, s: run(v({ mode: &#x27;noflip&#x27; })) });
   vars.push({ name: &#x27;Chỉ vào khi MUA MẠNH / BÁN MẠNH&#x27;, s: run(v({ mode: &#x27;strong&#x27; })) });
   vars.push({ name: &#x27;Bản trước: Stoch RSI chỉ xét vùng 80 / 20&#x27;, s: run(v({ mode: &#x27;zone&#x27; })) });
   vars.push({ name: &#x27;Cách cũ hơn: Stoch RSI từ 80 chặn Mua, tới 20 chặn Bán&#x27;, s: run(v({ mode: &#x27;ob&#x27; })) });
@@ -12532,7 +12560,7 @@ window.__resolve = function (id, raw) {
 const ANALYZE_PROMPT = [
   "Phân tích ảnh biểu đồ XAUUSD này theo đúng các quy tắc tôi đã dạy. Trả lời theo thứ tự:",
   "1. Khung thời gian và giá hiện tại đọc được trên ảnh.",
-  "2. Xu hướng chính theo MACD (MACD trên đường tín hiệu là tăng, dưới là giảm). TRIX để xác nhận: cùng chiều MACD thì mạnh hơn, ngược chiều thì yếu hơn. Sức mạnh xu hướng theo cột MACD (Hist): cột hiện tại cao hơn bao nhiêu % số cột trong 200 nến gần nhất, từ 70% là mạnh, dưới 40% là yếu; cột cao dần là đang mạnh lên, thấp dần là đang yếu đi. Ghi % này. Stoch RSI K: vượt lên 80 là lực mua mạnh, từ trên 80 xuống dưới 80 là đang bán; xuống dưới 20 là lực bán mạnh, từ dưới 20 lên qua 50 là đang mua (chưa qua 50 thì chưa phải mua). Cùng chiều MACD thì theo MACD (ở vùng 80 / 20 là MUA MẠNH / BÁN MẠNH), ngược chiều MACD thì đứng ngoài. Ghi giá trị đọc được, không đoán.",
+  "2. Xu hướng chính theo MACD (MACD trên đường tín hiệu là tăng, dưới là giảm). TRIX để xác nhận: cùng chiều MACD thì mạnh hơn, ngược chiều thì yếu hơn. Sức mạnh xu hướng theo cột MACD (Hist): cột hiện tại cao hơn bao nhiêu % số cột trong 200 nến gần nhất, từ 70% là mạnh, dưới 40% là yếu; cột cao dần là đang mạnh lên, thấp dần là đang yếu đi. Ghi % này. Stoch RSI K: vượt lên 80 là lực mua mạnh, từ trên 80 xuống dưới 80 là đang bán; xuống dưới 20 là lực bán mạnh, từ dưới 20 lên qua 50 là đang mua (chưa qua 50 thì chưa phải mua). Cùng chiều MACD thì theo MACD (ở vùng 80 / 20 là MUA MẠNH / BÁN MẠNH), ngược chiều MACD thì đứng ngoài, trừ khi lực MACD phía đó đang yếu đi (cột MACD nông / thấp hơn cột trước): lực bán MACD yếu đi mà Stoch RSI đang mua / mua mạnh thì MUA, lực mua MACD yếu đi mà Stoch RSI đang bán / bán mạnh thì BÁN (đảo chiều sớm, ngược MACD nên lot nhỏ, SL chặt). Ghi giá trị đọc được, không đoán.",
   "3. Tín hiệu theo quy tắc: đã có hay chưa, thuộc quy tắc nào, còn thiếu điều kiện gì.",
   "4. Kế hoạch: BUY, SELL hoặc ĐỨNG NGOÀI. Nếu vào lệnh thì ghi vùng entry, SL, TP1, TP2, TP3, mỗi mức ghi khoảng cách bằng giá và pip (10 giá = 100 pip).",
   "5. Điều kiện huỷ kế hoạch.",
@@ -12556,7 +12584,7 @@ const LIVE_PROMPT = [
   "Phân tích XAUUSD từ dữ liệu nến, chỉ báo và BẢNG TÍN HIỆU CÁC CHỈ BÁO dưới đây (số đã tính sẵn từ giá thật), theo đúng các quy tắc tôi đã dạy. Trả lời theo thứ tự:",
   "1. Khung thời gian và giá hiện tại.",
   "2. Bảng tín hiệu: ghi KẾT QUẢ XIKE của bảng, khung lớn thuận hay ngược, và lưu ý của bảng nếu có.",
-  "3. Xu hướng chính theo MACD (MACD trên đường tín hiệu là tăng, dưới là giảm). TRIX để xác nhận: cùng chiều MACD thì mạnh hơn, ngược chiều thì yếu hơn. Sức mạnh xu hướng theo cột MACD (Hist): cột hiện tại cao hơn bao nhiêu % số cột trong 200 nến gần nhất, từ 70% là mạnh, dưới 40% là yếu; cột cao dần là đang mạnh lên, thấp dần là đang yếu đi. Ghi % này. Stoch RSI K: vượt lên 80 là lực mua mạnh, từ trên 80 xuống dưới 80 là đang bán; xuống dưới 20 là lực bán mạnh, từ dưới 20 lên qua 50 là đang mua (chưa qua 50 thì chưa phải mua). Cùng chiều MACD thì theo MACD (ở vùng 80 / 20 là MUA MẠNH / BÁN MẠNH), ngược chiều MACD thì đứng ngoài. Ghi giá trị trong dữ liệu.",
+  "3. Xu hướng chính theo MACD (MACD trên đường tín hiệu là tăng, dưới là giảm). TRIX để xác nhận: cùng chiều MACD thì mạnh hơn, ngược chiều thì yếu hơn. Sức mạnh xu hướng theo cột MACD (Hist): cột hiện tại cao hơn bao nhiêu % số cột trong 200 nến gần nhất, từ 70% là mạnh, dưới 40% là yếu; cột cao dần là đang mạnh lên, thấp dần là đang yếu đi. Ghi % này. Stoch RSI K: vượt lên 80 là lực mua mạnh, từ trên 80 xuống dưới 80 là đang bán; xuống dưới 20 là lực bán mạnh, từ dưới 20 lên qua 50 là đang mua (chưa qua 50 thì chưa phải mua). Cùng chiều MACD thì theo MACD (ở vùng 80 / 20 là MUA MẠNH / BÁN MẠNH), ngược chiều MACD thì đứng ngoài, trừ khi lực MACD phía đó đang yếu đi (cột MACD nông / thấp hơn cột trước): lực bán MACD yếu đi mà Stoch RSI đang mua / mua mạnh thì MUA, lực mua MACD yếu đi mà Stoch RSI đang bán / bán mạnh thì BÁN (đảo chiều sớm, ngược MACD nên lot nhỏ, SL chặt). Ghi giá trị trong dữ liệu.",
   "4. Tín hiệu theo quy tắc: đã có hay chưa, thuộc quy tắc nào, còn thiếu điều kiện gì.",
   "5. Kế hoạch: BUY, SELL hoặc ĐỨNG NGOÀI, bám theo KẾT QUẢ XIKE của bảng: bảng ĐỨNG NGOÀI thì không vào lệnh và ghi cần chờ điều kiện gì; bảng MUA thì chỉ xét BUY, bảng BÁN thì chỉ xét SELL. Ngược khung lớn hoặc bảng có lưu ý thì nói rõ nên giảm lot. SL/TP tham khảo Gợi ý của bảng (Gann Fan hoặc ATR). Thấy dữ liệu khác với bảng thì nói rõ chỗ khác. Nếu vào lệnh thì ghi vùng entry, SL, TP1, TP2, TP3, mỗi mức ghi khoảng cách bằng giá và pip (10 giá = 100 pip).",
   "6. Điều kiện huỷ kế hoạch.",
@@ -13620,7 +13648,7 @@ function renderSignals() {
     for (const lv of r.gann.levels) row(lv.t, lv.v);
   }
 }
-// Chữ Kết quả: MUA / BÁN (MẠNH) hoặc ĐỨNG NGOÀI (Stoch RSI ngược chiều MACD, sắp có tin mạnh)
+// Chữ Kết quả: MUA / BÁN (MẠNH) hoặc ĐỨNG NGOÀI (Stoch RSI ngược chiều MACD mà lực MACD chưa yếu đi, sắp có tin mạnh)
 function vdWord(v) {
   if (v.final === "BUY" || v.final === "SELL") return (v.final === "BUY" ? "MUA" : "BÁN") + (v.strong ? " MẠNH" : "");
   return "ĐỨNG NGOÀI";
@@ -13700,7 +13728,7 @@ function srTextO(c, run) {
   return "Chưa đủ nến để biết";
 }
 // Stoch RSI như ô MACD: K trên thang 0–100 (vạch 20 / 50 / 80), đường K 40 nến gần nhất, trạng thái theo luật của bạn
-function stochBox(st, trend, el) {
+function stochBox(st, trend, el, flip) {
   const c = st.c, pos = c > 0, neg = c === -1 || c === -2, box = el("div", "vd-pow vd-srsi");
   const head = el("div", "vd-pow-h");
   head.appendChild(el("span", "", "Stoch RSI · mua / bán"));
@@ -13747,7 +13775,9 @@ function stochBox(st, trend, el) {
   }
   const sd = c > 0 ? 1 : c < 0 ? -1 : 0;
   const vs = !c ? "" : c === -3 ? (trend > 0 ? " · MACD tăng: đứng ngoài, chờ K lên qua 50." : " · MACD giảm: Kết quả theo MACD (BÁN).")
-    : sd === trend ? " · cùng chiều MACD: " + (sd > 0 ? "MUA" : "BÁN") + (Math.abs(c) === 2 ? " MẠNH." : ".") : " · ngược chiều MACD: đứng ngoài.";
+    : sd === trend ? " · cùng chiều MACD: " + (sd > 0 ? "MUA" : "BÁN") + (Math.abs(c) === 2 ? " MẠNH." : ".")
+      : flip ? " · ngược chiều MACD nhưng lực " + (trend < 0 ? "bán" : "mua") + " MACD đang yếu đi: " + (flip > 0 ? "MUA" : "BÁN") + " (đảo chiều sớm)."
+        : " · ngược chiều MACD: đứng ngoài" + (c === 1 || c === 2 || c === -1 || c === -2 ? ", lực " + (trend < 0 ? "bán" : "mua") + " MACD yếu đi thì thành " + (sd > 0 ? "MUA" : "BÁN") + " (đảo chiều sớm)." : ".");
   const next = c === 2 ? " Xuống lại dưới 80 là đang bán." : c === -1 ? " Lại vượt 80 là mua mạnh, xuống dưới 20 là bán mạnh."
     : c === -2 ? " Lên qua 50 là đang mua." : c === -3 ? " Lên qua 50 là đang mua, xuống lại dưới 20 là bán mạnh."
       : c === 1 ? " Vượt 80 là mua mạnh, xuống dưới 20 là bán mạnh." : "";
@@ -13762,6 +13792,8 @@ function verdictCard(v) {
   top.append(el("span", "", "Kết quả " + v.tf), el("small", "", "nến đóng " + v.at));
   card.appendChild(top);
   card.appendChild(el("div", "vd-act", vdWord(v)));
+  // Đảo chiều sớm: lực MACD phía kia đang yếu đi + Stoch RSI đã sang phía này
+  if (v.flip && (v.final === "BUY" || v.final === "SELL")) card.appendChild(el("div", "vd-flip", "↺ Đảo chiều sớm · ngược MACD, lot nhỏ, SL chặt"));
   card.appendChild(el("div", "vd-sub", "Xu hướng (MACD): " + (v.trend > 0 ? "tăng" : v.trend < 0 ? "giảm" : "chưa rõ") + (v.power ? " " + v.power.pct + "%" + (v.power.force ? " · " + v.power.force.tag.toLowerCase() : "") : "") + ("trix" in v ? (v.trix === v.trend ? " · TRIX cùng chiều" : " · TRIX ngược chiều") : "") +
     (v.stoch && v.stoch.c ? " · Stoch RSI " + SR_WORD[v.stoch.c] : "") +
     (kind === "wait" && v.lean ? " · chỉ báo đã đủ (" + (v.lean === "BUY" ? "MUA" : "BÁN") + (v.strong ? " MẠNH" : "") + ")" + ", đứng ngoài vì sắp có tin mạnh" : "")));
@@ -13787,7 +13819,7 @@ function verdictCard(v) {
     card.appendChild(ul);
   }
   if (v.power) card.appendChild(powerBox(v.power, el));
-  if (v.stoch) card.appendChild(stochBox(v.stoch, v.trend, el));
+  if (v.stoch) card.appendChild(stochBox(v.stoch, v.trend, el, v.flip));
   const vt = el("div", "vd-votes");
   for (const x of v.votes) {
     const r = el("div", "vd-vote");
@@ -13925,7 +13957,7 @@ function btResult(r) {
   box.appendChild(el("b", "bt-sub", "So sánh trên cùng dữ liệu"));
   box.appendChild(tb);
   if (best && !best.cur) box.appendChild(el("small", "bt-range", "★ = tổng lời cao nhất trong bảng (từ 20 lệnh trở lên). Chỉ là quá khứ, có thể do may: thử thêm khung khác trước khi đổi cách làm."));
-  box.appendChild(el("p", "vd-foot", "Cách tính: tính lại Kết quả trên từng nến đã đóng, như bảng trên (hướng theo MACD, Stoch RSI ngược chiều MACD thì đứng ngoài). Kết quả vừa đổi sang MUA/BÁN thì vào lệnh ở giá mở nến sau, " +
+  box.appendChild(el("p", "vd-foot", "Cách tính: tính lại Kết quả trên từng nến đã đóng, như bảng trên (hướng theo MACD, Stoch RSI ngược chiều MACD thì đứng ngoài, trừ khi lực MACD phía đó đang yếu đi thì theo Stoch RSI). Kết quả vừa đổi sang MUA/BÁN thì vào lệnh ở giá mở nến sau, " +
     "SL 1.5 ATR, TP " + r.rr + " lần quãng SL, mỗi lúc một lệnh, giữ tối đa 100 nến. Một nến chạm cả SL lẫn TP thì tính chạm SL. Đã trừ spread; chưa tính tin tức, phí qua đêm và SL / TP theo Gann Fan."));
   return box;
 }
