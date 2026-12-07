@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-07T08:02:59Z">
+<meta name="xike-build" content="2026-12-07T08:11:39Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -11165,10 +11165,11 @@ function aiRender() {
   const last = aiCfg.last ? &#x27; · lần cuối &#x27; + fmtTs(aiCfg.last, &#x27;dhm&#x27;) : &#x27;&#x27;;
   const st = (c.on ? &#x27;Đang bật&#x27; : &#x27;Đang tắt&#x27;) + &#x27; · hôm nay &#x27; + (aiCfg.today || 0) + &#x27;/&#x27; + (c.day_max || 20) + &#x27; lần&#x27; + last +
     &#x27; · &#x27; + (aiCfg.rules_count ? aiCfg.rules_count + &#x27; quy tắc trên VPS&#x27; : &#x27;chưa gửi quy tắc&#x27;) + (aiCfg.busy ? &#x27; · &#x27; + aiCfg.busy + &#x27;...&#x27; : &#x27;&#x27;);
-  if (!(&#x27;macd&#x27; in c)) { aiSay(st + &#x27; · ⚠️ VPS còn bản cũ (phân tích khi chạm EMA): chạy lại cai_dat.ps1 trên VPS để chuyển sang MACD / TRIX cắt.&#x27;, &#x27;warn&#x27;); return; }
-  if (!(&#x27;srsi&#x27; in c)) { aiSay(st + &#x27; · ⚠️ VPS chưa có tuỳ chọn Stoch RSI: chạy lại cai_dat.ps1 trên VPS.&#x27;, &#x27;warn&#x27;); return; }
-  if (!(&#x27;force&#x27; in c)) { aiSay(st + &#x27; · ⚠️ VPS chưa có tuỳ chọn Lực MACD: chạy lại cai_dat.ps1 trên VPS.&#x27;, &#x27;warn&#x27;); return; }
-  aiSay(aiCfg.last_error ? st + &#x27; · ⚠️ &#x27; + aiCfg.last_error : st, aiCfg.last_error ? &#x27;warn&#x27; : (c.on &amp;&amp; aiCfg.has_key ? &#x27;ok&#x27; : &#x27;&#x27;));
+  const old = !(&#x27;macd&#x27; in c) ? &#x27;VPS còn bản cũ (phân tích khi chạm EMA): chạy lại cai_dat.ps1 trên VPS để chuyển sang MACD / TRIX cắt&#x27;
+    : !(&#x27;srsi&#x27; in c) ? &#x27;VPS chưa có tuỳ chọn Stoch RSI: chạy lại cai_dat.ps1 trên VPS&#x27;
+    : !(&#x27;force&#x27; in c) ? &#x27;VPS chưa có tuỳ chọn Lực MACD: chạy lại cai_dat.ps1 trên VPS&#x27; : &#x27;&#x27;;
+  const warn = [aiCfg.last_error ? &#x27;Lỗi gần nhất: &#x27; + aiCfg.last_error : &#x27;&#x27;, old].filter(Boolean);
+  aiSay(warn.length ? st + &#x27; · ⚠️ &#x27; + warn.join(&#x27; · ⚠️ &#x27;) : st, warn.length ? &#x27;warn&#x27; : (c.on &amp;&amp; aiCfg.has_key ? &#x27;ok&#x27; : &#x27;&#x27;));
 }
 async function aiLoad() {
   const c = vpsConn();
@@ -11212,6 +11213,12 @@ async function aiSave() {
   if (!(await aiPost(body, &#x27;&#x27;))) return;
   $(&#x27;aiKey&#x27;).value = &#x27;&#x27;;
   if (body.on &amp;&amp; aiCfg &amp;&amp; !aiCfg.rules_count) await aiSendRules(true);
+  const got = (aiCfg &amp;&amp; aiCfg.cfg) || {};
+  const lost = [body.srsi &amp;&amp; !(&#x27;srsi&#x27; in got) ? &#x27;Stoch RSI&#x27; : &#x27;&#x27;, body.force &amp;&amp; !(&#x27;force&#x27; in got) ? &#x27;Lực MACD&#x27; : &#x27;&#x27;].filter(Boolean);
+  if (lost.length) {
+    aiSay(&#x27;VPS còn bản cũ nên chưa nhận ô &#x27; + lost.join(&#x27;, &#x27;) + &#x27; (đã lưu các ô còn lại). Chạy lại cai_dat.ps1 trên VPS, rồi tích lại và bấm Lưu.&#x27;, &#x27;warn&#x27;);
+    return;
+  }
   aiSay(body.on ? &#x27;Đã bật: VPS tự phân tích khung &#x27; + body.tf + &#x27; khi &#x27; + [body.macd ? &#x27;MACD cắt&#x27; : &#x27;&#x27;, body.trix ? &#x27;TRIX cắt&#x27; : &#x27;&#x27;, body.srsi ? &#x27;Stoch RSI đổi trạng thái&#x27; : &#x27;&#x27;, body.force ? &#x27;lực MACD đổi trạng thái&#x27; : &#x27;&#x27;].filter(Boolean).join(&#x27; hoặc &#x27;) +
     &#x27;. Kết quả hiện ở tab 💬 Phân tích và báo về điện thoại.&#x27; : &#x27;Đã tắt AI trên VPS.&#x27;, &#x27;ok&#x27;);
 }
