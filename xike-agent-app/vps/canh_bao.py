@@ -654,6 +654,58 @@ def atr14(bars):
     return rma(tr, 14)
 
 
+SRX_EPS, SRX_WIDE, SRX_TIGHT = 0.5, 6, 5
+
+
+def sr_cross(k, d, i):
+    """Stoch RSI K và D cắt nhau (giống srCross trong app): cắt rồi tách rộng = đảo chiều ("wide"),
+    cắt rồi đi ngang sát nhau = giá đi ngang ("tight"). Trả {kind, dir, gap, age}."""
+    out = {"kind": "", "dir": 0, "gap": NAN, "age": -1}
+    if i < 6 or not all(_fin(x) for x in (k[i], d[i], k[i - 1], d[i - 1])):
+        return out
+
+    def sgn(j):
+        x = k[j] - d[j] if _fin(k[j]) and _fin(d[j]) else 0.0
+        return 1 if x > SRX_EPS else -1 if x < -SRX_EPS else 0
+    last, cross = 0, -1
+    for j in range(i - 6, i + 1):
+        s = sgn(j)
+        if not s:
+            continue
+        if last and s != last:
+            cross = j
+        last = s
+    gap, gap0 = abs(k[i] - d[i]), abs(k[i - 1] - d[i - 1])
+    out["gap"] = gap
+    out["age"] = i - cross if cross >= 0 else -1
+    if cross < 0:
+        return out
+    dr = sgn(i)
+    if dr and i - cross <= 2 and gap >= SRX_WIDE and gap > gap0 and dr * (k[i] - k[i - 1]) >= 3:
+        out.update(kind="wide", dir=dr)
+        return out
+    win = range(i - 3, i + 1)
+    if not all(_fin(k[j]) and _fin(d[j]) for j in win):
+        return out
+    gmax = max(abs(k[j] - d[j]) for j in win)
+    lo, hi = min(k[j] for j in win), max(k[j] for j in win)
+    if i - cross <= 5 and gmax <= SRX_TIGHT and hi - lo <= 12 and 20 < k[i] < 80:
+        out["kind"] = "tight"
+    return out
+
+
+def sr_cross_dir(cx, kk, trend, weak):
+    """Cắt rộng lên từ vùng 20 (K ≤ 35) mà MACD mua hoặc lực bán MACD yếu đi → 1; cắt rộng xuống từ vùng 80 (K ≥ 65)
+    mà MACD bán hoặc lực mua MACD yếu đi → -1 (giống srCrossDir trong app)."""
+    if not cx or cx["kind"] != "wide":
+        return 0
+    if cx["dir"] > 0 and kk <= 35 and (trend > 0 or weak):
+        return 1
+    if cx["dir"] < 0 and kk >= 65 and (trend < 0 or weak):
+        return -1
+    return 0
+
+
 def verdict_dirs(bars, detail_from=None):
     """Hướng Kết quả trên từng nến đã đóng: 1 Mua, -1 Bán, 0 đứng ngoài (chưa tính tin mạnh). Giống bảng Chỉ báo XIKE.
     Xu hướng chính theo MACD: trên đường tín hiệu là Mua, dưới là Bán. TRIX chỉ để xác nhận (ghi trong thông báo).
@@ -667,7 +719,7 @@ def verdict_dirs(bars, detail_from=None):
     mac = macd_line(c, 12, 26)
     sg = ema(mac, 9)
     t, s = trix_calc(c, 25, 15)
-    k, _d = stoch_rsi(c, 14, 14, 3, 3)
+    k, kd = stoch_rsi(c, 14, 14, 3, 3)
     dirs, info = [0] * n, {}
     st = sr_state(k)
     hs = [x - y if _fin(x) and _fin(y) else NAN for x, y in zip(mac, sg)] if detail_from is not None else None
@@ -680,11 +732,20 @@ def verdict_dirs(bars, detail_from=None):
         sd = 1 if sc > 0 else -1 if sc < 0 else 0
         h0 = mac[i - 1] - sg[i - 1]
         weak = _fin(hist) and _fin(h0) and (1 if h0 > 0 else -1) == m and abs(hist) < abs(h0)
-        flip = (1 if trend < 0 and sc in (1, 2) else -1 if trend > 0 and sc in (-1, -2) else 0) if weak else 0
-        dirs[i] = flip or (0 if trend and sd == -trend else trend)
+        cx = sr_cross(k, kd, i)                       # K và D cắt rộng (đảo chiều) / cắt sát đi ngang (đứng ngoài)
+        cd = sr_cross_dir(cx, k[i], trend, weak)
+        if cd:
+            flip = cd if cd != trend else 0
+        else:
+            flip = (1 if trend < 0 and sc in (1, 2) else -1 if trend > 0 and sc in (-1, -2) else 0) if weak else 0
+        if cx["kind"] == "tight":
+            dirs[i] = 0
+        else:
+            dirs[i] = cd or flip or (0 if trend and sd == -trend else trend)
         if detail_from is not None and i >= detail_from:
             info[i] = {"hist": hist, "macd": m, "trix": tx, "trend": trend, "k": k[i], "sst": sc, "srun": sr_run(st, i),
-                       "strong": bool(trend and sc == 2 * trend), "pow": macd_power(hs, i), "flip": bool(flip)}
+                       "strong": bool(trend and sc == 2 * trend and not cd and cx["kind"] != "tight"), "pow": macd_power(hs, i),
+                       "flip": bool(flip), "cross": cx["kind"], "cdir": cd}
     return dirs, info
 
 
@@ -1587,6 +1648,9 @@ class Alerts:
             lines.append("Stoch RSI K " + str(round(d["k"])) + ": " + sr_text(sc, d.get("srun", 1))
                          + (", tín hiệu đảo chiều sớm." if flip else ", cùng chiều MACD." if sc and sc != -3 and (sc > 0) == buy else
                             "." + (" Vượt lên 80 là MUA MẠNH." if buy else " Xuống dưới 20 là BÁN MẠNH.")))
+        if d.get("cdir"):
+            lines.append("Stoch RSI: K vừa cắt " + ("lên" if buy else "xuống") + " D và tách rộng, đang đi "
+                         + ("lên từ vùng 20" if buy else "xuống từ vùng 80") + ": đảo chiều" + (", vào ngay." if flip else ", cùng chiều MACD."))
         if htf:
             lines.append("Khung lớn: " + htf + ".")
         f = macd_force(pw)

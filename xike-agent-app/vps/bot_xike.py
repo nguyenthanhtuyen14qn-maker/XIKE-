@@ -392,7 +392,7 @@ class XikeBot:
         if news:
             final = 0
         strong = bool(final and d.get("strong") and final == d.get("trend"))
-        word = ("MUA" if final > 0 else "BÁN" if final < 0 else "ĐỨNG NGOÀI") + (" MẠNH" if strong else "") + (" (đảo chiều sớm)" if d.get("flip") and final else "")
+        word = ("MUA" if final > 0 else "BÁN" if final < 0 else "ĐỨNG NGOÀI") + (" MẠNH" if strong else "") + (" (K/D Stoch RSI cắt rộng)" if d.get("cdir") and final else " (đảo chiều sớm)" if d.get("flip") and final else "")
         # Thoát lệnh: Kết quả đổi sang hướng ngược lệnh của bot
         if c["close_flip"] and final:
             for p in self._positions(sym):

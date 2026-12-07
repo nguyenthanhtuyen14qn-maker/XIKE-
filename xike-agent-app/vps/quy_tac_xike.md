@@ -22,6 +22,10 @@
 - Đảo chiều sớm MUA: MACD Bán nhưng lực bán MACD đang yếu đi (cột Hist vừa đóng nông hơn cột trước) và Stoch RSI Đang mua / Mua mạnh.
 - Đảo chiều sớm BÁN: MACD Mua nhưng lực mua MACD đang yếu đi (cột Hist vừa đóng thấp hơn cột trước) và Stoch RSI Đang bán / Bán mạnh.
 - Đảo chiều sớm là vào ngược MACD: đánh lot nhỏ, SL chặt; MACD cắt theo hướng lệnh là xác nhận; lực MACD phía cũ mạnh lên lại thì thoát.
+- Stoch RSI K và D cắt nhau rồi đi ngang sát nhau (cách nhau không quá 5, K chỉ dao động trong khoảng 12): giá đang đi ngang, ĐỨNG NGOÀI, chờ hai đường tách rộng.
+- Stoch RSI K và D cắt nhau rồi tách rộng (cách nhau từ 6 trở lên, càng lúc càng xa): tín hiệu đảo chiều theo hướng cắt.
+- K cắt lên D và tách rộng, đang đi lên từ vùng 20 (K không quá 35), mà MACD đang mua hoặc lực bán MACD đang yếu đi: MUA ngay (không chờ K qua 50).
+- K cắt xuống D và tách rộng, đang đi xuống từ vùng 80 (K từ 65 trở lên), mà MACD đang bán hoặc lực mua MACD đang yếu đi: BÁN ngay (không chờ K xuống dưới 80).
 - Stoch RSI chưa rõ (thiếu nến): theo MACD.
 - Tin mạnh (tác động cao) từ 30 phút trước khi ra đến 15 phút sau: luôn ĐỨNG NGOÀI.
 
@@ -68,6 +72,10 @@
 - Lệnh của bot lời từ 20 giá thì dời SL về đúng giá vào (hoà vốn); giá quay đầu thì lệnh đóng không lỗ (đổi được trong app, 0 = tắt).
 - Chưa tới TP mà có tín hiệu đảo chiều ngược hướng lệnh (Kết quả XIKE đổi ngược, lực MACD phía lệnh yếu dần và Stoch RSI quay ngược, giá phá EMA 34 / 80 ngược hướng lệnh) thì đóng lệnh.
 - Đang có lệnh thì AI tự phân tích mỗi 5 phút, theo sát MACD, Stoch RSI và EMA 34 / 80; chưa có tín hiệu đảo chiều rõ thì giữ lệnh.
+
+## N. Mẫu nến (chỉ tham khảo thời điểm vào, không đổi Kết quả)
+- Xét nến vừa đóng: nhấn chìm tăng / giảm, búa (pin bar tăng, râu dưới dài), sao băng (pin bar giảm, râu trên dài), sao mai / sao hôm (3 nến), nến thân dài, doji (do dự), nến trong (tích luỹ).
+- Mẫu nến cùng hướng Kết quả: thêm tự tin. Mẫu nến ngược hướng Kết quả: cân nhắc chờ thêm 1 nến.
 
 ## K. Tín hiệu tham khảo (chỉ để chọn thời điểm, không thay Kết quả)
 - EMA 34 cắt lên EMA 80 khi MACD > 0 là BUY; cắt xuống khi MACD < 0 là SELL.
