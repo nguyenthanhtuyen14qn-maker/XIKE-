@@ -2070,6 +2070,46 @@ async function btRun(tf) {
   vdBt = { tf, busy: false, node };
   btRerender();
 }
+function btBotBox(b, el, R) {
+  const wrap = el("div", "bt-bot");
+  wrap.appendChild(el("b", "bt-sub", "🤖 Quy tắc bot trên dữ liệu cũ" + (b.label ? " · " + b.label : "")));
+  if (b.error) { wrap.appendChild(el("p", "note warn", b.error)); return wrap; }
+  const c = b.cfg, m = b.main, px = (r) => (r >= 0 ? "+" : "−") + Math.abs(r * c.sl).toFixed(0) + " giá";
+  wrap.appendChild(el("small", "bt-range", b.nBars.toLocaleString("vi-VN") + " nến · " + b.fromTxt + " → " + b.toTxt + " · vào khi " + (c.strongOnly ? "MUA / BÁN MẠNH" : "Kết quả đổi sang MUA / BÁN") +
+    " · SL " + c.sl + " · TP " + c.tp + (c.tpHtf ? " (" + c.tpHtf + " khi thuận " + (b.htf.join(" + ") || "khung lớn") + ")" : "") + (c.be ? " · lời " + c.be + " thì SL về giá vào" : "") +
+    (c.closeFlip ? " · đóng khi Kết quả đổi ngược" : "") + " · spread " + b.spread.toFixed(2)));
+  const kpi = el("div", "bt-kpi");
+  const tile = (k, v, s, tone) => { const d = el("div"); d.append(el("span", "", k), el("b", tone || "", v), el("small", "", s)); kpi.appendChild(d); };
+  tile("Số lệnh", String(m.n), "≈ " + (m.n / b.weeks).toFixed(1) + " lệnh / tuần");
+  tile("Thắng", m.pct === null ? "—" : m.pct + "%", "lệnh có lời / tổng lệnh", m.pct === null ? "" : m.pct >= 50 ? "up" : "down");
+  tile("Tổng lời / lỗ", R(m.total), "≈ " + px(m.total) + " (0.01 lot ≈ " + (m.total >= 0 ? "+" : "−") + Math.abs(m.total * c.sl).toFixed(0) + " USD)", m.total > 0 ? "up" : m.total < 0 ? "down" : "");
+  tile("Sụt giảm lớn nhất", m.dd ? "−" + m.dd.toFixed(1) + "R" : "0R", "thua liên tiếp dài nhất " + m.ls + " lệnh");
+  wrap.appendChild(kpi);
+  const tone = m.n < 20 ? "warn" : m.total > 0 && (m.pf || 0) >= 1.15 ? "ok" : m.total > 0 ? "warn" : "err";
+  wrap.appendChild(el("p", "note " + tone, m.n < 20 ? "Mới có " + m.n + " lệnh: quá ít để kết luận." :
+    m.total > 0 ? "Quy tắc bot có lời trên dữ liệu cũ: " + R(m.total) + " sau " + m.n + " lệnh (hệ số lời / lỗ " + (m.pf || 0).toFixed(2) + "). Chưa tính AI lọc lệnh và tin tức; quá khứ có lời không chắc tương lai lặp lại." :
+      "Quy tắc bot lỗ trên dữ liệu cũ: " + R(m.total) + " sau " + m.n + " lệnh. Nên giảm rủi ro, hoặc xem bảng so sánh bên dưới trước khi để bot chạy tiền thật."));
+  const ul = el("ul", "bt-more");
+  const part = (name, s) => name + ": " + s.n + " lệnh" + (s.n ? " (" + R(s.R) + ")" : "");
+  const w = b.why;
+  ul.appendChild(el("li", "", "Cách đóng · " + [part("chạm TP", w.tp), part("chạm SL", w.sl), part("SL hoà vốn", w.be), part("Kết quả đổi ngược", w.flip), part("giữ quá 100 nến", w.time)].join(" · ")));
+  if (c.tpHtf) ul.appendChild(el("li", "", "Theo TP · TP " + c.tp + ": " + b.kind.base.n + " lệnh, thắng " + (b.kind.base.n ? Math.round(b.kind.base.w / b.kind.base.n * 100) : 0) + "%, " + R(b.kind.base.R) +
+    " · TP " + c.tpHtf + " (thuận khung lớn): " + b.kind.htf.n + " lệnh, thắng " + (b.kind.htf.n ? Math.round(b.kind.htf.w / b.kind.htf.n * 100) : 0) + "%, " + R(b.kind.htf.R)));
+  wrap.appendChild(ul);
+  const tb = el("div", "bt-var");
+  const hr = el("div", "bt-tr head");
+  for (const t of ["Cách làm", "Lệnh", "Thắng", "Tổng", "Sụt giảm"]) hr.appendChild(el("span", "", t));
+  tb.appendChild(hr);
+  for (const x of b.vars) {
+    const tr = el("div", "bt-tr" + (x.cur ? " cur" : ""));
+    tr.append(el("span", "", x.name), el("span", "", String(x.n)), el("span", "", x.pct === null ? "—" : x.pct + "%"),
+      el("span", x.total > 0 ? "up" : x.total < 0 ? "down" : "", R(x.total)), el("span", "", x.dd ? "−" + x.dd.toFixed(1) + "R" : "0R"));
+    tb.appendChild(tr);
+  }
+  wrap.appendChild(tb);
+  wrap.appendChild(el("small", "bt-range", "1R = quãng SL (" + c.sl + " giá). Vào ở giá mở nến sau tín hiệu; Kết quả đổi ngược thì đóng ở giá mở nến sau. Chưa tính AI duyệt / AI theo dõi lệnh (không kiểm tra lại được trên quá khứ), tin tức và phí qua đêm."));
+  return wrap;
+}
 function btResult(r) {
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
   const m = r.main, R = (v) => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(1) + "R";
@@ -2126,6 +2166,8 @@ function btResult(r) {
   box.appendChild(el("b", "bt-sub", "So sánh trên cùng dữ liệu"));
   box.appendChild(tb);
   if (best && !best.cur) box.appendChild(el("small", "bt-range", "★ = tổng lời cao nhất trong bảng (từ 20 lệnh trở lên). Chỉ là quá khứ, có thể do may: thử thêm khung khác trước khi đổi cách làm."));
+  // 🤖 Quy tắc bot (giống bot trên VPS, chưa tính AI và tin tức)
+  if (r.bot) box.appendChild(btBotBox(r.bot, el, R));
   box.appendChild(el("p", "vd-foot", "Cách tính: tính lại Kết quả trên từng nến đã đóng, như bảng trên (hướng theo MACD, Stoch RSI ngược chiều MACD thì đứng ngoài, trừ khi lực MACD phía đó đang yếu đi thì theo Stoch RSI). Kết quả vừa đổi sang MUA/BÁN thì vào lệnh ở giá mở nến sau, " +
     "SL 1.5 ATR, TP " + r.rr + " lần quãng SL, mỗi lúc một lệnh, giữ tối đa 100 nến. Một nến chạm cả SL lẫn TP thì tính chạm SL. Đã trừ spread; chưa tính tin tức, phí qua đêm và SL / TP theo Gann Fan."));
   return box;
