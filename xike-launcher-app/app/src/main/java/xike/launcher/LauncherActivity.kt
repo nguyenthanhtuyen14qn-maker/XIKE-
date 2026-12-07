@@ -93,6 +93,10 @@ class LauncherPrefs(ctx: Context) {
     var theme: Int
         get() = p.getInt("theme", 0)
         set(v) { p.edit().putInt("theme", v).apply() }
+    /** Khung HUD (vòng quay) quanh biểu tượng ứng dụng. */
+    var hudIcons: Boolean
+        get() = p.getBoolean("hudIcons", true)
+        set(v) { p.edit().putBoolean("hudIcons", v).apply() }
     var hologramIcons: Boolean
         get() = p.getBoolean("holo2", true)
         set(v) { p.edit().putBoolean("holo2", v).apply() }
@@ -549,7 +553,20 @@ class LauncherActivity : Activity() {
             isClickable = true // chặn chạm xuyên xuống màn hình chính
         }
         drawerTitle = label("// KHO ỨNG DỤNG", 12f, Hud.TEXT_DIM, glow = false).apply { letterSpacing = 0.12f }
-        col.addView(drawerTitle, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dpi(8f) })
+        // Hàng tiêu đề: tên kho bên trái, nút tuỳ chọn giao diện bên phải
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(drawerTitle, LinearLayout.LayoutParams(0, -2, 1f))
+        head.addView(label("◐ GIAO DIỆN", 11f, Hud.accent, glow = false).apply {
+            letterSpacing = 0.1f
+            setPadding(dpi(12f), dpi(6f), dpi(12f), dpi(6f))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(100f)
+                setColor(Hud.withAlpha(Hud.accent, 18))
+                setStroke(dpi(1f), Hud.withAlpha(Hud.accent, 110))
+            }
+            setOnClickListener { showLookSettings() }
+        })
+        col.addView(head, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dpi(8f) })
 
         // Ô lệnh
         val bar = LinearLayout(this).apply {
@@ -1287,7 +1304,8 @@ class LauncherActivity : Activity() {
             name.text = app.label
             icon.icon = app.icon
             icon.iconFilter = if (holo) holoFilter else null
-            icon.animating = prefs.animations && !lowPower
+            icon.animating = prefs.animations && !lowPower && prefs.hudIcons
+            icon.plain = !prefs.hudIcons
             contentDescription = app.label
         }
 
@@ -1295,7 +1313,8 @@ class LauncherActivity : Activity() {
             this.name.text = name
             icon.icon = FolderIcon(apps.map { it.icon })
             icon.iconFilter = if (holo) holoFilter else null
-            icon.animating = prefs.animations && !lowPower
+            icon.animating = prefs.animations && !lowPower && prefs.hudIcons
+            icon.plain = !prefs.hudIcons
             contentDescription = "Thư mục $name"
         }
     }
@@ -1621,6 +1640,31 @@ class LauncherActivity : Activity() {
             .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
             .setNegativeButton("Đóng", null)
             .show()
+    }
+
+    /** Tuỳ chọn bật/tắt giao diện (mở từ nút "GIAO DIỆN" trong kho ứng dụng). */
+    private fun showLookSettings() {
+        fun onOff(b: Boolean) = if (b) "BẬT" else "TẮT"
+        val themeName = Hud.THEMES.getOrElse(prefs.theme) { Hud.THEMES[0] }.first
+        val items = listOf<Pair<String, () -> Unit>>(
+            "Khung HUD quanh biểu tượng: ${onOff(prefs.hudIcons)}" to {
+                prefs.hudIcons = !prefs.hudIcons; adapter.notifyDataSetChanged(); renderDock() },
+            "Nhuộm biểu tượng theo màu giao diện: ${onOff(prefs.hologramIcons)}" to {
+                prefs.hologramIcons = !prefs.hologramIcons; adapter.notifyDataSetChanged(); renderDock() },
+            "Hiệu ứng chuyển động: ${onOff(prefs.animations)}" to {
+                prefs.animations = !prefs.animations; setAnimating(true); adapter.notifyDataSetChanged(); renderDock() },
+            "Cá voi ánh sao: ${onOff(prefs.whale)}" to {
+                prefs.whale = !prefs.whale
+                if (!wallpaperMode) hudBg.whale = if (prefs.whale) WhaleLayer(this) else null },
+            "Nhìn xuyên hình nền điện thoại: ${onOff(prefs.showWallpaper)}" to {
+                prefs.showWallpaper = !prefs.showWallpaper
+                hudBg.bgAlpha = if (prefs.showWallpaper) 150 else 255 },
+        )
+        dialog().setTitle("◐  GIAO DIỆN")
+            .setItems((items.map { it.first } + "Màu giao diện: $themeName").toTypedArray()) { _, i ->
+                if (i == items.size) pickTheme() else { items[i].second(); showLookSettings() }
+            }
+            .setNegativeButton("Đóng", null).show()
     }
 
     private fun pickTheme() {

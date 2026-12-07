@@ -508,6 +508,9 @@ class OrbitIconView(ctx: Context, private val sizeDp: Float = 56f) : View(ctx) {
         set(v) { field = v; invalidate() }
     var animating = true
         set(v) { field = v; invalidate() }
+    /** Tắt khung HUD: chỉ vẽ biểu tượng gốc của ứng dụng, to hơn, không vòng quay. */
+    var plain = false
+        set(v) { if (field != v) { field = v; invalidate() } }
     /** Số thông báo chưa đọc (0 = không hiện chấm). */
     var badge = 0
         set(v) { if (field != v) { field = v; invalidate() } }
@@ -561,6 +564,16 @@ class OrbitIconView(ctx: Context, private val sizeDp: Float = 56f) : View(ctx) {
 
         val u = min(width, height) / 56f
         val a = Hud.accent
+        if (plain) {
+            icon?.let { d ->
+                val h = (23f * u * (if (isPressed) 0.92f else 1f)).toInt()
+                c.save(); c.translate(width / 2f, height / 2f)
+                d.setBounds(-h, -h, h, h); d.colorFilter = iconFilter; d.draw(c)
+                c.restore()
+            }
+            if (abs(speed - target) > 0.01f && isShown) postInvalidateOnAnimation()
+            return
+        }
         c.save()
         c.translate(width / 2f, height / 2f)
 
