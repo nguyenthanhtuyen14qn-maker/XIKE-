@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-07T12:06:43Z">
+<meta name="xike-build" content="2026-12-07T13:52:30Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -337,6 +337,13 @@ body.chart-full .chart-actions { display: none; }
 html.scifi .al-nav button { border-color: var(--hud-line); border-radius: 3px; background: rgba(8, 26, 44, .8); font-family: var(--hud-font); }
 .al-card { scroll-margin-top: 12px; }
 .al-card + .al-card { margin-top: 12px; }
+/* 🤖 Bot giao dịch: nhật ký các lần vào / thoát / bỏ qua */
+.bot-log { list-style: none; margin: 8px 0 0; padding: 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.bot-log li { padding: 5px 0; border-top: 1px dashed var(--line); }
+.bot-log li.bot-in { color: var(--buy); }
+.bot-log li.bot-out { color: var(--text); }
+.bot-log li.bot-err { color: var(--sell); }
+#botStop { border-color: var(--sell); color: var(--sell); }
 .al-sig { padding-left: 26px; }
 .al-in { flex: 1 1 120px; min-width: 0; margin: 0; }
 .rp-text { margin: 8px 0 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); color: var(--text); font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 420px; overflow-y: auto; }
@@ -7354,6 +7361,7 @@ function bindUI() {
   trBind();
   gdBind();
   aiBind();
+  botBind();
   bkBind();
   clBind();
   wgBind();
@@ -8261,6 +8269,7 @@ async function acctRefresh() {
     alLoad(false);
     gdLoad(false);
     aiLoad();
+    botLoad();
     bkCheck(false);
   } else if (await vpsAddrRecover()) {
     acctRefresh();             // đã có địa chỉ mới: thử lại ngay
@@ -9982,6 +9991,7 @@ async function bkRestore(ent, say) {
     gdLoad(true);
     shLoad();
     await aiLoad();
+    botLoad();
     if (data.ai &amp;&amp; (data.ai.rules_n || (data.ai.cfg &amp;&amp; data.ai.cfg.on))) aiSendRules(true);   // quy tắc trong app gửi lại lên VPS
     setTimeout(() =&gt; bkSave(true), 3000);           // cất bản sao lưu của VPS mới
   } catch (err) {
@@ -11250,6 +11260,93 @@ async function aiSave() {
   aiSay(body.on ? &#x27;Đã bật: VPS tự phân tích khung &#x27; + body.tf + &#x27; khi &#x27; + [body.macd ? &#x27;MACD cắt&#x27; : &#x27;&#x27;, body.trix ? &#x27;TRIX cắt&#x27; : &#x27;&#x27;, body.srsi ? &#x27;Stoch RSI đổi trạng thái&#x27; : &#x27;&#x27;, body.force ? &#x27;lực MACD đổi trạng thái&#x27; : &#x27;&#x27;].filter(Boolean).join(&#x27; hoặc &#x27;) +
     &#x27;. Kết quả hiện ở tab 💬 Phân tích và báo về điện thoại.&#x27; : &#x27;Đã tắt AI trên VPS.&#x27;, &#x27;ok&#x27;);
 }
+/* ===== 🤖 Bot giao dịch XIKE trên VPS (GET / POST /bot): bật tắt, cài đặt, lệnh của bot, nhật ký ===== */
+let botCfg = null, botBusy = false, botArm = 0, botStopArm = 0;
+function botSay(t, kind) {
+  const el = $(&#x27;botStat&#x27;);
+  if (!el) return;
+  el.textContent = t;
+  el.className = &#x27;note&#x27; + (kind ? &#x27; &#x27; + kind : &#x27;&#x27;);
+}
+function botRender() {
+  if (!botCfg || !$(&#x27;botOn&#x27;)) return;
+  const c = botCfg.cfg || {}, ps = botCfg.positions || [];
+  $(&#x27;botOn&#x27;).checked = !!c.on;
+  $(&#x27;botTf&#x27;).value = c.tf || &#x27;M30&#x27;;
+  $(&#x27;botRisk&#x27;).value = String(c.risk_pct || 1);
+  $(&#x27;botMax&#x27;).value = String(c.max_day || 3);
+  $(&#x27;botStrong&#x27;).checked = c.strong_only !== false;
+  $(&#x27;botAi&#x27;).checked = c.need_ai !== false;
+  $(&#x27;botFlip&#x27;).checked = c.close_flip !== false;
+  const pos = ps.map(p =&gt; (p.type === &#x27;BUY&#x27; ? &#x27;Mua &#x27; : &#x27;Bán &#x27;) + p.volume + &#x27; lot #&#x27; + p.ticket + &#x27; (&#x27; + (p.profit &gt;= 0 ? &#x27;+&#x27; : &#x27;&#x27;) + Number(p.profit).toFixed(2) + &#x27;)&#x27;);
+  const st = (c.on ? &#x27;🟢 ĐANG BẬT, đặt lệnh thật · khung &#x27; + (c.tf || &#x27;M30&#x27;) : &#x27;Đang tắt&#x27;) + &#x27; · hôm nay &#x27; + (botCfg.today || 0) + &#x27;/&#x27; + (c.max_day || 3) + &#x27; lệnh&#x27; +
+    (pos.length ? &#x27; · đang giữ &#x27; + pos.join(&#x27;, &#x27;) : &#x27; · bot chưa giữ lệnh nào&#x27;) + (botCfg.busy ? &#x27; · &#x27; + botCfg.busy + &#x27;…&#x27; : &#x27;&#x27;) +
+    (c.need_ai &amp;&amp; !botCfg.ai_key ? &#x27; · ⚠️ chưa có khoá Gemini trên VPS (ô AI trên VPS)&#x27; : &#x27;&#x27;) +
+    (botCfg.guard_risk &amp;&amp; c.risk_pct &gt; botCfg.guard_risk ? &#x27; · rủi ro bị giới hạn &#x27; + botCfg.guard_risk + &#x27;% theo Bảo vệ tài khoản&#x27; : &#x27;&#x27;);
+  botSay(st, c.on ? &#x27;ok&#x27; : &#x27;&#x27;);
+  const ul = $(&#x27;botLog&#x27;);
+  ul.textContent = &#x27;&#x27;;
+  for (const e of (botCfg.log || []).slice().reverse().slice(0, 10)) {
+    const li = document.createElement(&#x27;li&#x27;);
+    li.className = &#x27;bot-&#x27; + (e.kind || &#x27;info&#x27;);
+    li.textContent = fmtTs(e.t, &#x27;dhm&#x27;) + &#x27; · &#x27; + e.text;
+    ul.appendChild(li);
+  }
+}
+function botErr(err) {
+  return /50[01]|404/.test(err.message || &#x27;&#x27;) ? &#x27;Bot cần cầu nối VPS bản mới: chạy lại cai_dat.ps1 trên VPS rồi mở lại XIKE Bridge.&#x27; : (err.message || &#x27;Lỗi không rõ.&#x27;);
+}
+async function botLoad() {
+  const c = vpsConn();
+  if (!c || !$(&#x27;botOn&#x27;) || botBusy) return;
+  try { botCfg = await acctGet(c.base, c.token, &#x27;/bot&#x27;); botRender(); }
+  catch (err) { botSay(botErr(err), &#x27;warn&#x27;); }
+}
+async function botPost(body) {
+  const c = vpsConn();
+  if (!c) { botSay(&#x27;Chưa kết nối VPS.&#x27;, &#x27;err&#x27;); return false; }
+  if (botBusy) return false;
+  botBusy = true;
+  try { botCfg = await ordPost(c.base, c.token, &#x27;/bot&#x27;, body); botRender(); return true; }
+  catch (err) { botSay(botErr(err), &#x27;err&#x27;); return false; }
+  finally { botBusy = false; }
+}
+async function botSave() {
+  const body = {
+    on: $(&#x27;botOn&#x27;).checked, tf: $(&#x27;botTf&#x27;).value, risk_pct: Number($(&#x27;botRisk&#x27;).value), max_day: Number($(&#x27;botMax&#x27;).value),
+    strong_only: $(&#x27;botStrong&#x27;).checked, need_ai: $(&#x27;botAi&#x27;).checked, close_flip: $(&#x27;botFlip&#x27;).checked
+  };
+  const turningOn = body.on &amp;&amp; !(botCfg &amp;&amp; botCfg.cfg &amp;&amp; botCfg.cfg.on);
+  if (turningOn) {
+    // Bật bot đặt lệnh thật: bấm Lưu hai lần (và quét vân tay nếu bật khoá app)
+    if (!botArm) {
+      botArm = setTimeout(() =&gt; { botArm = 0; }, 8000);
+      botSay(&#x27;⚠️ Bot sẽ tự ĐẶT LỆNH THẬT trên MT5 của VPS (rủi ro &#x27; + body.risk_pct + &#x27;% số dư mỗi lệnh). Bấm 💾 Lưu lần nữa trong 8 giây để bật.&#x27;, &#x27;warn&#x27;);
+      return;
+    }
+    clearTimeout(botArm);
+    botArm = 0;
+    if (body.need_ai &amp;&amp; botCfg &amp;&amp; !botCfg.ai_key) { botSay(&#x27;Chưa có khoá Gemini trên VPS: nhập ở ô 🤖 AI trên VPS trước, hoặc bỏ tích &quot;Cần AI trên VPS đồng ý&quot;.&#x27;, &#x27;err&#x27;); return; }
+    if (!(await secCheck(&#x27;Bật bot giao dịch đặt lệnh thật&#x27;, botSay))) return;
+  }
+  if (await botPost(body) &amp;&amp; turningOn) botSay(&#x27;Đã bật bot: chờ nến &#x27; + body.tf + &#x27; kế tiếp đóng rồi mới xét lệnh. Vào / thoát lệnh đều báo về điện thoại.&#x27;, &#x27;ok&#x27;);
+}
+async function botStop() {
+  if (!botStopArm) {
+    botStopArm = setTimeout(() =&gt; { botStopArm = 0; }, 8000);
+    botSay(&#x27;Bấm 🛑 lần nữa trong 8 giây để TẮT bot và ĐÓNG mọi lệnh bot đang giữ.&#x27;, &#x27;warn&#x27;);
+    return;
+  }
+  clearTimeout(botStopArm);
+  botStopArm = 0;
+  if (await botPost({ stop: true })) botSay((botCfg.log &amp;&amp; botCfg.log.length ? botCfg.log[botCfg.log.length - 1].text : &#x27;Đã tắt bot.&#x27;), &#x27;ok&#x27;);
+}
+function botBind() {
+  if (!$(&#x27;botOn&#x27;)) return;
+  $(&#x27;botSave&#x27;).addEventListener(&#x27;click&#x27;, botSave);
+  $(&#x27;botStop&#x27;).addEventListener(&#x27;click&#x27;, botStop);
+  setInterval(() =&gt; { if (!document.hidden &amp;&amp; botCfg &amp;&amp; botCfg.cfg &amp;&amp; botCfg.cfg.on) botLoad(); }, 30000);
+}
 function aiBind() {
   if (!$(&#x27;aiOn&#x27;)) return;
   $(&#x27;aiSave&#x27;).addEventListener(&#x27;click&#x27;, aiSave);
@@ -12055,7 +12152,7 @@ else xkBoot();
     </div>
 
     <div class="set-pane" data-pane="alert" hidden>
-    <div class="al-nav" role="navigation" aria-label="Các mục cảnh báo"><button type="button" data-card="alertsCard">🔔 Kênh</button><button type="button" data-card="alc-gmail">📧 Gmail</button><button type="button" data-card="alc-sig">📈 Tín hiệu</button><button type="button" data-card="alc-watch">🛰️ Lệnh chạy</button><button type="button" data-card="alc-vd">🧭 Kết quả</button><button type="button" data-card="alc-wk">⏰ Cuối tuần</button><button type="button" data-card="alc-rp">📊 Báo cáo</button><button type="button" data-card="alc-shot">📸 Ảnh lệnh</button><button type="button" data-card="alc-health">🩺 Sự cố</button><button type="button" data-card="alc-ai">🤖 AI VPS</button><button type="button" data-card="alc-price">🎯 Giá</button></div>
+    <div class="al-nav" role="navigation" aria-label="Các mục cảnh báo"><button type="button" data-card="alertsCard">🔔 Kênh</button><button type="button" data-card="alc-gmail">📧 Gmail</button><button type="button" data-card="alc-sig">📈 Tín hiệu</button><button type="button" data-card="alc-watch">🛰️ Lệnh chạy</button><button type="button" data-card="alc-vd">🧭 Kết quả</button><button type="button" data-card="alc-wk">⏰ Cuối tuần</button><button type="button" data-card="alc-rp">📊 Báo cáo</button><button type="button" data-card="alc-shot">📸 Ảnh lệnh</button><button type="button" data-card="alc-health">🩺 Sự cố</button><button type="button" data-card="alc-ai">🤖 AI VPS</button><button type="button" data-card="alc-bot">🤖 Bot</button><button type="button" data-card="alc-price">🎯 Giá</button></div>
     <div class="card al-card" id="alertsCard">
       <h2>🔔 Cảnh báo về điện thoại</h2>
       <p class="hint">VPS tự theo dõi và gửi thông báo qua app <b>ntfy</b> (miễn phí trên CH Play), kể cả khi app XIKE đang tắt. Cài ntfy → bấm <b>+</b> → nhập đúng <b>tên kênh</b> dưới đây → Subscribe. Giữ kín tên kênh như mật khẩu.</p>
@@ -12191,6 +12288,28 @@ else xkBoot();
         <button type="button" id="aiRun" class="btn">▶️ Phân tích ngay</button>
       </div>
       <p class="note" id="aiStat">AI trên VPS: chưa tải.</p>
+    </div>
+    <div class="card al-card" id="alc-bot">
+      <h2>🤖 Bot giao dịch XIKE</h2>
+      <p class="hint">Bot trên VPS tự vào lệnh và tự thoát lệnh trên MT5 đang đăng nhập ở VPS, kể cả khi tắt app. Mỗi khi nến của khung đã chọn đóng mà Kết quả XIKE vừa đổi sang MUA MẠNH / BÁN MẠNH, bot nhờ AI trên VPS xét theo 35 quy tắc XIKE; AI cùng hướng thì vào lệnh, SL / TP theo quy tắc J (Gann Fan hoặc ATR), lot theo % rủi ro, qua luật 🛡️ Bảo vệ tài khoản như lệnh bấm tay. Kết quả đổi ngược thì đóng lệnh. Mỗi lúc 1 lệnh; có tin mạnh hoặc còn dưới 60 phút là nghỉ cuối tuần thì không vào lệnh. Lệnh của bot ghi chú "XIKE bot".</p>
+      <p class="note warn">⚠️ Bot đặt lệnh bằng tiền thật. Nên chạy trên tài khoản demo trước vài tuần, rủi ro mỗi lệnh 0,5–1%.</p>
+      <label class="vchk"><input type="checkbox" id="botOn"> Bật bot (đặt lệnh thật)</label>
+      <div class="al-sig">
+        <div class="al-news-opt">
+          <label>Khung nến<select id="botTf"><option value="M5">M5</option><option value="M15">M15</option><option value="M30" selected>M30</option><option value="H1">H1</option></select></label>
+          <label>Rủi ro mỗi lệnh<select id="botRisk"><option value="0.25">0,25%</option><option value="0.5">0,5%</option><option value="1" selected>1%</option><option value="1.5">1,5%</option><option value="2">2%</option><option value="3">3%</option></select></label>
+          <label>Tối đa mỗi ngày<select id="botMax"><option value="1">1 lệnh</option><option value="2">2 lệnh</option><option value="3" selected>3 lệnh</option><option value="5">5 lệnh</option><option value="10">10 lệnh</option></select></label>
+        </div>
+        <label class="vchk"><input type="checkbox" id="botStrong" checked> Chỉ vào khi MUA MẠNH / BÁN MẠNH</label>
+        <label class="vchk"><input type="checkbox" id="botAi" checked> Cần AI trên VPS đồng ý (dùng khoá Gemini ở ô AI trên VPS)</label>
+        <label class="vchk"><input type="checkbox" id="botFlip" checked> Đóng lệnh khi Kết quả đổi ngược</label>
+      </div>
+      <div class="row">
+        <button type="button" id="botSave" class="btn">💾 Lưu</button>
+        <button type="button" id="botStop" class="btn">🛑 Tắt và đóng lệnh của bot</button>
+      </div>
+      <p class="note" id="botStat">Bot: chưa tải.</p>
+      <ul class="bot-log" id="botLog"></ul>
     </div>
     <div class="card al-card" id="alc-price">
       <h2>🎯 Giá chạm mức</h2>

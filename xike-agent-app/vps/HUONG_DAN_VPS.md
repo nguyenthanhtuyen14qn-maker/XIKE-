@@ -215,6 +215,20 @@ Nhật ký canh gác: `C:\xike\canh_gac.log`. Chạy thử (chỉ kiểm tra, kh
 
 **Giới hạn:** VPS tắt hẳn hoặc mất mạng thì không có gì gửi báo được. Khi đó app báo "Không kết nối được VPS" lúc bạn mở app. SL/TP đã đặt vẫn nằm trên sàn.
 
+## 🤖 Bot giao dịch XIKE: tự vào lệnh và tự thoát lệnh
+Bật trong app: ⚙️ Cài đặt → 🔔 Cảnh báo → **🤖 Bot giao dịch XIKE** → tích **Bật bot** → bấm **💾 Lưu** hai lần (và quét vân tay nếu bật khoá app). Bot đặt lệnh **thật** trên tài khoản MT5 đang đăng nhập ở VPS, kể cả khi tắt app. Nên chạy trên tài khoản demo vài tuần trước.
+
+Mỗi khi nến của khung đã chọn (mặc định M30) đóng:
+1. Tính **Kết quả XIKE** giống hệt bảng Chỉ báo XIKE trong app (cả đảo chiều sớm). Sắp có tin mạnh thì đứng ngoài.
+2. **Thoát lệnh** (tuỳ chọn, mặc định bật): bot đang giữ lệnh mà Kết quả đổi sang hướng ngược lại thì đóng lệnh.
+3. **Vào lệnh**: Kết quả vừa đổi sang **MUA MẠNH / BÁN MẠNH** (tuỳ chọn; bỏ tích thì vào khi vừa đổi sang MUA / BÁN), rồi nhờ **AI trên VPS** xét theo 35 quy tắc XIKE (tuỳ chọn, cần khoá Gemini). AI cũng ra BUY / SELL cùng hướng mới vào.
+   - SL / TP theo quy tắc J của bảng (Gann Fan hoặc ATR: SL 1,5 ATR, TP 1,5 lần quãng SL).
+   - Lot theo **% rủi ro** (mặc định 1% số dư nếu chạm SL), không vượt mức rủi ro của 🛡️ Bảo vệ tài khoản. Lot nhỏ nhất vẫn quá rủi ro thì bỏ qua.
+   - Lệnh qua đủ luật Bảo vệ tài khoản như lệnh bấm tay (lỗ ngày, thua liên tiếp, rủi ro mỗi lệnh).
+4. Giới hạn: mỗi lúc 1 lệnh, tối đa N lệnh mỗi ngày (giờ VN, mặc định 3), không vào lệnh khi còn dưới 60 phút là nghỉ cuối tuần.
+
+Lệnh của bot có magic 14015 và ghi chú `XIKE bot` (lệnh bấm tay không bị bot đụng tới). Vào lệnh, thoát lệnh, bỏ qua (AI không đồng ý, đủ lệnh trong ngày...) đều báo về điện thoại và ghi trong nhật ký ở ô Bot. Nút **🛑 Tắt và đóng lệnh của bot** (bấm hai lần): tắt bot và đóng mọi lệnh bot đang giữ. Cài đặt lưu ở `C:\xike\vps\bot_xike.json`; sao lưu / khôi phục sang VPS mới giữ cài đặt nhưng để bot **tắt**.
+
 ## 🧭 Báo khi Kết quả XIKE đổi sang MUA / BÁN
 **Cách tính Kết quả** (bảng Chỉ báo XIKE trong app và VPS tính giống hệt nhau, trên nến đã đóng):
 - **Xu hướng chính** theo **MACD**: MACD trên đường tín hiệu là tăng (nghiêng MUA), dưới là giảm (nghiêng BÁN).

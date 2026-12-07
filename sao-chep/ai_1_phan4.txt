@@ -628,6 +628,7 @@ async function bkRestore(ent, say) {
     gdLoad(true);
     shLoad();
     await aiLoad();
+    botLoad();
     if (data.ai &amp;&amp; (data.ai.rules_n || (data.ai.cfg &amp;&amp; data.ai.cfg.on))) aiSendRules(true);   // quy tắc trong app gửi lại lên VPS
     setTimeout(() =&gt; bkSave(true), 3000);           // cất bản sao lưu của VPS mới
   } catch (err) {
@@ -1895,6 +1896,93 @@ async function aiSave() {
   }
   aiSay(body.on ? &#x27;Đã bật: VPS tự phân tích khung &#x27; + body.tf + &#x27; khi &#x27; + [body.macd ? &#x27;MACD cắt&#x27; : &#x27;&#x27;, body.trix ? &#x27;TRIX cắt&#x27; : &#x27;&#x27;, body.srsi ? &#x27;Stoch RSI đổi trạng thái&#x27; : &#x27;&#x27;, body.force ? &#x27;lực MACD đổi trạng thái&#x27; : &#x27;&#x27;].filter(Boolean).join(&#x27; hoặc &#x27;) +
     &#x27;. Kết quả hiện ở tab 💬 Phân tích và báo về điện thoại.&#x27; : &#x27;Đã tắt AI trên VPS.&#x27;, &#x27;ok&#x27;);
+}
+/* ===== 🤖 Bot giao dịch XIKE trên VPS (GET / POST /bot): bật tắt, cài đặt, lệnh của bot, nhật ký ===== */
+let botCfg = null, botBusy = false, botArm = 0, botStopArm = 0;
+function botSay(t, kind) {
+  const el = $(&#x27;botStat&#x27;);
+  if (!el) return;
+  el.textContent = t;
+  el.className = &#x27;note&#x27; + (kind ? &#x27; &#x27; + kind : &#x27;&#x27;);
+}
+function botRender() {
+  if (!botCfg || !$(&#x27;botOn&#x27;)) return;
+  const c = botCfg.cfg || {}, ps = botCfg.positions || [];
+  $(&#x27;botOn&#x27;).checked = !!c.on;
+  $(&#x27;botTf&#x27;).value = c.tf || &#x27;M30&#x27;;
+  $(&#x27;botRisk&#x27;).value = String(c.risk_pct || 1);
+  $(&#x27;botMax&#x27;).value = String(c.max_day || 3);
+  $(&#x27;botStrong&#x27;).checked = c.strong_only !== false;
+  $(&#x27;botAi&#x27;).checked = c.need_ai !== false;
+  $(&#x27;botFlip&#x27;).checked = c.close_flip !== false;
+  const pos = ps.map(p =&gt; (p.type === &#x27;BUY&#x27; ? &#x27;Mua &#x27; : &#x27;Bán &#x27;) + p.volume + &#x27; lot #&#x27; + p.ticket + &#x27; (&#x27; + (p.profit &gt;= 0 ? &#x27;+&#x27; : &#x27;&#x27;) + Number(p.profit).toFixed(2) + &#x27;)&#x27;);
+  const st = (c.on ? &#x27;🟢 ĐANG BẬT, đặt lệnh thật · khung &#x27; + (c.tf || &#x27;M30&#x27;) : &#x27;Đang tắt&#x27;) + &#x27; · hôm nay &#x27; + (botCfg.today || 0) + &#x27;/&#x27; + (c.max_day || 3) + &#x27; lệnh&#x27; +
+    (pos.length ? &#x27; · đang giữ &#x27; + pos.join(&#x27;, &#x27;) : &#x27; · bot chưa giữ lệnh nào&#x27;) + (botCfg.busy ? &#x27; · &#x27; + botCfg.busy + &#x27;…&#x27; : &#x27;&#x27;) +
+    (c.need_ai &amp;&amp; !botCfg.ai_key ? &#x27; · ⚠️ chưa có khoá Gemini trên VPS (ô AI trên VPS)&#x27; : &#x27;&#x27;) +
+    (botCfg.guard_risk &amp;&amp; c.risk_pct &gt; botCfg.guard_risk ? &#x27; · rủi ro bị giới hạn &#x27; + botCfg.guard_risk + &#x27;% theo Bảo vệ tài khoản&#x27; : &#x27;&#x27;);
+  botSay(st, c.on ? &#x27;ok&#x27; : &#x27;&#x27;);
+  const ul = $(&#x27;botLog&#x27;);
+  ul.textContent = &#x27;&#x27;;
+  for (const e of (botCfg.log || []).slice().reverse().slice(0, 10)) {
+    const li = document.createElement(&#x27;li&#x27;);
+    li.className = &#x27;bot-&#x27; + (e.kind || &#x27;info&#x27;);
+    li.textContent = fmtTs(e.t, &#x27;dhm&#x27;) + &#x27; · &#x27; + e.text;
+    ul.appendChild(li);
+  }
+}
+function botErr(err) {
+  return /50[01]|404/.test(err.message || &#x27;&#x27;) ? &#x27;Bot cần cầu nối VPS bản mới: chạy lại cai_dat.ps1 trên VPS rồi mở lại XIKE Bridge.&#x27; : (err.message || &#x27;Lỗi không rõ.&#x27;);
+}
+async function botLoad() {
+  const c = vpsConn();
+  if (!c || !$(&#x27;botOn&#x27;) || botBusy) return;
+  try { botCfg = await acctGet(c.base, c.token, &#x27;/bot&#x27;); botRender(); }
+  catch (err) { botSay(botErr(err), &#x27;warn&#x27;); }
+}
+async function botPost(body) {
+  const c = vpsConn();
+  if (!c) { botSay(&#x27;Chưa kết nối VPS.&#x27;, &#x27;err&#x27;); return false; }
+  if (botBusy) return false;
+  botBusy = true;
+  try { botCfg = await ordPost(c.base, c.token, &#x27;/bot&#x27;, body); botRender(); return true; }
+  catch (err) { botSay(botErr(err), &#x27;err&#x27;); return false; }
+  finally { botBusy = false; }
+}
+async function botSave() {
+  const body = {
+    on: $(&#x27;botOn&#x27;).checked, tf: $(&#x27;botTf&#x27;).value, risk_pct: Number($(&#x27;botRisk&#x27;).value), max_day: Number($(&#x27;botMax&#x27;).value),
+    strong_only: $(&#x27;botStrong&#x27;).checked, need_ai: $(&#x27;botAi&#x27;).checked, close_flip: $(&#x27;botFlip&#x27;).checked
+  };
+  const turningOn = body.on &amp;&amp; !(botCfg &amp;&amp; botCfg.cfg &amp;&amp; botCfg.cfg.on);
+  if (turningOn) {
+    // Bật bot đặt lệnh thật: bấm Lưu hai lần (và quét vân tay nếu bật khoá app)
+    if (!botArm) {
+      botArm = setTimeout(() =&gt; { botArm = 0; }, 8000);
+      botSay(&#x27;⚠️ Bot sẽ tự ĐẶT LỆNH THẬT trên MT5 của VPS (rủi ro &#x27; + body.risk_pct + &#x27;% số dư mỗi lệnh). Bấm 💾 Lưu lần nữa trong 8 giây để bật.&#x27;, &#x27;warn&#x27;);
+      return;
+    }
+    clearTimeout(botArm);
+    botArm = 0;
+    if (body.need_ai &amp;&amp; botCfg &amp;&amp; !botCfg.ai_key) { botSay(&#x27;Chưa có khoá Gemini trên VPS: nhập ở ô 🤖 AI trên VPS trước, hoặc bỏ tích &quot;Cần AI trên VPS đồng ý&quot;.&#x27;, &#x27;err&#x27;); return; }
+    if (!(await secCheck(&#x27;Bật bot giao dịch đặt lệnh thật&#x27;, botSay))) return;
+  }
+  if (await botPost(body) &amp;&amp; turningOn) botSay(&#x27;Đã bật bot: chờ nến &#x27; + body.tf + &#x27; kế tiếp đóng rồi mới xét lệnh. Vào / thoát lệnh đều báo về điện thoại.&#x27;, &#x27;ok&#x27;);
+}
+async function botStop() {
+  if (!botStopArm) {
+    botStopArm = setTimeout(() =&gt; { botStopArm = 0; }, 8000);
+    botSay(&#x27;Bấm 🛑 lần nữa trong 8 giây để TẮT bot và ĐÓNG mọi lệnh bot đang giữ.&#x27;, &#x27;warn&#x27;);
+    return;
+  }
+  clearTimeout(botStopArm);
+  botStopArm = 0;
+  if (await botPost({ stop: true })) botSay((botCfg.log &amp;&amp; botCfg.log.length ? botCfg.log[botCfg.log.length - 1].text : &#x27;Đã tắt bot.&#x27;), &#x27;ok&#x27;);
+}
+function botBind() {
+  if (!$(&#x27;botOn&#x27;)) return;
+  $(&#x27;botSave&#x27;).addEventListener(&#x27;click&#x27;, botSave);
+  $(&#x27;botStop&#x27;).addEventListener(&#x27;click&#x27;, botStop);
+  setInterval(() =&gt; { if (!document.hidden &amp;&amp; botCfg &amp;&amp; botCfg.cfg &amp;&amp; botCfg.cfg.on) botLoad(); }, 30000);
 }
 function aiBind() {
   if (!$(&#x27;aiOn&#x27;)) return;

@@ -195,6 +195,7 @@ class VpsAI:
         self._bar = {}                # (mã, khung) -> nến đã xét
         self._manual = None
         self._retry = None            # phân tích lỗi vì Gemini không trả lời: {sym, tf, bar, reasons, at} để thử lại một lần
+        self._store_lock = threading.Lock()   # AI tự phân tích và bot giao dịch cùng ghi danh sách kết quả
         self._load()
 
     # ----- lưu trữ -----
@@ -359,7 +360,44 @@ class VpsAI:
         if not self.key:
             self._error_once("Chưa có khoá Gemini trên VPS: nhập trong app, Cài đặt → Cảnh báo → AI trên VPS")
             return
-        item_id = f"{int(time.time()):010d}-{secrets.token_hex(4)}"
+        try:
+            snap, img_b64, text, model = self._ask(sym, tf, bars, reasons)
+        except Exception as e:
+            self.busy = ""
+            msg = str(e)
+            # Gemini không trả lời kịp / mất mạng (không phải khoá sai, hết lượt): 2 phút sau tự thử lại nến này một lần
+            slow = isinstance(e, GeminiBusy)
+            if slow and not again:
+                self._retry = {"sym": sym, "tf": tf, "bar": bars[len(bars) - 2][0], "reasons": reasons, "at": time.time() + RETRY_AFTER}
+            text = ("Không phân tích được: " + msg[:300]
+                    + (" · VPS tự thử lại sau 2 phút" if slow and not again else
+                       " · đã thử lại vẫn lỗi, chờ tín hiệu sau" if slow and again else ""))
+            if slow and not again:
+                self.last_error = text                   # lỗi tạm thời: chưa gửi thông báo, 2 phút sau thử lại
+            else:
+                self._error_once(text)
+            return
+        item = self._store(sym, tf, reasons, manual, snap, img_b64, text, model)
+        draw = item["draw"]
+        bias = str((draw or {}).get("bias", "")).upper()
+        icon = "🟢" if bias == "BUY" and (draw or {}).get("entry") else "🔴" if bias == "SELL" and (draw or {}).get("entry") else "⚪"
+        if self.alerts:
+            self.alerts.push("XIKE 🤖 AI " + tf + ": " + plan_text(draw).split(" · ")[0] + " · " + reasons[0][:60],
+                             icon + " " + plan_text(draw) + "\nVì: " + "; ".join(reasons) + "\nMở app → Phân tích để xem ảnh và chốt.",
+                             4 if icon != "⚪" else 3, "robot")
+
+    def bot_ask(self, sym, tf, bars, reasons):
+        """Bot giao dịch hỏi AI (không gửi thông báo, bot tự báo). Trả {item, draw, vd: Kết quả + gợi ý SL/TP của bảng}.
+        Kết quả vẫn lưu vào tab Phân tích của app. Lỗi thì ném ra để bot ghi lại."""
+        if not self.key:
+            raise RuntimeError("chưa có khoá Gemini trên VPS")
+        snap, img_b64, text, model = self._ask(sym, tf, bars, reasons)
+        item = self._store(sym, tf, reasons, "bot", snap, img_b64, text, model)
+        return {"item": item, "draw": item["draw"] or {}, "vd": snap.get("vd") or {}}
+
+    def _ask(self, sym, tf, bars, reasons):
+        """Chụp biểu đồ (kèm Bảng tín hiệu, khung lớn, lịch tin) rồi hỏi Gemini. Trả (snap, ảnh base64, chữ, model)."""
+        import chup_bieu_do
         self.busy = "Đang chụp biểu đồ " + tf
         try:
             m = self.mt5
@@ -385,23 +423,14 @@ class VpsAI:
             self.busy = "AI đang phân tích " + tf
             img_b64 = snap["image"].split(",", 1)[1]
             text, model = self._gemini(prompt, img_b64)
-        except Exception as e:
+        finally:
             self.busy = ""
-            msg = str(e)
-            # Gemini không trả lời kịp / mất mạng (không phải khoá sai, hết lượt): 2 phút sau tự thử lại nến này một lần
-            slow = isinstance(e, GeminiBusy)
-            if slow and not again:
-                self._retry = {"sym": sym, "tf": tf, "bar": bars[len(bars) - 2][0], "reasons": reasons, "at": time.time() + RETRY_AFTER}
-            text = ("Không phân tích được: " + msg[:300]
-                    + (" · VPS tự thử lại sau 2 phút" if slow and not again else
-                       " · đã thử lại vẫn lỗi, chờ tín hiệu sau" if slow and again else ""))
-            if slow and not again:
-                self.last_error = text                   # lỗi tạm thời: chưa gửi thông báo, 2 phút sau thử lại
-            else:
-                self._error_once(text)
-            return
-        self.busy = ""
+        return snap, img_b64, text, model
+
+    def _store(self, sym, tf, reasons, manual, snap, img_b64, text, model):
+        """Lưu một lần phân tích (ảnh + chữ + số liệu vẽ) cho tab Phân tích của app. Trả item."""
         self.last_error = ""
+        item_id = f"{int(time.time()):010d}-{secrets.token_hex(4)}"
         os.makedirs(self.img_dir, exist_ok=True)
         with open(os.path.join(self.img_dir, item_id + ".jpg"), "wb") as f:
             f.write(base64.b64decode(img_b64))
@@ -409,20 +438,16 @@ class VpsAI:
         item = {"id": item_id, "t": int(time.time()), "symbol": sym, "tf": tf, "reasons": reasons, "manual": manual,
                 "text": clean, "draw": draw, "model": model, "now": snap.get("now"),
                 "axis": snap.get("axis"), "last_x": snap.get("last_x"), "pane": snap.get("pane")}
-        self.items.append(item)
-        for old in self.items[:-KEEP_ITEMS]:
-            try:
-                os.remove(os.path.join(self.img_dir, old["id"] + ".jpg"))
-            except OSError:
-                pass
-        self.items = self.items[-KEEP_ITEMS:]
-        self._write(self.feed_path, self.items)
-        bias = str((draw or {}).get("bias", "")).upper()
-        icon = "🟢" if bias == "BUY" and (draw or {}).get("entry") else "🔴" if bias == "SELL" and (draw or {}).get("entry") else "⚪"
-        if self.alerts:
-            self.alerts.push("XIKE 🤖 AI " + tf + ": " + plan_text(draw).split(" · ")[0] + " · " + reasons[0][:60],
-                             icon + " " + plan_text(draw) + "\nVì: " + "; ".join(reasons) + "\nMở app → Phân tích để xem ảnh và chốt.",
-                             4 if icon != "⚪" else 3, "robot")
+        with self._store_lock:
+            self.items.append(item)
+            for old in self.items[:-KEEP_ITEMS]:
+                try:
+                    os.remove(os.path.join(self.img_dir, old["id"] + ".jpg"))
+                except OSError:
+                    pass
+            self.items = self.items[-KEEP_ITEMS:]
+            self._write(self.feed_path, self.items)
+        return item
 
     def _prompt(self, reasons, data):
         rules = ""
