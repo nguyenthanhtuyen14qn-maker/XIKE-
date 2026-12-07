@@ -327,7 +327,7 @@
     </div>
     <div class="card al-card" id="alc-bot">
       <h2>🤖 Bot giao dịch XIKE</h2>
-      <p class="hint">Bot trên VPS tự vào lệnh và tự thoát lệnh trên MT5 đang đăng nhập ở VPS, kể cả khi tắt app. Mỗi khi nến của khung đã chọn đóng mà Kết quả XIKE vừa đổi sang MUA MẠNH / BÁN MẠNH, bot nhờ AI trên VPS xét theo 35 quy tắc XIKE; AI cùng hướng thì vào lệnh, SL / TP theo quy tắc J (Gann Fan hoặc ATR), lot theo % rủi ro, qua luật 🛡️ Bảo vệ tài khoản như lệnh bấm tay. Kết quả đổi ngược thì đóng lệnh. Mỗi lúc 1 lệnh; có tin mạnh hoặc còn dưới 60 phút là nghỉ cuối tuần thì không vào lệnh. Lệnh của bot ghi chú "XIKE bot".</p>
+      <p class="hint">Bot trên VPS tự vào lệnh và tự thoát lệnh trên MT5 đang đăng nhập ở VPS, kể cả khi tắt app. Mỗi khi nến của khung đã chọn đóng mà Kết quả XIKE vừa đổi sang MUA MẠNH / BÁN MẠNH, bot nhờ AI trên VPS xét theo bộ quy tắc XIKE; AI cùng hướng thì vào lệnh, SL / TP cố định (mặc định 20 / 20 giá) hoặc theo quy tắc J, lot theo % rủi ro, qua luật 🛡️ Bảo vệ tài khoản như lệnh bấm tay. Chưa tới TP mà có tín hiệu đảo chiều thì đóng lệnh: Kết quả đổi ngược, hoặc AI theo dõi lệnh mỗi phút (MACD, Stoch RSI, EMA 34 / 80) thấy đảo chiều. Mỗi lúc 1 lệnh; có tin mạnh hoặc còn dưới 60 phút là nghỉ cuối tuần thì không vào lệnh. Lệnh của bot ghi chú "XIKE bot".</p>
       <p class="note warn">⚠️ Bot đặt lệnh bằng tiền thật. Nên chạy trên tài khoản demo trước vài tuần, rủi ro mỗi lệnh 0,5–1%.</p>
       <label class="vchk"><input type="checkbox" id="botOn"> Bật bot (đặt lệnh thật)</label>
       <div class="al-sig">
@@ -339,6 +339,16 @@
         <label class="vchk"><input type="checkbox" id="botStrong" checked> Chỉ vào khi MUA MẠNH / BÁN MẠNH</label>
         <label class="vchk"><input type="checkbox" id="botAi" checked> Cần AI trên VPS đồng ý (dùng khoá Gemini ở ô AI trên VPS)</label>
         <label class="vchk"><input type="checkbox" id="botFlip" checked> Đóng lệnh khi Kết quả đổi ngược</label>
+        <div class="al-news-opt">
+          <label>SL / TP<select id="botSlMode"><option value="fixed" selected>Cố định (giá)</option><option value="rule">Theo quy tắc J</option></select></label>
+          <label>SL (giá)<input id="botSl" type="number" min="0.5" max="500" step="0.5" value="20" inputmode="decimal"></label>
+          <label>TP (giá)<input id="botTp" type="number" min="0.5" max="500" step="0.5" value="20" inputmode="decimal"></label>
+        </div>
+        <label class="vchk"><input type="checkbox" id="botWatch" checked> AI theo dõi lệnh của bot: thấy tín hiệu đảo chiều thì đóng trước TP</label>
+        <div class="al-news-opt">
+          <label>AI phân tích lại mỗi<select id="botWatchSec"><option value="60" selected>1 phút</option><option value="120">2 phút</option><option value="300">5 phút</option></select></label>
+        </div>
+        <p class="hint">Theo dõi mỗi phút tốn 1 lượt Gemini mỗi phút khi bot đang giữ lệnh (lệnh giữ 3 giờ ≈ 180 lượt). Gói Gemini miễn phí có giới hạn lượt mỗi ngày: hết lượt thì AI tạm không theo dõi, lệnh vẫn có SL / TP.</p>
       </div>
       <div class="row">
         <button type="button" id="botSave" class="btn">💾 Lưu</button>

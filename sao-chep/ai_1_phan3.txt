@@ -2265,6 +2265,17 @@ function aiTableText() {
     out.push(&#x27;- Khung lớn (Kết quả MACD + Stoch RSI): &#x27; + htf.map(h =&gt; h.tf + &#x27; &#x27; + (h.d === null ? &#x27;chưa đủ nến&#x27; :
       word(h.d &gt; 0 ? &#x27;BUY&#x27; : h.d &lt; 0 ? &#x27;SELL&#x27; : &#x27;WAIT&#x27;, h.strong) + (g &amp;&amp; h.d ? (h.d === g ? &#x27; (thuận)&#x27; : &#x27; (ngược)&#x27;) : &#x27;&#x27;))).join(&#x27; · &#x27;));
   }
+  try {
+    // EMA 34 / 80: giá hay phản ứng khi chạm, AI phải theo sát
+    const bs = series(S.tf).bars, N = bs.length, cl = closesOf(bs), e34 = ema(cl, 34), e80 = ema(cl, 80), px = cl[N - 1], touch = [];
+    for (let j = Math.max(0, N - 6); j &lt; N; j++) {
+      for (const [nm, e] of [[&#x27;EMA 34&#x27;, e34], [&#x27;EMA 80&#x27;, e80]]) {
+        if (Number.isFinite(e[j]) &amp;&amp; bs[j].l &lt;= e[j] &amp;&amp; e[j] &lt;= bs[j].h) touch.push(nm + (j === N - 1 ? &#x27; ở nến đang chạy&#x27; : &#x27; cách &#x27; + (N - 1 - j) + &#x27; nến&#x27;));
+      }
+    }
+    out.push(&#x27;- EMA 34 / 80 (giá hay phản ứng ở đây): EMA 34 = &#x27; + e34[N - 1].toFixed(2) + &#x27; (giá cách &#x27; + (px - e34[N - 1]).toFixed(2) + &#x27;), EMA 80 = &#x27; +
+      e80[N - 1].toFixed(2) + &#x27; (giá cách &#x27; + (px - e80[N - 1]).toFixed(2) + &#x27;) · &#x27; + (touch.length ? &#x27;giá vừa chạm: &#x27; + touch.join(&#x27;, &#x27;) : &#x27;6 nến gần nhất chưa chạm EMA 34 / 80&#x27;));
+  } catch (err) { /* thiếu nến: bỏ dòng EMA */ }
   if (v.plan) {
     out.push(&#x27;- Gợi ý của bảng: &#x27; + (v.plan.bias === &#x27;BUY&#x27; ? &#x27;BUY&#x27; : &#x27;SELL&#x27;) + &#x27; vào &#x27; + v.plan.entry + &#x27; · SL &#x27; + v.plan.sl + &#x27; · TP &#x27; + v.plan.tp +
       &#x27; (R:R 1:&#x27; + v.plan.rr + &#x27;, SL theo &#x27; + v.plan.src + &#x27;)&#x27; + (g ? &#x27;&#x27; : &#x27;: chỉ để tham khảo, Kết quả đang ĐỨNG NGOÀI&#x27;));

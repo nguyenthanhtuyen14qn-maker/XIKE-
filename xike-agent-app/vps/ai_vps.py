@@ -395,6 +395,12 @@ class VpsAI:
         item = self._store(sym, tf, reasons, "bot", snap, img_b64, text, model)
         return {"item": item, "draw": item["draw"] or {}, "vd": snap.get("vd") or {}}
 
+    def bot_watch(self, prompt):
+        """Bot theo dõi lệnh đang mở: hỏi Gemini bằng chữ (không chụp ảnh cho nhanh, mỗi phút một lần). Trả (chữ, model)."""
+        if not self.key:
+            raise RuntimeError("chưa có khoá Gemini trên VPS")
+        return self._gemini(prompt, None)
+
     def _ask(self, sym, tf, bars, reasons):
         """Chụp biểu đồ (kèm Bảng tín hiệu, khung lớn, lịch tin) rồi hỏi Gemini. Trả (snap, ảnh base64, chữ, model)."""
         import chup_bieu_do
@@ -471,8 +477,9 @@ class VpsAI:
         để _run hẹn phân tích lại sau; lỗi khác (khoá sai, model sai, trả rỗng) ném RuntimeError."""
         with self.cfg_lock:
             models = [self.cfg["model"]] + ([self.cfg["fallback"]] if self.cfg.get("fallback") else [])
+        parts = [{"text": prompt}] + ([{"inlineData": {"mimeType": "image/jpeg", "data": img_b64}}] if img_b64 else [])
         body = json.dumps({
-            "contents": [{"role": "user", "parts": [{"text": prompt}, {"inlineData": {"mimeType": "image/jpeg", "data": img_b64}}]}],
+            "contents": [{"role": "user", "parts": parts}],
             "generationConfig": {"temperature": 0.3},
         }).encode("utf-8")
         errs, busy_only, dead = [], True, set()

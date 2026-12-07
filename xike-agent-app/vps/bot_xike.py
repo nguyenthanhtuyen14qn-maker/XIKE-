@@ -8,10 +8,14 @@ Mỗi khi một nến của khung đã chọn đóng:
    SL / TP theo quy tắc J của bảng (Gann Fan hoặc ATR), lot theo % rủi ro, qua luật Bảo vệ tài khoản như lệnh bấm tay.
 Mỗi lúc bot chỉ giữ 1 lệnh; tối đa max_day lệnh mỗi ngày (giờ VN); không vào lệnh trong 60 phút trước khi thị trường
 nghỉ cuối tuần. Lệnh của bot có magic BOT_MAGIC và ghi chú "XIKE bot".
+SL / TP: cố định sl_pts / tp_pts giá (mặc định 20 / 20) hoặc theo quy tắc J của bảng (sl_mode "rule").
+Theo dõi lệnh (ai_watch): đang giữ lệnh thì mỗi watch_sec giây (mặc định 60) AI đọc số liệu MACD, Stoch RSI, EMA 34/80,
+Kết quả trên nến đang chạy và vừa đóng; AI thấy tín hiệu đảo chiều thì bot đóng lệnh trước khi tới TP.
 """
 import json
 import math
 import os
+import re
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -33,6 +37,10 @@ def default_config():
         "strong_only": True,         # chỉ vào khi Kết quả MUA MẠNH / BÁN MẠNH
         "need_ai": True,             # cần AI trên VPS cùng hướng
         "close_flip": True,          # đóng lệnh khi Kết quả đổi sang hướng ngược lại
+        "sl_mode": "fixed",          # fixed: SL / TP cách giá vào sl_pts / tp_pts; rule: theo quy tắc J (Gann Fan hoặc ATR)
+        "sl_pts": 20.0, "tp_pts": 20.0,
+        "ai_watch": True,            # đang giữ lệnh: AI tự phân tích mỗi watch_sec giây, thấy đảo chiều thì đóng
+        "watch_sec": 60,
     }
 
 
@@ -56,6 +64,9 @@ class XikeBot:
         self.busy = ""
         self.last_error = ""
         self._bar = {}               # (mã, khung) -> nến đã xét
+        self.watch_last = None       # lần AI theo dõi lệnh gần nhất: {t, ticket, action, reason}
+        self.watch_days = {}         # ngày VN -> số lượt AI theo dõi
+        self._watch_at = 0
         self._load()
 
     # ----- lưu trữ -----
@@ -70,11 +81,13 @@ class XikeBot:
         self.cfg = c
         self.log = list(d.get("log") or [])[-40:]
         self.days = dict(d.get("days") or {})
+        self.watch_days = dict(d.get("watch_days") or {})
 
     def _save(self):
         tmp = self.path + ".tmp"
         with self.cfg_lock:
-            d = {"cfg": dict(self.cfg), "log": self.log[-40:], "days": dict(list(self.days.items())[-10:])}
+            d = {"cfg": dict(self.cfg), "log": self.log[-40:], "days": dict(list(self.days.items())[-10:]),
+                 "watch_days": dict(list(self.watch_days.items())[-10:])}
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(d, f, ensure_ascii=False, indent=1)
         os.replace(tmp, self.path)
@@ -104,15 +117,26 @@ class XikeBot:
             "today": self.days.get(today, 0), "log": self.log[-15:], "busy": self.busy, "last_error": self.last_error,
             "positions": self._positions_safe(), "magic": BOT_MAGIC,
             "ai_key": bool(self.ai and self.ai.key), "guard_risk": self._guard_risk(),
+            "watch_last": self.watch_last, "watch_today": self.watch_days.get(today, 0),
         })
         return out
 
     def update(self, body):
         with self.cfg_lock:
             c = self.cfg
-            for k in ("on", "strong_only", "need_ai", "close_flip"):
+            for k in ("on", "strong_only", "need_ai", "close_flip", "ai_watch"):
                 if k in body:
                     c[k] = bool(body[k])
+            if body.get("sl_mode") in ("fixed", "rule"):
+                c["sl_mode"] = body["sl_mode"]
+            for k in ("sl_pts", "tp_pts"):
+                if k in body:
+                    v = float(body[k])
+                    if not (0.5 <= v <= 500):
+                        raise ValueError("SL / TP phải trong khoảng 0,5 – 500 giá")
+                    c[k] = v
+            if "watch_sec" in body:
+                c["watch_sec"] = max(30, min(900, int(body["watch_sec"])))
             if body.get("tf") in TF_OK:
                 c["tf"] = body["tf"]
             if "risk_pct" in body:
@@ -143,6 +167,8 @@ class XikeBot:
     def _cfg_text(self):
         c = self.cfg
         return (" · khung " + c["tf"] + " · rủi ro " + format(c["risk_pct"], "g") + "%/lệnh · tối đa " + str(c["max_day"]) + " lệnh/ngày"
+                + (" · SL " + format(c["sl_pts"], "g") + " giá, TP " + format(c["tp_pts"], "g") + " giá" if c["sl_mode"] == "fixed" else " · SL/TP theo quy tắc J")
+                + (" · AI theo dõi lệnh mỗi " + format(c["watch_sec"] / 60, "g") + " phút" if c["ai_watch"] else "")
                 + (" · chỉ MUA/BÁN MẠNH" if c["strong_only"] else "") + (" · cần AI đồng ý" if c["need_ai"] else "")
                 + (" · đóng khi Kết quả đổi ngược" if c["close_flip"] else ""))
 
@@ -157,6 +183,7 @@ class XikeBot:
     # ----- vòng lặp -----
     def start(self):
         threading.Thread(target=self._loop, name="xike-bot", daemon=True).start()
+        threading.Thread(target=self._watch_loop, name="xike-bot-watch", daemon=True).start()
 
     def _loop(self):
         while True:
@@ -310,6 +337,10 @@ class XikeBot:
         A = cb.atr14([b[:5] for b in bars])[idx]
         sl = tp = 0.0
         src = "ATR"
+        if c.get("sl_mode", "fixed") == "fixed":          # SL / TP cách giá vào cố định (mặc định 20 / 20 giá)
+            plan = {"sl": price - c["sl_pts"] if buy else price + c["sl_pts"],
+                    "tp": price + c["tp_pts"] if buy else price - c["tp_pts"],
+                    "src": "cố định " + format(c["sl_pts"], "g") + "/" + format(c["tp_pts"], "g") + " giá"}
         if plan:
             try:
                 sl, tp, src = float(plan.get("sl") or 0), float(plan.get("tp") or 0), str(plan.get("src") or "bảng")
@@ -319,10 +350,11 @@ class XikeBot:
         if not (A > 0):
             self._note("err", name + ": chưa vào lệnh vì chưa tính được ATR.")
             return
-        if not sl or (buy and price - sl < 0.3 * A) or (not buy and sl - price < 0.3 * A):
+        fixed = c.get("sl_mode", "fixed") == "fixed"
+        if not sl or (not fixed and ((buy and price - sl < 0.3 * A) or (not buy and sl - price < 0.3 * A))):
             sl, src = (price - 1.5 * A if buy else price + 1.5 * A), "ATR"
         dist = abs(price - sl)
-        if not tp or (buy and tp - price < 0.5 * dist) or (not buy and price - tp < 0.5 * dist):
+        if not tp or (not fixed and ((buy and tp - price < 0.5 * dist) or (not buy and price - tp < 0.5 * dist))):
             tp = price + 1.5 * dist if buy else price - 1.5 * dist
         sl, tp = round(sl, info.digits), round(tp, info.digits)
         # Lot theo % rủi ro: mất risk% số dư nếu chạm SL; không vượt mức rủi ro của Bảo vệ tài khoản
@@ -358,3 +390,131 @@ class XikeBot:
                    + " · SL " + _f2(sl) + " · TP " + _f2(tp) + " (" + src + ", rủi ro " + format(risk, "g") + "% ≈ "
                    + _f2(vol * per_lot) + " " + str(a.currency) + ") · vì " + name + (" · " + ai_txt if ai_txt else ""),
                    push="XIKE 🤖 Bot vào " + ("MUA " if buy else "BÁN ") + format(vol, "g") + " lot", prio=5)
+
+    # ----- AI theo dõi lệnh đang mở (mỗi watch_sec giây) -----
+    def _watch_loop(self):
+        while True:
+            time.sleep(5)
+            try:
+                with self.cfg_lock:
+                    c = dict(self.cfg)
+                if not (c["on"] and c["ai_watch"]) or not self.symbols or not (self.ai and self.ai.key):
+                    continue
+                if time.time() - self._watch_at < c["watch_sec"]:
+                    continue
+                if not self._ready():
+                    continue
+                sym = self.symbols[0]
+                ps = self._positions(sym)
+                if not ps:
+                    continue
+                self._watch_at = time.time()
+                self._watch(c, sym, ps[0])
+            except Exception as e:
+                self.watch_last = {"t": int(time.time()), "action": "LỖI", "reason": str(e)[:200]}
+
+    def watch_data(self, c, sym, p, bars):
+        """Số liệu cho AI theo dõi lệnh: lệnh, giá, Kết quả, MACD, Stoch RSI, TRIX, EMA 34/80 (chạm hay chưa) trên nến
+        đang chạy và các nến vừa đóng của khung bot. Trả chữ."""
+        m = self.mt5
+        tf = c["tf"]
+        t5 = [b[:5] for b in bars]
+        cl = [b[4] for b in bars]
+        e34, e80 = cb.ema(cl, 34), cb.ema(cl, 80)
+        mac = cb.macd_line(cl, 12, 26)
+        sg = cb.ema(mac, 9)
+        tx, ts = cb.trix_calc(cl, 25, 15)
+        k, dd = cb.stoch_rsi(cl, 14, 14, 3, 3)
+        st = cb.sr_state(k)
+        dirs, info = cb.verdict_dirs(t5, detail_from=len(bars) - 8)
+        hs = [a - b if cb._fin(a) and cb._fin(b) else cb.NAN for a, b in zip(mac, sg)]
+        n = len(bars)
+        buy = p.type == m.POSITION_TYPE_BUY
+        with self.lock:
+            tk = m.symbol_info_tick(sym)
+        bid, ask = (getattr(tk, "bid", 0) or 0), (getattr(tk, "ask", 0) or 0)
+        now_px = bid if buy else ask
+        held = int((time.time() - getattr(p, "time", time.time())) / 60)
+        word = lambda d, s_: ("MUA" if d > 0 else "BÁN" if d < 0 else "ĐỨNG NGOÀI") + (" MẠNH" if s_ and d else "")
+        out = ["LỆNH CỦA BOT ĐANG MỞ: " + ("MUA" if buy else "BÁN") + " " + format(p.volume, "g") + " lot #" + str(p.ticket)
+               + " · giá vào " + _f2(p.price_open) + " · SL " + _f2(p.sl) + " · TP " + _f2(p.tp)
+               + " · giá hiện tại " + _f2(now_px) + " · lãi/lỗ " + _f2(p.profit)
+               + " · còn " + _f2(abs(p.tp - now_px)) + " giá tới TP, " + _f2(abs(now_px - p.sl)) + " giá tới SL · đã giữ " + str(held) + " phút.",
+               "Khung " + tf + ". Nến cuối là nến đang chạy (chưa đóng), các nến trước đã đóng."]
+        i = n - 2
+        d = info.get(i) or {}
+        out.append("KẾT QUẢ XIKE nến vừa đóng: " + word(dirs[i], d.get("strong")) + (" (đảo chiều sớm)" if d.get("flip") else "")
+                   + " · nến trước đó: " + word(dirs[i - 1], (info.get(i - 1) or {}).get("strong")) + ".")
+        f = cb.macd_force(cb.macd_power(hs, i))
+        if f:
+            out.append("Lực cột MACD (nến vừa đóng): " + f["tag"] + ": " + f["text"] + ".")
+        f2 = cb.macd_force(cb.macd_power(hs, n - 1))
+        if f2:
+            out.append("Lực cột MACD (nến đang chạy): " + f2["tag"] + ": " + f2["text"] + ".")
+        out.append("Stoch RSI (nến vừa đóng): K " + format(k[i], ".0f") + ": " + cb.sr_text(st[i], cb.sr_run(st, i))
+                   + " · nến đang chạy: K " + format(k[n - 1], ".0f") + " (" + cb.SR_WORD[st[n - 1]] + ").")
+        # EMA 34 / 80: giá hay phản ứng khi chạm
+        touch = []
+        for j in range(n - 6, n):
+            for nm, e in (("EMA 34", e34), ("EMA 80", e80)):
+                if cb._fin(e[j]) and bars[j][3] <= e[j] <= bars[j][2]:
+                    touch.append(nm + (" ở nến đang chạy" if j == n - 1 else " cách " + str(n - 1 - j) + " nến"))
+        out.append("EMA 34 = " + _f2(e34[n - 1]) + " (giá cách " + _f2(now_px - e34[n - 1]) + "), EMA 80 = " + _f2(e80[n - 1])
+                   + " (giá cách " + _f2(now_px - e80[n - 1]) + ") · " + ("giá vừa chạm: " + ", ".join(touch) if touch else "6 nến gần nhất chưa chạm EMA 34 / 80") + ".")
+        out.append("Giờ | Mở | Cao | Thấp | Đóng | EMA34 | EMA80 | MACD | Signal | Hist | TRIX | TRIX sig | StochRSI K | D | Kết quả")
+        for j in range(max(0, n - 25), n):
+            b = bars[j]
+            row = [datetime.fromtimestamp(b[0], VN).strftime("%d/%m %H:%M"), _f2(b[1]), _f2(b[2]), _f2(b[3]), _f2(b[4]),
+                   _f2(e34[j]), _f2(e80[j]), format(mac[j], ".3f"), format(sg[j], ".3f"), format(mac[j] - sg[j], ".3f"),
+                   format(tx[j], ".3f"), format(ts[j], ".3f"), format(k[j], ".1f"), format(dd[j], ".1f"),
+                   ("đang chạy" if j == n - 1 else word(dirs[j], (info.get(j) or {}).get("strong")))]
+            out.append(" | ".join(row))
+        return "\n".join(out)
+
+    def _watch(self, c, sym, p):
+        import ai_vps
+        bars = self._rates(sym, c["tf"], 400)
+        if len(bars) < cb.BT_WARM + 30:
+            return
+        data = self.watch_data(c, sym, p, bars)
+        rules, _n = ai_vps.xike_rules()
+        buy = p.type == self.mt5.POSITION_TYPE_BUY
+        prompt = "\n".join([
+            "Bạn đang theo dõi một lệnh " + ("MUA" if buy else "BÁN") + " XAUUSD của bot (mỗi phút một lần). Quyết định: GIỮ lệnh hay ĐÓNG ngay.",
+            "Theo sát MACD (cột Hist, lực mạnh lên / yếu đi so với các cột trước), Stoch RSI (trạng thái K) và phản ứng của giá ở EMA 34 / EMA 80 "
+            "(giá chạm EMA hay bật lại hoặc xuyên qua). Chưa tới TP mà có tín hiệu đảo chiều ngược hướng lệnh thì ĐÓNG. "
+            "Không có tín hiệu đảo chiều rõ thì GIỮ để lệnh chạy tới TP / SL. Chỉ dùng số trong dữ liệu.",
+            "Trả lời đúng một dòng JSON, không thêm chữ khác: {\"action\": \"HOLD\" hoặc \"CLOSE\", \"reason\": \"lý do ngắn, tối đa 25 chữ\"}",
+            "",
+            "QUY TẮC GIAO DỊCH XIKE:", rules,
+            "",
+            "DỮ LIỆU:", data,
+        ])
+        today = vn_day(time.time())
+        self.watch_days[today] = self.watch_days.get(today, 0) + 1
+        try:
+            text, model = self.ai.bot_watch(prompt)
+        except Exception as e:
+            self.watch_last = {"t": int(time.time()), "ticket": p.ticket, "action": "LỖI", "reason": "AI không trả lời: " + str(e)[:160]}
+            return
+        act, why = "HOLD", ""
+        m_ = re.search(r"\{[\s\S]*\}", text or "")
+        try:
+            j = json.loads(m_.group(0)) if m_ else {}
+            act = str(j.get("action", "HOLD")).upper()
+            why = str(j.get("reason", ""))[:200]
+        except ValueError:
+            act = "CLOSE" if re.search(r"\bCLOSE\b", text or "") and not re.search(r"\bHOLD\b", text or "") else "HOLD"
+            why = (text or "")[:200]
+        self.watch_last = {"t": int(time.time()), "ticket": p.ticket, "action": act, "reason": why, "model": model}
+        if act != "CLOSE":
+            return
+        # Lệnh vẫn còn (chưa chạm SL / TP trong lúc chờ AI) thì đóng
+        if not any(x.ticket == p.ticket for x in self._positions(sym)):
+            return
+        ok, msg = self.closer(p.ticket, "XIKE bot AI dong") if self.closer else (False, "chưa nối hàm đóng lệnh")
+        self._note("out" if ok else "err",
+                   ("AI đóng" if ok else "AI muốn đóng nhưng chưa đóng được") + " lệnh " + ("Mua" if buy else "Bán") + " "
+                   + format(p.volume, "g") + " lot #" + str(p.ticket) + " trước TP: " + why + " · " + msg
+                   + (" · lãi/lỗ ~" + _f2(p.profit) if ok else ""),
+                   push="XIKE 🤖 Bot: AI đóng lệnh" if ok else "XIKE 🤖 Bot chưa đóng được lệnh", prio=4)

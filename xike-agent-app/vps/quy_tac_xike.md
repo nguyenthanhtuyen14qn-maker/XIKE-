@@ -54,6 +54,17 @@
 - TP: lấy TP1 của Gann nếu cùng hướng và cách giá ít nhất nửa quãng SL; không thì TP bằng 1,5 lần quãng SL (R:R 1 : 1,5).
 - Đang có lệnh mà Kết quả đổi ngược chiều lệnh: nói rõ nên dời SL, chốt bớt hay đóng.
 
+## L. EMA 34 / EMA 80 (giá hay phản ứng ở đây, phải theo sát)
+- Giá chạm EMA 34 hoặc EMA 80 thường phản ứng: bật lại theo xu hướng hoặc xuyên qua. Khi giá chạm EMA 34 / 80 phải xem cùng lúc MACD và Stoch RSI để biết bật lại hay phá.
+- MACD và Stoch RSI còn cùng hướng xu hướng khi giá chạm EMA 34 / 80: EMA là hỗ trợ (xu hướng tăng) / kháng cự (xu hướng giảm), dễ bật lại.
+- Lực MACD đang yếu đi và Stoch RSI quay ngược khi giá chạm EMA 34 / 80: dễ xuyên qua, là tín hiệu đảo chiều.
+- Đang có lệnh mà giá chạm EMA 34 / 80 ngược hướng lệnh và MACD / Stoch RSI cũng quay ngược: đóng lệnh trước khi tới TP.
+
+## M. Bot giao dịch
+- Bot vào lệnh với SL cách giá vào 20 giá và TP cách giá vào 20 giá (đổi được trong app).
+- Chưa tới TP mà có tín hiệu đảo chiều ngược hướng lệnh (Kết quả XIKE đổi ngược, lực MACD phía lệnh yếu dần và Stoch RSI quay ngược, giá phá EMA 34 / 80 ngược hướng lệnh) thì đóng lệnh.
+- Đang có lệnh thì AI tự phân tích mỗi phút, theo sát MACD, Stoch RSI và EMA 34 / 80; chưa có tín hiệu đảo chiều rõ thì giữ lệnh.
+
 ## K. Tín hiệu tham khảo (chỉ để chọn thời điểm, không thay Kết quả)
 - EMA 34 cắt lên EMA 80 khi MACD > 0 là BUY; cắt xuống khi MACD < 0 là SELL.
 - BUY P: EMA 34 trên EMA 80, giá đóng trên EMA 80, MACD > 0, giá hồi chạm EMA 34 và giữ 3 nến, nến thứ 3 vắt qua vùng EMA 34–80. SELL P ngược lại.
