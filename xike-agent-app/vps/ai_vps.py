@@ -50,6 +50,10 @@ LIVE_PROMPT = "\n".join([
 ])
 
 
+class GeminiBusy(RuntimeError):
+    """Gemini quá tải / chờ quá lâu / mất mạng: lỗi tạm thời, nên phân tích lại sau ít phút."""
+
+
 def default_config():
     return {
         "on": False,                 # bật trong app: Cài đặt → Cảnh báo → AI trên VPS
@@ -365,12 +369,16 @@ class VpsAI:
             self.busy = ""
             msg = str(e)
             # Gemini không trả lời kịp / mất mạng (không phải khoá sai, hết lượt): 2 phút sau tự thử lại nến này một lần
-            slow = msg.startswith("Không gọi được Gemini")
-            if slow and not manual and not again:
+            slow = isinstance(e, GeminiBusy)
+            if slow and not again:
                 self._retry = {"sym": sym, "tf": tf, "bar": bars[len(bars) - 2][0], "reasons": reasons, "at": time.time() + RETRY_AFTER}
-            self._error_once("Không phân tích được: " + msg[:300]
-                             + (" · VPS tự thử lại sau 2 phút" if slow and not manual and not again else
-                                " · đã thử lại vẫn lỗi, chờ tín hiệu sau" if slow and again else ""))
+            text = ("Không phân tích được: " + msg[:300]
+                    + (" · VPS tự thử lại sau 2 phút" if slow and not again else
+                       " · đã thử lại vẫn lỗi, chờ tín hiệu sau" if slow and again else ""))
+            if slow and not again:
+                self.last_error = text                   # lỗi tạm thời: chưa gửi thông báo, 2 phút sau thử lại
+            else:
+                self._error_once(text)
             return
         self.busy = ""
         self.last_error = ""
@@ -410,16 +418,18 @@ class VpsAI:
                 + "\n\nDỮ LIỆU:\n" + data)
 
     def _gemini(self, prompt, img_b64):
+        """Gọi Gemini (model chính rồi model dự phòng). Lỗi tạm thời (quá tải 429/5xx, chờ quá lâu, mất mạng):
+        đợi 15 giây rồi gọi lại model chính thêm một lần, sau đó mới sang dự phòng. Hết cách thì ném GeminiBusy
+        để _run hẹn phân tích lại sau; lỗi khác (khoá sai, model sai, trả rỗng) ném RuntimeError."""
         with self.cfg_lock:
             models = [self.cfg["model"]] + ([self.cfg["fallback"]] if self.cfg.get("fallback") else [])
         body = json.dumps({
             "contents": [{"role": "user", "parts": [{"text": prompt}, {"inlineData": {"mimeType": "image/jpeg", "data": img_b64}}]}],
             "generationConfig": {"temperature": 0.3},
         }).encode("utf-8")
-        last = ""
-        # Model chính tối đa 2 lần (lần 2 chỉ khi hết giờ / mất mạng), rồi model dự phòng 1 lần
+        errs, busy_only, dead = [], True, set()
         for model in models[:1] * 2 + models[1:]:
-            if last.startswith("Gemini " + model + " "):    # model này đã trả lỗi HTTP / trả rỗng: không gọi lại
+            if model in dead:                             # model này đã lỗi hẳn (model sai, trả rỗng): không gọi lại
                 continue
             req = urllib.request.Request(GEMINI_BASE.rstrip("/") + "/v1beta/models/" + model + ":generateContent", data=body,
                                          headers={"Content-Type": "application/json", "x-goog-api-key": self.key}, method="POST")
@@ -428,21 +438,37 @@ class VpsAI:
                 with urllib.request.urlopen(req, timeout=GEMINI_TIMEOUT) as r:
                     data = json.loads(r.read().decode("utf-8"))
             except urllib.error.HTTPError as e:
-                detail = e.read().decode("utf-8", "replace")[:300]
+                detail = e.read().decode("utf-8", "replace")
                 if e.code in (400, 401, 403) and ("API key" in detail or "API_KEY" in detail or e.code != 400):
                     raise RuntimeError("Gemini từ chối khoá (HTTP " + str(e.code) + "): kiểm tra khoá trong app")
-                last = "Gemini " + model + " lỗi HTTP " + str(e.code) + ": " + detail
-                continue                                  # hết lượt / quá tải / model sai: thử model dự phòng
+                try:
+                    info = json.loads(detail).get("error") or {}
+                    why = str(info.get("message") or "")[:160]
+                except ValueError:
+                    why = detail[:160]
+                if e.code == 429 or e.code >= 500:        # quá tải / hết lượt tạm thời: chờ rồi thử lại
+                    errs.append(model + " quá tải (HTTP " + str(e.code) + ")")
+                    self.busy = "Gemini " + model + " đang quá tải, chờ 15 giây"
+                    time.sleep(15)
+                else:                                     # model sai, yêu cầu hỏng...: bỏ model này
+                    errs.append(model + " lỗi HTTP " + str(e.code) + (": " + why if why else ""))
+                    busy_only = False
+                    dead.add(model)
+                continue
             except Exception as e:
-                last = "Không gọi được Gemini " + model + " (chờ quá " + str(GEMINI_TIMEOUT // 60) + " phút hoặc mất mạng): " + str(e)[:160]
+                errs.append(model + " không trả lời trong " + str(GEMINI_TIMEOUT // 60) + " phút hoặc mất mạng (" + str(e)[:80] + ")")
                 time.sleep(5)
                 continue
             parts = ((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
             text = "".join(p.get("text", "") for p in parts).strip()
             if text:
                 return text, model
-            last = "Gemini " + model + " không trả lời (" + str((data.get("candidates") or [{}])[0].get("finishReason", "")) + ")"
-        raise RuntimeError(last or "Gemini không trả lời")
+            errs.append(model + " không trả lời (" + str((data.get("candidates") or [{}])[0].get("finishReason", "")) + ")")
+            busy_only = False
+            dead.add(model)
+        if errs and busy_only:
+            raise GeminiBusy("Gemini đang quá tải hoặc không trả lời (không phải lỗi của bạn): " + "; ".join(errs))
+        raise RuntimeError("Gemini lỗi: " + ("; ".join(errs) or "không trả lời"))
 
     def _error_once(self, msg):
         self.last_error = msg
