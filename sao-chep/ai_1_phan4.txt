@@ -1,11 +1,3 @@
-function aiClick() {
-  const snap = aiSnapshot();
-  if (snap.error) { say(snap.error); return; }
-  if (window.parent === window) { say(&#x27;Nút AI chỉ chạy trong app.&#x27;); return; }
-  window.parent.postMessage(Object.assign({ type: &#x27;xk-analyze&#x27; }, snap), &#x27;*&#x27;);
-  say(&#x27;AI đang phân tích dữ liệu &#x27; + snap.tf + &#x27;… Giữ tab Biểu đồ để AI vẽ lên biểu đồ.&#x27;);
-}
-
 /* ===== Đăng nhập MT5 qua VPS (POST /login, POST /logout). Mật khẩu chỉ gửi đi, không lưu. ===== */
 const MT_KEY = &#x27;xau-chart-mt5-login-v1&#x27;;   // chỉ lưu số tài khoản và server
 let mtHold = 0;   // giữ thông báo đăng nhập vừa xong, không để lần làm mới ghi đè ngay
@@ -1933,6 +1925,7 @@ function botRender() {
       (botCfg.watch_last.reason ? &#x27; (&#x27; + botCfg.watch_last.reason + &#x27;)&#x27; : &#x27;&#x27;) + &#x27; · &#x27; + (botCfg.watch_today || 0) + &#x27; lượt hôm nay&#x27; : &#x27;&#x27;);
   botSay(st, c.on ? &#x27;ok&#x27; : &#x27;&#x27;);
   botStatsRender(botCfg.stats);
+  hmBotRender();
   const ul = $(&#x27;botLog&#x27;);
   ul.textContent = &#x27;&#x27;;
   for (const e of (botCfg.log || []).slice().reverse().slice(0, 10)) {
@@ -1973,6 +1966,23 @@ function botStatsRender(st) {
       (tp.htf ? &#x27; · TP thường &#x27; + (tp.base ? tp.base.n + &#x27; lệnh &#x27; + money(tp.base.net) : &#x27;0&#x27;) + &#x27; · TP xa (thuận khung lớn) &#x27; + tp.htf.n + &#x27; lệnh &#x27; + money(tp.htf.net) : &#x27;&#x27;);
     el.appendChild(why);
   }
+}
+function hmBotRender() {
+  const el = $(&#x27;hmBot&#x27;);
+  if (!el || !botCfg || !botCfg.cfg) return;
+  const c = botCfg.cfg, ps = botCfg.positions || [], wl = botCfg.watch_last;
+  let t = &#x27;🤖 Bot &#x27; + (c.tf || &#x27;M30&#x27;);
+  if (!c.on) t += &#x27; đang tắt&#x27;;
+  else if (ps.length) {
+    const p = ps[0];
+    t += &#x27; · giữ &#x27; + (p.type === &#x27;BUY&#x27; ? &#x27;Mua &#x27; : &#x27;Bán &#x27;) + p.volume + &#x27; lot &#x27; + (p.profit &gt;= 0 ? &#x27;+&#x27; : &#x27;&#x27;) + Number(p.profit).toFixed(2) +
+      (c.ai_watch &amp;&amp; wl &amp;&amp; wl.t ? &#x27; · AI &#x27; + fmtTs(wl.t, &#x27;hm&#x27;) + &#x27; &#x27; + (wl.action === &#x27;CLOSE&#x27; ? &#x27;ĐÓNG&#x27; : wl.action === &#x27;HOLD&#x27; ? &#x27;GIỮ&#x27; : wl.action) : &#x27;&#x27;);
+  } else t += &#x27; đang bật · chờ tín hiệu · hôm nay &#x27; + (botCfg.today || 0) + &#x27;/&#x27; + (c.max_day || 3) + &#x27; lệnh&#x27;;
+  const w = botCfg.stats &amp;&amp; botCfg.stats.week;
+  if (w &amp;&amp; w.n) t += &#x27; · tuần &#x27; + (w.net &gt;= 0 ? &#x27;+&#x27; : &#x27;&#x27;) + Number(w.net).toFixed(2);
+  el.textContent = t;
+  el.className = &#x27;hm-bot&#x27; + (c.on ? (ps.length ? &#x27; hold&#x27; : &#x27; on&#x27;) : &#x27;&#x27;);
+  el.hidden = false;
 }
 function botErr(err) {
   return /50[01]|404/.test(err.message || &#x27;&#x27;) ? &#x27;Bot cần cầu nối VPS bản mới: chạy lại cai_dat.ps1 trên VPS rồi mở lại XIKE Bridge.&#x27; : (err.message || &#x27;Lỗi không rõ.&#x27;);
@@ -2031,6 +2041,8 @@ function botBind() {
   $(&#x27;botStop&#x27;).addEventListener(&#x27;click&#x27;, botStop);
   $(&#x27;botSlMode&#x27;).addEventListener(&#x27;change&#x27;, () =&gt; { $(&#x27;botSl&#x27;).disabled = $(&#x27;botTp&#x27;).disabled = $(&#x27;botTpHtf&#x27;).disabled = $(&#x27;botSlMode&#x27;).value !== &#x27;fixed&#x27;; });
   setInterval(() =&gt; { if (!document.hidden &amp;&amp; botCfg &amp;&amp; botCfg.cfg &amp;&amp; botCfg.cfg.on) botLoad(); }, 30000);
+  if ($(&#x27;hmBot&#x27;)) $(&#x27;hmBot&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; { try { (window.parent.openBotCard || window.openBotCard)(); } catch (err) { /* chưa có Cài đặt */ } });
+  setTimeout(botLoad, 5000);                        // mở app: hiện dòng bot trên màn Hệ thống
 }
 function aiBind() {
   if (!$(&#x27;aiOn&#x27;)) return;

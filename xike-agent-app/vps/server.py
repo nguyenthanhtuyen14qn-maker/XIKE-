@@ -921,7 +921,7 @@ WIDGET_D1 = {}                   # mã -> (lúc đọc, giá mở cửa nến ng
 @app.get("/widget")
 def widget():
     """📱 Số liệu gọn cho widget màn hình chính (điện thoại hỏi mỗi giây khi màn hình đang sáng):
-    giá MT5, giá mở cửa ngày, Kết quả XIKE trên nến vừa đóng, số lệnh mở và tổng lãi/lỗ."""
+    giá MT5, giá mở cửa ngày, Kết quả XIKE trên nến vừa đóng, số lệnh mở và tổng lãi/lỗ, trạng thái 🤖 bot."""
     if EXN:
         return err("Widget cần chế độ MT5", 501)
     asked = str(request.args.get("symbol", "")).strip()
@@ -950,11 +950,18 @@ def widget():
         except Exception:
             vd = None
     import canh_bao
+    bot = None
+    if BOT is not None:                          # 🤖 bot: bật/tắt, lệnh bot đang giữ, lần AI theo dõi gần nhất
+        import bot_xike
+        bps = [p for p in ps if getattr(p, "magic", 0) == bot_xike.BOT_MAGIC]
+        wl = BOT.watch_last or {}
+        bot = {"on": bool(BOT.cfg.get("on")), "tf": BOT.cfg.get("tf"), "n": len(bps),
+               "pl": round(sum(p.profit + p.swap for p in bps), 2), "w": wl.get("action"), "wt": wl.get("t")}
     return ok({
         "ok": True, "sym": sym, "t": int(getattr(tk, "time_msc", 0) or tk.time * 1000), "now": int(now * 1000),
         "b": tk.bid, "a": tk.ask, "dg": int(getattr(info, "digits", 2) or 2), "o": d1[1] if d1 else None,
         "n": len(ps), "pl": round(sum(p.profit + p.swap for p in ps), 2), "cur": a.currency,
-        "mk": canh_bao.gold_open(now), "vd": vd,
+        "mk": canh_bao.gold_open(now), "vd": vd, "bot": bot,
     })
 
 
