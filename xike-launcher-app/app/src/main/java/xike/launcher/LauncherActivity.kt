@@ -424,7 +424,11 @@ class LauncherActivity : Activity() {
                 val start = e1 ?: return false
                 val dy = e2.y - start.y
                 if (abs(dy) < dp(80f) || abs(vy) < abs(vx)) return false
-                if (!drawerOpen && dy < 0) { openDrawer(focusSearch = false); return true }
+                // Kho ứng dụng chỉ mở khi vuốt lên từ phần dưới màn hình
+                if (!drawerOpen && dy < 0) {
+                    if (start.rawY < window.decorView.height * 0.72f) return false
+                    openDrawer(focusSearch = false); return true
+                }
                 if (!drawerOpen && dy > 0) { expandNotifications(); return true }
                 if (drawerOpen && dy > 0 && !grid.canScrollVertically(-1)) { closeDrawer(); return true }
                 return false
@@ -498,7 +502,6 @@ class LauncherActivity : Activity() {
             setMaxVisibleLines(3)
             minLines = 3
             setLineSpacing(0f, 1.15f)
-            setOnClickListener { openDrawer(focusSearch = true) }
         }
         col.addView(console, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dpi(10f) })
 
@@ -533,7 +536,6 @@ class LauncherActivity : Activity() {
 
         val hint = label("︿  VUỐT LÊN ĐỂ MỞ KHO ỨNG DỤNG  ︿", 10f, Hud.TEXT_DIM, glow = false).apply {
             gravity = Gravity.CENTER; letterSpacing = 0.1f
-            setOnClickListener { openDrawer(focusSearch = false) }
             setPadding(0, dpi(8f), 0, dpi(6f))
         }
         col.addView(hint, LinearLayout.LayoutParams(-1, -2))
@@ -1308,7 +1310,6 @@ class LauncherActivity : Activity() {
         if (items.isEmpty()) {
             dock.addView(label("[ DOCK TRỐNG — NHẤN GIỮ ỨNG DỤNG TRONG KHO ĐỂ GHIM ]", 9.5f, Hud.TEXT_DIM, glow = false).apply {
                 gravity = Gravity.CENTER; setPadding(0, dpi(10f), 0, dpi(10f))
-                setOnClickListener { openDrawer(focusSearch = false) }
             }, LinearLayout.LayoutParams(-1, -2))
             return
         }

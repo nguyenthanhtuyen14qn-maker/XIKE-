@@ -14,9 +14,8 @@ App riêng, độc lập với app XI KE Agent. Không cần mạng, không thu 
 ## Thao tác
 | Thao tác | Kết quả |
 |---|---|
-| Vuốt lên / chạm dòng "Vuốt lên…" | Mở kho ứng dụng |
+| Vuốt lên từ phần dưới màn hình (hoặc vuốt Home sát mép dưới) | Mở kho ứng dụng (chỉ cách này) |
 | Chạm lõi XI KE | Mở app Claude (chưa cài thì mở claude.ai) |
-| Chạm dòng hội thoại | Mở kho + bàn phím để gõ lệnh |
 | Vuốt xuống ở màn hình chính | Kéo thanh thông báo |
 | Vuốt xuống ở đầu kho / Back / Home | Đóng kho |
 | Nhấn giữ ứng dụng | Mở, ghim/bỏ ghim dock, dời trái, ẩn, thông tin, gỡ cài đặt |
