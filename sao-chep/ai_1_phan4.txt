@@ -1904,7 +1904,8 @@ function botRender() {
   $(&#x27;botTf&#x27;).value = c.tf || &#x27;M30&#x27;;
   $(&#x27;botRisk&#x27;).value = String(c.risk_pct || 1);
   $(&#x27;botMax&#x27;).value = String(c.max_day || 3);
-  $(&#x27;botStrong&#x27;).checked = c.strong_only !== false;
+  $(&#x27;botStrong&#x27;).checked = c.strong_only === true;
+  if ($(&#x27;botFHtf&#x27;)) { $(&#x27;botFHtf&#x27;).checked = !!c.f_htf; $(&#x27;botFEma&#x27;).checked = !!c.f_ema; $(&#x27;botFMacd&#x27;).checked = !!c.f_macd; }
   $(&#x27;botAi&#x27;).checked = c.need_ai !== false;
   $(&#x27;botFlip&#x27;).checked = c.close_flip !== false;
   $(&#x27;botSlMode&#x27;).value = c.sl_mode || &#x27;fixed&#x27;;
@@ -2005,7 +2006,7 @@ async function botPost(body) {
 async function botSave() {
   const body = {
     on: $(&#x27;botOn&#x27;).checked, tf: $(&#x27;botTf&#x27;).value, risk_pct: Number($(&#x27;botRisk&#x27;).value), max_day: Number($(&#x27;botMax&#x27;).value),
-    strong_only: $(&#x27;botStrong&#x27;).checked, need_ai: $(&#x27;botAi&#x27;).checked, close_flip: $(&#x27;botFlip&#x27;).checked,
+    strong_only: $(&#x27;botStrong&#x27;).checked, f_htf: $(&#x27;botFHtf&#x27;).checked, f_ema: $(&#x27;botFEma&#x27;).checked, f_macd: $(&#x27;botFMacd&#x27;).checked, need_ai: $(&#x27;botAi&#x27;).checked, close_flip: $(&#x27;botFlip&#x27;).checked,
     sl_mode: $(&#x27;botSlMode&#x27;).value, sl_pts: Number($(&#x27;botSl&#x27;).value), tp_pts: Number($(&#x27;botTp&#x27;).value), tp_htf: Number($(&#x27;botTpHtf&#x27;).value) || 0,
     be_pts: Number($(&#x27;botBe&#x27;).value) || 0, ai_watch: $(&#x27;botWatch&#x27;).checked, watch_sec: Number($(&#x27;botWatchSec&#x27;).value)
   };

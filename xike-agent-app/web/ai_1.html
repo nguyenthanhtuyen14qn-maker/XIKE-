@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-07T14:59:18Z">
+<meta name="xike-build" content="2026-12-07T22:46:17Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -9136,12 +9136,26 @@ function btBotSim(bars, sec, htfs, o) {
     }
     return out;
   });
+  // Bộ lọc vào lệnh: khung lớn (mục I), EMA 34/80 (mục L), MACD yếu (mục H)
+  const cl = closesOf(bars), e34 = o.fEma ? ema(cl, 34) : null, e80 = o.fEma ? ema(cl, 80) : null;
+  let hist = null;
+  if (o.fMacd) {
+    const mac = macdLineArr(cl, 12, 26), sg = ema(mac, 9);
+    hist = NAN_ARR(N);
+    for (let k = 0; k &lt; N; k++) if (Number.isFinite(mac[k]) &amp;&amp; Number.isFinite(sg[k])) hist[k] = mac[k] - sg[k];
+  }
+  const blocked = (i, dir) =&gt; {
+    if (o.fHtf &amp;&amp; hdir.length &gt;= 2 &amp;&amp; hdir.every(h =&gt; h[i] === -dir)) return true;
+    if (o.fEma &amp;&amp; !(dir &gt; 0 ? e34[i] &gt; e80[i] &amp;&amp; cl[i] &gt; e80[i] : e34[i] &lt; e80[i] &amp;&amp; cl[i] &lt; e80[i])) return true;
+    if (o.fMacd &amp;&amp; (hist[i] &gt; 0 ? 1 : -1) === dir) { const pw = macdPower(hist, i); if (pw &amp;&amp; pw.pct &lt; 40) return true; }
+    return false;
+  };
   const trades = [];
   let open = null;
   for (let i = BT_WARM + 1; i &lt; N - 1;) {
     const dir = dirs[i];
     const ev = dir &amp;&amp; (o.strongOnly ? strong[i] &amp;&amp; !(dirs[i - 1] === dir &amp;&amp; strong[i - 1]) : dirs[i - 1] !== dir);
-    if (!ev) { i++; continue; }
+    if (!ev || blocked(i, dir)) { i++; continue; }
     const aligned = hdir.length &gt;= 2 &amp;&amp; hdir.every(h =&gt; h[i] === dir);
     const tpD = aligned &amp;&amp; o.tpHtf &gt; 0 ? o.tpHtf : o.tp, e = bars[i + 1].o, tp = e + dir * tpD;
     let sl = e - dir * o.sl, moved = false, res = null, k;
@@ -9163,7 +9177,7 @@ function btBotSim(bars, sec, htfs, o) {
   return { trades, open };
 }
 async function xkBotBacktest(c) {
-  c = Object.assign({ tf: &#x27;M30&#x27;, sl_pts: 20, tp_pts: 20, tp_htf: 50, be_pts: 20, strong_only: true, close_flip: true }, c || {});
+  c = Object.assign({ tf: &#x27;M30&#x27;, sl_pts: 20, tp_pts: 20, tp_htf: 50, be_pts: 20, strong_only: false, close_flip: true }, c || {});
   const tf = TFS.some(t =&gt; t.id === c.tf) ? c.tf : S.tf, def = TFS.find(t =&gt; t.id === tf), sec = def ? def.sec : baseSec;
   let all = null;
   try { all = await scBarsFor(tf); } catch (err) { all = null; }
@@ -9174,7 +9188,8 @@ async function xkBotBacktest(c) {
   for (const id of HTF2[tf] || []) { const h = await btHtfBars(id); if (h) htfs.push(h); }
   const q = ordQuote();
   const spread = q &amp;&amp; q.live &amp;&amp; q.ask &gt; q.bid &amp;&amp; q.ask - q.bid &lt; 2 ? q.ask - q.bid : 0.3;
-  const base = { sl: +c.sl_pts || 20, tp: +c.tp_pts || 20, tpHtf: +c.tp_htf || 0, be: +c.be_pts || 0, strongOnly: c.strong_only !== false, closeFlip: c.close_flip !== false, spread };
+  const base = { sl: +c.sl_pts || 20, tp: +c.tp_pts || 20, tpHtf: +c.tp_htf || 0, be: +c.be_pts || 0, strongOnly: c.strong_only === true, closeFlip: c.close_flip !== false, spread,
+    fHtf: !!c.f_htf, fEma: !!c.f_ema, fMacd: !!c.f_macd };
   const run = x =&gt; { const r = btBotSim(bars, sec, htfs, Object.assign({}, base, x)); return Object.assign(btStats(r.trades), { trades: r.trades, open: r.open }); };
   const main = run({});
   const cnt = (f) =&gt; { const t = main.trades.filter(f); return { n: t.length, w: t.filter(x =&gt; x.R &gt; 0).length, R: t.reduce((s, x) =&gt; s + x.R, 0) }; };
@@ -9186,7 +9201,11 @@ async function xkBotBacktest(c) {
     { name: &#x27;Không dời SL hoà vốn&#x27;, s: run({ be: 0 }) },
     { name: &#x27;Không đóng khi Kết quả đổi ngược&#x27;, s: run({ closeFlip: false }) },
     { name: &#x27;Luôn TP &#x27; + base.tp + &#x27; giá (bỏ TP xa khi thuận khung lớn)&#x27;, s: run({ tpHtf: 0 }) },
-    { name: &#x27;Vào cả khi MUA / BÁN thường (không cần MẠNH)&#x27;, s: run({ strongOnly: !base.strongOnly }) }
+    { name: base.strongOnly ? &#x27;Vào sớm khi Kết quả đổi sang MUA / BÁN (không chờ MẠNH)&#x27; : &#x27;Chỉ vào khi MUA / BÁN MẠNH&#x27;, s: run({ strongOnly: !base.strongOnly }) },
+    { name: (base.fHtf ? &#x27;Bỏ&#x27; : &#x27;Thêm&#x27;) + &#x27; lọc khung lớn (bỏ lệnh ngược cả 2 khung lớn)&#x27;, s: run({ fHtf: !base.fHtf }) },
+    { name: (base.fEma ? &#x27;Bỏ&#x27; : &#x27;Thêm&#x27;) + &#x27; lọc EMA 34/80 (mua khi EMA 34 trên EMA 80 và giá trên EMA 80, bán ngược lại)&#x27;, s: run({ fEma: !base.fEma }) },
+    { name: (base.fMacd ? &#x27;Bỏ&#x27; : &#x27;Thêm&#x27;) + &#x27; lọc MACD yếu (cột MACD dưới 40%)&#x27;, s: run({ fMacd: !base.fMacd }) },
+    { name: &#x27;Cả 3 bộ lọc&#x27;, s: run({ fHtf: true, fEma: true, fMacd: true }) }
   ];
   const from = bars[BT_WARM].t, to = bars[bars.length - 1].t;
   return {
@@ -11392,7 +11411,8 @@ function botRender() {
   $(&#x27;botTf&#x27;).value = c.tf || &#x27;M30&#x27;;
   $(&#x27;botRisk&#x27;).value = String(c.risk_pct || 1);
   $(&#x27;botMax&#x27;).value = String(c.max_day || 3);
-  $(&#x27;botStrong&#x27;).checked = c.strong_only !== false;
+  $(&#x27;botStrong&#x27;).checked = c.strong_only === true;
+  if ($(&#x27;botFHtf&#x27;)) { $(&#x27;botFHtf&#x27;).checked = !!c.f_htf; $(&#x27;botFEma&#x27;).checked = !!c.f_ema; $(&#x27;botFMacd&#x27;).checked = !!c.f_macd; }
   $(&#x27;botAi&#x27;).checked = c.need_ai !== false;
   $(&#x27;botFlip&#x27;).checked = c.close_flip !== false;
   $(&#x27;botSlMode&#x27;).value = c.sl_mode || &#x27;fixed&#x27;;
@@ -11493,7 +11513,7 @@ async function botPost(body) {
 async function botSave() {
   const body = {
     on: $(&#x27;botOn&#x27;).checked, tf: $(&#x27;botTf&#x27;).value, risk_pct: Number($(&#x27;botRisk&#x27;).value), max_day: Number($(&#x27;botMax&#x27;).value),
-    strong_only: $(&#x27;botStrong&#x27;).checked, need_ai: $(&#x27;botAi&#x27;).checked, close_flip: $(&#x27;botFlip&#x27;).checked,
+    strong_only: $(&#x27;botStrong&#x27;).checked, f_htf: $(&#x27;botFHtf&#x27;).checked, f_ema: $(&#x27;botFEma&#x27;).checked, f_macd: $(&#x27;botFMacd&#x27;).checked, need_ai: $(&#x27;botAi&#x27;).checked, close_flip: $(&#x27;botFlip&#x27;).checked,
     sl_mode: $(&#x27;botSlMode&#x27;).value, sl_pts: Number($(&#x27;botSl&#x27;).value), tp_pts: Number($(&#x27;botTp&#x27;).value), tp_htf: Number($(&#x27;botTpHtf&#x27;).value) || 0,
     be_pts: Number($(&#x27;botBe&#x27;).value) || 0, ai_watch: $(&#x27;botWatch&#x27;).checked, watch_sec: Number($(&#x27;botWatchSec&#x27;).value)
   };
@@ -12485,7 +12505,11 @@ else xkBoot();
           <label>Rủi ro mỗi lệnh<select id="botRisk"><option value="0.25">0,25%</option><option value="0.5">0,5%</option><option value="1" selected>1%</option><option value="1.5">1,5%</option><option value="2">2%</option><option value="3">3%</option></select></label>
           <label>Tối đa mỗi ngày<select id="botMax"><option value="1">1 lệnh</option><option value="2">2 lệnh</option><option value="3" selected>3 lệnh</option><option value="5">5 lệnh</option><option value="10">10 lệnh</option></select></label>
         </div>
-        <label class="vchk"><input type="checkbox" id="botStrong" checked> Chỉ vào khi MUA MẠNH / BÁN MẠNH</label>
+        <label class="vchk"><input type="checkbox" id="botStrong"> Chỉ vào khi MUA MẠNH / BÁN MẠNH (bỏ chọn: vào sớm khi Kết quả vừa đổi sang MUA / BÁN)</label>
+        <label class="vchk"><input type="checkbox" id="botFHtf"> Lọc khung lớn: bỏ lệnh ngược cả 2 khung lớn (mục I)</label>
+        <label class="vchk"><input type="checkbox" id="botFEma"> Lọc EMA 34/80: chỉ mua khi EMA 34 trên EMA 80 và giá trên EMA 80, bán ngược lại (mục L)</label>
+        <label class="vchk"><input type="checkbox" id="botFMacd"> Bỏ qua khi MACD yếu: cột MACD dưới 40% so với 200 nến (mục H)</label>
+        <p class="hint">Chưa chắc bộ lọc nào hợp thì xem Bảng tín hiệu → Kiểm tra trên dữ liệu cũ → khối 🤖 Quy tắc bot: bảng so sánh có từng bộ lọc trên dữ liệu vàng thật.</p>
         <label class="vchk"><input type="checkbox" id="botAi" checked> Cần AI trên VPS đồng ý (dùng khoá Gemini ở ô AI trên VPS)</label>
         <label class="vchk"><input type="checkbox" id="botFlip" checked> Đóng lệnh khi Kết quả đổi ngược</label>
         <div class="al-news-opt">
@@ -14232,6 +14256,7 @@ function btBotBox(b, el, R) {
   if (b.error) { wrap.appendChild(el("p", "note warn", b.error)); return wrap; }
   const c = b.cfg, m = b.main, px = (r) => (r >= 0 ? "+" : "−") + Math.abs(r * c.sl).toFixed(0) + " giá";
   wrap.appendChild(el("small", "bt-range", b.nBars.toLocaleString("vi-VN") + " nến · " + b.fromTxt + " → " + b.toTxt + " · vào khi " + (c.strongOnly ? "MUA / BÁN MẠNH" : "Kết quả đổi sang MUA / BÁN") +
+    (c.fHtf ? " · lọc khung lớn" : "") + (c.fEma ? " · lọc EMA 34/80" : "") + (c.fMacd ? " · bỏ MACD yếu" : "") +
     " · SL " + c.sl + " · TP " + c.tp + (c.tpHtf ? " (" + c.tpHtf + " khi thuận " + (b.htf.join(" + ") || "khung lớn") + ")" : "") + (c.be ? " · lời " + c.be + " thì SL về giá vào" : "") +
     (c.closeFlip ? " · đóng khi Kết quả đổi ngược" : "") + " · spread " + b.spread.toFixed(2)));
   const kpi = el("div", "bt-kpi");

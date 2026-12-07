@@ -336,7 +336,11 @@
           <label>Rủi ro mỗi lệnh<select id="botRisk"><option value="0.25">0,25%</option><option value="0.5">0,5%</option><option value="1" selected>1%</option><option value="1.5">1,5%</option><option value="2">2%</option><option value="3">3%</option></select></label>
           <label>Tối đa mỗi ngày<select id="botMax"><option value="1">1 lệnh</option><option value="2">2 lệnh</option><option value="3" selected>3 lệnh</option><option value="5">5 lệnh</option><option value="10">10 lệnh</option></select></label>
         </div>
-        <label class="vchk"><input type="checkbox" id="botStrong" checked> Chỉ vào khi MUA MẠNH / BÁN MẠNH</label>
+        <label class="vchk"><input type="checkbox" id="botStrong"> Chỉ vào khi MUA MẠNH / BÁN MẠNH (bỏ chọn: vào sớm khi Kết quả vừa đổi sang MUA / BÁN)</label>
+        <label class="vchk"><input type="checkbox" id="botFHtf"> Lọc khung lớn: bỏ lệnh ngược cả 2 khung lớn (mục I)</label>
+        <label class="vchk"><input type="checkbox" id="botFEma"> Lọc EMA 34/80: chỉ mua khi EMA 34 trên EMA 80 và giá trên EMA 80, bán ngược lại (mục L)</label>
+        <label class="vchk"><input type="checkbox" id="botFMacd"> Bỏ qua khi MACD yếu: cột MACD dưới 40% so với 200 nến (mục H)</label>
+        <p class="hint">Chưa chắc bộ lọc nào hợp thì xem Bảng tín hiệu → Kiểm tra trên dữ liệu cũ → khối 🤖 Quy tắc bot: bảng so sánh có từng bộ lọc trên dữ liệu vàng thật.</p>
         <label class="vchk"><input type="checkbox" id="botAi" checked> Cần AI trên VPS đồng ý (dùng khoá Gemini ở ô AI trên VPS)</label>
         <label class="vchk"><input type="checkbox" id="botFlip" checked> Đóng lệnh khi Kết quả đổi ngược</label>
         <div class="al-news-opt">
@@ -2083,6 +2087,7 @@ function btBotBox(b, el, R) {
   if (b.error) { wrap.appendChild(el("p", "note warn", b.error)); return wrap; }
   const c = b.cfg, m = b.main, px = (r) => (r >= 0 ? "+" : "−") + Math.abs(r * c.sl).toFixed(0) + " giá";
   wrap.appendChild(el("small", "bt-range", b.nBars.toLocaleString("vi-VN") + " nến · " + b.fromTxt + " → " + b.toTxt + " · vào khi " + (c.strongOnly ? "MUA / BÁN MẠNH" : "Kết quả đổi sang MUA / BÁN") +
+    (c.fHtf ? " · lọc khung lớn" : "") + (c.fEma ? " · lọc EMA 34/80" : "") + (c.fMacd ? " · bỏ MACD yếu" : "") +
     " · SL " + c.sl + " · TP " + c.tp + (c.tpHtf ? " (" + c.tpHtf + " khi thuận " + (b.htf.join(" + ") || "khung lớn") + ")" : "") + (c.be ? " · lời " + c.be + " thì SL về giá vào" : "") +
     (c.closeFlip ? " · đóng khi Kết quả đổi ngược" : "") + " · spread " + b.spread.toFixed(2)));
   const kpi = el("div", "bt-kpi");

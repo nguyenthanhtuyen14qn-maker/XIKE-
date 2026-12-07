@@ -37,7 +37,10 @@ def default_config():
         "tf": "M30",
         "risk_pct": 1.0,             # % số dư mất nếu chạm SL (không vượt mức rủi ro của Bảo vệ tài khoản)
         "max_day": 3,                # tối đa số lệnh bot mở mỗi ngày (giờ VN)
-        "strong_only": True,         # chỉ vào khi Kết quả MUA MẠNH / BÁN MẠNH
+        "strong_only": False,        # True: chỉ vào khi MUA MẠNH / BÁN MẠNH; False: vào sớm khi Kết quả vừa đổi sang MUA / BÁN
+        "f_htf": False,              # lọc: bỏ lệnh ngược cả 2 khung lớn (mục I)
+        "f_ema": False,              # lọc: mua khi EMA 34 > EMA 80 và giá > EMA 80, bán ngược lại (mục L)
+        "f_macd": False,             # lọc: bỏ khi cột MACD dưới 40% so với 200 nến (mục H)
         "need_ai": True,             # cần AI trên VPS cùng hướng
         "close_flip": True,          # đóng lệnh khi Kết quả đổi sang hướng ngược lại
         "sl_mode": "fixed",          # fixed: SL / TP cách giá vào sl_pts / tp_pts; rule: theo quy tắc J (Gann Fan hoặc ATR)
@@ -90,6 +93,8 @@ class XikeBot:
         c.update({k: v for k, v in (d.get("cfg") or {}).items() if k in c})
         if int(d.get("ver", 1)) < 2 and c.get("watch_sec") == 60:    # bản đầu theo dõi mỗi 1 phút: đổi sang 5 phút như bạn dặn
             c["watch_sec"] = 300
+        if int(d.get("ver", 1)) < 3:
+            c["strong_only"] = False                  # bạn chọn vào sớm ở MUA / BÁN thường (Stoch MẠNH là lúc giá đã chạy xong)
         self.cfg = c
         self.log = list(d.get("log") or [])[-40:]
         self.days = dict(d.get("days") or {})
@@ -99,7 +104,7 @@ class XikeBot:
     def _save(self):
         tmp = self.path + ".tmp"
         with self.cfg_lock:
-            d = {"ver": 2, "cfg": dict(self.cfg), "log": self.log[-40:], "days": dict(list(self.days.items())[-10:]),
+            d = {"ver": 3, "cfg": dict(self.cfg), "log": self.log[-40:], "days": dict(list(self.days.items())[-10:]),
                  "watch_days": dict(list(self.watch_days.items())[-10:]), "why": dict(list(self.why.items())[-100:])}
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(d, f, ensure_ascii=False, indent=1)
@@ -158,7 +163,7 @@ class XikeBot:
     def update(self, body):
         with self.cfg_lock:
             c = self.cfg
-            for k in ("on", "strong_only", "need_ai", "close_flip", "ai_watch"):
+            for k in ("on", "strong_only", "need_ai", "close_flip", "ai_watch", "f_htf", "f_ema", "f_macd"):
                 if k in body:
                     c[k] = bool(body[k])
             if body.get("sl_mode") in ("fixed", "rule"):
@@ -215,7 +220,9 @@ class XikeBot:
                    + (" (" + format(c["tp_htf"], "g") + " giá khi thuận cả 2 khung lớn)" if c.get("tp_htf") else "") if c["sl_mode"] == "fixed" else " · SL/TP theo quy tắc J")
                 + (" · lời " + format(c["be_pts"], "g") + " giá thì SL về giá vào" if c.get("be_pts") else "")
                 + (" · AI theo dõi lệnh mỗi " + format(c["watch_sec"] / 60, "g") + " phút" if c["ai_watch"] else "")
-                + (" · chỉ MUA/BÁN MẠNH" if c["strong_only"] else "") + (" · cần AI đồng ý" if c["need_ai"] else "")
+                + (" · chỉ MUA/BÁN MẠNH" if c["strong_only"] else " · vào khi Kết quả vừa đổi sang MUA/BÁN")
+                + (" · lọc khung lớn" if c.get("f_htf") else "") + (" · lọc EMA 34/80" if c.get("f_ema") else "")
+                + (" · bỏ MACD yếu" if c.get("f_macd") else "") + (" · cần AI đồng ý" if c["need_ai"] else "")
                 + (" · đóng khi Kết quả đổi ngược" if c["close_flip"] else ""))
 
     def backup(self):
@@ -276,6 +283,30 @@ class XikeBot:
                 self._note("err", "Chưa dời được SL hoà vốn lệnh #" + str(p.ticket) + " (lần " + str(n + 1) + "/3): " + msg)
         if len(self._be_try) > 50:
             self._be_try = dict(list(self._be_try.items())[-20:])
+
+    def _filter(self, c, sym, tf, bars, idx, side):
+        """Bộ lọc vào lệnh (bật trong app). Trả lý do bỏ qua, hoặc rỗng nếu được vào."""
+        if c.get("f_htf"):
+            htf = self._htf(sym, tf)
+            if len(htf) >= 2 and all(h.get("d") == -side for h in htf):
+                return "ngược cả " + " và ".join(str(h.get("tf")) for h in htf) + " (lọc khung lớn)"
+        if not (c.get("f_ema") or c.get("f_macd")):
+            return ""
+        cl = [b[4] for b in bars[:idx + 1]]
+        if c.get("f_ema"):
+            e34, e80 = cb.ema(cl, 34)[-1], cb.ema(cl, 80)[-1]
+            ok = (e34 > e80 and cl[-1] > e80) if side > 0 else (e34 < e80 and cl[-1] < e80)
+            if not ok:
+                return ("EMA 34 " + ("trên" if e34 > e80 else "dưới") + " EMA 80, giá " + ("trên" if cl[-1] > e80 else "dưới")
+                        + " EMA 80 (lọc EMA 34/80)")
+        if c.get("f_macd"):
+            mac = cb.macd_line(cl, 12, 26)
+            sg = cb.ema(mac, 9)
+            hist = [a - b if cb._fin(a) and cb._fin(b) else cb.NAN for a, b in zip(mac, sg)]
+            pw = cb.macd_power(hist, len(hist) - 1)
+            if pw and (1 if hist[-1] > 0 else -1) == side and pw.get("pct", 100) < 40:
+                return "cột MACD yếu " + str(pw.get("pct")) + "% (lọc MACD yếu)"
+        return ""
 
     def why_of(self, ticket):
         """Lý do bot vào lệnh ticket (rỗng nếu không rõ)."""
@@ -384,6 +415,10 @@ class XikeBot:
         name = "Kết quả " + tf + " vừa đổi sang " + word
         if self._positions(sym):
             self._note("skip", name + ": bỏ qua vì bot đang có lệnh mở (mỗi lúc 1 lệnh).")
+            return
+        why = self._filter(c, sym, tf, bars, idx, side)
+        if why:
+            self._note("skip", name + ": bỏ qua vì " + why + ".")
             return
         today = vn_day(now)
         if self.days.get(today, 0) >= c["max_day"]:

@@ -2620,12 +2620,26 @@ function btBotSim(bars, sec, htfs, o) {
     }
     return out;
   });
+  // Bộ lọc vào lệnh: khung lớn (mục I), EMA 34/80 (mục L), MACD yếu (mục H)
+  const cl = closesOf(bars), e34 = o.fEma ? ema(cl, 34) : null, e80 = o.fEma ? ema(cl, 80) : null;
+  let hist = null;
+  if (o.fMacd) {
+    const mac = macdLineArr(cl, 12, 26), sg = ema(mac, 9);
+    hist = NAN_ARR(N);
+    for (let k = 0; k &lt; N; k++) if (Number.isFinite(mac[k]) &amp;&amp; Number.isFinite(sg[k])) hist[k] = mac[k] - sg[k];
+  }
+  const blocked = (i, dir) =&gt; {
+    if (o.fHtf &amp;&amp; hdir.length &gt;= 2 &amp;&amp; hdir.every(h =&gt; h[i] === -dir)) return true;
+    if (o.fEma &amp;&amp; !(dir &gt; 0 ? e34[i] &gt; e80[i] &amp;&amp; cl[i] &gt; e80[i] : e34[i] &lt; e80[i] &amp;&amp; cl[i] &lt; e80[i])) return true;
+    if (o.fMacd &amp;&amp; (hist[i] &gt; 0 ? 1 : -1) === dir) { const pw = macdPower(hist, i); if (pw &amp;&amp; pw.pct &lt; 40) return true; }
+    return false;
+  };
   const trades = [];
   let open = null;
   for (let i = BT_WARM + 1; i &lt; N - 1;) {
     const dir = dirs[i];
     const ev = dir &amp;&amp; (o.strongOnly ? strong[i] &amp;&amp; !(dirs[i - 1] === dir &amp;&amp; strong[i - 1]) : dirs[i - 1] !== dir);
-    if (!ev) { i++; continue; }
+    if (!ev || blocked(i, dir)) { i++; continue; }
     const aligned = hdir.length &gt;= 2 &amp;&amp; hdir.every(h =&gt; h[i] === dir);
     const tpD = aligned &amp;&amp; o.tpHtf &gt; 0 ? o.tpHtf : o.tp, e = bars[i + 1].o, tp = e + dir * tpD;
     let sl = e - dir * o.sl, moved = false, res = null, k;
@@ -2647,7 +2661,7 @@ function btBotSim(bars, sec, htfs, o) {
   return { trades, open };
 }
 async function xkBotBacktest(c) {
-  c = Object.assign({ tf: &#x27;M30&#x27;, sl_pts: 20, tp_pts: 20, tp_htf: 50, be_pts: 20, strong_only: true, close_flip: true }, c || {});
+  c = Object.assign({ tf: &#x27;M30&#x27;, sl_pts: 20, tp_pts: 20, tp_htf: 50, be_pts: 20, strong_only: false, close_flip: true }, c || {});
   const tf = TFS.some(t =&gt; t.id === c.tf) ? c.tf : S.tf, def = TFS.find(t =&gt; t.id === tf), sec = def ? def.sec : baseSec;
   let all = null;
   try { all = await scBarsFor(tf); } catch (err) { all = null; }
@@ -2658,7 +2672,8 @@ async function xkBotBacktest(c) {
   for (const id of HTF2[tf] || []) { const h = await btHtfBars(id); if (h) htfs.push(h); }
   const q = ordQuote();
   const spread = q &amp;&amp; q.live &amp;&amp; q.ask &gt; q.bid &amp;&amp; q.ask - q.bid &lt; 2 ? q.ask - q.bid : 0.3;
-  const base = { sl: +c.sl_pts || 20, tp: +c.tp_pts || 20, tpHtf: +c.tp_htf || 0, be: +c.be_pts || 0, strongOnly: c.strong_only !== false, closeFlip: c.close_flip !== false, spread };
+  const base = { sl: +c.sl_pts || 20, tp: +c.tp_pts || 20, tpHtf: +c.tp_htf || 0, be: +c.be_pts || 0, strongOnly: c.strong_only === true, closeFlip: c.close_flip !== false, spread,
+    fHtf: !!c.f_htf, fEma: !!c.f_ema, fMacd: !!c.f_macd };
   const run = x =&gt; { const r = btBotSim(bars, sec, htfs, Object.assign({}, base, x)); return Object.assign(btStats(r.trades), { trades: r.trades, open: r.open }); };
   const main = run({});
   const cnt = (f) =&gt; { const t = main.trades.filter(f); return { n: t.length, w: t.filter(x =&gt; x.R &gt; 0).length, R: t.reduce((s, x) =&gt; s + x.R, 0) }; };
@@ -2670,7 +2685,11 @@ async function xkBotBacktest(c) {
     { name: &#x27;Không dời SL hoà vốn&#x27;, s: run({ be: 0 }) },
     { name: &#x27;Không đóng khi Kết quả đổi ngược&#x27;, s: run({ closeFlip: false }) },
     { name: &#x27;Luôn TP &#x27; + base.tp + &#x27; giá (bỏ TP xa khi thuận khung lớn)&#x27;, s: run({ tpHtf: 0 }) },
-    { name: &#x27;Vào cả khi MUA / BÁN thường (không cần MẠNH)&#x27;, s: run({ strongOnly: !base.strongOnly }) }
+    { name: base.strongOnly ? &#x27;Vào sớm khi Kết quả đổi sang MUA / BÁN (không chờ MẠNH)&#x27; : &#x27;Chỉ vào khi MUA / BÁN MẠNH&#x27;, s: run({ strongOnly: !base.strongOnly }) },
+    { name: (base.fHtf ? &#x27;Bỏ&#x27; : &#x27;Thêm&#x27;) + &#x27; lọc khung lớn (bỏ lệnh ngược cả 2 khung lớn)&#x27;, s: run({ fHtf: !base.fHtf }) },
+    { name: (base.fEma ? &#x27;Bỏ&#x27; : &#x27;Thêm&#x27;) + &#x27; lọc EMA 34/80 (mua khi EMA 34 trên EMA 80 và giá trên EMA 80, bán ngược lại)&#x27;, s: run({ fEma: !base.fEma }) },
+    { name: (base.fMacd ? &#x27;Bỏ&#x27; : &#x27;Thêm&#x27;) + &#x27; lọc MACD yếu (cột MACD dưới 40%)&#x27;, s: run({ fMacd: !base.fMacd }) },
+    { name: &#x27;Cả 3 bộ lọc&#x27;, s: run({ fHtf: true, fEma: true, fMacd: true }) }
   ];
   const from = bars[BT_WARM].t, to = bars[bars.length - 1].t;
   return {
