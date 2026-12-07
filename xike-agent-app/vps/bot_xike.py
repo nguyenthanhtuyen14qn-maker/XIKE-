@@ -74,6 +74,7 @@ class XikeBot:
         self.watch_last = None       # lần AI theo dõi lệnh gần nhất: {t, ticket, action, reason}
         self.watch_days = {}         # ngày VN -> số lượt AI theo dõi
         self._watch_at = 0
+        self.why = {}                # ticket (chữ) -> lý do bot vào lệnh, cho Lịch sử / Nhật Ký
         self._load()
 
     # ----- lưu trữ -----
@@ -91,12 +92,13 @@ class XikeBot:
         self.log = list(d.get("log") or [])[-40:]
         self.days = dict(d.get("days") or {})
         self.watch_days = dict(d.get("watch_days") or {})
+        self.why = dict(list((d.get("why") or {}).items())[-100:])
 
     def _save(self):
         tmp = self.path + ".tmp"
         with self.cfg_lock:
             d = {"ver": 2, "cfg": dict(self.cfg), "log": self.log[-40:], "days": dict(list(self.days.items())[-10:]),
-                 "watch_days": dict(list(self.watch_days.items())[-10:])}
+                 "watch_days": dict(list(self.watch_days.items())[-10:]), "why": dict(list(self.why.items())[-100:])}
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(d, f, ensure_ascii=False, indent=1)
         os.replace(tmp, self.path)
@@ -272,6 +274,10 @@ class XikeBot:
                 self._note("err", "Chưa dời được SL hoà vốn lệnh #" + str(p.ticket) + " (lần " + str(n + 1) + "/3): " + msg)
         if len(self._be_try) > 50:
             self._be_try = dict(list(self._be_try.items())[-20:])
+
+    def why_of(self, ticket):
+        """Lý do bot vào lệnh ticket (rỗng nếu không rõ)."""
+        return self.why.get(str(ticket), "")
 
     def _guard_risk(self):
         g = self.guard
@@ -477,6 +483,7 @@ class XikeBot:
         today = vn_day(time.time())
         self.days[today] = self.days.get(today, 0) + 1
         self.last_error = ""
+        self.why[str(ticket)] = name + (" · " + ai_txt if ai_txt else "") + " · " + src
         self._note("in", ("Vào MUA " if buy else "Vào BÁN ") + format(vol, "g") + " lot #" + str(ticket) + " giá ~" + _f2(price)
                    + " · SL " + _f2(sl) + " · TP " + _f2(tp) + " (" + src + ", rủi ro " + format(risk, "g") + "% ≈ "
                    + _f2(vol * per_lot) + " " + str(a.currency) + ") · vì " + name + (" · " + ai_txt if ai_txt else ""),

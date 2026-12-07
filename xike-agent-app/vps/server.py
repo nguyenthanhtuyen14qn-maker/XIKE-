@@ -329,6 +329,15 @@ def history():
             "reason": int(getattr(d, "reason", -1)), "comment": str(getattr(o, "comment", "") or getattr(d, "comment", "") or "")[:40],
             "sl": float(getattr(fo, "sl", 0) or 0), "tp": float(getattr(fo, "tp", 0) or 0),
         })
+        if o is not None and getattr(o, "magic", 0) == BOT_MAGIC_ID:     # 🤖 lệnh của bot: lý do vào / ra
+            import bao_cao
+            t = trades[-1]
+            t["bot"] = True
+            t["exit"] = bao_cao.exit_kind({"reason": t["reason"], "cmt": str(getattr(d, "comment", "") or ""), "pin": t["price_in"],
+                                           "pout": t["price_out"], "side": 1 if t["side"] == "BUY" else -1})
+            t["exit_vi"] = bao_cao.EXIT_VI.get(t["exit"], "")
+            if BOT is not None:
+                t["why"] = BOT.why_of(d.position_id)
         if SHOTS is not None:
             fl = SHOTS.flags(d.position_id)
             if fl:
@@ -1016,6 +1025,7 @@ def ai_cfg():
 
 
 BOT = None                       # bot_xike.XikeBot: bot giao dịch XIKE (chế độ MT5)
+BOT_MAGIC_ID = 14015             # = bot_xike.BOT_MAGIC (lệnh của bot)
 
 
 @app.route("/bot", methods=["GET", "POST"])

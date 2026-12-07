@@ -1183,7 +1183,7 @@ function posHistRender(h, c) {
     const sd = card.querySelector(&#x27;.pc-side&#x27;);
     sd.className = &#x27;pc-side &#x27; + (buy ? &#x27;buy&#x27; : &#x27;sell&#x27;);
     sd.textContent = buy ? &#x27;Mua&#x27; : &#x27;Bán&#x27;;
-    card.querySelector(&#x27;.hc-name&#x27;).textContent = t.symbol;
+    card.querySelector(&#x27;.hc-name&#x27;).textContent = t.symbol + (t.bot ? &#x27;  🤖 Bot&#x27; + (t.exit_vi ? &#x27; · &#x27; + t.exit_vi : &#x27;&#x27;) : &#x27;&#x27;);
     card.querySelector(&#x27;.hc-lot&#x27;).textContent = Number(t.volume).toFixed(2) + &#x27; lô&#x27;;
     card.querySelector(&#x27;.hc-mid small&#x27;).textContent = t.price_in + &#x27; → &#x27; + t.price_out;
     const pe = card.querySelector(&#x27;.hc-pl&#x27;);
@@ -1247,6 +1247,11 @@ function posHistOpen(t, c) {
   const tone = (v) =&gt; (Number(v) &lt; 0 ? &#x27;down&#x27; : Number(v) &gt; 0 ? &#x27;up&#x27; : &#x27;&#x27;);
   const dist = t.price_in &amp;&amp; t.price_out ? Math.abs(t.price_out - t.price_in) : null;
   row(&#x27;Mã lệnh (ticket)&#x27;, &#x27;#&#x27; + t.ticket);
+  if (t.bot) {
+    row(&#x27;Người vào lệnh&#x27;, &#x27;🤖 Bot XIKE&#x27;);
+    if (t.why) row(&#x27;Bot vào vì&#x27;, t.why);
+    if (t.exit_vi) row(&#x27;Đóng vì&#x27;, t.exit_vi);
+  }
   row(&#x27;Thời gian vào lệnh&#x27;, t.time_in ? acctWhen(t.time_in - posHistOff) : null);
   row(&#x27;Thời gian đóng&#x27;, acctWhen(t.time_out - posHistOff));
   if (t.time_in &amp;&amp; t.time_out &gt; t.time_in) {
