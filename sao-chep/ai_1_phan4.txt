@@ -1932,6 +1932,7 @@ function botRender() {
     (c.ai_watch &amp;&amp; botCfg.watch_last ? &#x27; · AI theo dõi &#x27; + fmtTs(botCfg.watch_last.t, &#x27;hm&#x27;) + &#x27;: &#x27; + (botCfg.watch_last.action === &#x27;CLOSE&#x27; ? &#x27;ĐÓNG&#x27; : botCfg.watch_last.action === &#x27;HOLD&#x27; ? &#x27;GIỮ&#x27; : botCfg.watch_last.action) +
       (botCfg.watch_last.reason ? &#x27; (&#x27; + botCfg.watch_last.reason + &#x27;)&#x27; : &#x27;&#x27;) + &#x27; · &#x27; + (botCfg.watch_today || 0) + &#x27; lượt hôm nay&#x27; : &#x27;&#x27;);
   botSay(st, c.on ? &#x27;ok&#x27; : &#x27;&#x27;);
+  botStatsRender(botCfg.stats);
   const ul = $(&#x27;botLog&#x27;);
   ul.textContent = &#x27;&#x27;;
   for (const e of (botCfg.log || []).slice().reverse().slice(0, 10)) {
@@ -1939,6 +1940,38 @@ function botRender() {
     li.className = &#x27;bot-&#x27; + (e.kind || &#x27;info&#x27;);
     li.textContent = fmtTs(e.t, &#x27;dhm&#x27;) + &#x27; · &#x27; + e.text;
     ul.appendChild(li);
+  }
+}
+const BOT_EXIT = { tp: &#x27;chạm TP&#x27;, sl: &#x27;chạm SL&#x27;, be: &#x27;SL hoà vốn&#x27;, ai: &#x27;AI đóng&#x27;, flip: &#x27;Kết quả đổi ngược&#x27;, stop: &#x27;tắt bot&#x27;, weekend: &#x27;trước cuối tuần&#x27;, manual: &#x27;đóng tay&#x27;, so: &#x27;sàn cắt&#x27;, other: &#x27;khác&#x27; };
+// 📊 Thống kê lệnh bot đã đóng (VPS đọc lịch sử MT5): tuần này và 30 ngày
+function botStatsRender(st) {
+  const el = $(&#x27;botStats&#x27;);
+  if (!el) return;
+  el.textContent = &#x27;&#x27;;
+  el.hidden = !st || !!st.error || !st.d30;
+  if (el.hidden) return;
+  const money = v =&gt; (v &gt;= 0 ? &#x27;+&#x27; : &#x27;−&#x27;) + Math.abs(v).toFixed(2);
+  const tile = (name, s) =&gt; {
+    const d = document.createElement(&#x27;div&#x27;);
+    d.className = &#x27;bs&#x27;;
+    const b = document.createElement(&#x27;b&#x27;); b.textContent = name;
+    const v = document.createElement(&#x27;div&#x27;); v.className = &#x27;v&#x27; + (s.n ? (s.net &gt;= 0 ? &#x27; up&#x27; : &#x27; dn&#x27;) : &#x27;&#x27;);
+    v.textContent = s.n ? money(s.net) : &#x27;—&#x27;;
+    const sm = document.createElement(&#x27;small&#x27;);
+    sm.textContent = s.n ? s.n + &#x27; lệnh · thắng &#x27; + s.w + &#x27; (&#x27; + Math.round(s.w * 100 / s.n) + &#x27;%)&#x27; : &#x27;chưa có lệnh đóng&#x27;;
+    d.append(b, v, sm);
+    return d;
+  };
+  el.append(tile(&#x27;🤖 Bot tuần này&#x27;, st.week || { n: 0 }), tile(&#x27;30 ngày&#x27;, st.d30));
+  const s = st.d30;
+  if (s.n) {
+    const why = document.createElement(&#x27;div&#x27;);
+    why.className = &#x27;bs-why&#x27;;
+    const by = Object.entries(s.by || {}).sort((a, b) =&gt; b[1].n - a[1].n).map(([k, v]) =&gt; (BOT_EXIT[k] || k) + &#x27; &#x27; + v.n + &#x27; (&#x27; + money(v.net) + &#x27;)&#x27;);
+    const tp = s.tp || {};
+    why.textContent = &#x27;30 ngày · cách đóng: &#x27; + by.join(&#x27; · &#x27;) +
+      (tp.htf ? &#x27; · TP thường &#x27; + (tp.base ? tp.base.n + &#x27; lệnh &#x27; + money(tp.base.net) : &#x27;0&#x27;) + &#x27; · TP xa (thuận khung lớn) &#x27; + tp.htf.n + &#x27; lệnh &#x27; + money(tp.htf.net) : &#x27;&#x27;);
+    el.appendChild(why);
   }
 }
 function botErr(err) {

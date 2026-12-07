@@ -61,7 +61,8 @@ class XikeBot:
         self.mt5, self.lock, self.symbols = mt5, lock, list(symbols)
         self.alerts, self.ai, self.guard, self.opener, self.closer = alerts, ai, guard, opener, closer
         self.modifier = modifier         # modifier(ticket, sl, tp) -> (thành công, chữ): dời SL hoà vốn
-        self._be_try = {}                # ticket -> lần thử dời SL gần nhất
+        self._be_try = {}                # ticket -> (lần thử dời SL gần nhất, số lần)
+        self._st, self._st_at = None, 0  # thống kê lệnh bot (lưu tạm 60 giây)
         self.path = os.path.join(folder, "bot_xike.json")
         self.cfg_lock = threading.Lock()
         self.cfg = default_config()
@@ -103,6 +104,7 @@ class XikeBot:
     def _note(self, kind, text, push=None, prio=3):
         """Ghi nhật ký bot; push = tiêu đề thông báo (None: không báo về điện thoại)."""
         self.log.append({"t": int(time.time()), "kind": kind, "text": text})
+        self._st_at = 0                               # có việc mới (vào / đóng / dời SL): tính lại thống kê lần tới
         self.log = self.log[-40:]
         if kind == "err":
             self.last_error = text
@@ -126,8 +128,28 @@ class XikeBot:
             "positions": self._positions_safe(), "magic": BOT_MAGIC,
             "ai_key": bool(self.ai and self.ai.key), "guard_risk": self._guard_risk(),
             "watch_last": self.watch_last, "watch_today": self.watch_days.get(today, 0),
+            "stats": self.stats(),
         })
         return out
+
+    def stats(self):
+        """Thống kê lệnh bot đã đóng (lịch sử MT5 thật): tuần này (từ 00:00 thứ Hai giờ VN) và 30 ngày. Lưu tạm 60 giây."""
+        now = int(time.time())
+        if self._st is not None and now - self._st_at < 60:
+            return self._st
+        try:
+            import bao_cao
+            off = 0
+            if self.alerts is not None and getattr(self.alerts, "offset", None):
+                with self.lock:
+                    off = int(self.alerts.offset() or 0)
+            tr, _ = bao_cao.fetch(self.mt5, self.lock, now - 30 * 86400, now + 60, off)
+            ws = bao_cao.week_start(now)
+            self._st = {"week": bao_cao.bot_stats([t for t in tr if t["tout"] >= ws]), "d30": bao_cao.bot_stats(tr)}
+        except Exception as e:
+            self._st = {"error": str(e)[:160]}
+        self._st_at = now
+        return self._st
 
     def update(self, body):
         with self.cfg_lock:

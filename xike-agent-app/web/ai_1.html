@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-07T14:53:04Z">
+<meta name="xike-build" content="2026-12-07T14:54:57Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -339,6 +339,13 @@ html.scifi .al-nav button { border-color: var(--hud-line); border-radius: 3px; b
 .al-card + .al-card { margin-top: 12px; }
 /* 🤖 Bot giao dịch: nhật ký các lần vào / thoát / bỏ qua */
 .bt-bot { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.bot-stats { margin-top: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.bot-stats .bs { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
+.bot-stats .bs b { display: block; font-size: 11px; font-weight: 500; color: var(--muted); letter-spacing: .04em; }
+.bot-stats .bs .v { font-size: 17px; font-weight: 700; margin-top: 2px; }
+.bot-stats .bs .v.up { color: var(--buy); } .bot-stats .bs .v.dn { color: var(--sell); }
+.bot-stats .bs small { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.bot-stats .bs-why { grid-column: 1 / -1; font-size: 12px; line-height: 1.5; color: var(--muted); }
 .bot-log { list-style: none; margin: 8px 0 0; padding: 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
 .bot-log li { padding: 5px 0; border-top: 1px dashed var(--line); }
 .bot-log li.bot-in { color: var(--buy); }
@@ -11391,6 +11398,7 @@ function botRender() {
     (c.ai_watch &amp;&amp; botCfg.watch_last ? &#x27; · AI theo dõi &#x27; + fmtTs(botCfg.watch_last.t, &#x27;hm&#x27;) + &#x27;: &#x27; + (botCfg.watch_last.action === &#x27;CLOSE&#x27; ? &#x27;ĐÓNG&#x27; : botCfg.watch_last.action === &#x27;HOLD&#x27; ? &#x27;GIỮ&#x27; : botCfg.watch_last.action) +
       (botCfg.watch_last.reason ? &#x27; (&#x27; + botCfg.watch_last.reason + &#x27;)&#x27; : &#x27;&#x27;) + &#x27; · &#x27; + (botCfg.watch_today || 0) + &#x27; lượt hôm nay&#x27; : &#x27;&#x27;);
   botSay(st, c.on ? &#x27;ok&#x27; : &#x27;&#x27;);
+  botStatsRender(botCfg.stats);
   const ul = $(&#x27;botLog&#x27;);
   ul.textContent = &#x27;&#x27;;
   for (const e of (botCfg.log || []).slice().reverse().slice(0, 10)) {
@@ -11398,6 +11406,38 @@ function botRender() {
     li.className = &#x27;bot-&#x27; + (e.kind || &#x27;info&#x27;);
     li.textContent = fmtTs(e.t, &#x27;dhm&#x27;) + &#x27; · &#x27; + e.text;
     ul.appendChild(li);
+  }
+}
+const BOT_EXIT = { tp: &#x27;chạm TP&#x27;, sl: &#x27;chạm SL&#x27;, be: &#x27;SL hoà vốn&#x27;, ai: &#x27;AI đóng&#x27;, flip: &#x27;Kết quả đổi ngược&#x27;, stop: &#x27;tắt bot&#x27;, weekend: &#x27;trước cuối tuần&#x27;, manual: &#x27;đóng tay&#x27;, so: &#x27;sàn cắt&#x27;, other: &#x27;khác&#x27; };
+// 📊 Thống kê lệnh bot đã đóng (VPS đọc lịch sử MT5): tuần này và 30 ngày
+function botStatsRender(st) {
+  const el = $(&#x27;botStats&#x27;);
+  if (!el) return;
+  el.textContent = &#x27;&#x27;;
+  el.hidden = !st || !!st.error || !st.d30;
+  if (el.hidden) return;
+  const money = v =&gt; (v &gt;= 0 ? &#x27;+&#x27; : &#x27;−&#x27;) + Math.abs(v).toFixed(2);
+  const tile = (name, s) =&gt; {
+    const d = document.createElement(&#x27;div&#x27;);
+    d.className = &#x27;bs&#x27;;
+    const b = document.createElement(&#x27;b&#x27;); b.textContent = name;
+    const v = document.createElement(&#x27;div&#x27;); v.className = &#x27;v&#x27; + (s.n ? (s.net &gt;= 0 ? &#x27; up&#x27; : &#x27; dn&#x27;) : &#x27;&#x27;);
+    v.textContent = s.n ? money(s.net) : &#x27;—&#x27;;
+    const sm = document.createElement(&#x27;small&#x27;);
+    sm.textContent = s.n ? s.n + &#x27; lệnh · thắng &#x27; + s.w + &#x27; (&#x27; + Math.round(s.w * 100 / s.n) + &#x27;%)&#x27; : &#x27;chưa có lệnh đóng&#x27;;
+    d.append(b, v, sm);
+    return d;
+  };
+  el.append(tile(&#x27;🤖 Bot tuần này&#x27;, st.week || { n: 0 }), tile(&#x27;30 ngày&#x27;, st.d30));
+  const s = st.d30;
+  if (s.n) {
+    const why = document.createElement(&#x27;div&#x27;);
+    why.className = &#x27;bs-why&#x27;;
+    const by = Object.entries(s.by || {}).sort((a, b) =&gt; b[1].n - a[1].n).map(([k, v]) =&gt; (BOT_EXIT[k] || k) + &#x27; &#x27; + v.n + &#x27; (&#x27; + money(v.net) + &#x27;)&#x27;);
+    const tp = s.tp || {};
+    why.textContent = &#x27;30 ngày · cách đóng: &#x27; + by.join(&#x27; · &#x27;) +
+      (tp.htf ? &#x27; · TP thường &#x27; + (tp.base ? tp.base.n + &#x27; lệnh &#x27; + money(tp.base.net) : &#x27;0&#x27;) + &#x27; · TP xa (thuận khung lớn) &#x27; + tp.htf.n + &#x27; lệnh &#x27; + money(tp.htf.net) : &#x27;&#x27;);
+    el.appendChild(why);
   }
 }
 function botErr(err) {
@@ -12435,6 +12475,7 @@ else xkBoot();
         <button type="button" id="botStop" class="btn">🛑 Tắt và đóng lệnh của bot</button>
       </div>
       <p class="note" id="botStat">Bot: chưa tải.</p>
+      <div class="bot-stats" id="botStats" hidden></div>
       <ul class="bot-log" id="botLog"></ul>
     </div>
     <div class="card al-card" id="alc-price">
