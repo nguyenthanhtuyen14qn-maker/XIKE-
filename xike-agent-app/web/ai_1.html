@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-07T01:42:02Z">
+<meta name="xike-build" content="2026-12-07T02:17:12Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -5972,8 +5972,9 @@ function updateLegend(li) {
   legendBot = tog ? box.offsetTop + tog.offsetTop + tog.offsetHeight : 0;
 }
 
+let renderLater = false;   // tab Biểu đồ đang ẩn: chưa vẽ, mở lại tab thì vẽ (nến vẫn cập nhật theo tick)
 function schedule() {
-  if (!raf) raf = requestAnimationFrame(() =&gt; { raf = 0; render(); });
+  if (!raf) raf = requestAnimationFrame(() =&gt; { raf = 0; if (!chartShown()) { renderLater = true; return; } renderLater = false; render(); });
 }
 
 /* ===== Quản lý chỉ báo: lưu, thêm, bỏ, và bảng chọn kiểu bottom sheet ===== */
@@ -8455,7 +8456,7 @@ async function tdLoadClick() {
 }
 // Cập nhật vài nến mới nhất; bỏ qua khi app ẩn hoặc không ở tab Biểu đồ để tiết kiệm lượt gọi
 async function tdTick() {
-  if (tdBusy || document.hidden || !chartShown() || !/^Live (Twelve Data|OANDA|Exness\/MT5 qua VPS) /.test(baseName)) return;
+  if (tdBusy || document.hidden || !liveShown() || !/^Live (Twelve Data|OANDA|Exness\/MT5 qua VPS) /.test(baseName)) return;
   const cfg = tdStored();
   if (!fdReady(cfg)) return;
   // Thị trường đóng cửa: không gọi Twelve Data (đỡ tốn lượt gọi, không sinh nến giả)
@@ -8543,10 +8544,20 @@ function chartShown() {
   try { if (XK_HOST) { const v = XK_HOST.getElementById(&#x27;view-chart&#x27;); if (v) return v.classList.contains(&#x27;on&#x27;); } } catch (err) { /* bỏ qua */ }
   return window.innerWidth &gt;= 10;
 }
+// Cần giá trực tiếp: tab Biểu đồ hoặc màn Hệ thống (giá ở lõi, Kết quả XIKE) đang mở
+function liveShown() {
+  try {
+    if (XK_HOST) {
+      const c = XK_HOST.getElementById(&#x27;view-chart&#x27;), h = XK_HOST.getElementById(&#x27;view-home&#x27;);
+      if (c || h) return !!((c &amp;&amp; c.classList.contains(&#x27;on&#x27;)) || (h &amp;&amp; h.classList.contains(&#x27;on&#x27;)));
+    }
+  } catch (err) { /* bỏ qua */ }
+  return window.innerWidth &gt;= 10;
+}
 function tickWanted() {
   const c = tdStored();
   return c.prov === &#x27;vps&#x27; &amp;&amp; Number(c.every) &gt; 0 &amp;&amp; !tkUnsup &amp;&amp; /^Live Exness\/MT5 qua VPS/.test(baseName) &amp;&amp;
-    !document.hidden &amp;&amp; chartShown() &amp;&amp; hasData;
+    !document.hidden &amp;&amp; liveShown() &amp;&amp; hasData;
 }
 const tickAlive = () =&gt; !!tkCtl &amp;&amp; Date.now() - tkLast &lt; 20000;
 function tickStop() {
@@ -8616,6 +8627,7 @@ function tickFlush() {
   say(&#x27;Exness/MT5 qua VPS · tick trực tiếp · &#x27; + acctClock() + &#x27; · giá &#x27; + px);
 }
 function tickWatch() {
+  if (renderLater &amp;&amp; chartShown()) schedule();
   if (!tickWanted()) { tickStop(); return; }
   if (!tkCtl &amp;&amp; Date.now() &gt;= tkNext) tickStart();
 }
@@ -13039,6 +13051,8 @@ function show(name) {
   }
   if (name === "home") { try { hmRender(); } catch (e) { /* bỏ qua */ } }
   try { whKick(); } catch (e) { /* bỏ qua */ }
+  // Giá trực tiếp chạy cả ở màn Hệ thống; mở tab Biểu đồ thì vẽ ngay phần nến đã nhận lúc ẩn
+  try { const f = fw(); if (f && typeof f.tickWatch === "function") f.tickWatch(); if (name === "chart" && f && typeof f.schedule === "function") f.schedule(); } catch (e) { /* bỏ qua */ }
   if (name === "journal") nkOpen();
   if (name === "news") { try { const f = fw(); if (f && typeof f.alLoad === "function") f.alLoad(true); } catch (e) { /* bỏ qua */ } }
   if (name === "chat") {

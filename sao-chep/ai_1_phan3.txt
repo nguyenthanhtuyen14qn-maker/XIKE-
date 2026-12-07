@@ -2265,7 +2265,7 @@ async function tdLoadClick() {
 }
 // Cập nhật vài nến mới nhất; bỏ qua khi app ẩn hoặc không ở tab Biểu đồ để tiết kiệm lượt gọi
 async function tdTick() {
-  if (tdBusy || document.hidden || !chartShown() || !/^Live (Twelve Data|OANDA|Exness\/MT5 qua VPS) /.test(baseName)) return;
+  if (tdBusy || document.hidden || !liveShown() || !/^Live (Twelve Data|OANDA|Exness\/MT5 qua VPS) /.test(baseName)) return;
   const cfg = tdStored();
   if (!fdReady(cfg)) return;
   // Thị trường đóng cửa: không gọi Twelve Data (đỡ tốn lượt gọi, không sinh nến giả)
@@ -2353,10 +2353,20 @@ function chartShown() {
   try { if (XK_HOST) { const v = XK_HOST.getElementById(&#x27;view-chart&#x27;); if (v) return v.classList.contains(&#x27;on&#x27;); } } catch (err) { /* bỏ qua */ }
   return window.innerWidth &gt;= 10;
 }
+// Cần giá trực tiếp: tab Biểu đồ hoặc màn Hệ thống (giá ở lõi, Kết quả XIKE) đang mở
+function liveShown() {
+  try {
+    if (XK_HOST) {
+      const c = XK_HOST.getElementById(&#x27;view-chart&#x27;), h = XK_HOST.getElementById(&#x27;view-home&#x27;);
+      if (c || h) return !!((c &amp;&amp; c.classList.contains(&#x27;on&#x27;)) || (h &amp;&amp; h.classList.contains(&#x27;on&#x27;)));
+    }
+  } catch (err) { /* bỏ qua */ }
+  return window.innerWidth &gt;= 10;
+}
 function tickWanted() {
   const c = tdStored();
   return c.prov === &#x27;vps&#x27; &amp;&amp; Number(c.every) &gt; 0 &amp;&amp; !tkUnsup &amp;&amp; /^Live Exness\/MT5 qua VPS/.test(baseName) &amp;&amp;
-    !document.hidden &amp;&amp; chartShown() &amp;&amp; hasData;
+    !document.hidden &amp;&amp; liveShown() &amp;&amp; hasData;
 }
 const tickAlive = () =&gt; !!tkCtl &amp;&amp; Date.now() - tkLast &lt; 20000;
 function tickStop() {
@@ -2426,6 +2436,7 @@ function tickFlush() {
   say(&#x27;Exness/MT5 qua VPS · tick trực tiếp · &#x27; + acctClock() + &#x27; · giá &#x27; + px);
 }
 function tickWatch() {
+  if (renderLater &amp;&amp; chartShown()) schedule();
   if (!tickWanted()) { tickStop(); return; }
   if (!tkCtl &amp;&amp; Date.now() &gt;= tkNext) tickStart();
 }

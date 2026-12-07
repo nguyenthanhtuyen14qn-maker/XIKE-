@@ -2345,8 +2345,9 @@ function updateLegend(li) {
   legendBot = tog ? box.offsetTop + tog.offsetTop + tog.offsetHeight : 0;
 }
 
+let renderLater = false;   // tab Biểu đồ đang ẩn: chưa vẽ, mở lại tab thì vẽ (nến vẫn cập nhật theo tick)
 function schedule() {
-  if (!raf) raf = requestAnimationFrame(() =&gt; { raf = 0; render(); });
+  if (!raf) raf = requestAnimationFrame(() =&gt; { raf = 0; if (!chartShown()) { renderLater = true; return; } renderLater = false; render(); });
 }
 
 /* ===== Quản lý chỉ báo: lưu, thêm, bỏ, và bảng chọn kiểu bottom sheet ===== */
