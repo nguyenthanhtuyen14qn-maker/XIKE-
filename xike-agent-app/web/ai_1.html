@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-07T14:48:04Z">
+<meta name="xike-build" content="2026-12-07T14:53:04Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -344,6 +344,7 @@ html.scifi .al-nav button { border-color: var(--hud-line); border-radius: 3px; b
 .bot-log li.bot-in { color: var(--buy); }
 .bot-log li.bot-out { color: var(--text); }
 .bot-log li.bot-err { color: var(--sell); }
+.bot-log li.bot-be { color: var(--amber, #ffc857); }
 #botStop { border-color: var(--sell); color: var(--sell); }
 .al-sig { padding-left: 26px; }
 .al-in { flex: 1 1 120px; min-width: 0; margin: 0; }
@@ -11377,6 +11378,7 @@ function botRender() {
   if (document.activeElement !== $(&#x27;botSl&#x27;)) $(&#x27;botSl&#x27;).value = String(c.sl_pts || 20);
   if (document.activeElement !== $(&#x27;botTp&#x27;)) $(&#x27;botTp&#x27;).value = String(c.tp_pts || 20);
   if (document.activeElement !== $(&#x27;botTpHtf&#x27;)) $(&#x27;botTpHtf&#x27;).value = String(&#x27;tp_htf&#x27; in c ? c.tp_htf : 50);
+  if ($(&#x27;botBe&#x27;) &amp;&amp; document.activeElement !== $(&#x27;botBe&#x27;)) $(&#x27;botBe&#x27;).value = String(&#x27;be_pts&#x27; in c ? c.be_pts : 20);
   $(&#x27;botWatch&#x27;).checked = c.ai_watch !== false;
   $(&#x27;botWatchSec&#x27;).value = String(c.watch_sec || 300);
   $(&#x27;botSl&#x27;).disabled = $(&#x27;botTp&#x27;).disabled = $(&#x27;botTpHtf&#x27;).disabled = $(&#x27;botSlMode&#x27;).value !== &#x27;fixed&#x27;;
@@ -11385,7 +11387,7 @@ function botRender() {
     (pos.length ? &#x27; · đang giữ &#x27; + pos.join(&#x27;, &#x27;) : &#x27; · bot chưa giữ lệnh nào&#x27;) + (botCfg.busy ? &#x27; · &#x27; + botCfg.busy + &#x27;…&#x27; : &#x27;&#x27;) +
     (c.need_ai &amp;&amp; !botCfg.ai_key ? &#x27; · ⚠️ chưa có khoá Gemini trên VPS (ô AI trên VPS)&#x27; : &#x27;&#x27;) +
     (botCfg.guard_risk &amp;&amp; c.risk_pct &gt; botCfg.guard_risk ? &#x27; · rủi ro bị giới hạn &#x27; + botCfg.guard_risk + &#x27;% theo Bảo vệ tài khoản&#x27; : &#x27;&#x27;) +
-    (!(&#x27;ai_watch&#x27; in c) ? &#x27; · ⚠️ VPS chưa có AI theo dõi lệnh / SL-TP cố định: chạy lại cai_dat.ps1&#x27; : &#x27;&#x27;) +
+    (!(&#x27;ai_watch&#x27; in c) ? &#x27; · ⚠️ VPS chưa có AI theo dõi lệnh / SL-TP cố định: chạy lại cai_dat.ps1&#x27; : !(&#x27;be_pts&#x27; in c) ? &#x27; · ⚠️ VPS chưa có dời SL hoà vốn: chạy lại cai_dat.ps1&#x27; : &#x27;&#x27;) +
     (c.ai_watch &amp;&amp; botCfg.watch_last ? &#x27; · AI theo dõi &#x27; + fmtTs(botCfg.watch_last.t, &#x27;hm&#x27;) + &#x27;: &#x27; + (botCfg.watch_last.action === &#x27;CLOSE&#x27; ? &#x27;ĐÓNG&#x27; : botCfg.watch_last.action === &#x27;HOLD&#x27; ? &#x27;GIỮ&#x27; : botCfg.watch_last.action) +
       (botCfg.watch_last.reason ? &#x27; (&#x27; + botCfg.watch_last.reason + &#x27;)&#x27; : &#x27;&#x27;) + &#x27; · &#x27; + (botCfg.watch_today || 0) + &#x27; lượt hôm nay&#x27; : &#x27;&#x27;);
   botSay(st, c.on ? &#x27;ok&#x27; : &#x27;&#x27;);
@@ -11421,7 +11423,7 @@ async function botSave() {
     on: $(&#x27;botOn&#x27;).checked, tf: $(&#x27;botTf&#x27;).value, risk_pct: Number($(&#x27;botRisk&#x27;).value), max_day: Number($(&#x27;botMax&#x27;).value),
     strong_only: $(&#x27;botStrong&#x27;).checked, need_ai: $(&#x27;botAi&#x27;).checked, close_flip: $(&#x27;botFlip&#x27;).checked,
     sl_mode: $(&#x27;botSlMode&#x27;).value, sl_pts: Number($(&#x27;botSl&#x27;).value), tp_pts: Number($(&#x27;botTp&#x27;).value), tp_htf: Number($(&#x27;botTpHtf&#x27;).value) || 0,
-    ai_watch: $(&#x27;botWatch&#x27;).checked, watch_sec: Number($(&#x27;botWatchSec&#x27;).value)
+    be_pts: Number($(&#x27;botBe&#x27;).value) || 0, ai_watch: $(&#x27;botWatch&#x27;).checked, watch_sec: Number($(&#x27;botWatchSec&#x27;).value)
   };
   if (body.sl_mode === &#x27;fixed&#x27; &amp;&amp; !(body.sl_pts &gt;= 0.5 &amp;&amp; body.tp_pts &gt;= 0.5)) { botSay(&#x27;SL và TP phải từ 0,5 giá trở lên.&#x27;, &#x27;err&#x27;); return; }
   const turningOn = body.on &amp;&amp; !(botCfg &amp;&amp; botCfg.cfg &amp;&amp; botCfg.cfg.on);
@@ -12419,8 +12421,9 @@ else xkBoot();
         </div>
         <div class="al-news-opt">
           <label>TP khi thuận cả 2 khung lớn (giá, 0 = tắt)<input id="botTpHtf" type="number" min="0" max="500" step="0.5" value="50" inputmode="decimal"></label>
+          <label>Lời bao nhiêu giá thì SL về giá vào (0 = tắt)<input id="botBe" type="number" min="0" max="500" step="0.5" value="20" inputmode="decimal"></label>
         </div>
-        <p class="hint">Khung bot cùng hướng với cả 2 khung lớn (M30 cùng H1 và H4, như thẻ Kết quả ghi "thuận cả 2 khung lớn") thì TP xa hơn để lệnh chạy theo xu hướng.</p>
+        <p class="hint">Khung bot cùng hướng với cả 2 khung lớn (M30 cùng H1 và H4, như thẻ Kết quả ghi "thuận cả 2 khung lớn") thì TP xa hơn để lệnh chạy theo xu hướng. Lệnh lời đủ số giá ở ô hoà vốn thì bot dời SL về đúng giá vào: giá quay đầu cũng không lỗ (chủ yếu có ích cho lệnh TP 50).</p>
         <label class="vchk"><input type="checkbox" id="botWatch" checked> AI theo dõi lệnh của bot: thấy tín hiệu đảo chiều thì đóng trước TP</label>
         <div class="al-news-opt">
           <label>AI phân tích lại mỗi<select id="botWatchSec"><option value="60">1 phút</option><option value="120">2 phút</option><option value="300" selected>5 phút</option><option value="600">10 phút</option></select></label>

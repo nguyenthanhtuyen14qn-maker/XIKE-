@@ -12,6 +12,7 @@ SL / TP: cố định sl_pts / tp_pts giá (mặc định 20 / 20) hoặc theo q
 Khung bot cùng hướng với cả 2 khung lớn (vd M30 cùng H1 và H4, canh_bao.HTF2): TP = tp_htf giá (mặc định 50).
 Theo dõi lệnh (ai_watch): đang giữ lệnh thì mỗi watch_sec giây (mặc định 300 = 5 phút) AI đọc số liệu MACD, Stoch RSI, EMA 34/80,
 Kết quả trên nến đang chạy và vừa đóng; AI thấy tín hiệu đảo chiều thì bot đóng lệnh trước khi tới TP.
+Hoà vốn (be_pts): lệnh của bot lời từ be_pts giá (mặc định 20) thì bot dời SL về đúng giá vào lệnh (0 = tắt).
 """
 import json
 import math
@@ -43,6 +44,7 @@ def default_config():
         "tp_htf": 50.0,              # TP khi khung bot cùng hướng với cả 2 khung lớn (0 = như TP thường)
         "ai_watch": True,            # đang giữ lệnh: AI tự phân tích mỗi watch_sec giây, thấy đảo chiều thì đóng
         "watch_sec": 300,
+        "be_pts": 20.0,              # lời từ chừng này giá thì dời SL về giá vào lệnh (0 = tắt)
     }
 
 
@@ -55,9 +57,11 @@ def _f2(x):
 
 
 class XikeBot:
-    def __init__(self, mt5, lock, symbols, folder, alerts=None, ai=None, guard=None, opener=None, closer=None):
+    def __init__(self, mt5, lock, symbols, folder, alerts=None, ai=None, guard=None, opener=None, closer=None, modifier=None):
         self.mt5, self.lock, self.symbols = mt5, lock, list(symbols)
         self.alerts, self.ai, self.guard, self.opener, self.closer = alerts, ai, guard, opener, closer
+        self.modifier = modifier         # modifier(ticket, sl, tp) -> (thành công, chữ): dời SL hoà vốn
+        self._be_try = {}                # ticket -> lần thử dời SL gần nhất
         self.path = os.path.join(folder, "bot_xike.json")
         self.cfg_lock = threading.Lock()
         self.cfg = default_config()
@@ -144,6 +148,11 @@ class XikeBot:
                 if v and not (0.5 <= v <= 500):
                     raise ValueError("TP khi thuận khung lớn phải trong khoảng 0,5 – 500 giá (0 = tắt)")
                 c["tp_htf"] = v
+            if "be_pts" in body:
+                v = float(body["be_pts"] or 0)
+                if v and not (0.5 <= v <= 500):
+                    raise ValueError("Mức lời để dời SL hoà vốn phải trong khoảng 0,5 – 500 giá (0 = tắt)")
+                c["be_pts"] = v
             if "watch_sec" in body:
                 c["watch_sec"] = max(30, min(900, int(body["watch_sec"])))
             if body.get("tf") in TF_OK:
@@ -178,6 +187,7 @@ class XikeBot:
         return (" · khung " + c["tf"] + " · rủi ro " + format(c["risk_pct"], "g") + "%/lệnh · tối đa " + str(c["max_day"]) + " lệnh/ngày"
                 + (" · SL " + format(c["sl_pts"], "g") + " giá, TP " + format(c["tp_pts"], "g") + " giá"
                    + (" (" + format(c["tp_htf"], "g") + " giá khi thuận cả 2 khung lớn)" if c.get("tp_htf") else "") if c["sl_mode"] == "fixed" else " · SL/TP theo quy tắc J")
+                + (" · lời " + format(c["be_pts"], "g") + " giá thì SL về giá vào" if c.get("be_pts") else "")
                 + (" · AI theo dõi lệnh mỗi " + format(c["watch_sec"] / 60, "g") + " phút" if c["ai_watch"] else "")
                 + (" · chỉ MUA/BÁN MẠNH" if c["strong_only"] else "") + (" · cần AI đồng ý" if c["need_ai"] else "")
                 + (" · đóng khi Kết quả đổi ngược" if c["close_flip"] else ""))
@@ -202,7 +212,44 @@ class XikeBot:
             except Exception as e:                    # không để bot chết vì một lỗi lẻ
                 self.busy = ""
                 self._note("err", "Bot gặp lỗi: " + str(e)[:200])
+            try:
+                self._breakeven()
+            except Exception as e:
+                self._note("err", "Bot dời SL hoà vốn lỗi: " + str(e)[:200])
             time.sleep(5)
+
+    def _breakeven(self):
+        """Lệnh của bot lời từ be_pts giá: dời SL về đúng giá vào lệnh (MT5 từ chối thì thử lại sau 60 giây, tối đa 3 lần)."""
+        with self.cfg_lock:
+            c = dict(self.cfg)
+        be = float(c.get("be_pts") or 0)
+        if not c["on"] or be <= 0 or not self.modifier or not self.symbols:
+            return
+        m = self.mt5
+        for p in self._positions():
+            buy = p.type == m.POSITION_TYPE_BUY
+            e = float(p.price_open)
+            if p.sl and (p.sl >= e - 1e-9 if buy else p.sl <= e + 1e-9):
+                continue                              # SL đã ở giá vào hoặc đã khoá lời
+            with self.lock:
+                t = m.symbol_info_tick(p.symbol)
+            if t is None:
+                continue
+            now = t.bid if buy else t.ask
+            gain = now - e if buy else e - now
+            at, n = self._be_try.get(p.ticket, (0, 0))
+            if gain < be or n >= 3 or time.time() - at < 60:
+                continue
+            self._be_try[p.ticket] = (time.time(), n + 1)
+            ok, msg = self.modifier(p.ticket, e, p.tp)
+            side = "MUA" if buy else "BÁN"
+            if ok:
+                self._note("be", "Lệnh " + side + " #" + str(p.ticket) + " lời " + _f2(gain) + " giá: dời SL về giá vào "
+                           + _f2(e) + " (hoà vốn).", push="XIKE 🤖 Bot dời SL hoà vốn #" + str(p.ticket), prio=3)
+            else:
+                self._note("err", "Chưa dời được SL hoà vốn lệnh #" + str(p.ticket) + " (lần " + str(n + 1) + "/3): " + msg)
+        if len(self._be_try) > 50:
+            self._be_try = dict(list(self._be_try.items())[-20:])
 
     def _guard_risk(self):
         g = self.guard

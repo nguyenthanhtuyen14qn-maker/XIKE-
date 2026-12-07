@@ -780,6 +780,40 @@ def vps_close(ticket, comment="XIKE cuoi tuan"):
     return True, "đã đóng giá " + format(r.price, ".2f")
 
 
+def vps_sltp(ticket, sl, tp):
+    """Bot dời SL (hoà vốn): sửa SL/TP lệnh đang mở, cùng kiểm tra như /modify. Trả (thành công, chữ)."""
+    with LOCK:
+        if ensure_mt5():
+            return False, "MT5 chưa sẵn sàng"
+        a = mt5.account_info()
+        if not (a and a.login):
+            return False, "MT5 chưa đăng nhập tài khoản"
+        why = trade_block(a)
+        if why:
+            return False, why
+        ps = mt5.positions_get(ticket=ticket)
+        if not ps:
+            return False, "lệnh đã đóng"
+        p = ps[0]
+        info = mt5.symbol_info(p.symbol)
+        tick = mt5.symbol_info_tick(p.symbol)
+        is_buy = p.type == mt5.POSITION_TYPE_BUY
+        now = tick.bid if is_buy else tick.ask
+        if (is_buy and sl >= now) or (not is_buy and sl <= now):
+            return False, "SL sai phía giá hiện tại " + format(now, ".2f")
+        if GUARD is not None:
+            why = GUARD.check_modify_locked(p, sl, info)
+            if why:
+                return False, why
+        r = mt5.order_send({"action": mt5.TRADE_ACTION_SLTP, "symbol": p.symbol, "position": p.ticket,
+                            "sl": round(sl, info.digits), "tp": round(tp or 0, info.digits), "magic": getattr(p, "magic", 0) or MAGIC})
+    if r is None:
+        return False, "MT5 không phản hồi"
+    if r.retcode != mt5.TRADE_RETCODE_DONE:
+        return False, RETCODE_VI.get(r.retcode) or (r.comment or "lỗi " + str(r.retcode))
+    return True, "SL mới " + format(sl, ".2f")
+
+
 def vps_open(sym, buy, vol, sl, tp, comment="XIKE bot"):
     """Bot giao dịch mở lệnh thị trường: cùng kiểm tra như /order (lot tối đa, SL/TP đúng phía, Bảo vệ tài khoản).
     Lệnh mang magic của bot để phân biệt với lệnh bấm tay. Trả (thành công, chữ, ticket)."""
@@ -1190,7 +1224,7 @@ def main():
         print("AI trên VPS:", "đang bật" if AI.cfg["on"] else "đang tắt (bật trong app)", "· khoá Gemini:", "có" if AI.key else "chưa có")
         import bot_xike
         BOT = bot_xike.XikeBot(mt5, LOCK, sorted(ALLOWED), os.path.dirname(os.path.abspath(__file__)),
-                               alerts=ALERTS, ai=AI, guard=GUARD, opener=vps_open, closer=vps_close)
+                               alerts=ALERTS, ai=AI, guard=GUARD, opener=vps_open, closer=vps_close, modifier=vps_sltp)
         BOT.start()
         print("Bot giao dịch XIKE:", ("ĐANG BẬT, đặt lệnh thật" + BOT._cfg_text()) if BOT.cfg["on"] else "đang tắt (bật trong app: Cài đặt → Cảnh báo → Bot)")
     print(f"XIKE Bridge ({MODE}) chạy ở http://{HOST}:{PORT}  (mã cho phép: {', '.join(sorted(ALLOWED))}, {('lot tối đa %g' % MAX_LOT) if MAX_LOT > 0 else 'không giới hạn lot'})")

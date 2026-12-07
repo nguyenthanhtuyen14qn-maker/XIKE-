@@ -224,6 +224,7 @@ Mỗi khi nến của khung đã chọn (mặc định M30) đóng:
 3. **Vào lệnh**: Kết quả vừa đổi sang **MUA MẠNH / BÁN MẠNH** (tuỳ chọn; bỏ tích thì vào khi vừa đổi sang MUA / BÁN), rồi nhờ **AI trên VPS** xét theo 35 quy tắc XIKE (tuỳ chọn, cần khoá Gemini). AI cũng ra BUY / SELL cùng hướng mới vào.
    - SL / TP **cố định**: mặc định SL cách giá vào 20 giá, TP cách 20 giá (đổi được trong app), hoặc chọn **theo quy tắc J** của bảng (Gann Fan hoặc ATR: SL 1,5 ATR, TP 1,5 lần quãng SL).
    - Khung bot **cùng hướng với cả 2 khung lớn** (M30 cùng H1 và H4, thẻ Kết quả ghi "thuận cả 2 khung lớn"): **TP 50 giá** (đổi được, 0 = tắt).
+   - Lệnh của bot **lời từ 20 giá** thì bot dời SL về đúng giá vào (hoà vốn) và báo về điện thoại (đổi được, 0 = tắt).
    - Lot theo **% rủi ro** (mặc định 1% số dư nếu chạm SL), không vượt mức rủi ro của 🛡️ Bảo vệ tài khoản. Lot nhỏ nhất vẫn quá rủi ro thì bỏ qua.
    - Lệnh qua đủ luật Bảo vệ tài khoản như lệnh bấm tay (lỗ ngày, thua liên tiếp, rủi ro mỗi lệnh).
 4. **AI theo dõi lệnh** (mặc định bật, mỗi 5 phút, chỉnh được 1 / 2 / 10 phút): bot đang giữ lệnh thì AI đọc số liệu nến đang chạy và các nến vừa đóng (Kết quả XIKE, lực cột MACD, Stoch RSI, TRIX, EMA 34 / 80 và giá có vừa chạm EMA không) cùng bộ quy tắc XIKE, trả **GIỮ** hoặc **ĐÓNG**. Chưa tới TP mà AI thấy tín hiệu đảo chiều thì bot đóng lệnh và báo về điện thoại. Mỗi lần tốn 1 lượt Gemini (chỉ gửi chữ, không chụp ảnh); hết lượt / Gemini quá tải thì phút đó bỏ qua, lệnh vẫn có SL / TP.
