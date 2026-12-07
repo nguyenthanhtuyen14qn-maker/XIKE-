@@ -114,6 +114,38 @@ class ChartError(Exception):
     pass
 
 
+def _open(p, height, timeout_ms):
+    """Mở Chrome chạy ngầm và trang biểu đồ, chờ khung biểu đồ sẵn sàng. Trả (browser, page, frame).
+    Không chờ sự kiện "load" của cả trang (có lúc trên VPS treo quá 45 giây dù trang đã chạy được), chỉ chờ HTML đọc xong
+    rồi chờ hàm aiSnapshot của khung biểu đồ. Không mở được lần đầu thì đóng Chrome, mở lại thêm một lần."""
+    last = None
+    for attempt in range(2):
+        browser = _launch(p)
+        try:
+            ctx = browser.new_context(viewport={"width": 540, "height": height}, device_scale_factor=2)
+            ctx.set_default_timeout(timeout_ms)
+            # Không tải gì từ Internet (font, ảnh cá voi...), chỉ đọc trang trên máy
+            ctx.route(re.compile(r"^https?://"), lambda route: route.abort())
+            ctx.add_init_script(FAKE_BRIDGE)
+            page = ctx.new_page()
+            page.goto(pathlib.Path(PAGE).resolve().as_uri(), wait_until="domcontentloaded")
+            page.wait_for_function("() => { const f = document.getElementById('xauFrame');"
+                                   " return f && f.contentWindow && typeof f.contentWindow.aiSnapshot === 'function'; }")
+            page.evaluate("() => show('chart')")
+            page.wait_for_timeout(600)
+            frame = page.frame(name="xauFrame")              # khung biểu đồ (trang còn khung Nhật Ký nkFrame)
+            if frame is None:
+                raise ChartError("Không mở được khung biểu đồ")
+            return browser, page, frame
+        except Exception as e:
+            last = e
+            try:
+                browser.close()
+            except Exception:
+                pass
+    raise ChartError("Không mở được trang biểu đồ sau 2 lần thử: " + str(last).split("\n")[0][:200])
+
+
 def _launch(p):
     if CHROME:
         return p.chromium.launch(executable_path=CHROME, headless=True)
@@ -133,22 +165,8 @@ def snapshot(bars, tf, symbol, positions, timeout_ms=45000, htf=None, news=None)
     except ImportError:
         raise ChartError("Chưa cài playwright (chạy lại cai_dat.ps1)")
     with _SHOT_LOCK, sync_playwright() as p:
-        browser = _launch(p)
+        browser, page, frame = _open(p, 980, timeout_ms)
         try:
-            ctx = browser.new_context(viewport={"width": 540, "height": 980}, device_scale_factor=2)
-            ctx.set_default_timeout(timeout_ms)
-            # Không tải gì từ Internet (font...), chỉ đọc trang trên máy
-            ctx.route(re.compile(r"^https?://"), lambda route: route.abort())
-            ctx.add_init_script(FAKE_BRIDGE)
-            page = ctx.new_page()
-            page.goto(pathlib.Path(PAGE).resolve().as_uri())
-            page.wait_for_function("() => { const f = document.getElementById('xauFrame');"
-                                   " return f && f.contentWindow && typeof f.contentWindow.aiSnapshot === 'function'; }")
-            page.evaluate("() => show('chart')")
-            page.wait_for_timeout(600)
-            frame = page.frame(name="xauFrame")              # khung biểu đồ (trang còn khung Nhật Ký nkFrame)
-            if frame is None:
-                raise ChartError("Không mở được khung biểu đồ")
             out = frame.evaluate(SNAP_JS, {"bars": bars, "tf": tf, "name": "Live Exness/MT5 qua VPS " + symbol,
                                            "positions": positions, "htf": htf or {}, "news": news or []})
         finally:
@@ -169,21 +187,8 @@ def trade_shot(bars, tf, symbol, pos, mk, timeout_ms=45000):
     except ImportError:
         raise ChartError("Chưa cài playwright (chạy lại cai_dat.ps1)")
     with _SHOT_LOCK, sync_playwright() as p:
-        browser = _launch(p)
+        browser, page, frame = _open(p, 860, timeout_ms)
         try:
-            ctx = browser.new_context(viewport={"width": 540, "height": 860}, device_scale_factor=2)
-            ctx.set_default_timeout(timeout_ms)
-            ctx.route(re.compile(r"^https?://"), lambda route: route.abort())
-            ctx.add_init_script(FAKE_BRIDGE)
-            page = ctx.new_page()
-            page.goto(pathlib.Path(PAGE).resolve().as_uri())
-            page.wait_for_function("() => { const f = document.getElementById('xauFrame');"
-                                   " return f && f.contentWindow && typeof f.contentWindow.aiSnapshot === 'function'; }")
-            page.evaluate("() => show('chart')")
-            page.wait_for_timeout(600)
-            frame = page.frame(name="xauFrame")              # khung biểu đồ (trang còn khung Nhật Ký nkFrame)
-            if frame is None:
-                raise ChartError("Không mở được khung biểu đồ")
             out = frame.evaluate(TRADE_JS, {"bars": bars, "tf": tf, "name": "Live Exness/MT5 qua VPS " + symbol,
                                             "pos": pos, "mk": mk, "maxW": 900})
         finally:

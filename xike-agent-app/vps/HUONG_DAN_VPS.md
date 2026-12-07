@@ -193,6 +193,7 @@ Giới hạn để đỡ tốn lượt gọi AI: mỗi nến đóng xét một l
 Khoá Gemini lưu trong `C:\xike\vps\ai_khoa.json`, không bao giờ gửi ngược về app. Kết quả và ảnh nằm trong `ai_phan_tich.json` và thư mục `ai_anh` (giữ 60 lần gần nhất).
 
 Chrome trên VPS dùng để chụp biểu đồ. VPS chưa có Chrome thì `cai_dat.ps1` tự tải Chromium (khoảng 150 MB).
+Lỗi `Page.goto: Timeout 45000ms exceeded` (Chrome mở trang biểu đồ quá lâu, hay gặp khi VPS đang bận): từ bản này VPS không chờ tải trọn trang mà chỉ chờ khung biểu đồ sẵn sàng, mở không được thì tự đóng Chrome và thử lại thêm một lần. Vẫn lỗi thường xuyên thì khởi động lại VPS hoặc tắt bớt chương trình đang chạy trên VPS.
 
 ## 🩺 Báo sự cố VPS / MT5
 Hai lớp theo dõi, đều báo qua kênh cảnh báo ntfy:
