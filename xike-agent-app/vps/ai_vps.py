@@ -30,6 +30,26 @@ KEEP_ITEMS = 60                      # giữ 60 lần phân tích gần nhất (
 GEMINI_TIMEOUT = 180                 # chờ Gemini trả lời tối đa 3 phút mỗi lần gọi
 RETRY_AFTER = 120                    # Gemini không trả lời / mất mạng: 2 phút sau tự phân tích lại nến đó một lần
 RULES_MAX_CHARS = 24000
+XIKE_RULES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "quy_tac_xike.md")   # bộ quy tắc XIKE có sẵn
+
+
+def xike_rules():
+    """Bộ quy tắc giao dịch XIKE (quy_tac_xike.md, cạnh file này): các dòng "- ..." gom theo mục "## ...".
+    Đọc lại mỗi lần phân tích nên sửa file là dùng ngay. Trả (chữ đưa vào lời dặn AI, số quy tắc)."""
+    try:
+        with open(XIKE_RULES, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return "", 0
+    out, n = [], 0
+    for ln in lines:
+        t = ln.strip()
+        if t.startswith("## "):
+            out.append(t[3:])
+        elif t.startswith("- "):
+            out.append(t)
+            n += 1
+    return "\n".join(out), n
 
 # Giống LIVE_PROMPT trong app (ai_1.html) để kết quả cùng dạng, app vẽ được entry/SL/TP lên ảnh
 LIVE_PROMPT = "\n".join([
@@ -213,7 +233,7 @@ class VpsAI:
             out = {"ok": True, "cfg": dict(self.cfg)}
         out.update({
             "has_key": bool(self.key), "key_tail": self.key[-4:] if len(self.key) > 8 else "",
-            "rules_count": len(self.rules), "rules_at": self.rules_at,
+            "rules_count": len(self.rules), "rules_at": self.rules_at, "xike_rules": xike_rules()[1],
             "busy": self.busy, "last_error": self.last_error, "today": self.today_count(),
             "last": self.items[-1]["t"] if self.items else 0,
         })
@@ -411,9 +431,12 @@ class VpsAI:
             if len(rules) + len(block) > RULES_MAX_CHARS:
                 break
             rules += "- " + block + "\n"
+        xk, _n = xike_rules()
         return (LIVE_PROMPT
                 + "\n\nVPS TỰ PHÂN TÍCH VÌ: " + "; ".join(reasons)
                 + ". Đánh giá riêng điểm này: có vào lệnh theo quy tắc không; nếu đang có lệnh mở thì nên giữ, dời SL hay đóng."
+                + ("\n\nQUY TẮC GIAO DỊCH XIKE (luôn áp dụng; Kết quả XIKE trong Bảng tín hiệu đã tính theo đúng các quy tắc này; "
+                   "khi quy tắc của tôi bên dưới mâu thuẫn với phần này thì theo phần này):\n" + xk if xk else "")
                 + ("\n\nQUY TẮC CỦA TÔI:\n" + rules if rules else "")
                 + "\n\nDỮ LIỆU:\n" + data)
 
