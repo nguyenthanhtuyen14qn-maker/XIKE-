@@ -62,8 +62,9 @@
 
 ## M. Bot giao dịch
 - Bot vào lệnh với SL cách giá vào 20 giá và TP cách giá vào 20 giá (đổi được trong app).
+- Khung bot (M30) cùng xu hướng với cả 2 khung lớn (H1 và H4 cùng MUA hoặc cùng BÁN): TP cách giá vào 50 giá, để lệnh chạy xa hơn.
 - Chưa tới TP mà có tín hiệu đảo chiều ngược hướng lệnh (Kết quả XIKE đổi ngược, lực MACD phía lệnh yếu dần và Stoch RSI quay ngược, giá phá EMA 34 / 80 ngược hướng lệnh) thì đóng lệnh.
-- Đang có lệnh thì AI tự phân tích mỗi phút, theo sát MACD, Stoch RSI và EMA 34 / 80; chưa có tín hiệu đảo chiều rõ thì giữ lệnh.
+- Đang có lệnh thì AI tự phân tích mỗi 5 phút, theo sát MACD, Stoch RSI và EMA 34 / 80; chưa có tín hiệu đảo chiều rõ thì giữ lệnh.
 
 ## K. Tín hiệu tham khảo (chỉ để chọn thời điểm, không thay Kết quả)
 - EMA 34 cắt lên EMA 80 khi MACD > 0 là BUY; cắt xuống khi MACD < 0 là SELL.

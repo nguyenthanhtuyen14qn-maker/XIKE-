@@ -1918,9 +1918,10 @@ function botRender() {
   $(&#x27;botSlMode&#x27;).value = c.sl_mode || &#x27;fixed&#x27;;
   if (document.activeElement !== $(&#x27;botSl&#x27;)) $(&#x27;botSl&#x27;).value = String(c.sl_pts || 20);
   if (document.activeElement !== $(&#x27;botTp&#x27;)) $(&#x27;botTp&#x27;).value = String(c.tp_pts || 20);
+  if (document.activeElement !== $(&#x27;botTpHtf&#x27;)) $(&#x27;botTpHtf&#x27;).value = String(&#x27;tp_htf&#x27; in c ? c.tp_htf : 50);
   $(&#x27;botWatch&#x27;).checked = c.ai_watch !== false;
-  $(&#x27;botWatchSec&#x27;).value = String(c.watch_sec || 60);
-  $(&#x27;botSl&#x27;).disabled = $(&#x27;botTp&#x27;).disabled = $(&#x27;botSlMode&#x27;).value !== &#x27;fixed&#x27;;
+  $(&#x27;botWatchSec&#x27;).value = String(c.watch_sec || 300);
+  $(&#x27;botSl&#x27;).disabled = $(&#x27;botTp&#x27;).disabled = $(&#x27;botTpHtf&#x27;).disabled = $(&#x27;botSlMode&#x27;).value !== &#x27;fixed&#x27;;
   const pos = ps.map(p =&gt; (p.type === &#x27;BUY&#x27; ? &#x27;Mua &#x27; : &#x27;Bán &#x27;) + p.volume + &#x27; lot #&#x27; + p.ticket + &#x27; (&#x27; + (p.profit &gt;= 0 ? &#x27;+&#x27; : &#x27;&#x27;) + Number(p.profit).toFixed(2) + &#x27;)&#x27;);
   const st = (c.on ? &#x27;🟢 ĐANG BẬT, đặt lệnh thật · khung &#x27; + (c.tf || &#x27;M30&#x27;) : &#x27;Đang tắt&#x27;) + &#x27; · hôm nay &#x27; + (botCfg.today || 0) + &#x27;/&#x27; + (c.max_day || 3) + &#x27; lệnh&#x27; +
     (pos.length ? &#x27; · đang giữ &#x27; + pos.join(&#x27;, &#x27;) : &#x27; · bot chưa giữ lệnh nào&#x27;) + (botCfg.busy ? &#x27; · &#x27; + botCfg.busy + &#x27;…&#x27; : &#x27;&#x27;) +
@@ -1961,7 +1962,7 @@ async function botSave() {
   const body = {
     on: $(&#x27;botOn&#x27;).checked, tf: $(&#x27;botTf&#x27;).value, risk_pct: Number($(&#x27;botRisk&#x27;).value), max_day: Number($(&#x27;botMax&#x27;).value),
     strong_only: $(&#x27;botStrong&#x27;).checked, need_ai: $(&#x27;botAi&#x27;).checked, close_flip: $(&#x27;botFlip&#x27;).checked,
-    sl_mode: $(&#x27;botSlMode&#x27;).value, sl_pts: Number($(&#x27;botSl&#x27;).value), tp_pts: Number($(&#x27;botTp&#x27;).value),
+    sl_mode: $(&#x27;botSlMode&#x27;).value, sl_pts: Number($(&#x27;botSl&#x27;).value), tp_pts: Number($(&#x27;botTp&#x27;).value), tp_htf: Number($(&#x27;botTpHtf&#x27;).value) || 0,
     ai_watch: $(&#x27;botWatch&#x27;).checked, watch_sec: Number($(&#x27;botWatchSec&#x27;).value)
   };
   if (body.sl_mode === &#x27;fixed&#x27; &amp;&amp; !(body.sl_pts &gt;= 0.5 &amp;&amp; body.tp_pts &gt;= 0.5)) { botSay(&#x27;SL và TP phải từ 0,5 giá trở lên.&#x27;, &#x27;err&#x27;); return; }
@@ -1994,7 +1995,7 @@ function botBind() {
   if (!$(&#x27;botOn&#x27;)) return;
   $(&#x27;botSave&#x27;).addEventListener(&#x27;click&#x27;, botSave);
   $(&#x27;botStop&#x27;).addEventListener(&#x27;click&#x27;, botStop);
-  $(&#x27;botSlMode&#x27;).addEventListener(&#x27;change&#x27;, () =&gt; { $(&#x27;botSl&#x27;).disabled = $(&#x27;botTp&#x27;).disabled = $(&#x27;botSlMode&#x27;).value !== &#x27;fixed&#x27;; });
+  $(&#x27;botSlMode&#x27;).addEventListener(&#x27;change&#x27;, () =&gt; { $(&#x27;botSl&#x27;).disabled = $(&#x27;botTp&#x27;).disabled = $(&#x27;botTpHtf&#x27;).disabled = $(&#x27;botSlMode&#x27;).value !== &#x27;fixed&#x27;; });
   setInterval(() =&gt; { if (!document.hidden &amp;&amp; botCfg &amp;&amp; botCfg.cfg &amp;&amp; botCfg.cfg.on) botLoad(); }, 30000);
 }
 function aiBind() {

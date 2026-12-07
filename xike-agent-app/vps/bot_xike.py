@@ -9,7 +9,8 @@ Mỗi khi một nến của khung đã chọn đóng:
 Mỗi lúc bot chỉ giữ 1 lệnh; tối đa max_day lệnh mỗi ngày (giờ VN); không vào lệnh trong 60 phút trước khi thị trường
 nghỉ cuối tuần. Lệnh của bot có magic BOT_MAGIC và ghi chú "XIKE bot".
 SL / TP: cố định sl_pts / tp_pts giá (mặc định 20 / 20) hoặc theo quy tắc J của bảng (sl_mode "rule").
-Theo dõi lệnh (ai_watch): đang giữ lệnh thì mỗi watch_sec giây (mặc định 60) AI đọc số liệu MACD, Stoch RSI, EMA 34/80,
+Khung bot cùng hướng với cả 2 khung lớn (vd M30 cùng H1 và H4, canh_bao.HTF2): TP = tp_htf giá (mặc định 50).
+Theo dõi lệnh (ai_watch): đang giữ lệnh thì mỗi watch_sec giây (mặc định 300 = 5 phút) AI đọc số liệu MACD, Stoch RSI, EMA 34/80,
 Kết quả trên nến đang chạy và vừa đóng; AI thấy tín hiệu đảo chiều thì bot đóng lệnh trước khi tới TP.
 """
 import json
@@ -39,8 +40,9 @@ def default_config():
         "close_flip": True,          # đóng lệnh khi Kết quả đổi sang hướng ngược lại
         "sl_mode": "fixed",          # fixed: SL / TP cách giá vào sl_pts / tp_pts; rule: theo quy tắc J (Gann Fan hoặc ATR)
         "sl_pts": 20.0, "tp_pts": 20.0,
+        "tp_htf": 50.0,              # TP khi khung bot cùng hướng với cả 2 khung lớn (0 = như TP thường)
         "ai_watch": True,            # đang giữ lệnh: AI tự phân tích mỗi watch_sec giây, thấy đảo chiều thì đóng
-        "watch_sec": 60,
+        "watch_sec": 300,
     }
 
 
@@ -78,6 +80,8 @@ class XikeBot:
             return
         c = default_config()
         c.update({k: v for k, v in (d.get("cfg") or {}).items() if k in c})
+        if int(d.get("ver", 1)) < 2 and c.get("watch_sec") == 60:    # bản đầu theo dõi mỗi 1 phút: đổi sang 5 phút như bạn dặn
+            c["watch_sec"] = 300
         self.cfg = c
         self.log = list(d.get("log") or [])[-40:]
         self.days = dict(d.get("days") or {})
@@ -86,7 +90,7 @@ class XikeBot:
     def _save(self):
         tmp = self.path + ".tmp"
         with self.cfg_lock:
-            d = {"cfg": dict(self.cfg), "log": self.log[-40:], "days": dict(list(self.days.items())[-10:]),
+            d = {"ver": 2, "cfg": dict(self.cfg), "log": self.log[-40:], "days": dict(list(self.days.items())[-10:]),
                  "watch_days": dict(list(self.watch_days.items())[-10:])}
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(d, f, ensure_ascii=False, indent=1)
@@ -135,6 +139,11 @@ class XikeBot:
                     if not (0.5 <= v <= 500):
                         raise ValueError("SL / TP phải trong khoảng 0,5 – 500 giá")
                     c[k] = v
+            if "tp_htf" in body:
+                v = float(body["tp_htf"] or 0)
+                if v and not (0.5 <= v <= 500):
+                    raise ValueError("TP khi thuận khung lớn phải trong khoảng 0,5 – 500 giá (0 = tắt)")
+                c["tp_htf"] = v
             if "watch_sec" in body:
                 c["watch_sec"] = max(30, min(900, int(body["watch_sec"])))
             if body.get("tf") in TF_OK:
@@ -167,7 +176,8 @@ class XikeBot:
     def _cfg_text(self):
         c = self.cfg
         return (" · khung " + c["tf"] + " · rủi ro " + format(c["risk_pct"], "g") + "%/lệnh · tối đa " + str(c["max_day"]) + " lệnh/ngày"
-                + (" · SL " + format(c["sl_pts"], "g") + " giá, TP " + format(c["tp_pts"], "g") + " giá" if c["sl_mode"] == "fixed" else " · SL/TP theo quy tắc J")
+                + (" · SL " + format(c["sl_pts"], "g") + " giá, TP " + format(c["tp_pts"], "g") + " giá"
+                   + (" (" + format(c["tp_htf"], "g") + " giá khi thuận cả 2 khung lớn)" if c.get("tp_htf") else "") if c["sl_mode"] == "fixed" else " · SL/TP theo quy tắc J")
                 + (" · AI theo dõi lệnh mỗi " + format(c["watch_sec"] / 60, "g") + " phút" if c["ai_watch"] else "")
                 + (" · chỉ MUA/BÁN MẠNH" if c["strong_only"] else "") + (" · cần AI đồng ý" if c["need_ai"] else "")
                 + (" · đóng khi Kết quả đổi ngược" if c["close_flip"] else ""))
@@ -202,6 +212,13 @@ class XikeBot:
         except Exception:
             pass
         return None
+
+    def _htf(self, sym, tf):
+        """Kết quả 2 khung lớn hơn khung bot: [{tf, d: 1 / -1 / 0 / None, strong}] (canh_bao.Alerts.htf_dirs)."""
+        try:
+            return self.alerts.htf_dirs(sym, tf) if self.alerts else []
+        except Exception:
+            return []
 
     def _positions(self, sym=None):
         m = self.mt5
@@ -338,9 +355,14 @@ class XikeBot:
         sl = tp = 0.0
         src = "ATR"
         if c.get("sl_mode", "fixed") == "fixed":          # SL / TP cách giá vào cố định (mặc định 20 / 20 giá)
+            tp_pts, why_tp = c["tp_pts"], ""
+            htf = self._htf(sym, tf)
+            if c.get("tp_htf") and len(htf) >= 2 and all(h.get("d") == side for h in htf):
+                tp_pts = c["tp_htf"]                        # cùng hướng cả 2 khung lớn: để lệnh chạy xa hơn
+                why_tp = ", thuận " + " + ".join(h["tf"] for h in htf) + " nên TP " + format(tp_pts, "g") + " giá"
             plan = {"sl": price - c["sl_pts"] if buy else price + c["sl_pts"],
-                    "tp": price + c["tp_pts"] if buy else price - c["tp_pts"],
-                    "src": "cố định " + format(c["sl_pts"], "g") + "/" + format(c["tp_pts"], "g") + " giá"}
+                    "tp": price + tp_pts if buy else price - tp_pts,
+                    "src": "cố định SL " + format(c["sl_pts"], "g") + " / TP " + format(tp_pts, "g") + " giá" + why_tp}
         if plan:
             try:
                 sl, tp, src = float(plan.get("sl") or 0), float(plan.get("tp") or 0), str(plan.get("src") or "bảng")
@@ -480,7 +502,8 @@ class XikeBot:
         rules, _n = ai_vps.xike_rules()
         buy = p.type == self.mt5.POSITION_TYPE_BUY
         prompt = "\n".join([
-            "Bạn đang theo dõi một lệnh " + ("MUA" if buy else "BÁN") + " XAUUSD của bot (mỗi phút một lần). Quyết định: GIỮ lệnh hay ĐÓNG ngay.",
+            "Bạn đang theo dõi một lệnh " + ("MUA" if buy else "BÁN") + " XAUUSD của bot (mỗi " + format(c["watch_sec"] / 60, "g")
+            + " phút một lần). Quyết định: GIỮ lệnh hay ĐÓNG ngay.",
             "Theo sát MACD (cột Hist, lực mạnh lên / yếu đi so với các cột trước), Stoch RSI (trạng thái K) và phản ứng của giá ở EMA 34 / EMA 80 "
             "(giá chạm EMA hay bật lại hoặc xuyên qua). Chưa tới TP mà có tín hiệu đảo chiều ngược hướng lệnh thì ĐÓNG. "
             "Không có tín hiệu đảo chiều rõ thì GIỮ để lệnh chạy tới TP / SL. Chỉ dùng số trong dữ liệu.",

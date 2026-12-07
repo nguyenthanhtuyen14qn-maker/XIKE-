@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-07T14:05:56Z">
+<meta name="xike-build" content="2026-12-07T14:18:56Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -11292,9 +11292,10 @@ function botRender() {
   $(&#x27;botSlMode&#x27;).value = c.sl_mode || &#x27;fixed&#x27;;
   if (document.activeElement !== $(&#x27;botSl&#x27;)) $(&#x27;botSl&#x27;).value = String(c.sl_pts || 20);
   if (document.activeElement !== $(&#x27;botTp&#x27;)) $(&#x27;botTp&#x27;).value = String(c.tp_pts || 20);
+  if (document.activeElement !== $(&#x27;botTpHtf&#x27;)) $(&#x27;botTpHtf&#x27;).value = String(&#x27;tp_htf&#x27; in c ? c.tp_htf : 50);
   $(&#x27;botWatch&#x27;).checked = c.ai_watch !== false;
-  $(&#x27;botWatchSec&#x27;).value = String(c.watch_sec || 60);
-  $(&#x27;botSl&#x27;).disabled = $(&#x27;botTp&#x27;).disabled = $(&#x27;botSlMode&#x27;).value !== &#x27;fixed&#x27;;
+  $(&#x27;botWatchSec&#x27;).value = String(c.watch_sec || 300);
+  $(&#x27;botSl&#x27;).disabled = $(&#x27;botTp&#x27;).disabled = $(&#x27;botTpHtf&#x27;).disabled = $(&#x27;botSlMode&#x27;).value !== &#x27;fixed&#x27;;
   const pos = ps.map(p =&gt; (p.type === &#x27;BUY&#x27; ? &#x27;Mua &#x27; : &#x27;Bán &#x27;) + p.volume + &#x27; lot #&#x27; + p.ticket + &#x27; (&#x27; + (p.profit &gt;= 0 ? &#x27;+&#x27; : &#x27;&#x27;) + Number(p.profit).toFixed(2) + &#x27;)&#x27;);
   const st = (c.on ? &#x27;🟢 ĐANG BẬT, đặt lệnh thật · khung &#x27; + (c.tf || &#x27;M30&#x27;) : &#x27;Đang tắt&#x27;) + &#x27; · hôm nay &#x27; + (botCfg.today || 0) + &#x27;/&#x27; + (c.max_day || 3) + &#x27; lệnh&#x27; +
     (pos.length ? &#x27; · đang giữ &#x27; + pos.join(&#x27;, &#x27;) : &#x27; · bot chưa giữ lệnh nào&#x27;) + (botCfg.busy ? &#x27; · &#x27; + botCfg.busy + &#x27;…&#x27; : &#x27;&#x27;) +
@@ -11335,7 +11336,7 @@ async function botSave() {
   const body = {
     on: $(&#x27;botOn&#x27;).checked, tf: $(&#x27;botTf&#x27;).value, risk_pct: Number($(&#x27;botRisk&#x27;).value), max_day: Number($(&#x27;botMax&#x27;).value),
     strong_only: $(&#x27;botStrong&#x27;).checked, need_ai: $(&#x27;botAi&#x27;).checked, close_flip: $(&#x27;botFlip&#x27;).checked,
-    sl_mode: $(&#x27;botSlMode&#x27;).value, sl_pts: Number($(&#x27;botSl&#x27;).value), tp_pts: Number($(&#x27;botTp&#x27;).value),
+    sl_mode: $(&#x27;botSlMode&#x27;).value, sl_pts: Number($(&#x27;botSl&#x27;).value), tp_pts: Number($(&#x27;botTp&#x27;).value), tp_htf: Number($(&#x27;botTpHtf&#x27;).value) || 0,
     ai_watch: $(&#x27;botWatch&#x27;).checked, watch_sec: Number($(&#x27;botWatchSec&#x27;).value)
   };
   if (body.sl_mode === &#x27;fixed&#x27; &amp;&amp; !(body.sl_pts &gt;= 0.5 &amp;&amp; body.tp_pts &gt;= 0.5)) { botSay(&#x27;SL và TP phải từ 0,5 giá trở lên.&#x27;, &#x27;err&#x27;); return; }
@@ -11368,7 +11369,7 @@ function botBind() {
   if (!$(&#x27;botOn&#x27;)) return;
   $(&#x27;botSave&#x27;).addEventListener(&#x27;click&#x27;, botSave);
   $(&#x27;botStop&#x27;).addEventListener(&#x27;click&#x27;, botStop);
-  $(&#x27;botSlMode&#x27;).addEventListener(&#x27;change&#x27;, () =&gt; { $(&#x27;botSl&#x27;).disabled = $(&#x27;botTp&#x27;).disabled = $(&#x27;botSlMode&#x27;).value !== &#x27;fixed&#x27;; });
+  $(&#x27;botSlMode&#x27;).addEventListener(&#x27;change&#x27;, () =&gt; { $(&#x27;botSl&#x27;).disabled = $(&#x27;botTp&#x27;).disabled = $(&#x27;botTpHtf&#x27;).disabled = $(&#x27;botSlMode&#x27;).value !== &#x27;fixed&#x27;; });
   setInterval(() =&gt; { if (!document.hidden &amp;&amp; botCfg &amp;&amp; botCfg.cfg &amp;&amp; botCfg.cfg.on) botLoad(); }, 30000);
 }
 function aiBind() {
@@ -12315,7 +12316,7 @@ else xkBoot();
     </div>
     <div class="card al-card" id="alc-bot">
       <h2>🤖 Bot giao dịch XIKE</h2>
-      <p class="hint">Bot trên VPS tự vào lệnh và tự thoát lệnh trên MT5 đang đăng nhập ở VPS, kể cả khi tắt app. Mỗi khi nến của khung đã chọn đóng mà Kết quả XIKE vừa đổi sang MUA MẠNH / BÁN MẠNH, bot nhờ AI trên VPS xét theo bộ quy tắc XIKE; AI cùng hướng thì vào lệnh, SL / TP cố định (mặc định 20 / 20 giá) hoặc theo quy tắc J, lot theo % rủi ro, qua luật 🛡️ Bảo vệ tài khoản như lệnh bấm tay. Chưa tới TP mà có tín hiệu đảo chiều thì đóng lệnh: Kết quả đổi ngược, hoặc AI theo dõi lệnh mỗi phút (MACD, Stoch RSI, EMA 34 / 80) thấy đảo chiều. Mỗi lúc 1 lệnh; có tin mạnh hoặc còn dưới 60 phút là nghỉ cuối tuần thì không vào lệnh. Lệnh của bot ghi chú "XIKE bot".</p>
+      <p class="hint">Bot trên VPS tự vào lệnh và tự thoát lệnh trên MT5 đang đăng nhập ở VPS, kể cả khi tắt app. Mỗi khi nến của khung đã chọn đóng mà Kết quả XIKE vừa đổi sang MUA MẠNH / BÁN MẠNH, bot nhờ AI trên VPS xét theo bộ quy tắc XIKE; AI cùng hướng thì vào lệnh, SL / TP cố định (mặc định 20 / 20 giá) hoặc theo quy tắc J, lot theo % rủi ro, qua luật 🛡️ Bảo vệ tài khoản như lệnh bấm tay. Chưa tới TP mà có tín hiệu đảo chiều thì đóng lệnh: Kết quả đổi ngược, hoặc AI theo dõi lệnh mỗi 5 phút (MACD, Stoch RSI, EMA 34 / 80) thấy đảo chiều. Thuận cả 2 khung lớn thì TP 50 giá. Mỗi lúc 1 lệnh; có tin mạnh hoặc còn dưới 60 phút là nghỉ cuối tuần thì không vào lệnh. Lệnh của bot ghi chú "XIKE bot".</p>
       <p class="note warn">⚠️ Bot đặt lệnh bằng tiền thật. Nên chạy trên tài khoản demo trước vài tuần, rủi ro mỗi lệnh 0,5–1%.</p>
       <label class="vchk"><input type="checkbox" id="botOn"> Bật bot (đặt lệnh thật)</label>
       <div class="al-sig">
@@ -12332,11 +12333,15 @@ else xkBoot();
           <label>SL (giá)<input id="botSl" type="number" min="0.5" max="500" step="0.5" value="20" inputmode="decimal"></label>
           <label>TP (giá)<input id="botTp" type="number" min="0.5" max="500" step="0.5" value="20" inputmode="decimal"></label>
         </div>
+        <div class="al-news-opt">
+          <label>TP khi thuận cả 2 khung lớn (giá, 0 = tắt)<input id="botTpHtf" type="number" min="0" max="500" step="0.5" value="50" inputmode="decimal"></label>
+        </div>
+        <p class="hint">Khung bot cùng hướng với cả 2 khung lớn (M30 cùng H1 và H4, như thẻ Kết quả ghi "thuận cả 2 khung lớn") thì TP xa hơn để lệnh chạy theo xu hướng.</p>
         <label class="vchk"><input type="checkbox" id="botWatch" checked> AI theo dõi lệnh của bot: thấy tín hiệu đảo chiều thì đóng trước TP</label>
         <div class="al-news-opt">
-          <label>AI phân tích lại mỗi<select id="botWatchSec"><option value="60" selected>1 phút</option><option value="120">2 phút</option><option value="300">5 phút</option></select></label>
+          <label>AI phân tích lại mỗi<select id="botWatchSec"><option value="60">1 phút</option><option value="120">2 phút</option><option value="300" selected>5 phút</option><option value="600">10 phút</option></select></label>
         </div>
-        <p class="hint">Theo dõi mỗi phút tốn 1 lượt Gemini mỗi phút khi bot đang giữ lệnh (lệnh giữ 3 giờ ≈ 180 lượt). Gói Gemini miễn phí có giới hạn lượt mỗi ngày: hết lượt thì AI tạm không theo dõi, lệnh vẫn có SL / TP.</p>
+        <p class="hint">Mỗi lần theo dõi tốn 1 lượt Gemini khi bot đang giữ lệnh (5 phút một lần: lệnh giữ 3 giờ ≈ 36 lượt). Gói Gemini miễn phí có giới hạn lượt mỗi ngày: hết lượt thì AI tạm không theo dõi, lệnh vẫn có SL / TP.</p>
       </div>
       <div class="row">
         <button type="button" id="botSave" class="btn">💾 Lưu</button>
