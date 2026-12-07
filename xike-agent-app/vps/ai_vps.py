@@ -74,6 +74,37 @@ class GeminiBusy(RuntimeError):
     """Gemini quá tải / chờ quá lâu / mất mạng: lỗi tạm thời, nên phân tích lại sau ít phút."""
 
 
+class GeminiQuota(RuntimeError):
+    """Mọi model đã hết lượt miễn phí trong ngày (HTTP 429 theo ngày): thử lại trong ngày cũng vô ích."""
+
+
+def quota_reset_at(now):
+    """Lượt miễn phí Gemini mở lại lúc 0:00 giờ Thái Bình Dương (khoảng 15:00 giờ VN): lấy 08:05 UTC kế tiếp."""
+    t = (int(now) // 86400) * 86400 + 8 * 3600 + 300
+    return t if t > now else t + 86400
+
+
+def parse_429(detail):
+    """Đọc lỗi 429 của Gemini: (hết lượt theo ngày?, số giây nên chờ, chữ ngắn)."""
+    per_day, delay, limit = "PerDay" in detail or "per day" in detail.lower(), 0.0, ""
+    try:
+        err = json.loads(detail).get("error") or {}
+        for d in err.get("details") or []:
+            rd = str(d.get("retryDelay") or "")
+            if rd.endswith("s"):
+                delay = float(rd[:-1] or 0)
+            for v in d.get("violations") or []:
+                if "PerDay" in str(v.get("quotaId", "")):
+                    per_day = True
+                    limit = str(v.get("quotaValue") or "")
+    except (ValueError, AttributeError, TypeError):
+        pass
+    if not delay:
+        m = re.search(r"retry in ([0-9.]+)s", detail)
+        delay = float(m.group(1)) if m else 0.0
+    return per_day, delay, limit
+
+
 def default_config():
     return {
         "on": False,                 # bật trong app: Cài đặt → Cảnh báo → AI trên VPS
@@ -194,6 +225,7 @@ class VpsAI:
         self._err_sent = {}           # lỗi -> lần báo gần nhất (không báo lặp)
         self._bar = {}                # (mã, khung) -> nến đã xét
         self._manual = None
+        self._spent = {}              # model -> lúc mở lại lượt miễn phí (đã hết lượt trong ngày)
         self._retry = None            # phân tích lỗi vì Gemini không trả lời: {sym, tf, bar, reasons, at} để thử lại một lần
         self._store_lock = threading.Lock()   # AI tự phân tích và bot giao dịch cùng ghi danh sách kết quả
         self._load()
@@ -482,9 +514,15 @@ class VpsAI:
             "contents": [{"role": "user", "parts": parts}],
             "generationConfig": {"temperature": 0.3},
         }).encode("utf-8")
-        errs, busy_only, dead = [], True, set()
+        errs, busy_only, dead, kinds = [], True, set(), set()
+        now = time.time()
+        for model in models:                              # hết lượt hôm nay từ lần gọi trước: chưa gọi lại tới lúc mở lượt
+            if self._spent.get(model, 0) > now:
+                dead.add(model)
+                kinds.add("day")
+                errs.append(model + " đã hết lượt miễn phí hôm nay (mở lại khoảng " + datetime.utcfromtimestamp(self._spent[model] + 7 * 3600).strftime("%H:%M") + " giờ VN)")
         for model in models[:1] * 2 + models[1:]:
-            if model in dead:                             # model này đã lỗi hẳn (model sai, trả rỗng): không gọi lại
+            if model in dead:                             # model này đã lỗi hẳn (model sai, trả rỗng, hết lượt ngày): không gọi lại
                 continue
             req = urllib.request.Request(GEMINI_BASE.rstrip("/") + "/v1beta/models/" + model + ":generateContent", data=body,
                                          headers={"Content-Type": "application/json", "x-goog-api-key": self.key}, method="POST")
@@ -501,8 +539,22 @@ class VpsAI:
                     why = str(info.get("message") or "")[:160]
                 except ValueError:
                     why = detail[:160]
-                if e.code == 429 or e.code >= 500:        # quá tải / hết lượt tạm thời: chờ rồi thử lại
+                if e.code == 429:
+                    per_day, delay, limit = parse_429(detail)
+                    if per_day:                           # hết lượt miễn phí trong ngày: bỏ model này tới khi Google mở lượt
+                        self._spent[model] = quota_reset_at(time.time())
+                        errs.append(model + " hết lượt miễn phí hôm nay" + (" (" + limit + " lượt/ngày)" if limit else ""))
+                        kinds.add("day")
+                        dead.add(model)
+                    else:                                 # quá giới hạn mỗi phút: chờ đúng số giây Gemini yêu cầu
+                        wait = int(min(max(delay, 15), 60))
+                        errs.append(model + " quá giới hạn mỗi phút (HTTP 429, chờ " + str(wait) + " giây)")
+                        kinds.add("busy")
+                        self.busy = "Gemini " + model + " quá giới hạn mỗi phút, chờ " + str(wait) + " giây"
+                        time.sleep(wait)
+                elif e.code >= 500:                       # quá tải: chờ rồi thử lại
                     errs.append(model + " quá tải (HTTP " + str(e.code) + ")")
+                    kinds.add("busy")
                     self.busy = "Gemini " + model + " đang quá tải, chờ 15 giây"
                     time.sleep(15)
                 else:                                     # model sai, yêu cầu hỏng...: bỏ model này
@@ -512,6 +564,7 @@ class VpsAI:
                 continue
             except Exception as e:
                 errs.append(model + " không trả lời trong " + str(GEMINI_TIMEOUT // 60) + " phút hoặc mất mạng (" + str(e)[:80] + ")")
+                kinds.add("busy")
                 time.sleep(5)
                 continue
             parts = ((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
@@ -521,7 +574,10 @@ class VpsAI:
             errs.append(model + " không trả lời (" + str((data.get("candidates") or [{}])[0].get("finishReason", "")) + ")")
             busy_only = False
             dead.add(model)
-        if errs and busy_only:
+        if errs and busy_only and kinds == {"day"}:
+            raise GeminiQuota("Khoá Gemini đã hết lượt miễn phí hôm nay ở mọi model (" + "; ".join(errs)
+                              + "). Lượt mở lại khoảng 15:00 giờ VN; muốn chạy tiếp thì chọn model dự phòng khác (vd bản flash-lite) hoặc bật trả phí cho khoá.")
+        if errs and busy_only and "busy" in kinds:
             raise GeminiBusy("Gemini đang quá tải hoặc không trả lời (không phải lỗi của bạn): " + "; ".join(errs))
         raise RuntimeError("Gemini lỗi: " + ("; ".join(errs) or "không trả lời"))
 

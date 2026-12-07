@@ -25,6 +25,7 @@ from datetime import datetime, timedelta, timezone
 import canh_bao as cb
 
 BOT_MAGIC = 14015
+AI_RETRY = (120, 300)          # Gemini quá tải lúc nến đóng: hỏi lại AI sau 2 phút, rồi sau 5 phút nữa (cùng nến)
 TF_OK = ("M5", "M15", "M30", "H1")
 RISK_OK = (0.25, 0.5, 1.0, 1.5, 2.0, 3.0)
 VN = timezone(timedelta(hours=7))
@@ -74,6 +75,7 @@ class XikeBot:
         self.watch_last = None       # lần AI theo dõi lệnh gần nhất: {t, ticket, action, reason}
         self.watch_days = {}         # ngày VN -> số lượt AI theo dõi
         self._watch_at = 0
+        self._pend = None            # hỏi lại AI: {bar, at, n}
         self.why = {}                # ticket (chữ) -> lý do bot vào lệnh, cho Lịch sử / Nhật Ký
         self._load()
 
@@ -337,14 +339,20 @@ class XikeBot:
         idx = len(bars) - 2                           # nến vừa đóng
         key = (sym, tf)
         first = key not in self._bar
+        pd = self._pend
+        if pd and pd["bar"] == bars[idx][0] == self._bar.get(key) and time.time() >= pd["at"]:
+            self._pend = None                         # Gemini lỗi lúc nến đóng: hỏi lại AI cho đúng nến đó
+            self._on_bar(c, sym, tf, bars, idx, again=pd["n"])
+            return
         if self._bar.get(key) == bars[idx][0]:
             return
         self._bar[key] = bars[idx][0]
+        self._pend = None
         if first:                                     # vừa bật / vừa chạy: chờ nến kế tiếp đóng
             return
         self._on_bar(c, sym, tf, bars, idx)
 
-    def _on_bar(self, c, sym, tf, bars, idx):
+    def _on_bar(self, c, sym, tf, bars, idx, again=0):
         now = time.time()
         dirs, info = cb.verdict_dirs([b[:5] for b in bars], detail_from=idx - 1)
         d, d0 = info.get(idx) or {}, info.get(idx - 1) or {}
@@ -395,7 +403,14 @@ class XikeBot:
                 r = self.ai.bot_ask(sym, tf, bars, ["Bot XIKE: " + name + ". Chỉ trả BUY/SELL nếu đủ điều kiện vào lệnh ngay theo quy tắc XIKE."])
             except Exception as e:
                 self.busy = ""
-                self._note("err", name + ": chưa vào lệnh vì AI không trả lời (" + str(e)[:160] + ").", push="XIKE 🤖 Bot chưa vào lệnh")
+                busy = type(e).__name__ == "GeminiBusy"       # quá tải / quá giới hạn mỗi phút: hỏi lại sau ít phút
+                if busy and again < len(AI_RETRY):
+                    self._pend = {"bar": bars[idx][0], "at": time.time() + AI_RETRY[again], "n": again + 1}
+                    self._note("err", name + ": AI chưa trả lời (" + str(e)[:200] + "), bot hỏi lại sau "
+                               + str(AI_RETRY[again] // 60) + " phút (lần " + str(again + 1) + "/" + str(len(AI_RETRY)) + ").")
+                    return
+                self._note("err", name + ": chưa vào lệnh vì AI không trả lời (" + str(e)[:300] + ")"
+                           + (" sau " + str(again + 1) + " lần hỏi" if again else "") + ".", push="XIKE 🤖 Bot chưa vào lệnh")
                 return
             self.busy = ""
             draw = r.get("draw") or {}
