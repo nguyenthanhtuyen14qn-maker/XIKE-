@@ -2622,6 +2622,7 @@ function btDirs(bars, sec, o, hbars, hsec) {
       const fl = cd ? (cd !== trend ? cd : 0) : mode === &#x27;noflip&#x27; ? 0 : xkFlip(trend, sc, weak);
       lean = cx &amp;&amp; cx.kind === &#x27;tight&#x27; ? 0 : cd || fl || (trend &amp;&amp; sd === -trend ? 0 : trend);
       if (o.strong) o.strong[i] = lean &amp;&amp; !fl &amp;&amp; !cd &amp;&amp; sc === 2 * trend ? 1 : 0;      // MUA MẠNH / BÁN MẠNH (cho kiểm tra bot)
+      if (o.rev) o.rev[i] = lean &amp;&amp; fl ? 1 : 0;                                       // lệnh đảo chiều ngược MACD (bot không lọc)
     }
     dirs[i] = lean;
   }
@@ -2676,8 +2677,8 @@ function btStats(trades) {
    giá vào. Kết quả đổi ngược thì đóng ở giá mở nến sau. Mỗi lúc 1 lệnh, giữ tối đa 100 nến. Một nến chạm cả SL lẫn TP: tính SL.
    R = lời / lỗ chia quãng SL (SL 20 giá thì 1R = 20 giá). */
 function btBotSim(bars, sec, htfs, o) {
-  const N = bars.length, strong = new Int8Array(N);
-  const dirs = btDirs(bars, sec, { mode: &#x27;&#x27;, strong });
+  const N = bars.length, strong = new Int8Array(N), rev = new Int8Array(N);
+  const dirs = btDirs(bars, sec, { mode: &#x27;&#x27;, strong, rev });
   // Kết quả khung lớn tại lúc nến i đóng (chỉ dùng nến khung lớn đã đóng)
   const hdir = htfs.map(h =&gt; {
     const hd = btDirs(h.bars, h.sec, { mode: &#x27;&#x27; }), out = new Int8Array(N);
@@ -2698,6 +2699,7 @@ function btBotSim(bars, sec, htfs, o) {
     for (let k = 0; k &lt; N; k++) if (Number.isFinite(mac[k]) &amp;&amp; Number.isFinite(sg[k])) hist[k] = mac[k] - sg[k];
   }
   const blocked = (i, dir) =&gt; {
+    if (rev[i]) return false;                          // lệnh đảo chiều ngược MACD: bot không lọc (như VPS)
     if (o.fHtf &amp;&amp; hdir.length &gt;= 2 &amp;&amp; hdir.every(h =&gt; h[i] === -dir)) return true;
     if (o.fEma &amp;&amp; !(dir &gt; 0 ? e34[i] &gt; e80[i] &amp;&amp; cl[i] &gt; e80[i] : e34[i] &lt; e80[i] &amp;&amp; cl[i] &lt; e80[i])) return true;
     if (o.fMacd &amp;&amp; (hist[i] &gt; 0 ? 1 : -1) === dir) { const pw = macdPower(hist, i); if (pw &amp;&amp; pw.pct &lt; 40) return true; }

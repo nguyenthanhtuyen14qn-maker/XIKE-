@@ -285,7 +285,8 @@ class XikeBot:
             self._be_try = dict(list(self._be_try.items())[-20:])
 
     def _filter(self, c, sym, tf, bars, idx, side):
-        """Bộ lọc vào lệnh (bật trong app). Trả lý do bỏ qua, hoặc rỗng nếu được vào."""
+        """Bộ lọc vào lệnh (bật trong app), chỉ cho lệnh theo hướng MACD; lệnh đảo chiều sớm / K-D cắt rộng ngược MACD
+        vốn đi ngược EMA và khung lớn nên không lọc. Trả lý do bỏ qua, hoặc rỗng nếu được vào."""
         if c.get("f_htf"):
             htf = self._htf(sym, tf)
             if len(htf) >= 2 and all(h.get("d") == -side for h in htf):
@@ -416,7 +417,7 @@ class XikeBot:
         if self._positions(sym):
             self._note("skip", name + ": bỏ qua vì bot đang có lệnh mở (mỗi lúc 1 lệnh).")
             return
-        why = self._filter(c, sym, tf, bars, idx, side)
+        why = "" if d.get("flip") else self._filter(c, sym, tf, bars, idx, side)   # lệnh đảo chiều (ngược MACD): không qua bộ lọc
         if why:
             self._note("skip", name + ": bỏ qua vì " + why + ".")
             return

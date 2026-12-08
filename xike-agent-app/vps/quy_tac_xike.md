@@ -67,7 +67,7 @@
 ## M. Bot giao dịch
 - Bot vào lệnh sớm, ngay khi Kết quả XIKE vừa đổi sang MUA / BÁN (Stoch RSI vừa qua 50 hoặc vừa rời 80 theo hướng MACD), không chờ MUA MẠNH / BÁN MẠNH: Stoch RSI lên 80 / xuống 20 thường là lúc giá đã chạy xong một đoạn.
 - Bot vào lệnh với SL cách giá vào 20 giá và TP cách giá vào 20 giá (đổi được trong app).
-- Bộ lọc tuỳ chọn của bot: bỏ lệnh ngược cả 2 khung lớn (mục I); chỉ mua khi EMA 34 trên EMA 80 và giá trên EMA 80, bán ngược lại (mục L); bỏ khi cột MACD dưới 40% (mục H).
+- Bộ lọc tuỳ chọn của bot: bỏ lệnh ngược cả 2 khung lớn (mục I); chỉ mua khi EMA 34 trên EMA 80 và giá trên EMA 80, bán ngược lại (mục L); bỏ khi cột MACD dưới 40% (mục H). Bộ lọc chỉ áp cho lệnh theo hướng MACD; lệnh đảo chiều sớm / K và D cắt rộng ngược MACD vẫn vào.
 - Khung bot (M30) cùng xu hướng với cả 2 khung lớn (H1 và H4 cùng MUA hoặc cùng BÁN): TP cách giá vào 50 giá, để lệnh chạy xa hơn.
 - Lệnh của bot lời từ 20 giá thì dời SL về đúng giá vào (hoà vốn); giá quay đầu thì lệnh đóng không lỗ (đổi được trong app, 0 = tắt).
 - Chưa tới TP mà có tín hiệu đảo chiều ngược hướng lệnh (Kết quả XIKE đổi ngược, lực MACD phía lệnh yếu dần và Stoch RSI quay ngược, giá phá EMA 34 / 80 ngược hướng lệnh) thì đóng lệnh.
