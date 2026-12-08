@@ -1325,7 +1325,8 @@ class Alerts:
         with self.lock:
             ps = m.positions_get() or ()
         now = {p.ticket: {"symbol": p.symbol, "side": "BUY" if p.type == m.POSITION_TYPE_BUY else "SELL",
-                          "volume": p.volume, "price": p.price_open, "sl": p.sl, "tp": p.tp, "time": int(p.time)} for p in ps}
+                          "volume": p.volume, "price": p.price_open, "sl": p.sl, "tp": p.tp, "time": int(p.time),
+                          "magic": int(getattr(p, "magic", 0) or 0)} for p in ps}
         if self._pos is None:         # lần đầu: chỉ ghi nhận, không báo lệnh cũ
             self._pos = now
             return
@@ -1365,6 +1366,17 @@ class Alerts:
                 reason = "chạm TP"
             elif last.reason == getattr(m, "DEAL_REASON_SO", -1):
                 reason = "bị cắt (stop out)"
+            try:                                         # lý do thật: bot / VPS tự đóng (AI, Kết quả đổi ngược...), SL hoà vốn
+                import bao_cao
+                k = bao_cao.exit_kind({"reason": int(getattr(last, "reason", -1)), "cmt": str(getattr(last, "comment", "") or ""),
+                                       "pin": float(p.get("price") or 0), "pout": float(last.price or 0),
+                                       "side": 1 if p.get("side") == "BUY" else -1})
+                if k in ("be", "ai", "flip", "stop", "weekend"):
+                    reason = bao_cao.EXIT_VI[k]
+            except Exception:
+                pass
+        if p.get("magic") == 14015:                      # lệnh của 🤖 bot (bot_xike.BOT_MAGIC)
+            reason = "bot " + reason
         price = (" giá " + _fmt(last.price)) if last is not None else ""
         sign = "+" if net >= 0 else ""
         if self.on_close:

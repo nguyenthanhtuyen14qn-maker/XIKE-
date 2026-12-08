@@ -1225,6 +1225,7 @@ def main():
         import anh_lenh
         SHOTS = anh_lenh.TradeShots(mt5, LOCK, os.path.dirname(os.path.abspath(__file__)))
         ALERTS.on_open, ALERTS.on_close = SHOTS.on_open, SHOTS.on_close
+        SHOTS.bot_tf = lambda: BOT.cfg.get("tf") if BOT is not None else None       # ảnh lệnh bot theo khung của bot
         SHOTS.start()
         ALERTS.start()
         print("Cảnh báo ntfy: đã bật (tên kênh xem trong app: Cài đặt → Cảnh báo)")
