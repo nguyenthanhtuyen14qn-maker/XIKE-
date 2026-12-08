@@ -171,6 +171,13 @@ def crosses(bars, idx, want):
         else:
             parts.append(f["tag"] + ": " + f["text"])
     main = "; ".join(parts)
+    # Kết quả XIKE thật trên nến idx (có đảo chiều sớm, K/D cắt rộng / cắt sát), giống bảng trong app
+    vdirs, vinf = cb.verdict_dirs([b[:5] for b in bars[:idx + 1]], detail_from=idx)
+    vi, vd = vinf.get(idx) or {}, vdirs[idx] if idx < len(vdirs) else 0
+    vword = ("MUA" if vd > 0 else "BÁN" if vd < 0 else "ĐỨNG NGOÀI") + (" MẠNH" if vd and vi.get("strong") else "") \
+        + (" (K/D Stoch RSI cắt rộng)" if vd and vi.get("cdir") else " (đảo chiều sớm)" if vd and vi.get("flip") else "") \
+        + (" (K/D Stoch RSI cắt sát, đi ngang)" if not vd and vi.get("cross") == "tight" else "")
+    main = main.replace("(Kết quả XIKE đứng ngoài)", "(Kết quả XIKE " + vword + ")")
     extra = "MACD hist " + format(mac[idx] - sg[idx], "+.2f")
     if pw:
         extra += " · cột MACD " + cb.pow_text(pw)
@@ -178,8 +185,9 @@ def crosses(bars, idx, want):
         extra += " · Stoch RSI K " + str(round(kk)) + ": " + cb.SR_WORD[cs]
         if cs == 2 * m:                                  # vùng 80 / 20 cùng chiều MACD: Kết quả XIKE MUA MẠNH / BÁN MẠNH
             extra += ", cùng chiều MACD (Kết quả XIKE " + ("MUA" if m > 0 else "BÁN") + " MẠNH)"
-        elif sd == -m:                                   # ngược chiều MACD: Kết quả XIKE đứng ngoài
-            extra += ", ngược chiều MACD (Kết quả XIKE đứng ngoài)"
+        elif sd == -m:                                   # ngược chiều MACD: thường đứng ngoài, trừ đảo chiều sớm
+            extra += ", ngược chiều MACD"
+    extra += " · Kết quả XIKE " + vword
     return [main, extra]
 
 
