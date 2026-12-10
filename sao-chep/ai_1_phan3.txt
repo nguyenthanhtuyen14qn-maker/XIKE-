@@ -1,266 +1,3 @@
-/* ===== Bản vẽ xu hướng: 12 công cụ của nhóm &quot;Công cụ xu hướng&quot; (theo video TradingView) ===== */
-const DRAW_TOOLS = [
-  { id: &#x27;tl&#x27;, type: &#x27;tl&#x27;, name: &#x27;Đường xu hướng&#x27;, pts: 2, hint: &#x27;Đường xu hướng: chạm điểm đầu, rồi chạm điểm cuối.&#x27; },
-  { id: &#x27;ray&#x27;, type: &#x27;ray&#x27;, name: &#x27;Tia&#x27;, pts: 2, hint: &#x27;Tia: chạm điểm gốc, rồi chạm điểm thứ hai. Tia kéo dài về phía đó.&#x27; },
-  { id: &#x27;info&#x27;, type: &#x27;info&#x27;, name: &#x27;Đường thông tin&#x27;, pts: 2, hint: &#x27;Đường thông tin: chạm hai điểm để xem chênh lệch giá và số nến.&#x27; },
-  { id: &#x27;ext&#x27;, type: &#x27;ext&#x27;, name: &#x27;Đường kéo dài&#x27;, pts: 2, hint: &#x27;Đường kéo dài: chạm hai điểm. Đường sẽ kéo dài về cả hai phía.&#x27; },
-  { id: &#x27;angle&#x27;, type: &#x27;angle&#x27;, name: &#x27;Góc xu hướng&#x27;, pts: 2, hint: &#x27;Góc xu hướng: chạm hai điểm để đo góc.&#x27; },
-  { id: &#x27;hl&#x27;, type: &#x27;hline&#x27;, name: &#x27;Đường nằm ngang&#x27;, pts: 1, hint: &#x27;Đường ngang: chạm mức giá muốn ghim.&#x27; },
-  { id: &#x27;hray&#x27;, type: &#x27;hray&#x27;, name: &#x27;Tia ngang&#x27;, pts: 1, hint: &#x27;Tia ngang: chạm một mức giá, tia sẽ kéo sang phải.&#x27; },
-  { id: &#x27;vl&#x27;, type: &#x27;vl&#x27;, name: &#x27;Đường thẳng đứng&#x27;, pts: 1, hint: &#x27;Đường thẳng đứng: chạm một nến.&#x27; },
-  { id: &#x27;cross&#x27;, type: &#x27;cross&#x27;, name: &#x27;Đường chữ thập&#x27;, pts: 1, hint: &#x27;Đường chữ thập: chạm vị trí cần đánh dấu.&#x27; },
-  { id: &#x27;chan&#x27;, type: &#x27;chan&#x27;, name: &#x27;Kênh song song&#x27;, pts: 3, hint: &#x27;Kênh song song: chạm hai điểm của đường chính, rồi chạm điểm thứ ba để đặt đường song song.&#x27; },
-  { id: &#x27;reg&#x27;, type: &#x27;reg&#x27;, name: &#x27;Xu hướng hồi quy&#x27;, pts: 2, hint: &#x27;Xu hướng hồi quy: chạm điểm đầu và điểm cuối của đoạn cần tính.&#x27; },
-  { id: &#x27;flat&#x27;, type: &#x27;flat&#x27;, name: &#x27;Mặt phẳng đỉnh/đáy&#x27;, pts: 3, hint: &#x27;Mặt phẳng đỉnh/đáy: chạm mức đỉnh, chạm điểm kết thúc theo thời gian, rồi chạm mức đáy.&#x27; }
-];
-const DRAW_BY_ID = {};
-for (const t of DRAW_TOOLS) DRAW_BY_ID[t.id] = t;
-const TREND_TYPES = new Set([&#x27;tl&#x27;, &#x27;ray&#x27;, &#x27;info&#x27;, &#x27;ext&#x27;, &#x27;angle&#x27;, &#x27;hray&#x27;, &#x27;vl&#x27;, &#x27;cross&#x27;, &#x27;chan&#x27;, &#x27;reg&#x27;, &#x27;flat&#x27;]);
-const DRAW_COL = PAL.amber;
-const DRAW_ICONS = {
-  tl: &#x27;&lt;path d=&quot;M5 19L19 5&quot;/&gt;&lt;circle cx=&quot;5&quot; cy=&quot;19&quot; r=&quot;1.8&quot;/&gt;&lt;circle cx=&quot;19&quot; cy=&quot;5&quot; r=&quot;1.8&quot;/&gt;&#x27;,
-  ray: &#x27;&lt;path d=&quot;M8 16L21 3&quot;/&gt;&lt;circle cx=&quot;8&quot; cy=&quot;16&quot; r=&quot;1.8&quot;/&gt;&#x27;,
-  info: &#x27;&lt;path d=&quot;M4 18L14 8&quot;/&gt;&lt;rect x=&quot;14&quot; y=&quot;4&quot; width=&quot;6&quot; height=&quot;5&quot; rx=&quot;1.2&quot;/&gt;&lt;circle cx=&quot;4&quot; cy=&quot;18&quot; r=&quot;1.8&quot;/&gt;&#x27;,
-  ext: &#x27;&lt;path d=&quot;M2 22L22 2&quot;/&gt;&lt;circle cx=&quot;8&quot; cy=&quot;16&quot; r=&quot;1.8&quot;/&gt;&lt;circle cx=&quot;16&quot; cy=&quot;8&quot; r=&quot;1.8&quot;/&gt;&#x27;,
-  angle: &#x27;&lt;path d=&quot;M3 20H21&quot;/&gt;&lt;path d=&quot;M4 20L16 7&quot;/&gt;&lt;path d=&quot;M9.5 20a6 6 0 0 0-1.9-4.4&quot;/&gt;&lt;circle cx=&quot;16&quot; cy=&quot;7&quot; r=&quot;1.8&quot;/&gt;&#x27;,
-  hl: &#x27;&lt;path d=&quot;M2 12H22&quot;/&gt;&lt;circle cx=&quot;12&quot; cy=&quot;12&quot; r=&quot;2&quot;/&gt;&#x27;,
-  hray: &#x27;&lt;path d=&quot;M5 12H22&quot;/&gt;&lt;circle cx=&quot;5&quot; cy=&quot;12&quot; r=&quot;1.8&quot;/&gt;&#x27;,
-  vl: &#x27;&lt;path d=&quot;M12 2V22&quot;/&gt;&lt;circle cx=&quot;12&quot; cy=&quot;12&quot; r=&quot;2&quot;/&gt;&#x27;,
-  cross: &#x27;&lt;path d=&quot;M12 2V22M2 12H22&quot;/&gt;&lt;circle cx=&quot;12&quot; cy=&quot;12&quot; r=&quot;2&quot;/&gt;&#x27;,
-  chan: &#x27;&lt;path d=&quot;M3 17L16 4&quot;/&gt;&lt;path d=&quot;M7 21L20 8&quot;/&gt;&lt;circle cx=&quot;3&quot; cy=&quot;17&quot; r=&quot;1.6&quot;/&gt;&lt;circle cx=&quot;16&quot; cy=&quot;4&quot; r=&quot;1.6&quot;/&gt;&#x27;,
-  reg: &#x27;&lt;path d=&quot;M3 9L21 3&quot;/&gt;&lt;path d=&quot;M3 13L21 7&quot; stroke-dasharray=&quot;2 2&quot;/&gt;&lt;path d=&quot;M3 17L21 11&quot;/&gt;&#x27;,
-  flat: &#x27;&lt;path d=&quot;M4 7H20&quot;/&gt;&lt;path d=&quot;M4 17H20&quot;/&gt;&lt;circle cx=&quot;4&quot; cy=&quot;7&quot; r=&quot;1.6&quot;/&gt;&lt;circle cx=&quot;20&quot; cy=&quot;17&quot; r=&quot;1.6&quot;/&gt;&#x27;
-};
-function drawIconSvg(id) {
-  return &#x27;&lt;svg viewBox=&quot;0 0 24 24&quot; width=&quot;26&quot; height=&quot;26&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;1.8&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot; aria-hidden=&quot;true&quot;&gt;&#x27; + DRAW_ICONS[id] + &#x27;&lt;/svg&gt;&#x27;;
-}
-function renderDrawGrid(q) {
-  const key = normText(String(q || &#x27;&#x27;).trim());
-  const list = DRAW_TOOLS.filter(t =&gt; !key || normText(t.name).includes(key));
-  const grid = $(&#x27;drawGrid&#x27;);
-  grid.innerHTML = list.map(t =&gt; &#x27;&lt;button type=&quot;button&quot; class=&quot;dtool&#x27; + (S.mode === &#x27;draw&#x27; &amp;&amp; S.tool === t.id ? &#x27; on&#x27; : &#x27;&#x27;) + &#x27;&quot; data-id=&quot;&#x27; + t.id + &#x27;&quot;&gt;&#x27; + drawIconSvg(t.id) + &#x27;&lt;span&gt;&#x27; + t.name + &#x27;&lt;/span&gt;&lt;/button&gt;&#x27;).join(&#x27;&#x27;);
-  for (const b of Array.from(grid.querySelectorAll(&#x27;.dtool&#x27;))) b.addEventListener(&#x27;click&#x27;, () =&gt; pickDrawTool(b.dataset.id));
-  $(&#x27;drawEmpty&#x27;).hidden = list.length &gt; 0;
-}
-function drawSheetOpen() {
-  $(&#x27;drawSearch&#x27;).value = &#x27;&#x27;;
-  renderDrawGrid(&#x27;&#x27;);
-  $(&#x27;drawSheet&#x27;).hidden = false;
-  $(&#x27;scrim&#x27;).hidden = false;
-}
-function drawSheetClose() {
-  $(&#x27;drawSheet&#x27;).hidden = true;
-  if ($(&#x27;sheet&#x27;).hidden) $(&#x27;scrim&#x27;).hidden = true;
-}
-function pickDrawTool(id) {
-  const t = DRAW_BY_ID[id];
-  if (!t) return;
-  drawSheetClose();
-  if (t.type === &#x27;hline&#x27;) { setMode(&#x27;hline&#x27;); return; }
-  S.tool = id;
-  setMode(&#x27;draw&#x27;);
-}
-function undoDraw() {
-  if (S.pendingDraw.length) { S.pendingDraw = []; say(&#x27;Đã hủy điểm đang chọn.&#x27;); schedule(); return; }
-  if (!S.drawings.length) { say(&#x27;Chưa có bản vẽ nào để hoàn tác.&#x27;); return; }
-  S.drawings.pop();
-  saveDrawings();
-  say(&#x27;Đã hoàn tác bản vẽ cuối.&#x27;);
-  schedule();
-}
-function bindDraw() {
-  setIcon($(&#x27;drawClose&#x27;), &#x27;close&#x27;);
-  $(&#x27;drawClose&#x27;).addEventListener(&#x27;click&#x27;, drawSheetClose);
-  $(&#x27;drawUndo&#x27;).addEventListener(&#x27;click&#x27;, undoDraw);
-  $(&#x27;drawExit&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; { drawSheetClose(); setMode(&#x27;pan&#x27;); });
-  $(&#x27;drawSearch&#x27;).addEventListener(&#x27;input&#x27;, () =&gt; renderDrawGrid($(&#x27;drawSearch&#x27;).value));
-  $(&#x27;scrim&#x27;).addEventListener(&#x27;click&#x27;, drawSheetClose);
-  renderDrawGrid(&#x27;&#x27;);
-}
-function tapDraw(bars, i, p) {
-  const tool = DRAW_BY_ID[S.tool];
-  if (!tool || tool.type === &#x27;hline&#x27;) return;
-  const pt = { t: bars[i].t, p };
-  if (S.pendingDraw.length === 1 &amp;&amp; S.pendingDraw[0].t === pt.t) {
-    say(&#x27;Hai điểm đang nằm trên cùng một nến. Chạm nến khác.&#x27;);
-    return;
-  }
-  S.pendingDraw.push(pt);
-  if (S.pendingDraw.length &lt; tool.pts) {
-    say(tool.name + &#x27;: đã đặt điểm &#x27; + S.pendingDraw.length + &#x27;/&#x27; + tool.pts + &#x27;. Chạm điểm tiếp theo.&#x27;);
-    return;
-  }
-  S.drawings.push({ type: tool.type, pts: S.pendingDraw.slice() });
-  S.pendingDraw = [];
-  saveDrawings();
-  setMode(&#x27;pan&#x27;);
-  say(&#x27;Đã vẽ &#x27; + tool.name.toLowerCase() + &#x27;. Bấm Bản vẽ để vẽ thêm.&#x27;);
-}
-function trendPts(d, bars) {
-  return d.pts.map(q =&gt; { const i = nearestIndex(bars, q.t); return { i, p: q.p, x: xOf(i), y: yOf(q.p) }; });
-}
-function trendSeg(x0, y0, x1, y1) { cx.beginPath(); cx.moveTo(x0, y0); cx.lineTo(x1, y1); cx.stroke(); }
-function trendDot(x, y) { cx.beginPath(); cx.arc(x, y, 3, 0, Math.PI * 2); cx.fill(); }
-function trendTag(x, y, text) {
-  cx.font = smallFont();
-  const w = Math.ceil(cx.measureText(text).width) + 10;
-  cx.fillStyle = COL.box;
-  cx.fillRect(Math.round(x - w / 2), Math.round(y - 9), w, 18);
-  cx.fillStyle = COL.text;
-  cx.textAlign = &#x27;center&#x27;;
-  cx.textBaseline = &#x27;middle&#x27;;
-  cx.fillText(text, x, y);
-}
-function trendPlotClip() { cx.beginPath(); cx.rect(0, LAY.candleTop, LAY.plotW, LAY.candleBottom - LAY.candleTop); cx.clip(); }
-function trendFullClip() { cx.beginPath(); cx.rect(0, 0, LAY.plotW, LAY.totalH); cx.clip(); }
-function trendFill(alpha) { cx.save(); cx.globalAlpha = alpha; cx.fill(); cx.restore(); }
-function drawTrend(d, bars) {
-  const P = trendPts(d, bars);
-  if (!P.length) return;
-  const K = 1000;
-  cx.save();
-  cx.strokeStyle = DRAW_COL;
-  cx.fillStyle = DRAW_COL;
-  cx.lineWidth = 1.5;
-  switch (d.type) {
-    case &#x27;tl&#x27;:
-    case &#x27;info&#x27;:
-    case &#x27;angle&#x27;: {
-      if (P.length &lt; 2) break;
-      trendPlotClip();
-      trendSeg(P[0].x, P[0].y, P[1].x, P[1].y);
-      trendDot(P[0].x, P[0].y);
-      trendDot(P[1].x, P[1].y);
-      if (d.type === &#x27;info&#x27;) {
-        const dp = P[1].p - P[0].p;
-        const pct = P[0].p ? dp / P[0].p * 100 : 0;
-        const nBars = Math.abs(P[1].i - P[0].i);
-        trendTag((P[0].x + P[1].x) / 2, (P[0].y + P[1].y) / 2 - 14, (dp &gt;= 0 ? &#x27;+&#x27; : &#x27;&#x27;) + dp.toFixed(2) + &#x27; (&#x27; + pct.toFixed(2) + &#x27;%) · &#x27; + nBars + &#x27; nến&#x27;);
-      } else if (d.type === &#x27;angle&#x27;) {
-        const deg = Math.atan2(-(P[1].y - P[0].y), Math.abs(P[1].x - P[0].x)) * 180 / Math.PI;
-        trendTag(P[1].x, P[1].y - 14, deg.toFixed(1) + &#x27;°&#x27;);
-      }
-      break;
-    }
-    case &#x27;ext&#x27;: {
-      if (P.length &lt; 2) break;
-      trendPlotClip();
-      const dx = P[1].x - P[0].x, dy = P[1].y - P[0].y;
-      trendSeg(P[0].x - dx * K, P[0].y - dy * K, P[0].x + dx * K, P[0].y + dy * K);
-      trendDot(P[0].x, P[0].y);
-      trendDot(P[1].x, P[1].y);
-      break;
-    }
-    case &#x27;ray&#x27;: {
-      if (P.length &lt; 2) break;
-      trendPlotClip();
-      const dx = P[1].x - P[0].x, dy = P[1].y - P[0].y;
-      trendSeg(P[0].x, P[0].y, P[0].x + dx * K, P[0].y + dy * K);
-      trendDot(P[0].x, P[0].y);
-      break;
-    }
-    case &#x27;hray&#x27;: {
-      trendPlotClip();
-      trendSeg(P[0].x, P[0].y, LAY.plotW, P[0].y);
-      trendDot(P[0].x, P[0].y);
-      break;
-    }
-    case &#x27;vl&#x27;: {
-      trendFullClip();
-      trendSeg(P[0].x, 0, P[0].x, LAY.totalH);
-      break;
-    }
-    case &#x27;cross&#x27;: {
-      trendFullClip();
-      trendSeg(P[0].x, 0, P[0].x, LAY.totalH);
-      trendSeg(0, P[0].y, LAY.plotW, P[0].y);
-      trendDot(P[0].x, P[0].y);
-      break;
-    }
-    case &#x27;chan&#x27;: {
-      if (P.length &lt; 3 || P[1].x === P[0].x) break;
-      trendPlotClip();
-      const m = (P[1].y - P[0].y) / (P[1].x - P[0].x);
-      const yMain = x =&gt; P[0].y + m * (x - P[0].x);
-      const dyOff = P[2].y - yMain(P[2].x);
-      const yPar = x =&gt; yMain(x) + dyOff;
-      const xL = -20, xR = LAY.plotW + 20;
-      cx.beginPath();
-      cx.moveTo(xL, yMain(xL)); cx.lineTo(xR, yMain(xR)); cx.lineTo(xR, yPar(xR)); cx.lineTo(xL, yPar(xL));
-      cx.closePath();
-      trendFill(0.12);
-      trendSeg(xL, yMain(xL), xR, yMain(xR));
-      trendSeg(xL, yPar(xL), xR, yPar(xR));
-      trendDot(P[0].x, P[0].y); trendDot(P[1].x, P[1].y); trendDot(P[2].x, P[2].y);
-      break;
-    }
-    case &#x27;reg&#x27;: {
-      if (P.length &lt; 2) break;
-      const a = Math.min(P[0].i, P[1].i), b = Math.max(P[0].i, P[1].i);
-      if (b - a &lt; 2) break;
-      trendPlotClip();
-      const n = b - a + 1;
-      let sx = 0, sy = 0, sxy = 0, sxx = 0;
-      for (let i = a; i &lt;= b; i++) { const x = i - a, y = bars[i].c; sx += x; sy += y; sxy += x * y; sxx += x * x; }
-      const den = n * sxx - sx * sx;
-      const slope = den ? (n * sxy - sx * sy) / den : 0;
-      const icpt = (sy - slope * sx) / n;
-      let ss = 0;
-      for (let i = a; i &lt;= b; i++) { const r = bars[i].c - (icpt + slope * (i - a)); ss += r * r; }
-      const sd = Math.sqrt(ss / n);
-      const pAt = (i, k) =&gt; icpt + slope * (i - a) + k * sd;
-      const edge = k =&gt; {
-        cx.beginPath();
-        for (let i = a; i &lt;= b; i++) { const x = xOf(i), y = yOf(pAt(i, k)); if (i === a) cx.moveTo(x, y); else cx.lineTo(x, y); }
-      };
-      edge(2);
-      for (let i = b; i &gt;= a; i--) cx.lineTo(xOf(i), yOf(pAt(i, -2)));
-      cx.closePath();
-      trendFill(0.12);
-      cx.save();
-      cx.setLineDash([4, 3]);
-      edge(2); cx.stroke();
-      edge(-2); cx.stroke();
-      cx.restore();
-      edge(0); cx.stroke();
-      break;
-    }
-    case &#x27;flat&#x27;: {
-      if (P.length &lt; 3 || P[0].x === P[1].x) break;
-      trendPlotClip();
-      const x0 = Math.min(P[0].x, P[1].x), x1 = Math.max(P[0].x, P[1].x);
-      const yTop = P[0].y, yBot = P[2].y;
-      cx.beginPath();
-      cx.rect(x0, Math.min(yTop, yBot), x1 - x0, Math.abs(yBot - yTop));
-      trendFill(0.12);
-      trendSeg(x0, yTop, x1, yTop);
-      trendSeg(x0, yBot, x1, yBot);
-      trendSeg(x0, yTop, x0, yBot);
-      trendSeg(x1, yTop, x1, yBot);
-      trendDot(P[0].x, P[0].y); trendDot(P[1].x, P[1].y); trendDot(P[2].x, P[2].y);
-      break;
-    }
-    default: break;
-  }
-  cx.restore();
-}
-function drawPending(bars) {
-  if (S.mode !== &#x27;draw&#x27; || !S.pendingDraw.length) return;
-  const tool = DRAW_BY_ID[S.tool];
-  if (!tool) return;
-  const pts = S.pendingDraw.slice();
-  const c = S.cross;
-  if (c &amp;&amp; c.x &gt;= 0 &amp;&amp; c.x &lt;= LAY.plotW &amp;&amp; c.y &gt;= LAY.candleTop &amp;&amp; c.y &lt;= LAY.candleBottom) {
-    const i = clamp(Math.round(idxAtX(c.x)), 0, bars.length - 1);
-    pts.push({ t: bars[i].t, p: r2(priceAtY(c.y)) });
-  }
-  cx.save();
-  cx.fillStyle = DRAW_COL;
-  for (const q of S.pendingDraw) { const i = nearestIndex(bars, q.t); trendDot(xOf(i), yOf(q.p)); }
-  if (pts.length === tool.pts) { cx.globalAlpha = 0.6; drawTrend({ type: tool.type, pts }, bars); }
-  cx.restore();
-}
-
 /* ===== Chế độ vẽ, cảm ứng, nạp dữ liệu, thay đổi kích thước ===== */
 function setMode(m) {
   S.mode = m;
@@ -2676,7 +2413,9 @@ function btStats(trades) {
    SL / TP cố định theo giá; khung bot cùng hướng cả 2 khung lớn (HTF2) thì TP xa hơn (tpHtf). Lời đủ be giá thì dời SL về
    giá vào. Kết quả đổi ngược thì đóng ở giá mở nến sau. Mỗi lúc 1 lệnh, giữ tối đa 100 nến. Một nến chạm cả SL lẫn TP: tính SL.
    R = lời / lỗ chia quãng SL (SL 20 giá thì 1R = 20 giá). */
-function btBotSim(bars, sec, htfs, o) {
+function btBotSim(bars, sec, htfs, o) { return btBotRun(bars, btBotPrep(bars, sec, htfs), o); }
+// Tính sẵn Kết quả, khung lớn, EMA, cột MACD một lần (để thử nhiều cách cài bot thật nhanh)
+function btBotPrep(bars, sec, htfs) {
   const N = bars.length, strong = new Int8Array(N), rev = new Int8Array(N);
   const dirs = btDirs(bars, sec, { mode: &#x27;&#x27;, strong, rev });
   // Kết quả khung lớn tại lúc nến i đóng (chỉ dùng nến khung lớn đã đóng)
@@ -2691,18 +2430,20 @@ function btBotSim(bars, sec, htfs, o) {
     return out;
   });
   // Bộ lọc vào lệnh: khung lớn (mục I), EMA 34/80 (mục L), MACD yếu (mục H)
-  const cl = closesOf(bars), e34 = o.fEma ? ema(cl, 34) : null, e80 = o.fEma ? ema(cl, 80) : null;
-  let hist = null;
-  if (o.fMacd) {
-    const mac = macdLineArr(cl, 12, 26), sg = ema(mac, 9);
-    hist = NAN_ARR(N);
-    for (let k = 0; k &lt; N; k++) if (Number.isFinite(mac[k]) &amp;&amp; Number.isFinite(sg[k])) hist[k] = mac[k] - sg[k];
-  }
+  const cl = closesOf(bars), e34 = ema(cl, 34), e80 = ema(cl, 80), mac = macdLineArr(cl, 12, 26), sg = ema(mac, 9), hist = NAN_ARR(N);
+  for (let k = 0; k &lt; N; k++) if (Number.isFinite(mac[k]) &amp;&amp; Number.isFinite(sg[k])) hist[k] = mac[k] - sg[k];
+  return { N, dirs, strong, rev, hdir, cl, e34, e80, hist, weak: new Map() };
+}
+function btBotRun(bars, P, o) {
+  const { N, dirs, strong, rev, hdir, cl, e34, e80, hist } = P;
   const blocked = (i, dir) =&gt; {
     if (rev[i]) return false;                          // lệnh đảo chiều ngược MACD: bot không lọc (như VPS)
     if (o.fHtf &amp;&amp; hdir.length &gt;= 2 &amp;&amp; hdir.every(h =&gt; h[i] === -dir)) return true;
     if (o.fEma &amp;&amp; !(dir &gt; 0 ? e34[i] &gt; e80[i] &amp;&amp; cl[i] &gt; e80[i] : e34[i] &lt; e80[i] &amp;&amp; cl[i] &lt; e80[i])) return true;
-    if (o.fMacd &amp;&amp; (hist[i] &gt; 0 ? 1 : -1) === dir) { const pw = macdPower(hist, i); if (pw &amp;&amp; pw.pct &lt; 40) return true; }
+    if (o.fMacd &amp;&amp; (hist[i] &gt; 0 ? 1 : -1) === dir) {
+      if (!P.weak.has(i)) { const pw = macdPower(hist, i); P.weak.set(i, !!(pw &amp;&amp; pw.pct &lt; 40)); }
+      if (P.weak.get(i)) return true;
+    }
     return false;
   };
   const trades = [];
@@ -2765,10 +2506,77 @@ async function xkBotBacktest(c) {
   const from = bars[BT_WARM].t, to = bars[bars.length - 1].t;
   return {
     tf, label: tfLabel(tf), sec, htf: htfs.map(h =&gt; h.id), nBars: bars.length - BT_WARM, fromTxt: fmtTs(from).split(&#x27; &#x27;)[0], toTxt: fmtTs(to).split(&#x27; &#x27;)[0],
-    weeks: Math.max(1, (to - from) / (7 * 86400)), spread: Math.round(spread * 100) / 100, cfg: base,
+    weeks: Math.max(1, (to - from) / (7 * 86400)), spread: Math.round(spread * 100) / 100, cfg: base, botCfg: c,
     main: { ...main, trades: main.trades.map(t =&gt; Object.assign({}, t, { when: fmtTs(t.t, &#x27;dhm&#x27;) })) }, why, kind,
     vars: vars.map(v =&gt; ({ name: v.name, cur: !!v.cur, n: v.s.n, pct: v.s.pct, total: v.s.total, dd: v.s.dd, pf: v.s.pf }))
   };
+}
+/* 🔎 Tìm cài đặt bot tốt hơn trên dữ liệu thật: thử mọi cách (khung M15 / M30 / H1, vào sớm / chỉ MẠNH, SL / TP,
+   TP xa khi thuận khung lớn, hoà vốn, đóng khi Kết quả đổi ngược, bộ lọc). Chấm trên 70% dữ liệu cũ hơn, rồi xem lại trên
+   30% mới nhất (chưa dùng để chọn) để biết cách đó có giữ được không. R = số lần rủi ro (bot tính lot theo % rủi ro nên
+   R so được giữa các SL khác nhau: rủi ro 1% mỗi lệnh thì +10R ≈ +10% số dư). */
+const BOT_OPT_TF = [&#x27;M15&#x27;, &#x27;M30&#x27;, &#x27;H1&#x27;];
+const BOT_OPT_SLTP = [[15, 15], [15, 30], [20, 20], [20, 40], [30, 30], [30, 60], [40, 40]];
+const BOT_OPT_FILT = [{}, { fEma: true }, { fHtf: true }, { fEma: true, fHtf: true }, { fEma: true, fHtf: true, fMacd: true }];
+async function xkBotOptimize(cur, onProg) {
+  cur = Object.assign({ tf: &#x27;M30&#x27;, sl_pts: 20, tp_pts: 20, tp_htf: 50, be_pts: 20, strong_only: false, close_flip: true }, cur || {});
+  const q = ordQuote(), spread = q &amp;&amp; q.live &amp;&amp; q.ask &gt; q.bid &amp;&amp; q.ask - q.bid &lt; 2 ? q.ask - q.bid : 0.3;
+  const rows = [], info = {};
+  const total = BOT_OPT_TF.length;
+  for (let ti = 0; ti &lt; BOT_OPT_TF.length; ti++) {
+    const tf = BOT_OPT_TF[ti], def = TFS.find(t =&gt; t.id === tf);
+    if (onProg) onProg(&#x27;Đang thử khung &#x27; + tfLabel(tf) + &#x27; (&#x27; + (ti + 1) + &#x27;/&#x27; + total + &#x27;)…&#x27;);
+    await new Promise(r =&gt; setTimeout(r, 30));
+    let all = null;
+    try { all = await scBarsFor(tf); } catch (err) { all = null; }
+    const bars = (all || []).slice(0, -1);
+    if (bars.length &lt; 600) { info[tf] = &#x27;thiếu nến (&#x27; + bars.length + &#x27;)&#x27;; continue; }
+    const htfs = [];
+    for (const id of HTF2[tf] || []) { const h = await btHtfBars(id); if (h) htfs.push(h); }
+    const P = btBotPrep(bars, def.sec, htfs);
+    const sIdx = Math.floor(BT_WARM + (bars.length - BT_WARM) * 0.7), splitT = bars[sIdx].t;
+    info[tf] = { n: bars.length - BT_WARM, from: fmtTs(bars[BT_WARM].t).split(&#x27; &#x27;)[0], split: fmtTs(splitT).split(&#x27; &#x27;)[0], to: fmtTs(bars[bars.length - 1].t).split(&#x27; &#x27;)[0],
+      wTrain: Math.max(1, (splitT - bars[BT_WARM].t) / 604800), wTest: Math.max(1, (bars[bars.length - 1].t - splitT) / 604800) };
+    const one = (o, extra) =&gt; {
+      const r = btBotRun(bars, P, Object.assign({ spread }, o));
+      const a = btStats(r.trades.filter(t =&gt; t.t &lt; splitT)), b = btStats(r.trades.filter(t =&gt; t.t &gt;= splitT));
+      rows.push(Object.assign({ tf, o, train: { n: a.n, pct: a.pct, total: a.total, dd: a.dd, pf: a.pf }, test: { n: b.n, pct: b.pct, total: b.total, dd: b.dd, pf: b.pf } }, extra || {}));
+    };
+    for (const strongOnly of [false, true])
+      for (const [sl, tp] of BOT_OPT_SLTP)
+        for (const tpHtf of tp &lt; 50 ? [0, 50] : [0])
+          for (const be of [0, 20])
+            for (const closeFlip of [true, false])
+              for (const f of BOT_OPT_FILT) one(Object.assign({ sl, tp, tpHtf, be: be &amp;&amp; be &lt; tp ? be : 0, strongOnly, closeFlip, fHtf: false, fEma: false, fMacd: false }, f));
+    if (tf === cur.tf) one({ sl: +cur.sl_pts || 20, tp: +cur.tp_pts || 20, tpHtf: +cur.tp_htf || 0, be: +cur.be_pts || 0, strongOnly: cur.strong_only === true,
+      closeFlip: cur.close_flip !== false, fHtf: !!cur.f_htf, fEma: !!cur.f_ema, fMacd: !!cur.f_macd }, { cur: true });
+  }
+  // Chọn theo 70% dữ liệu cũ (đủ ít nhất 25 lệnh), xếp theo tổng R; 30% mới nhất chỉ để xem lại
+  const ok = rows.filter(r =&gt; !r.cur &amp;&amp; r.train.n &gt;= 25 &amp;&amp; r.test.n &gt;= 8);
+  ok.sort((a, b) =&gt; b.train.total - a.train.total);
+  const seen = new Set(), top = [];
+  for (const r of ok) {                                   // bỏ các dòng gần như trùng (khác mỗi bộ lọc không đổi gì)
+    const k = r.tf + &#x27;|&#x27; + r.train.n + &#x27;|&#x27; + r.train.total.toFixed(2) + &#x27;|&#x27; + r.test.total.toFixed(2);
+    if (seen.has(k)) continue;
+    seen.add(k); top.push(r);
+    if (top.length &gt;= 10) break;
+  }
+  const best = top.find(r =&gt; r.test.total &gt; 0 &amp;&amp; (r.test.pf || 0) &gt;= 1.1) || null;
+  return { runs: rows.length, info, cur: rows.find(r =&gt; r.cur) || null, top, best, spread: Math.round(spread * 100) / 100 };
+}
+// Điền một cách cài vào thẻ 🤖 Bot (chưa lưu: bạn kiểm tra rồi bấm 💾 Lưu)
+function botFill(r) {
+  botDraft = { r, at: Date.now() };
+  botDraftApply();
+}
+function botDraftApply() {
+  if (!botDraft) return;
+  if (Date.now() - botDraft.at &gt; 30 * 60000) { botDraft = null; return; }      // 30 phút chưa lưu thì bỏ
+  const r = botDraft.r, o = r.o, set = (id, v) =&gt; { const e = $(id); if (e) { if (e.type === &#x27;checkbox&#x27;) e.checked = !!v; else e.value = String(v); } };
+  set(&#x27;botTf&#x27;, r.tf); set(&#x27;botStrong&#x27;, o.strongOnly); set(&#x27;botSlMode&#x27;, &#x27;fixed&#x27;); set(&#x27;botSl&#x27;, o.sl); set(&#x27;botTp&#x27;, o.tp); set(&#x27;botTpHtf&#x27;, o.tpHtf || 0);
+  set(&#x27;botBe&#x27;, o.be || 0); set(&#x27;botFlip&#x27;, o.closeFlip); set(&#x27;botFHtf&#x27;, o.fHtf); set(&#x27;botFEma&#x27;, o.fEma); set(&#x27;botFMacd&#x27;, o.fMacd);
+  [&#x27;botSl&#x27;, &#x27;botTp&#x27;, &#x27;botTpHtf&#x27;].forEach(id =&gt; { const e = $(id); if (e) e.disabled = false; });
+  botSay(&#x27;Đã điền cài đặt từ bảng tìm kiếm (khung &#x27; + tfLabel(r.tf) + &#x27;, SL &#x27; + o.sl + &#x27; / TP &#x27; + o.tp + &#x27;). Kiểm tra lại rồi bấm 💾 Lưu để bot dùng.&#x27;, &#x27;warn&#x27;);
 }
 // Chạy kiểm tra cho khung đang xem. Trả kết quả chính và các biến thể để so sánh.
 async function xkBacktest() {

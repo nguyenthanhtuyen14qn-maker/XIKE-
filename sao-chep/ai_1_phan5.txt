@@ -2122,7 +2122,60 @@ function btBotBox(b, el, R) {
   }
   wrap.appendChild(tb);
   wrap.appendChild(el("small", "bt-range", "1R = quãng SL (" + c.sl + " giá). Vào ở giá mở nến sau tín hiệu; Kết quả đổi ngược thì đóng ở giá mở nến sau. Chưa tính AI duyệt / AI theo dõi lệnh (không kiểm tra lại được trên quá khứ), tin tức và phí qua đêm."));
+  // 🔎 Tìm cài đặt bot tốt hơn trên dữ liệu thật
+  const ob = el("button", "btn gold", "🔎 Tìm cài đặt bot tốt hơn (M15 / M30 / H1, khoảng 1.700 cách)");
+  ob.type = "button";
+  const os = el("div", "bt-opt");
+  ob.addEventListener("click", async () => {
+    ob.disabled = true;
+    os.textContent = "";
+    const st = el("p", "note", "Đang chuẩn bị…");
+    os.appendChild(st);
+    let res = null;
+    try { res = await fw().xkBotOptimize(b.botCfg || {}, t => { st.textContent = t; }); }
+    catch (err) { st.textContent = "Không chạy được: " + (err.message || err); st.className = "note err"; ob.disabled = false; return; }
+    ob.disabled = false;
+    os.textContent = "";
+    os.appendChild(btOptBox(res, el, R));
+  });
+  wrap.append(ob, os);
   return wrap;
+}
+function btOptBox(res, el, R) {
+  const box = el("div", "bt-optres");
+  const tfs = Object.keys(res.info).map(k => typeof res.info[k] === "string" ? k + ": " + res.info[k] :
+    k + ": " + res.info[k].from + " → " + res.info[k].split + " (chọn) · " + res.info[k].split + " → " + res.info[k].to + " (kiểm lại)").join(" · ");
+  box.appendChild(el("small", "bt-range", "Đã thử " + res.runs.toLocaleString("vi-VN") + " cách trên dữ liệu thật · " + tfs + " · spread " + res.spread +
+    ". Xếp theo 70% dữ liệu cũ; cột 30% mới nhất là phần chưa dùng để chọn: cách tốt thật phải còn lời ở cột này."));
+  const fx = r => {
+    const o = r.o, f = [o.fEma ? "EMA" : "", o.fHtf ? "khung lớn" : "", o.fMacd ? "MACD yếu" : ""].filter(Boolean);
+    return r.tf + " · " + (o.strongOnly ? "chỉ MẠNH" : "vào sớm") + " · SL " + o.sl + " / TP " + o.tp + (o.tpHtf ? " (" + o.tpHtf + " thuận khung lớn)" : "") +
+      (o.be ? " · hoà vốn " + o.be : "") + (o.closeFlip ? " · đóng khi đổi ngược" : " · giữ tới SL/TP") + (f.length ? " · lọc " + f.join(" + ") : "");
+  };
+  const cell = s => s.n + " lệnh · " + (s.pct === null ? "—" : s.pct + "%") + " · " + R(s.total);
+  const tb = el("div", "bt-var bt-opt-t");
+  const hr = el("div", "bt-tr head");
+  for (const t of ["Cách cài", "70% cũ", "30% mới nhất", ""]) hr.appendChild(el("span", "", t));
+  tb.appendChild(hr);
+  const row = (r, label) => {
+    const tr = el("div", "bt-tr" + (r.cur ? " cur" : r === res.best ? " best" : ""));
+    tr.append(el("span", "", (label ? label + " · " : "") + fx(r)), el("span", r.train.total > 0 ? "up" : "down", cell(r.train)),
+      el("span", r.test.total > 0 ? "up" : "down", cell(r.test)));
+    const go = el("button", "btn mini", r.cur ? "Đang dùng" : "Điền vào Bot");
+    go.type = "button";
+    go.disabled = !!r.cur;
+    go.addEventListener("click", () => { fw().botFill(r); if (typeof openBotCard === "function") openBotCard(); });
+    tr.appendChild(go);
+    tb.appendChild(tr);
+  };
+  if (res.cur) row(res.cur, "Bot đang dùng");
+  res.top.forEach((r, i) => row(r, "#" + (i + 1)));
+  box.appendChild(tb);
+  const b = res.best;
+  box.appendChild(el("p", "note " + (b ? "ok" : "warn"), b ? "Nên thử: " + fx(b) + ". Trên 30% dữ liệu mới nhất (chưa dùng để chọn) vẫn " + R(b.test.total) + " sau " + b.test.n +
+    " lệnh, thắng " + b.test.pct + "%. Bấm Điền vào Bot, kiểm tra rồi 💾 Lưu; nên hạ rủi ro mỗi lệnh xuống 0,5–1% khi đổi cách." :
+    "Chưa có cách nào vừa lời trên 70% dữ liệu cũ vừa còn lời trên 30% mới nhất: quy tắc hiện tại chưa cho lợi thế rõ. Nên tạm tắt bot hoặc hạ rủi ro xuống 0,25–0,5% mỗi lệnh."));
+  return box;
 }
 function btResult(r) {
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };

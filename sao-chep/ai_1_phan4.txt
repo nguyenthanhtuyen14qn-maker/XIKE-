@@ -1898,7 +1898,7 @@ async function aiSave() {
     &#x27;. Kết quả hiện ở tab 💬 Phân tích và báo về điện thoại.&#x27; : &#x27;Đã tắt AI trên VPS.&#x27;, &#x27;ok&#x27;);
 }
 /* ===== 🤖 Bot giao dịch XIKE trên VPS (GET / POST /bot): bật tắt, cài đặt, lệnh của bot, nhật ký ===== */
-let botCfg = null, botBusy = false, botArm = 0, botStopArm = 0;
+let botCfg = null, botBusy = false, botArm = 0, botStopArm = 0, botDraft = null;   // botDraft: cài đặt điền từ bảng tìm kiếm, chưa lưu
 function botSay(t, kind) {
   const el = $(&#x27;botStat&#x27;);
   if (!el) return;
@@ -1935,6 +1935,7 @@ function botRender() {
   botSay(st, c.on ? &#x27;ok&#x27; : &#x27;&#x27;);
   botStatsRender(botCfg.stats);
   hmBotRender();
+  botDraftApply();                                     // đang có cài đặt điền sẵn chưa lưu: giữ trên màn hình
   const ul = $(&#x27;botLog&#x27;);
   ul.textContent = &#x27;&#x27;;
   for (const e of (botCfg.log || []).slice().reverse().slice(0, 10)) {
@@ -2012,6 +2013,7 @@ async function botPost(body) {
   finally { botBusy = false; }
 }
 async function botSave() {
+  botDraft = null;
   const body = {
     on: $(&#x27;botOn&#x27;).checked, tf: $(&#x27;botTf&#x27;).value, risk_pct: Number($(&#x27;botRisk&#x27;).value), max_day: Number($(&#x27;botMax&#x27;).value),
     strong_only: $(&#x27;botStrong&#x27;).checked, f_htf: $(&#x27;botFHtf&#x27;).checked, f_ema: $(&#x27;botFEma&#x27;).checked, f_macd: $(&#x27;botFMacd&#x27;).checked, need_ai: $(&#x27;botAi&#x27;).checked, close_flip: $(&#x27;botFlip&#x27;).checked,

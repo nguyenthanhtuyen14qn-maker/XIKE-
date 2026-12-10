@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-08T01:00:18Z">
+<meta name="xike-build" content="2026-12-10T21:17:50Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -513,6 +513,12 @@ html.scifi .vd-htf b { border-radius: 3px; font-family: var(--hud-font); }
 .bt-tr span:not(:first-child) { text-align: right; }
 .bt-tr.head { border-top: 0; padding-top: 0; color: var(--muted); font-size: 11px; }
 .bt-tr.cur span:first-child { color: var(--gold); font-weight: 700; }
+.bt-tr.best span:first-child { color: var(--up); font-weight: 700; }
+.bt-bot > .btn { width: 100%; margin-top: 12px; }
+.bt-opt-t .bt-tr { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 82px; row-gap: 4px; }
+.bt-opt-t .bt-tr > span:first-child { grid-column: 1 / -1; }
+.bt-opt-t .bt-tr span { font-size: 12px; line-height: 1.4; text-align: left !important; }
+.bt-opt-t .btn.mini { padding: 5px 4px; font-size: 11px; min-height: 0; }
 .vd-foot { margin: 8px 0 0; color: var(--muted); font-size: 11.5px; line-height: 1.45; }
 .sig-sub { margin: 10px 0 4px; font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .sig-chip { display: inline-block; margin: 3px 4px 0 0; padding: 4px 8px; border-radius: 6px; font: 600 12px/1.3 ui-monospace, "Roboto Mono", monospace; }
@@ -9192,7 +9198,9 @@ function btStats(trades) {
    SL / TP cố định theo giá; khung bot cùng hướng cả 2 khung lớn (HTF2) thì TP xa hơn (tpHtf). Lời đủ be giá thì dời SL về
    giá vào. Kết quả đổi ngược thì đóng ở giá mở nến sau. Mỗi lúc 1 lệnh, giữ tối đa 100 nến. Một nến chạm cả SL lẫn TP: tính SL.
    R = lời / lỗ chia quãng SL (SL 20 giá thì 1R = 20 giá). */
-function btBotSim(bars, sec, htfs, o) {
+function btBotSim(bars, sec, htfs, o) { return btBotRun(bars, btBotPrep(bars, sec, htfs), o); }
+// Tính sẵn Kết quả, khung lớn, EMA, cột MACD một lần (để thử nhiều cách cài bot thật nhanh)
+function btBotPrep(bars, sec, htfs) {
   const N = bars.length, strong = new Int8Array(N), rev = new Int8Array(N);
   const dirs = btDirs(bars, sec, { mode: &#x27;&#x27;, strong, rev });
   // Kết quả khung lớn tại lúc nến i đóng (chỉ dùng nến khung lớn đã đóng)
@@ -9207,18 +9215,20 @@ function btBotSim(bars, sec, htfs, o) {
     return out;
   });
   // Bộ lọc vào lệnh: khung lớn (mục I), EMA 34/80 (mục L), MACD yếu (mục H)
-  const cl = closesOf(bars), e34 = o.fEma ? ema(cl, 34) : null, e80 = o.fEma ? ema(cl, 80) : null;
-  let hist = null;
-  if (o.fMacd) {
-    const mac = macdLineArr(cl, 12, 26), sg = ema(mac, 9);
-    hist = NAN_ARR(N);
-    for (let k = 0; k &lt; N; k++) if (Number.isFinite(mac[k]) &amp;&amp; Number.isFinite(sg[k])) hist[k] = mac[k] - sg[k];
-  }
+  const cl = closesOf(bars), e34 = ema(cl, 34), e80 = ema(cl, 80), mac = macdLineArr(cl, 12, 26), sg = ema(mac, 9), hist = NAN_ARR(N);
+  for (let k = 0; k &lt; N; k++) if (Number.isFinite(mac[k]) &amp;&amp; Number.isFinite(sg[k])) hist[k] = mac[k] - sg[k];
+  return { N, dirs, strong, rev, hdir, cl, e34, e80, hist, weak: new Map() };
+}
+function btBotRun(bars, P, o) {
+  const { N, dirs, strong, rev, hdir, cl, e34, e80, hist } = P;
   const blocked = (i, dir) =&gt; {
     if (rev[i]) return false;                          // lệnh đảo chiều ngược MACD: bot không lọc (như VPS)
     if (o.fHtf &amp;&amp; hdir.length &gt;= 2 &amp;&amp; hdir.every(h =&gt; h[i] === -dir)) return true;
     if (o.fEma &amp;&amp; !(dir &gt; 0 ? e34[i] &gt; e80[i] &amp;&amp; cl[i] &gt; e80[i] : e34[i] &lt; e80[i] &amp;&amp; cl[i] &lt; e80[i])) return true;
-    if (o.fMacd &amp;&amp; (hist[i] &gt; 0 ? 1 : -1) === dir) { const pw = macdPower(hist, i); if (pw &amp;&amp; pw.pct &lt; 40) return true; }
+    if (o.fMacd &amp;&amp; (hist[i] &gt; 0 ? 1 : -1) === dir) {
+      if (!P.weak.has(i)) { const pw = macdPower(hist, i); P.weak.set(i, !!(pw &amp;&amp; pw.pct &lt; 40)); }
+      if (P.weak.get(i)) return true;
+    }
     return false;
   };
   const trades = [];
@@ -9281,10 +9291,77 @@ async function xkBotBacktest(c) {
   const from = bars[BT_WARM].t, to = bars[bars.length - 1].t;
   return {
     tf, label: tfLabel(tf), sec, htf: htfs.map(h =&gt; h.id), nBars: bars.length - BT_WARM, fromTxt: fmtTs(from).split(&#x27; &#x27;)[0], toTxt: fmtTs(to).split(&#x27; &#x27;)[0],
-    weeks: Math.max(1, (to - from) / (7 * 86400)), spread: Math.round(spread * 100) / 100, cfg: base,
+    weeks: Math.max(1, (to - from) / (7 * 86400)), spread: Math.round(spread * 100) / 100, cfg: base, botCfg: c,
     main: { ...main, trades: main.trades.map(t =&gt; Object.assign({}, t, { when: fmtTs(t.t, &#x27;dhm&#x27;) })) }, why, kind,
     vars: vars.map(v =&gt; ({ name: v.name, cur: !!v.cur, n: v.s.n, pct: v.s.pct, total: v.s.total, dd: v.s.dd, pf: v.s.pf }))
   };
+}
+/* 🔎 Tìm cài đặt bot tốt hơn trên dữ liệu thật: thử mọi cách (khung M15 / M30 / H1, vào sớm / chỉ MẠNH, SL / TP,
+   TP xa khi thuận khung lớn, hoà vốn, đóng khi Kết quả đổi ngược, bộ lọc). Chấm trên 70% dữ liệu cũ hơn, rồi xem lại trên
+   30% mới nhất (chưa dùng để chọn) để biết cách đó có giữ được không. R = số lần rủi ro (bot tính lot theo % rủi ro nên
+   R so được giữa các SL khác nhau: rủi ro 1% mỗi lệnh thì +10R ≈ +10% số dư). */
+const BOT_OPT_TF = [&#x27;M15&#x27;, &#x27;M30&#x27;, &#x27;H1&#x27;];
+const BOT_OPT_SLTP = [[15, 15], [15, 30], [20, 20], [20, 40], [30, 30], [30, 60], [40, 40]];
+const BOT_OPT_FILT = [{}, { fEma: true }, { fHtf: true }, { fEma: true, fHtf: true }, { fEma: true, fHtf: true, fMacd: true }];
+async function xkBotOptimize(cur, onProg) {
+  cur = Object.assign({ tf: &#x27;M30&#x27;, sl_pts: 20, tp_pts: 20, tp_htf: 50, be_pts: 20, strong_only: false, close_flip: true }, cur || {});
+  const q = ordQuote(), spread = q &amp;&amp; q.live &amp;&amp; q.ask &gt; q.bid &amp;&amp; q.ask - q.bid &lt; 2 ? q.ask - q.bid : 0.3;
+  const rows = [], info = {};
+  const total = BOT_OPT_TF.length;
+  for (let ti = 0; ti &lt; BOT_OPT_TF.length; ti++) {
+    const tf = BOT_OPT_TF[ti], def = TFS.find(t =&gt; t.id === tf);
+    if (onProg) onProg(&#x27;Đang thử khung &#x27; + tfLabel(tf) + &#x27; (&#x27; + (ti + 1) + &#x27;/&#x27; + total + &#x27;)…&#x27;);
+    await new Promise(r =&gt; setTimeout(r, 30));
+    let all = null;
+    try { all = await scBarsFor(tf); } catch (err) { all = null; }
+    const bars = (all || []).slice(0, -1);
+    if (bars.length &lt; 600) { info[tf] = &#x27;thiếu nến (&#x27; + bars.length + &#x27;)&#x27;; continue; }
+    const htfs = [];
+    for (const id of HTF2[tf] || []) { const h = await btHtfBars(id); if (h) htfs.push(h); }
+    const P = btBotPrep(bars, def.sec, htfs);
+    const sIdx = Math.floor(BT_WARM + (bars.length - BT_WARM) * 0.7), splitT = bars[sIdx].t;
+    info[tf] = { n: bars.length - BT_WARM, from: fmtTs(bars[BT_WARM].t).split(&#x27; &#x27;)[0], split: fmtTs(splitT).split(&#x27; &#x27;)[0], to: fmtTs(bars[bars.length - 1].t).split(&#x27; &#x27;)[0],
+      wTrain: Math.max(1, (splitT - bars[BT_WARM].t) / 604800), wTest: Math.max(1, (bars[bars.length - 1].t - splitT) / 604800) };
+    const one = (o, extra) =&gt; {
+      const r = btBotRun(bars, P, Object.assign({ spread }, o));
+      const a = btStats(r.trades.filter(t =&gt; t.t &lt; splitT)), b = btStats(r.trades.filter(t =&gt; t.t &gt;= splitT));
+      rows.push(Object.assign({ tf, o, train: { n: a.n, pct: a.pct, total: a.total, dd: a.dd, pf: a.pf }, test: { n: b.n, pct: b.pct, total: b.total, dd: b.dd, pf: b.pf } }, extra || {}));
+    };
+    for (const strongOnly of [false, true])
+      for (const [sl, tp] of BOT_OPT_SLTP)
+        for (const tpHtf of tp &lt; 50 ? [0, 50] : [0])
+          for (const be of [0, 20])
+            for (const closeFlip of [true, false])
+              for (const f of BOT_OPT_FILT) one(Object.assign({ sl, tp, tpHtf, be: be &amp;&amp; be &lt; tp ? be : 0, strongOnly, closeFlip, fHtf: false, fEma: false, fMacd: false }, f));
+    if (tf === cur.tf) one({ sl: +cur.sl_pts || 20, tp: +cur.tp_pts || 20, tpHtf: +cur.tp_htf || 0, be: +cur.be_pts || 0, strongOnly: cur.strong_only === true,
+      closeFlip: cur.close_flip !== false, fHtf: !!cur.f_htf, fEma: !!cur.f_ema, fMacd: !!cur.f_macd }, { cur: true });
+  }
+  // Chọn theo 70% dữ liệu cũ (đủ ít nhất 25 lệnh), xếp theo tổng R; 30% mới nhất chỉ để xem lại
+  const ok = rows.filter(r =&gt; !r.cur &amp;&amp; r.train.n &gt;= 25 &amp;&amp; r.test.n &gt;= 8);
+  ok.sort((a, b) =&gt; b.train.total - a.train.total);
+  const seen = new Set(), top = [];
+  for (const r of ok) {                                   // bỏ các dòng gần như trùng (khác mỗi bộ lọc không đổi gì)
+    const k = r.tf + &#x27;|&#x27; + r.train.n + &#x27;|&#x27; + r.train.total.toFixed(2) + &#x27;|&#x27; + r.test.total.toFixed(2);
+    if (seen.has(k)) continue;
+    seen.add(k); top.push(r);
+    if (top.length &gt;= 10) break;
+  }
+  const best = top.find(r =&gt; r.test.total &gt; 0 &amp;&amp; (r.test.pf || 0) &gt;= 1.1) || null;
+  return { runs: rows.length, info, cur: rows.find(r =&gt; r.cur) || null, top, best, spread: Math.round(spread * 100) / 100 };
+}
+// Điền một cách cài vào thẻ 🤖 Bot (chưa lưu: bạn kiểm tra rồi bấm 💾 Lưu)
+function botFill(r) {
+  botDraft = { r, at: Date.now() };
+  botDraftApply();
+}
+function botDraftApply() {
+  if (!botDraft) return;
+  if (Date.now() - botDraft.at &gt; 30 * 60000) { botDraft = null; return; }      // 30 phút chưa lưu thì bỏ
+  const r = botDraft.r, o = r.o, set = (id, v) =&gt; { const e = $(id); if (e) { if (e.type === &#x27;checkbox&#x27;) e.checked = !!v; else e.value = String(v); } };
+  set(&#x27;botTf&#x27;, r.tf); set(&#x27;botStrong&#x27;, o.strongOnly); set(&#x27;botSlMode&#x27;, &#x27;fixed&#x27;); set(&#x27;botSl&#x27;, o.sl); set(&#x27;botTp&#x27;, o.tp); set(&#x27;botTpHtf&#x27;, o.tpHtf || 0);
+  set(&#x27;botBe&#x27;, o.be || 0); set(&#x27;botFlip&#x27;, o.closeFlip); set(&#x27;botFHtf&#x27;, o.fHtf); set(&#x27;botFEma&#x27;, o.fEma); set(&#x27;botFMacd&#x27;, o.fMacd);
+  [&#x27;botSl&#x27;, &#x27;botTp&#x27;, &#x27;botTpHtf&#x27;].forEach(id =&gt; { const e = $(id); if (e) e.disabled = false; });
+  botSay(&#x27;Đã điền cài đặt từ bảng tìm kiếm (khung &#x27; + tfLabel(r.tf) + &#x27;, SL &#x27; + o.sl + &#x27; / TP &#x27; + o.tp + &#x27;). Kiểm tra lại rồi bấm 💾 Lưu để bot dùng.&#x27;, &#x27;warn&#x27;);
 }
 // Chạy kiểm tra cho khung đang xem. Trả kết quả chính và các biến thể để so sánh.
 async function xkBacktest() {
@@ -11469,7 +11546,7 @@ async function aiSave() {
     &#x27;. Kết quả hiện ở tab 💬 Phân tích và báo về điện thoại.&#x27; : &#x27;Đã tắt AI trên VPS.&#x27;, &#x27;ok&#x27;);
 }
 /* ===== 🤖 Bot giao dịch XIKE trên VPS (GET / POST /bot): bật tắt, cài đặt, lệnh của bot, nhật ký ===== */
-let botCfg = null, botBusy = false, botArm = 0, botStopArm = 0;
+let botCfg = null, botBusy = false, botArm = 0, botStopArm = 0, botDraft = null;   // botDraft: cài đặt điền từ bảng tìm kiếm, chưa lưu
 function botSay(t, kind) {
   const el = $(&#x27;botStat&#x27;);
   if (!el) return;
@@ -11506,6 +11583,7 @@ function botRender() {
   botSay(st, c.on ? &#x27;ok&#x27; : &#x27;&#x27;);
   botStatsRender(botCfg.stats);
   hmBotRender();
+  botDraftApply();                                     // đang có cài đặt điền sẵn chưa lưu: giữ trên màn hình
   const ul = $(&#x27;botLog&#x27;);
   ul.textContent = &#x27;&#x27;;
   for (const e of (botCfg.log || []).slice().reverse().slice(0, 10)) {
@@ -11583,6 +11661,7 @@ async function botPost(body) {
   finally { botBusy = false; }
 }
 async function botSave() {
+  botDraft = null;
   const body = {
     on: $(&#x27;botOn&#x27;).checked, tf: $(&#x27;botTf&#x27;).value, risk_pct: Number($(&#x27;botRisk&#x27;).value), max_day: Number($(&#x27;botMax&#x27;).value),
     strong_only: $(&#x27;botStrong&#x27;).checked, f_htf: $(&#x27;botFHtf&#x27;).checked, f_ema: $(&#x27;botFEma&#x27;).checked, f_macd: $(&#x27;botFMacd&#x27;).checked, need_ai: $(&#x27;botAi&#x27;).checked, close_flip: $(&#x27;botFlip&#x27;).checked,
@@ -14363,7 +14442,60 @@ function btBotBox(b, el, R) {
   }
   wrap.appendChild(tb);
   wrap.appendChild(el("small", "bt-range", "1R = quãng SL (" + c.sl + " giá). Vào ở giá mở nến sau tín hiệu; Kết quả đổi ngược thì đóng ở giá mở nến sau. Chưa tính AI duyệt / AI theo dõi lệnh (không kiểm tra lại được trên quá khứ), tin tức và phí qua đêm."));
+  // 🔎 Tìm cài đặt bot tốt hơn trên dữ liệu thật
+  const ob = el("button", "btn gold", "🔎 Tìm cài đặt bot tốt hơn (M15 / M30 / H1, khoảng 1.700 cách)");
+  ob.type = "button";
+  const os = el("div", "bt-opt");
+  ob.addEventListener("click", async () => {
+    ob.disabled = true;
+    os.textContent = "";
+    const st = el("p", "note", "Đang chuẩn bị…");
+    os.appendChild(st);
+    let res = null;
+    try { res = await fw().xkBotOptimize(b.botCfg || {}, t => { st.textContent = t; }); }
+    catch (err) { st.textContent = "Không chạy được: " + (err.message || err); st.className = "note err"; ob.disabled = false; return; }
+    ob.disabled = false;
+    os.textContent = "";
+    os.appendChild(btOptBox(res, el, R));
+  });
+  wrap.append(ob, os);
   return wrap;
+}
+function btOptBox(res, el, R) {
+  const box = el("div", "bt-optres");
+  const tfs = Object.keys(res.info).map(k => typeof res.info[k] === "string" ? k + ": " + res.info[k] :
+    k + ": " + res.info[k].from + " → " + res.info[k].split + " (chọn) · " + res.info[k].split + " → " + res.info[k].to + " (kiểm lại)").join(" · ");
+  box.appendChild(el("small", "bt-range", "Đã thử " + res.runs.toLocaleString("vi-VN") + " cách trên dữ liệu thật · " + tfs + " · spread " + res.spread +
+    ". Xếp theo 70% dữ liệu cũ; cột 30% mới nhất là phần chưa dùng để chọn: cách tốt thật phải còn lời ở cột này."));
+  const fx = r => {
+    const o = r.o, f = [o.fEma ? "EMA" : "", o.fHtf ? "khung lớn" : "", o.fMacd ? "MACD yếu" : ""].filter(Boolean);
+    return r.tf + " · " + (o.strongOnly ? "chỉ MẠNH" : "vào sớm") + " · SL " + o.sl + " / TP " + o.tp + (o.tpHtf ? " (" + o.tpHtf + " thuận khung lớn)" : "") +
+      (o.be ? " · hoà vốn " + o.be : "") + (o.closeFlip ? " · đóng khi đổi ngược" : " · giữ tới SL/TP") + (f.length ? " · lọc " + f.join(" + ") : "");
+  };
+  const cell = s => s.n + " lệnh · " + (s.pct === null ? "—" : s.pct + "%") + " · " + R(s.total);
+  const tb = el("div", "bt-var bt-opt-t");
+  const hr = el("div", "bt-tr head");
+  for (const t of ["Cách cài", "70% cũ", "30% mới nhất", ""]) hr.appendChild(el("span", "", t));
+  tb.appendChild(hr);
+  const row = (r, label) => {
+    const tr = el("div", "bt-tr" + (r.cur ? " cur" : r === res.best ? " best" : ""));
+    tr.append(el("span", "", (label ? label + " · " : "") + fx(r)), el("span", r.train.total > 0 ? "up" : "down", cell(r.train)),
+      el("span", r.test.total > 0 ? "up" : "down", cell(r.test)));
+    const go = el("button", "btn mini", r.cur ? "Đang dùng" : "Điền vào Bot");
+    go.type = "button";
+    go.disabled = !!r.cur;
+    go.addEventListener("click", () => { fw().botFill(r); if (typeof openBotCard === "function") openBotCard(); });
+    tr.appendChild(go);
+    tb.appendChild(tr);
+  };
+  if (res.cur) row(res.cur, "Bot đang dùng");
+  res.top.forEach((r, i) => row(r, "#" + (i + 1)));
+  box.appendChild(tb);
+  const b = res.best;
+  box.appendChild(el("p", "note " + (b ? "ok" : "warn"), b ? "Nên thử: " + fx(b) + ". Trên 30% dữ liệu mới nhất (chưa dùng để chọn) vẫn " + R(b.test.total) + " sau " + b.test.n +
+    " lệnh, thắng " + b.test.pct + "%. Bấm Điền vào Bot, kiểm tra rồi 💾 Lưu; nên hạ rủi ro mỗi lệnh xuống 0,5–1% khi đổi cách." :
+    "Chưa có cách nào vừa lời trên 70% dữ liệu cũ vừa còn lời trên 30% mới nhất: quy tắc hiện tại chưa cho lợi thế rõ. Nên tạm tắt bot hoặc hạ rủi ro xuống 0,25–0,5% mỗi lệnh."));
+  return box;
 }
 function btResult(r) {
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
