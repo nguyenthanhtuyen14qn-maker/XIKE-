@@ -197,7 +197,7 @@ Lỗi `Page.goto: Timeout 45000ms exceeded` (Chrome mở trang biểu đồ quá
 Gemini quá tải (`HTTP 503 ... high demand`, `429`) hoặc chờ quá lâu (`timed out`): không phải lỗi của bạn. VPS chờ mỗi lần gọi tối đa 3 phút; quá tải hoặc hết giờ thì đợi 15 giây, gọi lại model chính thêm một lần rồi mới sang model dự phòng. Vẫn không được thì 2 phút sau tự phân tích lại đúng nến đó một lần (nếu chưa có nến mới đóng), không bỏ mất tín hiệu; chỉ khi lần thử lại cũng lỗi mới gửi thông báo "AI trên VPS chưa chạy được". Hay gặp thì chọn model dự phòng khác dòng với model chính ở mục Model AI trên VPS.
 
 Lỗi `HTTP 429` có hai loại, VPS tự phân biệt:
-- **Quá giới hạn mỗi phút** (nhiều lượt gọi cùng lúc, hay gặp lúc nến H1 / H4 đóng): VPS chờ đúng số giây Gemini yêu cầu rồi gọi lại. Bot đang xét lệnh MẠNH mà AI chưa trả lời thì hỏi lại sau 2 phút, rồi sau 5 phút nữa (cùng nến đó).
+- **Quá giới hạn mỗi phút** (nhiều lượt gọi cùng lúc, hay gặp lúc nến H1 / H4 đóng): VPS chờ đúng số giây Gemini yêu cầu rồi gọi lại.
 - **Hết lượt miễn phí trong ngày**: VPS ghi "hết lượt miễn phí hôm nay" và không gọi model đó nữa tới khoảng 15:00 giờ VN (Google mở lượt mới). Gặp thường xuyên thì chọn model dự phòng khác (vd bản flash-lite, nhiều lượt hơn), giảm số lần phân tích của AI trên VPS, hoặc bật trả phí cho khoá Gemini.
 
 ## 🩺 Báo sự cố VPS / MT5
@@ -218,24 +218,6 @@ Sự cố kéo dài 90 giây mới báo, để mạng chập chờn vài giây k
 Nhật ký canh gác: `C:\xike\canh_gac.log`. Chạy thử (chỉ kiểm tra, không mở lại gì): `python C:\xike\vps\canh_gac.py --thu`.
 
 **Giới hạn:** VPS tắt hẳn hoặc mất mạng thì không có gì gửi báo được. Khi đó app báo "Không kết nối được VPS" lúc bạn mở app. SL/TP đã đặt vẫn nằm trên sàn.
-
-## 🤖 Bot giao dịch XIKE: tự vào lệnh và tự thoát lệnh
-Bật trong app: ⚙️ Cài đặt → 🔔 Cảnh báo → **🤖 Bot giao dịch XIKE** → tích **Bật bot** → bấm **💾 Lưu** hai lần (và quét vân tay nếu bật khoá app). Bot đặt lệnh **thật** trên tài khoản MT5 đang đăng nhập ở VPS, kể cả khi tắt app. Nên chạy trên tài khoản demo vài tuần trước.
-
-Mỗi khi nến của khung đã chọn (mặc định M30) đóng:
-1. Tính **Kết quả XIKE** giống hệt bảng Chỉ báo XIKE trong app (cả đảo chiều sớm). Sắp có tin mạnh thì đứng ngoài.
-2. **Thoát lệnh** (tuỳ chọn, mặc định bật): bot đang giữ lệnh mà Kết quả đổi sang hướng ngược lại thì đóng lệnh.
-3. **Vào lệnh**: Kết quả vừa đổi sang **MUA MẠNH / BÁN MẠNH** (tuỳ chọn; bỏ tích thì vào khi vừa đổi sang MUA / BÁN), rồi nhờ **AI trên VPS** xét theo 35 quy tắc XIKE (tuỳ chọn, cần khoá Gemini). AI cũng ra BUY / SELL cùng hướng mới vào.
-   - SL / TP **cố định**: mặc định SL cách giá vào 20 giá, TP cách 20 giá (đổi được trong app), hoặc chọn **theo quy tắc J** của bảng (Gann Fan hoặc ATR: SL 1,5 ATR, TP 1,5 lần quãng SL).
-   - Khung bot **cùng hướng với cả 2 khung lớn** (M30 cùng H1 và H4, thẻ Kết quả ghi "thuận cả 2 khung lớn"): **TP 50 giá** (đổi được, 0 = tắt).
-   - Lệnh của bot **lời từ 20 giá** thì bot dời SL về đúng giá vào (hoà vốn) và báo về điện thoại (đổi được, 0 = tắt).
-   - Mặc định bot **vào sớm** khi Kết quả vừa đổi sang MUA / BÁN (bỏ chọn "Chỉ vào khi MUA MẠNH / BÁN MẠNH"). Ba bộ lọc tuỳ chọn: khung lớn, EMA 34/80, MACD yếu. So sánh từng cách trên dữ liệu thật ở Bảng tín hiệu → Kiểm tra trên dữ liệu cũ → khối 🤖 Quy tắc bot trước khi bật.
-   - Lot theo **% rủi ro** (mặc định 1% số dư nếu chạm SL), không vượt mức rủi ro của 🛡️ Bảo vệ tài khoản. Lot nhỏ nhất vẫn quá rủi ro thì bỏ qua.
-   - Lệnh qua đủ luật Bảo vệ tài khoản như lệnh bấm tay (lỗ ngày, thua liên tiếp, rủi ro mỗi lệnh).
-4. **AI theo dõi lệnh** (mặc định bật, mỗi 5 phút, chỉnh được 1 / 2 / 10 phút): bot đang giữ lệnh thì AI đọc số liệu nến đang chạy và các nến vừa đóng (Kết quả XIKE, lực cột MACD, Stoch RSI, TRIX, EMA 34 / 80 và giá có vừa chạm EMA không) cùng bộ quy tắc XIKE, trả **GIỮ** hoặc **ĐÓNG**. Chưa tới TP mà AI thấy tín hiệu đảo chiều thì bot đóng lệnh và báo về điện thoại. Mỗi lần tốn 1 lượt Gemini (chỉ gửi chữ, không chụp ảnh); hết lượt / Gemini quá tải thì phút đó bỏ qua, lệnh vẫn có SL / TP.
-5. Giới hạn: mỗi lúc 1 lệnh, tối đa N lệnh mỗi ngày (giờ VN, mặc định 3), không vào lệnh khi còn dưới 60 phút là nghỉ cuối tuần.
-
-Lệnh của bot có magic 14015 và ghi chú `XIKE bot` (lệnh bấm tay không bị bot đụng tới). Vào lệnh, thoát lệnh, bỏ qua (AI không đồng ý, đủ lệnh trong ngày...) đều báo về điện thoại và ghi trong nhật ký ở ô Bot. Nút **🛑 Tắt và đóng lệnh của bot** (bấm hai lần): tắt bot và đóng mọi lệnh bot đang giữ. Cài đặt lưu ở `C:\xike\vps\bot_xike.json`; sao lưu / khôi phục sang VPS mới giữ cài đặt nhưng để bot **tắt**.
 
 ## 🧭 Báo khi Kết quả XIKE đổi sang MUA / BÁN
 **Cách tính Kết quả** (bảng Chỉ báo XIKE trong app và VPS tính giống hệt nhau, trên nến đã đóng):

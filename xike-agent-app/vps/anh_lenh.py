@@ -15,7 +15,6 @@ KEEP_DAYS = 45
 TF_LIST = ("M1", "M5", "M15", "M30", "H1", "H4")
 SEC = {"M1": 60, "M5": 300, "M15": 900, "M30": 1800, "H1": 3600, "H4": 14400, "D1": 86400}
 REASON = {"chạm SL": "chạm SL", "chạm TP": "chạm TP", "bị cắt (stop out)": "stop out", "đóng": "đóng tay"}
-BOT_MAGIC = 14015                 # lệnh của 🤖 bot: ảnh theo khung của bot (bot_tf), không theo khung trong cài đặt ảnh
 
 
 class TradeShots:
@@ -27,7 +26,6 @@ class TradeShots:
         self.busy = ""
         self.last_error = ""
         self.cfg = {"on": True, "tf": "M15"}
-        self.bot_tf = None                 # server.py gán: hàm trả khung nến của bot (vd "M30")
         self.index = {}            # "ticket" -> {"symbol", "side", "in": {t, file}, "out": {t, file, net}}
         try:
             with open(self.path, encoding="utf-8") as f:
@@ -91,17 +89,6 @@ class TradeShots:
                 self.prune()
 
     # ----- chụp -----
-    def _base_tf(self, p):
-        """Khung nến gốc của ảnh: lệnh của bot theo khung bot vào lệnh, lệnh tay theo khung trong cài đặt."""
-        if p.get("magic") == BOT_MAGIC and self.bot_tf:
-            try:
-                tf = self.bot_tf()
-                if tf in TF_LIST:
-                    return tf
-            except Exception:
-                pass
-        return self.cfg["tf"]
-
     def _tf_for(self, start, end, base=None):
         """Khung nến cho ảnh: khung gốc; lệnh giữ lâu thì lên khung lớn hơn để thấy cả điểm vào lẫn điểm ra."""
         tfs = list(TF_LIST[TF_LIST.index(base or self.cfg["tf"]):]) + ["D1"]
@@ -115,8 +102,7 @@ class TradeShots:
         sym, side = p["symbol"], p["side"]
         t_in = int(p.get("time") or time.time())
         t_out = int((deal or {}).get("time") or time.time())
-        base = self._base_tf(p)
-        tf = base if kind == "in" else self._tf_for(t_in, t_out, base)
+        tf = self.cfg["tf"] if kind == "in" else self._tf_for(t_in, t_out)
         self.busy = "Đang chụp ảnh lệnh #" + str(ticket)
         m = self.mt5
         with self.lock:
@@ -129,14 +115,13 @@ class TradeShots:
         pos = {"ticket": ticket, "symbol": sym, "type": side, "volume": vol, "price_open": float(p["price"]),
                "sl": float(p.get("sl") or 0), "tp": float(p.get("tp") or 0), "profit": 0.0, "price_current": float(p["price"])}
         mk = {"in": {"t": t_in}, "out": None}
-        name = ("🤖 Bot · " if p.get("magic") == BOT_MAGIC else "") + ("Mua " if side == "BUY" else "Bán ") + f"{vol:g} {sym} #{ticket}"
+        name = ("Mua " if side == "BUY" else "Bán ") + f"{vol:g} {sym} #{ticket}"
         if kind == "in":
             mk["caption"] = "Lúc vào · " + name + " · " + tf
         else:
             net = float(deal.get("net") or 0)
             pos["profit"], pos["price_current"] = net, float(deal.get("price") or p["price"])
             rs = str(deal.get("reason", ""))
-            rs = rs[4:] if rs.startswith("bot ") else rs
             label = f"{net:+.2f} · " + REASON.get(rs, rs or "đóng")
             mk["out"] = {"t": t_out, "price": float(deal.get("price") or p["price"]), "net": net, "label": label}
             mk["caption"] = "Lúc đóng · " + name + " · " + tf + " · " + label

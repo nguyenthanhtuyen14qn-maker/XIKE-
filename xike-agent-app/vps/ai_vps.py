@@ -235,7 +235,7 @@ class VpsAI:
         self._manual = None
         self._spent = {}              # model -> lúc mở lại lượt miễn phí (đã hết lượt trong ngày)
         self._retry = None            # phân tích lỗi vì Gemini không trả lời: {sym, tf, bar, reasons, at} để thử lại một lần
-        self._store_lock = threading.Lock()   # AI tự phân tích và bot giao dịch cùng ghi danh sách kết quả
+        self._store_lock = threading.Lock()   # các lượt AI phân tích cùng ghi danh sách kết quả
         self._load()
 
     # ----- lưu trữ -----
@@ -425,21 +425,6 @@ class VpsAI:
             self.alerts.push("XIKE 🤖 AI " + tf + ": " + plan_text(draw).split(" · ")[0] + " · " + reasons[0][:60],
                              icon + " " + plan_text(draw) + "\nVì: " + "; ".join(reasons) + "\nMở app → Phân tích để xem ảnh và chốt.",
                              4 if icon != "⚪" else 3, "robot")
-
-    def bot_ask(self, sym, tf, bars, reasons):
-        """Bot giao dịch hỏi AI (không gửi thông báo, bot tự báo). Trả {item, draw, vd: Kết quả + gợi ý SL/TP của bảng}.
-        Kết quả vẫn lưu vào tab Phân tích của app. Lỗi thì ném ra để bot ghi lại."""
-        if not self.key:
-            raise RuntimeError("chưa có khoá Gemini trên VPS")
-        snap, img_b64, text, model = self._ask(sym, tf, bars, reasons)
-        item = self._store(sym, tf, reasons, "bot", snap, img_b64, text, model)
-        return {"item": item, "draw": item["draw"] or {}, "vd": snap.get("vd") or {}}
-
-    def bot_watch(self, prompt):
-        """Bot theo dõi lệnh đang mở: hỏi Gemini bằng chữ (không chụp ảnh cho nhanh, mỗi phút một lần). Trả (chữ, model)."""
-        if not self.key:
-            raise RuntimeError("chưa có khoá Gemini trên VPS")
-        return self._gemini(prompt, None)
 
     def _ask(self, sym, tf, bars, reasons):
         """Chụp biểu đồ (kèm Bảng tín hiệu, khung lớn, lịch tin) rồi hỏi Gemini. Trả (snap, ảnh base64, chữ, model)."""
