@@ -1111,7 +1111,8 @@ def main():
         GUARD.start()
         g = GUARD.cfg
         print("Bảo vệ tài khoản:", ("đang bật · lỗ ngày tối đa %g%% · thua liên tiếp %d · rủi ro mỗi lệnh %g%%" % (g["day_pct"], g["streak"], g["risk_pct"])) if g["on"] else "đang tắt")
-        for f in ("bot_xike.py", "bot_xike.json", "bot_xike.json.tmp"):   # đã bỏ bot giao dịch: xoá mã và dữ liệu bot cũ
+        for f in ("bot_xike.py", "bot_xike.json", "bot_xike.json.tmp",       # đã bỏ mọi bot giao dịch: xoá mã và dữ liệu bot cũ
+                  "bot_m5.py", "bot_m5.json", "bot_m5.json.tmp"):
             try:
                 os.remove(os.path.join(os.path.dirname(os.path.abspath(__file__)), f))
             except OSError:
