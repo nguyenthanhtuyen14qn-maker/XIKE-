@@ -1371,11 +1371,11 @@ class Alerts:
                 k = bao_cao.exit_kind({"reason": int(getattr(last, "reason", -1)), "cmt": str(getattr(last, "comment", "") or ""),
                                        "pin": float(p.get("price") or 0), "pout": float(last.price or 0),
                                        "side": 1 if p.get("side") == "BUY" else -1})
-                if k in ("be", "ai", "flip", "stop", "weekend"):
+                if k in ("be", "ai", "flip", "stop", "weekend", "time"):
                     reason = bao_cao.EXIT_VI[k]
             except Exception:
                 pass
-        if p.get("magic") == 14015:                      # lệnh của 🤖 bot (bot_xike.BOT_MAGIC)
+        if p.get("magic") in bao_cao.BOT_MAGICS:         # lệnh của 🤖 bot (bot_xike 14015 hoặc bot nến 5 phút 14016)
             reason = "bot " + reason
         price = (" giá " + _fmt(last.price)) if last is not None else ""
         sign = "+" if net >= 0 else ""
@@ -1904,6 +1904,8 @@ class Alerts:
             return
         changed = bool(gone)
         for p in ps:
+            if getattr(p, "magic", 0) == bao_cao.BOT_M5_MAGIC:      # bot nến 5 phút tự quản SL / TP / giờ đóng: không dời SL
+                continue
             side = "BUY" if p.type == m.POSITION_TYPE_BUY else "SELL"
             rec = self._trail.get(p.ticket)
             if rec is None:
@@ -1972,7 +1974,7 @@ class Alerts:
             w = self.watch.setdefault(p.ticket, {})
             pct = tp_progress(side, p.price_open, p.tp, p.price_current)
             w["tp_pct"] = None if pct is None else round(pct)
-            if pct is None or not wc.get("tp"):
+            if pct is None or not wc.get("tp") or getattr(p, "magic", 0) == bao_cao.BOT_M5_MAGIC:   # lệnh bot M5 ngắn: không nhắc sắp chạm TP
                 continue
             goal = float(wc.get("tp_pct", 80))
             if pct >= goal and w.get("tp_sent") != p.tp:
@@ -1997,6 +1999,9 @@ class Alerts:
         for p in ps:
             by_sym.setdefault(p.symbol, []).append(p)
         for sym, plist in by_sym.items():
+            plist = [p for p in plist if getattr(p, "magic", 0) != bao_cao.BOT_M5_MAGIC]    # lệnh bot M5 chỉ giữ tối đa 5 phút
+            if not plist:
+                continue
             with self.lock:
                 rates = m.copy_rates_from_pos(sym, getattr(m, "TIMEFRAME_" + tf), 0, 300)
             if rates is None or len(rates) < 120:

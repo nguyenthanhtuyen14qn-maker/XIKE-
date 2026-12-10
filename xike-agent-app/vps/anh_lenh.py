@@ -16,6 +16,7 @@ TF_LIST = ("M1", "M5", "M15", "M30", "H1", "H4")
 SEC = {"M1": 60, "M5": 300, "M15": 900, "M30": 1800, "H1": 3600, "H4": 14400, "D1": 86400}
 REASON = {"chạm SL": "chạm SL", "chạm TP": "chạm TP", "bị cắt (stop out)": "stop out", "đóng": "đóng tay"}
 BOT_MAGIC = 14015                 # lệnh của 🤖 bot: ảnh theo khung của bot (bot_tf), không theo khung trong cài đặt ảnh
+BOT_M5_MAGIC = 14016              # lệnh của 🤖 bot nến 5 phút: ảnh theo nến M1 để thấy rõ 5 cây M1 của nến M5
 
 
 class TradeShots:
@@ -92,7 +93,9 @@ class TradeShots:
 
     # ----- chụp -----
     def _base_tf(self, p):
-        """Khung nến gốc của ảnh: lệnh của bot theo khung bot vào lệnh, lệnh tay theo khung trong cài đặt."""
+        """Khung nến gốc của ảnh: lệnh của bot theo khung bot vào lệnh, lệnh bot nến 5 phút theo M1, lệnh tay theo khung trong cài đặt."""
+        if p.get("magic") == BOT_M5_MAGIC:
+            return "M1"
         if p.get("magic") == BOT_MAGIC and self.bot_tf:
             try:
                 tf = self.bot_tf()
@@ -129,7 +132,8 @@ class TradeShots:
         pos = {"ticket": ticket, "symbol": sym, "type": side, "volume": vol, "price_open": float(p["price"]),
                "sl": float(p.get("sl") or 0), "tp": float(p.get("tp") or 0), "profit": 0.0, "price_current": float(p["price"])}
         mk = {"in": {"t": t_in}, "out": None}
-        name = ("🤖 Bot · " if p.get("magic") == BOT_MAGIC else "") + ("Mua " if side == "BUY" else "Bán ") + f"{vol:g} {sym} #{ticket}"
+        who = "🤖 Bot · " if p.get("magic") == BOT_MAGIC else "🤖 Bot M5 · " if p.get("magic") == BOT_M5_MAGIC else ""
+        name = who + ("Mua " if side == "BUY" else "Bán ") + f"{vol:g} {sym} #{ticket}"
         if kind == "in":
             mk["caption"] = "Lúc vào · " + name + " · " + tf
         else:

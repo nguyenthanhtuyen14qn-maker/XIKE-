@@ -329,15 +329,19 @@ def history():
             "reason": int(getattr(d, "reason", -1)), "comment": str(getattr(o, "comment", "") or getattr(d, "comment", "") or "")[:40],
             "sl": float(getattr(fo, "sl", 0) or 0), "tp": float(getattr(fo, "tp", 0) or 0),
         })
-        if o is not None and getattr(o, "magic", 0) == BOT_MAGIC_ID:     # 🤖 lệnh của bot: lý do vào / ra
+        if o is not None and getattr(o, "magic", 0) in (BOT_MAGIC_ID, BOT_M5_MAGIC_ID):     # 🤖 lệnh của bot: lý do vào / ra
             import bao_cao
             t = trades[-1]
             t["bot"] = True
+            m5 = getattr(o, "magic", 0) == BOT_M5_MAGIC_ID
+            if m5:
+                t["bot_m5"] = True                                  # 🤖 bot nến 5 phút (khác 🤖 Bot XIKE)
             t["exit"] = bao_cao.exit_kind({"reason": t["reason"], "cmt": str(getattr(d, "comment", "") or ""), "pin": t["price_in"],
                                            "pout": t["price_out"], "side": 1 if t["side"] == "BUY" else -1})
             t["exit_vi"] = bao_cao.EXIT_VI.get(t["exit"], "")
-            if BOT is not None:
-                t["why"] = BOT.why_of(d.position_id)
+            which = BOT_M5 if m5 else BOT
+            if which is not None:
+                t["why"] = which.why_of(d.position_id)
         if SHOTS is not None:
             fl = SHOTS.flags(d.position_id)
             if fl:
@@ -823,9 +827,10 @@ def vps_sltp(ticket, sl, tp):
     return True, "SL mới " + format(sl, ".2f")
 
 
-def vps_open(sym, buy, vol, sl, tp, comment="XIKE bot"):
+def vps_open(sym, buy, vol, sl, tp, comment="XIKE bot", magic=None):
     """Bot giao dịch mở lệnh thị trường: cùng kiểm tra như /order (lot tối đa, SL/TP đúng phía, Bảo vệ tài khoản).
-    Lệnh mang magic của bot để phân biệt với lệnh bấm tay. Trả (thành công, chữ, ticket)."""
+    Lệnh mang magic của bot để phân biệt với lệnh bấm tay (mặc định magic 🤖 Bot XIKE; bot nến 5 phút truyền magic riêng).
+    Trả (thành công, chữ, ticket)."""
     import bot_xike
     if MAX_LOT > 0 and vol > MAX_LOT:
         return False, "lot " + format(vol, "g") + " vượt giới hạn VPS " + format(MAX_LOT, "g") + " (XIKE_MAX_LOT trong chay.bat)", 0
@@ -861,7 +866,7 @@ def vps_open(sym, buy, vol, sl, tp, comment="XIKE bot"):
         r = mt5.order_send({
             "action": mt5.TRADE_ACTION_DEAL, "symbol": sym, "volume": vol,
             "type": mt5.ORDER_TYPE_BUY if buy else mt5.ORDER_TYPE_SELL,
-            "price": price, "sl": sl, "tp": tp, "deviation": 30, "magic": bot_xike.BOT_MAGIC,
+            "price": price, "sl": sl, "tp": tp, "deviation": 30, "magic": int(magic or bot_xike.BOT_MAGIC),
             "comment": str(comment)[:20], "type_time": mt5.ORDER_TIME_GTC, "type_filling": filling_for(info),
         })
     if r is None:
@@ -1026,6 +1031,8 @@ def ai_cfg():
 
 BOT = None                       # bot_xike.XikeBot: bot giao dịch XIKE (chế độ MT5)
 BOT_MAGIC_ID = 14015             # = bot_xike.BOT_MAGIC (lệnh của bot)
+BOT_M5 = None                    # bot_m5.XikeBotM5: bot nến 5 phút, bot riêng (chế độ MT5)
+BOT_M5_MAGIC_ID = 14016          # = bot_m5.BOT_MAGIC (lệnh của bot nến 5 phút)
 
 
 @app.route("/bot", methods=["GET", "POST"])
@@ -1038,6 +1045,21 @@ def bot_cfg():
         return ok(BOT.public())
     try:
         return ok(BOT.update(body()))
+    except (TypeError, ValueError) as e:
+        return err(str(e) or "Dữ liệu không hợp lệ")
+
+
+@app.route("/bot_m5", methods=["GET", "POST"])
+def bot_m5_cfg():
+    """🤖 Bot nến 5 phút (bot riêng, magic 14016). GET: cài đặt, trạng thái, nhật ký, lệnh đang mở, thống kê thật và giả lập.
+    POST: mode (off / paper / live), entry, entry_k, vol_mode, vol_ma, min_move, sl_pts, tp_pts, risk_pct, max_day, max_spread,
+    exit_end, end_sec, news_stop; stop = tắt bot và đóng mọi lệnh của bot; test = {các luật cần thử} chạy thử trên nến M1 gần đây (không lưu)."""
+    if BOT_M5 is None:
+        return err("Bot nến 5 phút chỉ có ở chế độ MT5", 501)
+    if request.method == "GET":
+        return ok(BOT_M5.public())
+    try:
+        return ok(BOT_M5.update(body()))
     except (TypeError, ValueError) as e:
         return err(str(e) or "Dữ liệu không hợp lệ")
 
@@ -1131,6 +1153,8 @@ def backup():
         data["shots"] = {k: SHOTS.cfg[k] for k in ("on", "tf") if k in SHOTS.cfg}
     if BOT is not None:
         data["bot"] = BOT.backup()
+    if BOT_M5 is not None:
+        data["bot_m5"] = BOT_M5.backup()
     out["data"] = data
     return ok(out)
 
@@ -1175,6 +1199,12 @@ def restore():
             done.append("bot")
         except (TypeError, ValueError) as e:
             errs.append("Bot giao dịch · " + (str(e) or "không hợp lệ"))
+    if BOT_M5 is not None and isinstance(d.get("bot_m5"), dict):
+        try:
+            BOT_M5.restore(dict(d["bot_m5"], mode="off"))   # cũng đặt lệnh thật: khôi phục cài đặt nhưng để tắt
+            done.append("bot_m5")
+        except (TypeError, ValueError) as e:
+            errs.append("Bot nến 5 phút · " + (str(e) or "không hợp lệ"))
     if GUARD is not None and isinstance(d.get("guard"), dict):
         with LOCK:
             bad, _ = need_account()
@@ -1202,7 +1232,7 @@ def restore():
 
 
 def main():
-    global EXN, ALERTS, AI, GUARD, SHOTS, BOT
+    global EXN, ALERTS, AI, GUARD, SHOTS, BOT, BOT_M5
     if len(TOKEN) < 24:
         raise SystemExit("Đặt biến XIKE_TOKEN dài ít nhất 24 ký tự trước khi chạy.")
     if MODE == "exness":
@@ -1245,6 +1275,13 @@ def main():
                                alerts=ALERTS, ai=AI, guard=GUARD, opener=vps_open, closer=vps_close, modifier=vps_sltp)
         BOT.start()
         print("Bot giao dịch XIKE:", ("ĐANG BẬT, đặt lệnh thật" + BOT._cfg_text()) if BOT.cfg["on"] else "đang tắt (bật trong app: Cài đặt → Cảnh báo → Bot)")
+        import bot_m5
+        BOT_M5 = bot_m5.XikeBotM5(mt5, LOCK, sorted(ALLOWED), os.path.dirname(os.path.abspath(__file__)),
+                                  alerts=ALERTS, guard=GUARD, opener=vps_open, closer=vps_close)
+        BOT_M5.start()
+        print("Bot nến 5 phút:", {"off": "đang tắt (bật trong app: Cài đặt → Cảnh báo → Bot 5 phút)",
+                                  "paper": "đang chạy GIẢ LẬP (không đặt lệnh thật)" + BOT_M5._cfg_text(),
+                                  "live": "ĐANG BẬT, đặt lệnh thật" + BOT_M5._cfg_text()}[BOT_M5.cfg["mode"]])
     print(f"XIKE Bridge ({MODE}) chạy ở http://{HOST}:{PORT}  (mã cho phép: {', '.join(sorted(ALLOWED))}, {('lot tối đa %g' % MAX_LOT) if MAX_LOT > 0 else 'không giới hạn lot'})")
     from waitress import serve
     serve(app, host=HOST, port=PORT, threads=8, send_bytes=1)

@@ -1,0 +1,3215 @@
+function api(method, args) {
+  return new Promise((resolve, reject) => {
+    if (!window.AndroidBridge) {
+      reject(new Error("Trang này chỉ chạy trong app AI XIKE."));
+      return;
+    }
+    const id = "r" + ++seq;
+    pending[id] = { resolve, reject };
+    window.AndroidBridge.call(method, JSON.stringify(args || {}), id);
+  });
+}
+
+window.__resolve = function (id, raw) {
+  const p = pending[id];
+  if (!p) {
+    // Không phải của trang này: app trả lời cho Nhật Ký đang nằm trong khung
+    try { const j = document.getElementById("nkFrame").contentWindow; if (j && typeof j.__resolve === "function") j.__resolve(id, raw); } catch (e) { /* bỏ qua */ }
+    return;
+  }
+  delete pending[id];
+  let r;
+  try {
+    r = JSON.parse(raw);
+  } catch (e) {
+    p.reject(new Error("Không đọc được phản hồi."));
+    return;
+  }
+  if (r.ok) {
+    p.resolve(r.data);
+  } else {
+    const err = new Error(r.error || "Lỗi không rõ");
+    err.setup = !!r.setup;
+    p.reject(err);
+  }
+};
+
+// ===== NỘI DUNG CỐ ĐỊNH =====
+const ANALYZE_PROMPT = [
+  "Phân tích ảnh biểu đồ XAUUSD này theo đúng các quy tắc tôi đã dạy. Trả lời theo thứ tự:",
+  "1. Khung thời gian và giá hiện tại đọc được trên ảnh.",
+  "2. Xu hướng chính theo MACD (MACD trên đường tín hiệu là tăng, dưới là giảm). TRIX để xác nhận: cùng chiều MACD thì mạnh hơn, ngược chiều thì yếu hơn. Sức mạnh xu hướng theo cột MACD (Hist): cột hiện tại cao hơn bao nhiêu % số cột trong 200 nến gần nhất, từ 70% là mạnh, dưới 40% là yếu; cột cao dần là đang mạnh lên, thấp dần là đang yếu đi. Ghi % này. Stoch RSI K: vượt lên 80 là lực mua mạnh, từ trên 80 xuống dưới 80 là đang bán; xuống dưới 20 là lực bán mạnh, từ dưới 20 lên qua 50 là đang mua (chưa qua 50 thì chưa phải mua). Cùng chiều MACD thì theo MACD (ở vùng 80 / 20 là MUA MẠNH / BÁN MẠNH), ngược chiều MACD thì đứng ngoài, trừ khi lực MACD phía đó đang yếu đi (cột MACD nông / thấp hơn cột trước): lực bán MACD yếu đi mà Stoch RSI đang mua / mua mạnh thì MUA, lực mua MACD yếu đi mà Stoch RSI đang bán / bán mạnh thì BÁN (đảo chiều sớm, ngược MACD nên lot nhỏ, SL chặt). Ghi giá trị đọc được, không đoán. Stoch RSI K và D cắt nhau rồi đi ngang sát nhau là giá đi ngang (ĐỨNG NGOÀI); cắt rồi tách rộng là đảo chiều: cắt lên rộng từ vùng 20 mà MACD mua hoặc lực bán MACD yếu đi thì MUA ngay, cắt xuống rộng từ vùng 80 mà MACD bán hoặc lực mua MACD yếu đi thì BÁN ngay. Mẫu nến (nhấn chìm, búa / pin bar, sao băng, sao mai / sao hôm, doji) chỉ để tham khảo thời điểm vào, không đổi Kết quả.",
+  "3. Tín hiệu theo quy tắc: đã có hay chưa, thuộc quy tắc nào, còn thiếu điều kiện gì.",
+  "4. Kế hoạch: BUY, SELL hoặc ĐỨNG NGOÀI. Nếu vào lệnh thì ghi vùng entry, SL, TP1, TP2, TP3, mỗi mức ghi khoảng cách bằng giá và pip (10 giá = 100 pip).",
+  "5. Điều kiện huỷ kế hoạch.",
+  "Viết ngắn gọn, khoảng 250 chữ.",
+  "",
+  "6. Cuối câu trả lời, thêm một khối số liệu để app vẽ phân tích lên ảnh: dòng <<<VE, rồi một JSON hợp lệ, rồi dòng VE>>>. Không giải thích khối này. Mẫu:",
+  "<<<VE",
+  '{"bias":"SELL","now":3527.95,"resistance":[3550],"support":[3500],"entry":3537,"sl":3556,"tp":[3510,3500,3475],"note":"Xu hướng giảm vẫn chủ đạo do giá nằm dưới đường EMA. Giá đang giằng co nhẹ tại 3,527.95 nhưng có khả năng kiểm tra lại vùng hỗ trợ 3,500 nếu không vượt qua được 3,550.","axis":[{"price":3600,"y":209},{"price":3450,"y":463}],"last_x":465,"callouts":[{"text":"Kháng cự động (EMA/MA)","x":330,"y":275,"tx":520,"ty":228},{"text":"MACD yếu, lực mua không mạnh (Weak momentum)","x":420,"y":540,"tx":650,"ty":510}]}',
+  "VE>>>",
+  "bias: BUY, SELL hoặc SIDEWAY. now: giá hiện tại. resistance, support: tối đa 2 mức chính mỗi loại. entry, sl để null và tp để [] nếu ĐỨNG NGOÀI.",
+  "note: nhận định ngắn, dưới 20 chữ.",
+  "Toạ độ tính trên ảnh gốc theo thang 0-1000 (x: 0 mép trái, 1000 mép phải; y: 0 mép trên, 1000 mép dưới).",
+  "axis: 2 mức giá in trên trục giá của ảnh, một mức gần trên, một mức gần dưới vùng nến, y là vị trí dọc của chữ số đó.",
+  "last_x: vị trí ngang của nến cuối cùng.",
+  "callouts: 2-4 chú thích ngắn (dưới 10 chữ) cho chi tiết đáng chú ý trên ảnh: đường EMA, MACD, TRIX, tín hiệu Buy/Sell, nến đặc biệt. x,y là điểm cần chỉ vào; tx,ty là chỗ đặt chữ, chọn vùng trống không che nến và không trùng nhau.",
+  "Chỉ dùng số đọc được trên ảnh, không đoán."
+].join("\n");
+
+// Phân tích từ dữ liệu nến thật (Twelve Data), không dùng ảnh
+const LIVE_PROMPT = [
+  "Phân tích XAUUSD từ dữ liệu nến, chỉ báo và BẢNG TÍN HIỆU CÁC CHỈ BÁO dưới đây (số đã tính sẵn từ giá thật), theo đúng các quy tắc tôi đã dạy. Trả lời theo thứ tự:",
+  "1. Khung thời gian và giá hiện tại.",
+  "2. Bảng tín hiệu: ghi KẾT QUẢ XIKE của bảng, khung lớn thuận hay ngược, và lưu ý của bảng nếu có.",
+  "3. Xu hướng chính theo MACD (MACD trên đường tín hiệu là tăng, dưới là giảm). TRIX để xác nhận: cùng chiều MACD thì mạnh hơn, ngược chiều thì yếu hơn. Sức mạnh xu hướng theo cột MACD (Hist): cột hiện tại cao hơn bao nhiêu % số cột trong 200 nến gần nhất, từ 70% là mạnh, dưới 40% là yếu; cột cao dần là đang mạnh lên, thấp dần là đang yếu đi. Ghi % này. Stoch RSI K: vượt lên 80 là lực mua mạnh, từ trên 80 xuống dưới 80 là đang bán; xuống dưới 20 là lực bán mạnh, từ dưới 20 lên qua 50 là đang mua (chưa qua 50 thì chưa phải mua). Cùng chiều MACD thì theo MACD (ở vùng 80 / 20 là MUA MẠNH / BÁN MẠNH), ngược chiều MACD thì đứng ngoài, trừ khi lực MACD phía đó đang yếu đi (cột MACD nông / thấp hơn cột trước): lực bán MACD yếu đi mà Stoch RSI đang mua / mua mạnh thì MUA, lực mua MACD yếu đi mà Stoch RSI đang bán / bán mạnh thì BÁN (đảo chiều sớm, ngược MACD nên lot nhỏ, SL chặt). Ghi giá trị trong dữ liệu. Stoch RSI K và D cắt nhau rồi đi ngang sát nhau là giá đi ngang (ĐỨNG NGOÀI); cắt rồi tách rộng là đảo chiều: cắt lên rộng từ vùng 20 mà MACD mua hoặc lực bán MACD yếu đi thì MUA ngay, cắt xuống rộng từ vùng 80 mà MACD bán hoặc lực mua MACD yếu đi thì BÁN ngay. Mẫu nến (nhấn chìm, búa / pin bar, sao băng, sao mai / sao hôm, doji) chỉ để tham khảo thời điểm vào, không đổi Kết quả.",
+  "4. Tín hiệu theo quy tắc: đã có hay chưa, thuộc quy tắc nào, còn thiếu điều kiện gì.",
+  "5. Kế hoạch: BUY, SELL hoặc ĐỨNG NGOÀI, bám theo KẾT QUẢ XIKE của bảng: bảng ĐỨNG NGOÀI thì không vào lệnh và ghi cần chờ điều kiện gì; bảng MUA thì chỉ xét BUY, bảng BÁN thì chỉ xét SELL. Ngược khung lớn hoặc bảng có lưu ý thì nói rõ nên giảm lot. SL/TP tham khảo Gợi ý của bảng (Gann Fan hoặc ATR). Thấy dữ liệu khác với bảng thì nói rõ chỗ khác. Nếu vào lệnh thì ghi vùng entry, SL, TP1, TP2, TP3, mỗi mức ghi khoảng cách bằng giá và pip (10 giá = 100 pip).",
+  "6. Điều kiện huỷ kế hoạch.",
+  "Viết ngắn gọn, khoảng 300 chữ. Chỉ dùng số trong dữ liệu, không đoán.",
+  "",
+  "7. Cuối câu trả lời, thêm khối số liệu để app vẽ lên biểu đồ: dòng <<<VE, một JSON hợp lệ, rồi dòng VE>>>. Không giải thích khối này. Mẫu:",
+  "<<<VE",
+  '{"bias":"SELL","now":3624.63,"resistance":[3695.19],"support":[3600,3500],"entry":3655,"sl":3700,"tp":[3600,3550,3500],"note":"Giảm mạnh dưới dải EMA"}',
+  "VE>>>",
+  "bias: BUY, SELL hoặc SIDEWAY. resistance, support: tối đa 2 mức chính mỗi loại, lấy từ đỉnh/đáy hoặc EMA trong dữ liệu. entry, sl để null và tp để [] nếu ĐỨNG NGOÀI."
+].join("\n");
+
+const ANALYZE_QUERY = "phân tích biểu đồ XAUUSD, bảng tín hiệu, kết quả XIKE, khung lớn, xu hướng chính MACD, TRIX xác nhận, Stoch RSI vượt 80 mua mạnh, rời 80 đang bán, xuống 20 bán mạnh, lên qua 50 đang mua, entry, SL, TP";
+
+const SQL = `create table if not exists public.rules (
+  id text primary key,
+  created_at timestamptz default now(),
+  text text,
+  vector jsonb
+);
+create table if not exists public.cases (
+  id text primary key,
+  created_at timestamptz default now(),
+  rule_id text,
+  image_b64 text,
+  image_mime text
+);
+alter table public.rules add column if not exists created_at timestamptz default now();
+alter table public.rules add column if not exists text text;
+alter table public.rules add column if not exists vector jsonb;
+alter table public.cases add column if not exists created_at timestamptz default now();
+alter table public.cases add column if not exists rule_id text;
+alter table public.cases add column if not exists image_b64 text;
+alter table public.cases add column if not exists image_mime text;
+create index if not exists cases_rule_id_idx on public.cases (rule_id);
+alter table public.rules enable row level security;
+alter table public.cases enable row level security;
+grant select, insert, update, delete on public.rules, public.cases to service_role;
+notify pgrst, 'reload schema';`;
+
+
+// ===== TIỆN ÍCH =====
+function escapeHtml(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+// Dọn ký hiệu Markdown còn sót, in đậm tiêu đề mục, tô màu BUY và SELL
+function formatAI(text) {
+  let s = escapeHtml(text || "");
+  s = s.replace(/^#{1,6}\s*/gm, "");
+  s = s.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+  s = s.replace(/^\s*[*-]\s+/gm, "• ");
+  s = s.replace(/^(\d+\.\s[^:\n<]{1,60}:)/gm, "<b>$1</b>");
+  s = s.replace(/\b(BUY P|BUY)\b/g, '<span class="buy">$1</span>');
+  s = s.replace(/\b(SELL P|SELL)\b/g, '<span class="sell">$1</span>');
+  return s;
+}
+
+function pad(n) {
+  return String(n).padStart(2, "0");
+}
+
+function fmtDate(value) {
+  const d = new Date(value);
+  if (isNaN(d.getTime())) return "";
+  return pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + "/" + d.getFullYear() + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+}
+
+function showNote(id, text, kind) {
+  const el = $(id);
+  if (!text) {
+    el.hidden = true;
+    return;
+  }
+  el.textContent = text;
+  el.className = "note " + (kind || "info");
+  el.hidden = false;
+}
+
+function setBusy(btn, busy, label) {
+  if (busy) {
+    btn.dataset.label = btn.textContent;
+    btn.textContent = label || "Đang xử lý…";
+    btn.disabled = true;
+  } else {
+    if (btn.dataset.label) btn.textContent = btn.dataset.label;
+    btn.disabled = false;
+  }
+}
+
+// Bấm hai lần để xác nhận, thay cho hộp thoại
+function confirmTap(btn, action, armedLabel) {
+  if (btn.dataset.armed === "1") {
+    clearTimeout(btn._timer);
+    btn.dataset.armed = "";
+    btn.textContent = btn.dataset.idle;
+    action();
+    return;
+  }
+  btn.dataset.idle = btn.textContent;
+  btn.dataset.armed = "1";
+  btn.textContent = armedLabel || "Bấm lần nữa để xác nhận";
+  btn._timer = setTimeout(() => {
+    btn.dataset.armed = "";
+    btn.textContent = btn.dataset.idle;
+  }, 3000);
+}
+
+// ===== ẢNH =====
+function readFile(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error("Không đọc được ảnh."));
+    reader.readAsDataURL(file);
+  });
+}
+
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("Ứng dụng không đọc được ảnh này. Hãy chọn ảnh khác."));
+    img.src = src;
+  });
+}
+
+// Thu nhỏ ảnh về JPEG để gửi nhanh và đỡ tốn lượt
+async function shrink(src, maxSide, quality) {
+  const img = await loadImage(src);
+  const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  const dataUrl = canvas.toDataURL("image/jpeg", quality);
+  return { dataUrl, b64: dataUrl.split(",")[1], mime: "image/jpeg" };
+}
+
+async function takeImage(input, maxSide, quality) {
+  const file = input.files && input.files[0];
+  input.value = "";
+  if (!file) return null;
+  const full = await shrink(await readFile(file), maxSide, quality);
+  // Bản thu nhỏ cho bong bóng chat (cạnh dài 900px): đủ nét trên màn hình mật độ cao
+  const thumb = await shrink(full.dataUrl, 900, 0.8);
+  return { dataUrl: full.dataUrl, b64: full.b64, mime: full.mime, thumb: thumb.dataUrl };
+}
+
+// ===== XEM ẢNH TOÀN MÀN HÌNH =====
+function openViewer(src) {
+  const img = $("viewerImg");
+  img.src = src;
+  img.style.width = "";
+  $("viewerScroll").classList.remove("zoom");
+  $("viewerHint").textContent = "Chạm vào ảnh để phóng to";
+  $("viewer").hidden = false;
+}
+
+function closeViewer() {
+  $("viewer").hidden = true;
+  $("viewerImg").removeAttribute("src");
+}
+
+function toggleZoom(ev) {
+  const box = $("viewerScroll");
+  const img = $("viewerImg");
+  if (box.classList.contains("zoom")) {
+    box.classList.remove("zoom");
+    img.style.width = "";
+    $("viewerHint").textContent = "Chạm vào ảnh để phóng to";
+    return;
+  }
+  const rect = img.getBoundingClientRect();
+  const fx = rect.width ? (ev.clientX - rect.left) / rect.width : 0.5;
+  const fy = rect.height ? (ev.clientY - rect.top) / rect.height : 0.5;
+  box.classList.add("zoom");
+  img.style.width = Math.round(Math.max(img.naturalWidth, box.clientWidth * 2.2)) + "px";
+  // Giữ chỗ vừa chạm ở giữa màn hình
+  requestAnimationFrame(() => {
+    box.scrollLeft = fx * img.offsetWidth - box.clientWidth / 2;
+    box.scrollTop = fy * img.offsetHeight - box.clientHeight / 2;
+  });
+  $("viewerHint").textContent = "Vuốt để xem, chạm lần nữa để thu nhỏ";
+}
+
+// ===== CHUYỂN MỤC =====
+const VIEWS = ["home", "journal", "chart", "pos", "chat", "news", "settings"];
+let current = "home";
+
+// Tab Cài đặt chia 4 mục: Dữ liệu, Tài khoản, Cảnh báo, Khoá AI. Nhớ mục đang mở.
+const SET_TABS = ["data", "acct", "alert", "rules", "keys", "check", "sql", "update"], SET_KEY = "xike-set-tab";
+function setTab(name) {
+  if (!SET_TABS.includes(name)) name = "data";
+  for (const p of document.querySelectorAll("#view-settings .set-pane")) p.hidden = p.dataset.pane !== name;
+  for (const b of document.querySelectorAll("#view-settings .set-tabs button")) b.classList.toggle("on", b.dataset.set === name);
+  try { localStorage.setItem(SET_KEY, name); } catch (e) { /* bỏ qua */ }
+  const sc = document.querySelector("#view-settings .scroll");
+  if (sc) sc.scrollTop = 0;
+  if (name === "alert") { try { const f = fw(); if (f && typeof f.aiLoad === "function") f.aiLoad(); } catch (e) { /* bỏ qua */ } try { if (window.BM5) window.BM5.load(); } catch (e) { /* bỏ qua */ } }
+  if (name === "rules" && !rulesLoaded) loadRules();
+  if (name === "update") updOpen();
+  const chip = document.querySelector('#view-settings .set-tabs button[data-set="' + name + '"]');
+  if (chip && chip.scrollIntoView) chip.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+// 🤖 Dòng bot trên màn Hệ thống: chạm để mở thẻ Bot trong Cài đặt → Cảnh báo
+function openBotCard() {
+  openSettings("alert");
+  setTimeout(() => { const b = document.querySelector('.al-nav button[data-card="alc-bot"]'); if (b) b.click(); }, 250);
+}
+function openSettings(tab) {
+  if (tab) setTab(tab);
+  show("settings");
+}
+
+// 🎨 Kiểu màu tăng / giảm: "green-up" (xanh tăng / Mua, đỏ giảm / Bán, mặc định) hoặc "red-up"
+const COLOR_KEY = "xike-color-v1";
+function colorMode() { try { return localStorage.getItem(COLOR_KEY) === "red-up" ? "red-up" : "green-up"; } catch (e) { return "green-up"; } }
+function applyColor(mode, save) {
+  if (save) { try { localStorage.setItem(COLOR_KEY, mode); } catch (e) { /* bỏ qua */ } }
+  document.documentElement.classList.toggle("red-up", mode === "red-up");
+  for (const b of document.querySelectorAll("#colorSeg button")) b.classList.toggle("on", b.dataset.color === mode);
+  try { const f = fw(); if (f && typeof f.xkColorMode === "function") f.xkColorMode(mode); } catch (e) { /* khung chưa sẵn sàng */ }
+}
+applyColor(colorMode(), false);
+
+// ✨ Kiểu giao diện: "scifi" (Viễn tưởng, mặc định) hoặc "classic" (Thường). Khung biểu đồ đọc cùng khoá này lúc mở.
+const SKIN_KEY = "xike-skin-v1";
+function skinMode() { try { return localStorage.getItem(SKIN_KEY) === "classic" ? "classic" : "scifi"; } catch (e) { return "scifi"; } }
+function applySkin(mode, save) {
+  if (save) { try { localStorage.setItem(SKIN_KEY, mode); } catch (e) { /* bỏ qua */ } }
+  document.documentElement.classList.toggle("scifi", mode === "scifi");
+  for (const b of document.querySelectorAll("#skinSeg button")) b.classList.toggle("on", b.dataset.skin === mode);
+  try { const f = fw(); if (f && typeof f.xkSkin === "function") f.xkSkin(mode); } catch (e) { /* khung chưa sẵn sàng */ }
+}
+applySkin(skinMode(), false);
+
+// ===== 🐋 Cá voi bơi trên màn Hệ thống (lấy từ XIKE Launcher) =====
+// ca_voi.webp: ảnh động 720×373, 144 khung × 67 ms, nền trong suốt. Tải một lần từ GitHub rồi cất trong máy (IndexedDB),
+// lần sau không cần mạng. Vị trí đi theo hướng mặt cá voi trong từng khung (cùng cách tính với launcher, WhaleLayer.kt).
+// Chạm vào cá voi: nó phun nước. Chạm chỗ trống: nó bơi về phía đó. Tự dừng khi rời màn Hệ thống, tắt màn hình, pin dưới 20%.
+const WH_KEY = "xike-whale-v1";
+const WH_URL = "https://raw.githubusercontent.com/nguyenthanhtuyen14qn-maker/XIKE-/claude/new-session-seevus/xike-agent-app/web/ca_voi.webp";
+const WH_FILE = "ca_voi_v1";
+const WH_LOOP = 144 * 0.067, WH_N = 144, WH_W = 720, WH_H = 373, WH_SPRAY = 200;
+const WH = { on: true, dec: null, img: null, frame: null, fi: -1, busy: false, t0: 0, raf: 0, loading: false, failAt: 0, size: 0,
+  lastT: -1, cx: 0, cy: 0, sw: 0, sh: 0, baseX: 0, baseY: 0, head: 0, offX: 0, offY: 0, tgtX: 0, tgtY: 0, spout: -1,
+  parts: [], pn: 0, low: false, calm: false };
+try { WH.on = localStorage.getItem(WH_KEY) !== "0"; } catch (e) { WH.on = true; }
+try { WH.calm = matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { WH.calm = false; }
+function whDb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open("xike-assets", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("files");
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+async function whStore(blob) {
+  const db = await whDb();
+  return new Promise((res) => {
+    const tx = blob ? db.transaction("files", "readwrite") : db.transaction("files");
+    const st = tx.objectStore("files"), q = blob ? st.put(blob, WH_FILE) : st.get(WH_FILE);
+    q.onsuccess = () => res(blob ? true : q.result || null);
+    q.onerror = () => res(null);
+  });
+}
+function whStat(t) { const el = $("whaleStat"); if (el) el.textContent = t; }
+async function whLoad() {
+  if (WH.dec || WH.img || WH.loading || (WH.failAt && Date.now() - WH.failAt < 10 * 60000)) return;
+  WH.loading = true;
+  try {
+    let blob = null;
+    try { blob = await whStore(null); } catch (e) { blob = null; }
+    if (!blob) {
+      whStat("Đang tải cá voi (khoảng 2 MB, chỉ tải một lần)…");
+      const r = await fetch(WH_URL);
+      if (!r.ok) throw new Error("GitHub trả lỗi " + r.status);
+      const buf = await r.arrayBuffer(), h = new Uint8Array(buf.slice(0, 12));
+      const tag = String.fromCharCode(...h.slice(0, 4)) + String.fromCharCode(...h.slice(8, 12));
+      if (buf.byteLength < 200000 || tag !== "RIFFWEBP") throw new Error("file cá voi tải về chưa đủ");
+      blob = new Blob([buf], { type: "image/webp" });
+      try { await whStore(blob); } catch (e) { /* không cất được: lần sau tải lại */ }
+    }
+    WH.size = blob.size;
+    // Giải từng khung theo đúng nhịp bơi (ImageDecoder); máy không có thì dùng ảnh động thường
+    if (typeof ImageDecoder === "function") {
+      try {
+        const dec = new ImageDecoder({ data: await blob.arrayBuffer(), type: "image/webp" });
+        await dec.tracks.ready;
+        WH.dec = dec;
+      } catch (e) { WH.dec = null; }
+    }
+    if (!WH.dec) {
+      const img = new Image();
+      img.className = "hm-whale-img";
+      img.alt = "";
+      img.src = URL.createObjectURL(blob);
+      await img.decode();
+      img.style.display = "none";
+      $("view-home").insertBefore(img, $("view-home").querySelector(".scroll"));
+      WH.img = img;
+    }
+    WH.t0 = performance.now() / 1000;
+    WH.failAt = 0;
+    whStat("Đã có cá voi trong máy (" + (WH.size / 1048576).toFixed(1) + " MB), không cần tải lại.");
+  } catch (e) {
+    WH.failAt = Date.now();
+    whStat("Chưa tải được cá voi (" + (e.message || "lỗi mạng") + "). App tự thử lại khi có mạng.");
+  }
+  WH.loading = false;
+  whKick();
+}
+function whActive() { return WH.on && !WH.calm && !WH.low && !navigator.webdriver && current === "home" && !document.hidden; }   // VPS chụp biểu đồ (trình duyệt tự động): không cần cá voi
+function whKick() {
+  if (!whActive()) { whClear(); return; }
+  if (!WH.dec && !WH.img) { whLoad(); return; }
+  if (!WH.raf) WH.raf = requestAnimationFrame(whTick);
+}
+function whClear() {
+  if (WH.raf) { cancelAnimationFrame(WH.raf); WH.raf = 0; }
+  WH.lastT = -1;
+  const cv = $("hmWhale");
+  if (cv && cv.width) cv.getContext("2d").clearRect(0, 0, cv.width, cv.height);
+  if (WH.img) WH.img.style.display = "none";
+}
+function whFrame(i) {
+  if (WH.busy || i === WH.fi) return;
+  WH.busy = true;
+  WH.dec.decode({ frameIndex: i })
+    .then((r) => { if (WH.frame) WH.frame.close(); WH.frame = r.image; WH.fi = i; })
+    .catch(() => { /* bỏ khung này */ })
+    .finally(() => { WH.busy = false; });
+}
+function whTick(ms) {
+  WH.raf = 0;
+  if (!whActive()) { whClear(); return; }
+  const cv = $("hmWhale"), view = $("view-home"), w = view.clientWidth, h = view.clientHeight;
+  if (!w || !h) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  const g = cv.getContext("2d");
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  const t = ms / 1000, dt = WH.lastT < 0 ? 0 : Math.min(0.1, Math.max(0, t - WH.lastT));
+  WH.lastT = t;
+  const ph = ((((t - WH.t0) / WH_LOOP) % 1) + 1) % 1;
+  if (WH.dec) whFrame(Math.min(WH_N - 1, Math.floor(ph * WH_N)));
+  // Cá voi quay mặt ra trước ở khoảng 22% và 72% vòng: trước đó bơi sang trái, sau đó sang phải (và ngược lại ở nửa sau)
+  const ang = 2 * Math.PI * (ph + 0.025);
+  WH.sw = Math.min(w * 0.78, 560);
+  WH.sh = WH.sw * WH_H / WH_W;
+  WH.baseX = w * 0.5 - w * 0.25 * Math.sin(ang);
+  // Bơi trong vùng trống giữa thanh trên cùng và khung đầu tiên (quanh lõi), để không bị các khung che;
+  // kéo xuống tới các khung (vùng trống còn ít) thì bơi khắp màn hình ở lớp nền như launcher
+  const vr = view.getBoundingClientRect(), top = view.querySelector(".hm-top"), panel = view.querySelector(".hm-panel");
+  let y0 = top ? Math.max(0, top.getBoundingClientRect().bottom - vr.top) : 0, y1 = panel ? Math.min(h, panel.getBoundingClientRect().top - vr.top) : h;
+  if (y1 - y0 < Math.max(h * 0.35, WH.sh * 1.6)) { y0 = 0; y1 = h; }
+  WH.baseY = (y0 + y1) / 2 + (y1 - y0) * 0.3 * Math.sin(t * 2 * Math.PI / (WH_LOOP * 3.7) + 0.9);
+  WH.head = -Math.cos(ang);
+  // Lướt mềm tới chỗ được gọi, rồi từ từ quay về đường bơi
+  const k = 1 - Math.exp(-1.2 * dt), back = Math.exp(-dt / 7);
+  WH.offX += (WH.tgtX - WH.offX) * k;
+  WH.offY += (WH.tgtY - WH.offY) * k;
+  WH.tgtX *= back;
+  WH.tgtY *= back;
+  WH.cx = Math.min(w * 0.9, Math.max(w * 0.1, WH.baseX + WH.offX));
+  WH.cy = Math.min(h * 0.92, Math.max(h * 0.08, WH.baseY + WH.offY));
+  if (WH.dec && WH.frame) {
+    g.globalAlpha = 0.88;
+    g.drawImage(WH.frame, WH.cx - WH.sw / 2, WH.cy - WH.sh / 2, WH.sw, WH.sh);
+    g.globalAlpha = 1;
+  } else if (WH.img) {
+    WH.img.style.display = "";
+    WH.img.style.width = WH.sw + "px";
+    WH.img.style.transform = "translate(" + (WH.cx - WH.sw / 2).toFixed(1) + "px," + (WH.cy - WH.sh / 2).toFixed(1) + "px)";
+  }
+  whSpray(g, t, dt);
+  WH.raf = requestAnimationFrame(whTick);
+}
+// Tia nước từ lỗ thở trên đỉnh đầu (lệch về phía đầu cá voi)
+function whSpray(g, t, dt) {
+  const q = WH.sw / 400;
+  if (t < WH.spout) {
+    const hx = WH.cx + WH.head * WH.sw * 0.2, hy = WH.cy - WH.sh * 0.13, left = WH.spout - t;
+    const strength = left > 1.3 ? (1.6 - left) / 0.3 : 0.4 + 0.6 * left / 1.3;
+    for (let n = Math.floor(dt * 80) + 1; n > 0; n--) {
+      const plume = Math.random() < 0.5 ? 1 : -1;
+      WH.parts[WH.pn] = { x: hx + (Math.random() - 0.5) * 2 * q, y: hy, l: 1,
+        vx: (plume * (7 + Math.random() * 12) + (Math.random() - 0.5) * 6) * q, vy: -(55 + Math.random() * 45) * strength * q };
+      WH.pn = (WH.pn + 1) % WH_SPRAY;
+    }
+  }
+  const drag = Math.exp(-1.6 * dt);
+  for (const p of WH.parts) {
+    if (!p || p.l <= 0) continue;
+    p.l -= dt / 2.2;
+    if (p.l <= 0) continue;
+    p.vx *= drag;
+    p.vy = p.vy * drag + 16 * q * dt;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    g.fillStyle = "rgba(191,239,255," + (p.l * p.l * 0.31).toFixed(3) + ")";
+    g.beginPath(); g.arc(p.x, p.y, (1 + (1 - p.l) * 5) * q, 0, 2 * Math.PI); g.fill();
+    g.fillStyle = "rgba(255,255,255," + (p.l * 0.78).toFixed(3) + ")";
+    g.beginPath(); g.arc(p.x, p.y, 0.8 * q, 0, 2 * Math.PI); g.fill();
+  }
+}
+// Chạm trên màn Hệ thống (chỗ không phải nút, ô, khung): trúng cá voi thì phun nước, chỗ trống thì gọi cá voi bơi tới
+function whTap(e) {
+  if (!WH.raf || WH.lastT < 0) return;
+  if (e.target.closest("button, a, input, select, textarea, label, [data-go], .hm-panel, .upd-bar, .hm-top")) return;
+  const r = $("view-home").getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  const dx = (x - WH.cx) / (WH.sw * 0.36), dy = (y - WH.cy) / (WH.sh * 0.3);
+  if (dx * dx + dy * dy <= 1) {
+    WH.spout = WH.lastT + 1.6;
+    WH.tgtY = WH.offY - r.height * 0.04;                 // nhún nhẹ lên khi phun
+    return;
+  }
+  WH.tgtX = Math.max(-r.width * 0.3, Math.min(r.width * 0.3, (x - WH.baseX) * 0.5));
+  WH.tgtY = Math.max(-r.height * 0.45, Math.min(r.height * 0.45, y - WH.baseY));
+}
+$("view-home").querySelector(".scroll").addEventListener("click", whTap);
+document.addEventListener("visibilitychange", whKick);
+try {
+  if (navigator.getBattery) {
+    navigator.getBattery().then((b) => {
+      const f = () => { WH.low = !b.charging && b.level <= 0.2; whKick(); };
+      b.addEventListener("levelchange", f);
+      b.addEventListener("chargingchange", f);
+      f();
+    }).catch(() => { /* không đọc được pin */ });
+  }
+} catch (e) { /* bỏ qua */ }
+$("whaleOn").checked = WH.on;
+$("whaleOn").addEventListener("change", () => {
+  WH.on = $("whaleOn").checked;
+  try { localStorage.setItem(WH_KEY, WH.on ? "1" : "0"); } catch (e) { /* bỏ qua */ }
+  if (WH.on) WH.failAt = 0;
+  whStat(WH.on ? (WH.dec || WH.img ? "Cá voi đang bơi trên màn Hệ thống." : "Cá voi sẽ hiện khi mở màn Hệ thống.") : "Đã tắt cá voi.");
+  whKick();
+});
+if (WH.calm) whStat("Điện thoại đang tắt hiệu ứng chuyển động (Cài đặt Android → Hỗ trợ tiếp cận), nên cá voi không bơi.");
+whKick();
+
+// 🔒 Khoá app (Cài đặt → Tài khoản). Phần khoá màn hình nằm trong khối script riêng phía trên (dùng chung với Nhật Ký).
+function lkSay(t, kind) {
+  const el = $("lkMsg");
+  if (!el) return;
+  el.hidden = !t;
+  el.textContent = t || "";
+  el.className = "note " + (kind || "info");
+}
+function lkRender() {
+  const L = window.xkAppLock;
+  if (!L || !$("lkOn")) return;
+  $("lkOn").checked = L.on();
+  $("lkIdle").value = String(L.idle());
+  const w = L.why();
+  if (!L.on()) lkSay("Đang tắt: ai cầm điện thoại đang mở khoá cũng xem được app.", "warn");
+  else if (w === "none") lkSay("Chưa khoá được: điện thoại chưa cài vân tay hoặc mã khoá màn hình. Cài trong Cài đặt điện thoại → Bảo mật rồi bấm Khoá ngay.", "err");
+  else if (w === "nosupport") lkSay("Lần trước app không hiện được bảng quét vân tay. Bấm Khoá ngay để thử lại; vẫn không được thì cần build lại APK với MainActivity.kt mới.", "err");
+  else lkSay("Đang bật: mở app hoặc rời app quá " + L.idle() + " phút thì phải quét lại.", "ok");
+}
+const lkPass = r => r === "ok" || r === "none" || r === "nosupport";   // máy không khoá được thì không chặn
+function lkBind() {
+  const L = window.xkAppLock;
+  if (!L || !$("lkOn")) return;
+  L.onchange = lkRender;
+  $("lkOn").addEventListener("change", async () => {
+    const el = $("lkOn");
+    if (el.checked) { L.setOn(true); lkRender(); return; }
+    el.checked = true;
+    const r = await xkAuth("Tắt khoá app", "XIKE: tắt khoá app");
+    if (lkPass(r)) { L.setOn(false); lkRender(); }
+    else lkSay(r === "timeout" ? "Hết thời gian quét: khoá app vẫn bật." : "Chưa quét vân tay: khoá app vẫn bật.", "err");
+  });
+  $("lkIdle").addEventListener("change", async () => {
+    const v = Number($("lkIdle").value);
+    if (v > L.idle() && L.on()) {
+      const r = await xkAuth("Khoá lại sau " + v + " phút", "XIKE: đổi khoá app");
+      if (!lkPass(r)) { $("lkIdle").value = String(L.idle()); lkSay("Chưa quét vân tay: chưa đổi thời gian.", "err"); return; }
+    }
+    L.setIdle(v);
+    lkRender();
+  });
+  $("lkNow").addEventListener("click", () => {
+    if (!L.lockNow()) lkSay("Bật khoá app trước.", "warn");
+  });
+  window.addEventListener("storage", e => { if (!e.key || /^xike-(applock|unl|lka)/.test(e.key)) lkRender(); });
+  lkRender();
+}
+lkBind();
+
+function show(name) {
+  current = name;
+  if (name !== "chart" && !$("trade").hidden) closeTrade();
+  if (name !== "pos" && $("histDetail")) $("histDetail").hidden = true;
+  if (name !== "chart" && document.body.classList.contains("chart-full")) setChartFull(false);
+  for (const v of VIEWS) {
+    $("view-" + v).classList.toggle("on", v === name);
+    const nb = $("nav-" + v);                    // Nhật ký không có nút riêng: sáng nút Hệ thống
+    if (nb) nb.classList.toggle("on", v === name || (name === "journal" && v === "home"));
+  }
+  if (name === "home") { try { hmRender(); } catch (e) { /* bỏ qua */ } }
+  try { whKick(); } catch (e) { /* bỏ qua */ }
+  // Giá trực tiếp chạy cả ở màn Hệ thống; mở tab Biểu đồ thì vẽ ngay phần nến đã nhận lúc ẩn
+  try { const f = fw(); if (f && typeof f.tickWatch === "function") f.tickWatch(); if (name === "chart" && f && typeof f.schedule === "function") f.schedule(); } catch (e) { /* bỏ qua */ }
+  if (name === "journal") nkOpen();
+  if (name === "news") { try { const f = fw(); if (f && typeof f.alLoad === "function") f.alLoad(true); } catch (e) { /* bỏ qua */ } }
+  if (name === "chat") {
+    scrollLogEnd();
+    if (/^🛰️/.test($("composerHint").textContent || "")) hint("");   // đã mở tab Phân tích: bỏ dòng nhắc tin từ VPS
+  }
+  // Vào Biểu đồ hoặc Chat: nếu VPS vừa cảnh báo lệnh có thể quay đầu thì AI tự phân tích (khi đã bật)
+  if (name === "chart" || name === "chat") {
+    setTimeout(() => {
+      try {
+        const f = fw();
+        if (f && typeof f.watchPoll === "function") f.watchPoll();
+        if (f && typeof f.aiFeedPoll === "function") f.aiFeedPoll(false);
+      } catch (e) { /* bỏ qua */ }
+    }, 900);
+  }
+  // Tab Cài đặt có phần tài khoản MT5: báo khung biểu đồ bật/tắt làm mới số liệu
+  try {
+    const fw = $("xauFrame").contentWindow;
+    if (fw && typeof fw.acctPanelChanged === "function") fw.acctPanelChanged(fw.acctWanted());
+  } catch (e) { /* khung biểu đồ chưa sẵn sàng */ }
+}
+
+// ===== BIỂU ĐỒ PHÓNG TO =====
+// Khung biểu đồ phóng to lấp kín màn hình: ẩn thanh chọn và các mục khác, chỉ giữ khung biểu đồ.
+// ===== BIỂU ĐỒ XIKE (giao diện kiểu TradingView) =====
+function fw() { try { return $("xauFrame").contentWindow; } catch (e) { return null; } }
+// ✏️ Ẩn / hiện thanh công cụ vẽ bên trái biểu đồ
+const DTB_KEY = "xk-dtb-hide";
+function dtbHidden() { try { return localStorage.getItem(DTB_KEY) === "1"; } catch (e) { return false; } }
+function icBtn(id, icon, label) { const b = $(id); if (b) b.innerHTML = "<i>" + icon + "</i>" + label; }
+function syncDrawBtn() { icBtn("actDraw", "✏️", dtbHidden() ? "Hiện vẽ" : "Ẩn vẽ"); }
+function toggleDrawBar() {
+  const hide = !dtbHidden();
+  try { localStorage.setItem(DTB_KEY, hide ? "1" : "0"); } catch (e) { /* bỏ qua */ }
+  syncDrawBtn();
+  const w = fw();
+  try { if (w && w.xkDrawBar) w.xkDrawBar(hide); } catch (e) { /* khung chưa sẵn sàng */ }
+}
+// 📊 Chỉ báo: mở bảng chỉ báo của biểu đồ (thêm, sửa, ẩn chỉ báo)
+function openIndicators() {
+  toggleSignals(false);
+  const w = fw();
+  try { if (w && w.openSheet) w.openSheet(); } catch (e) { /* khung chưa sẵn sàng */ }
+}
+
+// 💰 Đặt lệnh: khung đặt lệnh dưới biểu đồ (xử lý trong khung XIKE)
+// 💰 Khung đặt lệnh trượt từ dưới lên (kiểu Mitrade): bấm Bán / Mua dưới biểu đồ để mở đúng hướng
+function openTrade(side) {
+  $("trade").hidden = false;
+  $("trBack").hidden = false;
+  const w = fw();
+  try {
+    if (w) {
+      if (side) w.ordSetSide(side);
+      w.ordPrices();
+      w.acctPanelChanged(w.acctWanted());
+      if (w.gdLoad) w.gdLoad(true);
+      if (!w.mtVps()) w.ordSay("Chưa kết nối VPS: vào ⚙️ Cài đặt → 🏦 Tài khoản, nhập địa chỉ VPS, token và đăng nhập MT5.", "err");
+    }
+  } catch (e) { /* khung chưa sẵn sàng */ }
+}
+function closeTrade() {
+  $("trade").hidden = true;
+  $("trBack").hidden = true;
+  const w = fw();
+  try { if (w) w.acctPanelChanged(w.acctWanted()); } catch (e) { /* bỏ qua */ }
+}
+// 🛡️ Mở mục Tự dời SL ở màn Vị thế (từ khung đặt lệnh, hoặc bấm dòng 🛡️ trên thẻ lệnh)
+function openTrail() {
+  if (!$("trade").hidden) closeTrade();
+  show("pos");
+  const open = document.querySelector('#posTabs button[data-pt="open"]');
+  if (open && !open.classList.contains("on")) open.click();
+  const box = $("trBox");
+  box.open = true;
+  setTimeout(() => box.scrollIntoView({ block: "start", behavior: "smooth" }), 60);
+}
+// 🛡️ Mở mục Bảo vệ tài khoản ở màn Vị thế
+function openGuard() {
+  if (!$("trade").hidden) closeTrade();
+  show("pos");
+  const open = document.querySelector('#posTabs button[data-pt="open"]');
+  if (open && !open.classList.contains("on")) open.click();
+  const box = $("gdBox");
+  box.open = true;
+  setTimeout(() => box.scrollIntoView({ block: "start", behavior: "smooth" }), 60);
+}
+function toggleTrade() {
+  if ($("trade").hidden) openTrade();
+  else closeTrade();
+}
+
+// 📲 Mở app MetaTrader 5 trên điện thoại để đặt lệnh tay.
+// Lệnh tay không bị chặn như lệnh tự động (tài khoản bị tắt giao dịch thuật toán vẫn đặt tay được).
+// Trang mở link aixike://open-app?...; MainActivity.kt bắt link này và mở MT5 (chưa cài thì mở CH Play).
+// App bản cũ chưa bắt link: không có gì xảy ra, trang hiện lệnh điền sẵn để tự chép qua MT5.
+const MT5_PKG = "net.metaquotes.metatrader5";
+const MT5_STORE = "https://play.google.com/store/apps/details?id=" + MT5_PKG;
+function ordSummary() {
+  const v = (id) => String(($(id) && $(id).value) || "").trim();
+  return (v("ordSym") || "XAUUSD") + " · " + (v("ordVol") || "0.01") + " lot · SL " + (v("ordSl") || "—") + " · TP " + (v("ordTp") || "—");
+}
+function mt5Help(html, order) {
+  const box = $("mt5Help");
+  box.innerHTML = html;
+  box.hidden = false;
+  const o = $("mt5Order");
+  if (o) o.textContent = order;
+  const cp = $("mt5Copy");
+  if (cp) {
+    cp.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(order); cp.textContent = "✓ Đã chép"; }
+      catch (e) { cp.textContent = "Chạm giữ dòng lệnh để chép"; }
+    });
+  }
+  const cl = $("mt5Close");
+  if (cl) cl.addEventListener("click", () => { box.hidden = true; });
+}
+function openMt5() {
+  const order = ordSummary(), btn = $("ordMt5");
+  let left = false;
+  const onHide = () => { if (document.hidden) left = true; };
+  document.addEventListener("visibilitychange", onHide);
+  btn.disabled = true;
+  try { location.href = "aixike://open-app?package=" + MT5_PKG + "&fallback=" + encodeURIComponent(MT5_STORE); }
+  catch (e) { /* trình duyệt thường: không mở được */ }
+  const tail = "<div class=\"row\"><button type=\"button\" class=\"mini\" id=\"mt5Copy\">📋 Chép lệnh</button>" +
+    "<button type=\"button\" class=\"mini\" id=\"mt5Close\">Đóng</button></div>";
+  setTimeout(() => {
+    document.removeEventListener("visibilitychange", onHide);
+    btn.disabled = false;
+    if (left || document.hidden) {
+      mt5Help("Đã mở MetaTrader 5 (hoặc CH Play nếu máy chưa cài). Lệnh cần đặt:<span class=\"mt5-order\" id=\"mt5Order\"></span>" +
+        "Trong MT5: chọn mã → <b>Giao dịch / Trade</b> → nhập lot, SL, TP → bấm Mua hoặc Bán." + tail, order);
+    } else {
+      mt5Help("<b>Chưa mở được MT5 tự động</b> (app cần bản MainActivity.kt mới, xem web/MO_MT5.md). " +
+        "Tự mở app <b>MetaTrader 5</b> trên điện thoại, đăng nhập tài khoản Exness rồi đặt lệnh:" +
+        "<span class=\"mt5-order\" id=\"mt5Order\"></span>Lệnh tay trong MT5 không bị chặn như lệnh tự động." + tail, order);
+    }
+  }, 1500);
+}
+
+// 🔒 Quét vân tay / mã khoá màn hình trước khi gửi lệnh (MainActivity.kt bắt link aixike://auth).
+// App báo lại qua window.__xkAuth(id, trạng thái): shown (đã hiện bảng), ok, fail, none (máy chưa cài khoá).
+const xkAuthWait = {};
+window.__xkAuth = function (id, state) {
+  const w = xkAuthWait[id];
+  if (w) w(state);
+};
+function xkAuth(reason, title, wait) {
+  return new Promise((resolve) => {
+    const id = "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    let shown = false, done = false, t1 = 0, t2 = 0;
+    const finish = (r) => {
+      if (done) return;
+      done = true;
+      delete xkAuthWait[id];
+      clearTimeout(t1);
+      clearTimeout(t2);
+      resolve(r);
+    };
+    xkAuthWait[id] = (state) => { if (state === "shown") shown = true; else finish(state); };
+    t1 = setTimeout(() => { if (!shown) finish("nosupport"); }, wait || 2500);   // app bản cũ: không ai trả lời
+    t2 = setTimeout(() => finish("timeout"), 120000);
+    try { location.href = "aixike://auth?id=" + id + "&reason=" + encodeURIComponent(String(reason || "").slice(0, 80)) + (title ? "&title=" + encodeURIComponent(String(title).slice(0, 40)) : ""); }
+    catch (e) { finish("nosupport"); }
+  });
+}
+
+// ⬇️ Cập nhật app từ GitHub: MainActivity.kt bắt link aixike://update?do=...&id=..., chạy ở luồng nền
+// rồi trả lời qua window.__xkUpd({ id, state: started | done | error, pages, updated, err }).
+// App bản cũ không bắt link này: không ai trả lời "started" trong 2,5 giây → báo cần build lại APK một lần.
+const UPD_KEY = "xike-upd-last", UPD_EVERY = 3600e3;
+const UPD_NEW = "xike-upd-new-v1";     // bản mới của AI Cloud thấy lần kiểm tra gần nhất: {sha, msg, date, build, later}
+const UPD_NOSUP = "App này chưa có chức năng tự cập nhật. Chép MainActivity.kt mới vào project rồi build lại APK một lần; từ đó về sau chỉ cần bấm Cập nhật.";
+const updWait = {};
+let updLast = null, updBusy = false, updResetArm = 0;
+window.__xkUpd = function (r) {
+  const w = r && updWait[r.id];
+  if (w) w(r);
+};
+function xkUpdate(act) {
+  return new Promise((resolve) => {
+    const id = "u" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    let started = false, t1 = 0, t2 = 0;
+    const finish = (r) => { clearTimeout(t1); clearTimeout(t2); delete updWait[id]; resolve(r); };
+    updWait[id] = (r) => { if (r.state === "started") started = true; else finish(r); };
+    t1 = setTimeout(() => { if (!started) finish({ state: "nosupport" }); }, 2500);
+    t2 = setTimeout(() => finish({ state: "error", err: "Quá lâu không có phản hồi, thử lại" }), 120000);
+    const url = "aixike://update?do=" + act + "&id=" + id;
+    try { (window.__xkNav || ((u) => { location.href = u; }))(url); } catch (e) { finish({ state: "nosupport" }); }
+  });
+}
+function updBuild() {
+  const m = document.querySelector('meta[name="xike-build"]');
+  return m ? m.content : "";
+}
+function updTime(iso) {
+  const d = new Date(iso || "");
+  if (!iso || isNaN(d)) return "";
+  const z = (n) => String(n).padStart(2, "0");
+  return z(d.getDate()) + "/" + z(d.getMonth() + 1) + " " + z(d.getHours()) + ":" + z(d.getMinutes());
+}
+function updSay(text, kind) {
+  const m = $("updMsg");
+  m.hidden = !text;
+  m.textContent = text || "";
+  m.className = "note" + (kind ? " " + kind : "");
+}
+function updBadge(on) {
+  $("nav-settings").classList.toggle("has-upd", !!on);
+  const chip = document.querySelector('#view-settings .set-tabs button[data-set="update"]');
+  if (chip) chip.classList.toggle("has-upd", !!on);
+}
+// pages: [{ label, src: github | apk, build, sha, new, latest: { sha, date, msg, build } }]
+// ⬇️ Dòng báo trên màn hình Hệ thống: nhớ bản mới qua các lần mở app cho tới khi cập nhật xong
+function updNewGet() {
+  try { return JSON.parse(localStorage.getItem(UPD_NEW) || "null"); } catch (e) { return null; }
+}
+function updNewPut(v) {
+  try { if (v) localStorage.setItem(UPD_NEW, JSON.stringify(v)); else localStorage.removeItem(UPD_NEW); } catch (e) { /* bỏ qua */ }
+}
+function updNewFrom(pages) {
+  const p = (pages || []).find((x) => x.name === "ai.html") || (pages || [])[0];
+  if (!p || !p.latest) return;
+  const old = updNewGet();
+  if (!p.new) { updNewPut(null); updBanner(); return; }
+  const l = p.latest;
+  updNewPut({ sha: String(l.sha || ""), msg: String(l.msg || ""), date: String(l.date || ""), build: String(l.build || ""),
+    later: old && old.sha === l.sha ? old.later : false });
+  updBanner();
+}
+function updBanner(text, kind) {
+  const bar = document.getElementById("updBar");
+  if (!bar) return;
+  const n = updNewGet(), cur = updBuild();
+  const stale = n && n.build && cur && n.build <= cur;          // đang chạy bản đó hoặc mới hơn rồi
+  if (stale) updNewPut(null);
+  const show = !!(n && !stale && (!n.later || text));
+  bar.hidden = !show;
+  if (n && !stale) updBadge(true);
+  if (!show) return;
+  $("updBarWhen").textContent = updTime(n.date);
+  const m = $("updBarMsg");
+  m.textContent = text || (n.msg ? "Thay đổi: " + n.msg : "Bản mới của AI Cloud đã có trên GitHub.");
+  m.className = kind === "err" ? "err" : "";
+}
+async function updFromBar() {
+  if (updBusy) return;
+  updBusy = true;
+  $("updBarGo").disabled = $("updBarLater").disabled = true;
+  updBanner("Đang tải bản mới từ GitHub (khoảng 0,5 MB)…");
+  const r = await xkUpdate("apply");
+  updBusy = false;
+  $("updBarGo").disabled = $("updBarLater").disabled = false;
+  if (r.state === "nosupport") { updBanner(UPD_NOSUP, "err"); return; }
+  if (r.state !== "done") { updBanner(r.err || "Không tải được, thử lại", "err"); return; }
+  updLast = null;
+  const done = r.updated || [];
+  if (done.length) {
+    updBanner("Đã cập nhật " + done.join(", ") + ". App tự mở lại bản mới sau 1 giây…");
+  } else {
+    updNewPut(null);
+    updBanner();
+    updBadge(false);
+  }
+}
+function updRender(pages) {
+  const ul = $("updList");
+  ul.textContent = "";
+  let anyNew = false, anyGh = false;
+  for (const p of pages) {
+    const li = document.createElement("li");
+    const b = document.createElement("b");
+    b.textContent = p.label;
+    const cur = document.createElement("span");
+    cur.className = "sub";
+    cur.textContent = (p.src === "github" ? "Đang chạy bản tải về" + (p.sha ? " " + String(p.sha).slice(0, 7) : "")
+      : p.src === "apk" ? "Đang chạy bản cài sẵn trong APK" : "Đang chạy") + (p.build ? " · build " + updTime(p.build) : "");
+    li.append(b, cur);
+    if (p.src === "github") anyGh = true;
+    if (p.latest) {
+      const nx = document.createElement("span");
+      nx.className = "sub" + (p.new ? " new" : "");
+      nx.textContent = p.new ? "Có bản mới " + String(p.latest.sha || "").slice(0, 7) + " · " + updTime(p.latest.date) + ": " + (p.latest.msg || "")
+        : "Đã là bản mới nhất";
+      li.appendChild(nx);
+      if (p.new) anyNew = true;
+    }
+    ul.appendChild(li);
+  }
+  $("updApply").hidden = !anyNew;
+  $("updReset").hidden = !anyGh;
+  updBadge(anyNew);
+}
+async function updOpen() {
+  if (updLast) { updRender(updLast); return; }
+  const r = await xkUpdate("info");
+  if (r.state === "done") { updRender(r.pages || []); return; }
+  updRender([{ label: "AI Cloud", src: "", build: updBuild() }]);
+  if (r.state === "nosupport") updSay(UPD_NOSUP, "err");
+}
+async function updCheck(silent) {
+  if (updBusy) return;
+  updBusy = true;
+  if (!silent) { updSay("Đang kiểm tra trên GitHub…"); $("updCheck").disabled = true; }
+  const r = await xkUpdate("check");
+  updBusy = false;
+  $("updCheck").disabled = false;
+  if (r.state === "nosupport") { if (!silent) updSay(UPD_NOSUP, "err"); return; }
+  if (r.state !== "done") { if (!silent) updSay(r.err || "Không kiểm tra được, thử lại", "err"); return; }
+  try { localStorage.setItem(UPD_KEY, String(Date.now())); } catch (e) { /* bỏ qua */ }
+  updLast = r.pages || [];
+  updRender(updLast);
+  updNewFrom(updLast);
+  const n = updLast.filter((p) => p.new).length;
+  if (!silent) updSay(n ? "Có bản mới. Bấm ⬇️ Cập nhật ngay." : "Bạn đang dùng bản mới nhất.", n ? "" : "ok");
+}
+async function updApply() {
+  if (updBusy) return;
+  updBusy = true;
+  $("updApply").disabled = true;
+  $("updCheck").disabled = true;
+  updSay("Đang tải bản mới từ GitHub (khoảng 0,5 MB)…");
+  const r = await xkUpdate("apply");
+  updBusy = false;
+  $("updApply").disabled = false;
+  $("updCheck").disabled = false;
+  if (r.state === "nosupport") { updSay(UPD_NOSUP, "err"); return; }
+  if (r.state !== "done") { updSay(r.err || "Không tải được, thử lại", "err"); return; }
+  updLast = null;
+  updRender(r.pages || []);
+  const done = r.updated || [];
+  if (!done.length) { updNewPut(null); updBanner(); }
+  updSay(done.length ? "Đã cập nhật " + done.join(", ") + ". Trang tự mở lại bản mới sau 1 giây…" : "Bạn đang dùng bản mới nhất.", "ok");
+}
+async function updReset() {
+  if (Date.now() - updResetArm > 4000) {
+    updResetArm = Date.now();
+    $("updReset").textContent = "Bấm lần nữa để quay về bản cài sẵn";
+    setTimeout(() => { $("updReset").textContent = "↩️ Quay về bản cài sẵn trong APK"; }, 4000);
+    return;
+  }
+  updResetArm = 0;
+  const r = await xkUpdate("reset");
+  if (r.state !== "done") { updSay(r.err || "Không quay về được", "err"); return; }
+  updLast = null;
+  updRender(r.pages || []);
+  updSay("Đã xoá bản tải về. Trang tự mở lại bản cài sẵn trong APK…", "ok");
+}
+
+// 📲 App Android mới: GitHub tự build APK (Releases, tag aixike-apk); ghi chú bản phát hành có [code:số bản].
+// App báo số bản đang cài qua api("appInfo") (APK cũ không có: cài APK mới một lần).
+const APK_REPO = "nguyenthanhtuyen14qn-maker/XIKE-";
+const APK_URL = "https://github.com/" + APK_REPO + "/releases/download/aixike-apk/AIXIKE.apk";
+const APK_KEY = "xike-apk-v1";          // { last, code, msg, at, later }
+let apkCur, apkBusy = false;           // apkCur: { code, name } app đang cài; null = APK cũ chưa báo được
+function apkState() { try { return JSON.parse(localStorage.getItem(APK_KEY) || "{}") || {}; } catch (e) { return {}; } }
+function apkPut(v) { try { localStorage.setItem(APK_KEY, JSON.stringify(v)); } catch (e) { /* bỏ qua */ } }
+async function apkInfo() {
+  if (apkCur !== undefined) return apkCur;
+  try {
+    const r = await Promise.race([api("appInfo"), new Promise((_, no) => setTimeout(() => no(new Error("chậm")), 4000))]);
+    apkCur = r && Number(r.code) > 0 ? { code: Number(r.code), name: String(r.name || "") } : null;
+  } catch (e) { apkCur = null; }
+  return apkCur;
+}
+function apkNew() { const st = apkState(); return !!(apkCur && st.code && st.code > apkCur.code); }
+function apkRender(err) {
+  const st = apkState(), isNew = apkNew();
+  const bar = document.getElementById("apkBar");
+  if (bar) {
+    bar.hidden = !(isNew && !st.later);
+    $("apkBarWhen").textContent = updTime(st.at);
+    $("apkBarMsg").textContent = st.msg ? "Thay đổi: " + st.msg : "GitHub vừa build bản app Android mới.";
+  }
+  if (isNew) updBadge(true);
+  const el = document.getElementById("apkStat");
+  if (!el) return;
+  const cur = apkCur ? "Đang dùng bản " + (apkCur.name || "?") + " (số " + apkCur.code + ")." : window.AndroidBridge ? "App đang dùng là bản cũ, chưa báo được số bản: cài APK mới một lần, từ đó app tự báo khi có bản mới." : "Chỉ kiểm tra được trong app Android.";
+  const last = st.code ? " Bản mới nhất trên GitHub: build " + updTime(st.at) + " (số " + st.code + ")" + (isNew ? " · CÓ BẢN MỚI, bấm ⬇️ Tải APK." : apkCur ? " · bạn đang dùng bản mới nhất." : ".") : "";
+  el.textContent = cur + last + (err ? " Lỗi kiểm tra: " + err : "");
+  el.className = "note" + (err ? " warn" : isNew ? " info" : apkCur ? " ok" : "");
+}
+async function apkCheck(force) {
+  if (apkBusy) return;
+  const st = apkState();
+  await apkInfo();
+  if (!force && Date.now() - (st.last || 0) < 3600e3) { apkRender(); return; }
+  apkBusy = true;
+  try {
+    const res = await fetch("https://api.github.com/repos/" + APK_REPO + "/releases/tags/aixike-apk", { headers: { Accept: "application/vnd.github+json" }, cache: "no-store" });
+    if (!res.ok) throw new Error(res.status === 404 ? "chưa có bản APK nào trên GitHub" : res.status === 403 ? "GitHub tạm giới hạn lượt kiểm tra, thử lại sau" : "GitHub trả lỗi " + res.status);
+    const rel = await res.json(), body = String(rel.body || "");
+    const m = /\[code:(\d+)\]/.exec(body), msg = ((/Thay đổi: (.*)/.exec(body) || [])[1] || "").trim();
+    const asset = (rel.assets || []).find((a) => a.name === "AIXIKE.apk");
+    const code = m ? Number(m[1]) : 0;
+    apkPut({ last: Date.now(), code, msg: msg.slice(0, 200), at: asset ? asset.updated_at : rel.published_at, later: st.code === code ? !!st.later : false });
+    apkRender();
+  } catch (e) {
+    apkRender(e.message || "lỗi mạng");
+  } finally { apkBusy = false; }
+}
+function apkDownload() {
+  try { location.href = APK_URL; } catch (e) { /* bỏ qua */ }      // app mở trình duyệt để tải
+}
+
+// 📲 Bật/tắt thông báo hệ thống của app (AlertService.kt trong app Android).
+// MainActivity.kt bắt link aixike://alerts?...; app bản cũ không bắt thì link không làm gì.
+function nativeAlerts(on, topic, server) {
+  try {
+    location.href = "aixike://alerts?on=" + (on ? 1 : 0) + "&topic=" + encodeURIComponent(topic || "") +
+      "&server=" + encodeURIComponent(server || "https://ntfy.sh");
+  } catch (e) { /* trình duyệt thường: bỏ qua */ }
+}
+
+// 📱 Widget màn hình chính (XikeWidget.kt trong app Android): gửi địa chỉ VPS, token và tuỳ chọn ẩn tiền qua link
+// aixike://widget. App trả số widget đang đặt qua window.__xkWidget(n); APK cũ không trả lời.
+let wgReply = null;
+window.__xkWidget = function (n) { const f = wgReply; wgReply = null; if (f) f(n); };
+function nativeWidget(base, token, hide, onReply) {
+  wgReply = onReply || null;
+  try {
+    location.href = "aixike://widget?base=" + encodeURIComponent(base || "") + "&token=" + encodeURIComponent(token || "") + "&hide=" + (hide ? 1 : 0);
+  } catch (e) { /* trình duyệt thường: bỏ qua */ }
+}
+
+// 🛰️ Kết quả AI trên VPS (khung biểu đồ lấy từ /ai/feed): vẽ entry/SL/TP lên ảnh rồi đưa vào tab Phân tích.
+// items: [{ id, t, tf, symbol, reasons, text, draw, model, now, axis, last_x, pane, image (data URL) }]
+async function vpsAiAdd(items, open) {
+  if (!chatReady) return -1;                 // chưa đọc xong lịch sử chat: lần sau thêm
+  let added = 0;
+  for (const it of items) {
+    if (history.some((h) => h.vps && h.vps.id === it.id)) continue;
+    const reply = { role: "model", text: it.text || "", model: it.model || "", rules: [], note: "", t: (it.t || 0) * 1000,
+      vps: { id: it.id, t: it.t, tf: it.tf, symbol: it.symbol, reasons: it.reasons || [], draw: it.draw || null, now: it.now } };
+    if (it.image) {
+      let full = it.image;
+      if (it.draw) {
+        const d = Object.assign({}, it.draw, { axis: it.axis, last_x: it.last_x, pane: it.pane, callouts: [] });
+        if (!numOrNull(d.now)) d.now = it.now;
+        try { full = (await annotateChart(it.image, d)).dataUrl; } catch (e) { reply.note = "Không vẽ được lên biểu đồ: " + (e.message || "lỗi không rõ") + "."; }
+      } else {
+        reply.note = "AI không trả số liệu để vẽ lên biểu đồ lần này.";
+      }
+      reply.ann = full;
+      try { reply.annThumb = (await shrink(full, 900, 0.8)).dataUrl; } catch (e) { reply.annThumb = ""; }
+    }
+    history.push(reply);
+    addToLog(messageEl(reply));
+    added += 1;
+  }
+  if (!added) return 0;
+  saveChat();
+  // Chỉ tự mở tab Phân tích khi đang xem Biểu đồ (không mở khung đặt lệnh) hoặc Phân tích; đang làm việc khác thì chỉ nhắc
+  if (open && !userNav && ((current === "chart" && $("trade").hidden) || current === "chat")) show("chat");
+  else if (current !== "chat") hint("🛰️ AI trên VPS vừa gửi " + added + " phân tích mới: mở tab 💬 Phân tích để xem và chốt.");
+  return added;
+}
+// 📋 Điền kế hoạch của AI vào khung Đặt lệnh (vẫn phải tự chọn lot và bấm BUY/SELL hai lần để gửi)
+function fillOrderFromAI(plan, now) {
+  show("chart");
+  if ($("trade").hidden) toggleTrade();
+  try { fw().ordFillFromAI(plan, now); } catch (e) { /* khung biểu đồ chưa sẵn sàng */ }
+}
+
+// 🤖 AI: phân tích bằng dữ liệu nến và chỉ báo XIKE (không cần ảnh)
+// focus (không bắt buộc): { text, label, query, tf } để AI xem riêng một lệnh đang mở.
+// Trả true nếu đã bắt đầu phân tích.
+async function runAI(focus) {
+  if (focus && !focus.text) focus = null;          // gọi từ nút bấm: tham số là sự kiện click
+  if (chatBusy) { if (!focus || !focus.auto) { show("chat"); hint("AI đang trả lời câu trước, đợi xong rồi bấm lại."); } return false; }
+  const w = fw();
+  if (!w || typeof w.aiSnapshot !== "function") { if (!focus || !focus.auto) { show("chat"); hint("Biểu đồ XIKE chưa sẵn sàng, thử lại sau vài giây."); } return false; }
+  // Cảnh báo theo khung nào thì AI đọc khung đó
+  if (focus && focus.tf && typeof w.xkSetTf === "function") {
+    // Nguồn VPS: đổi khung là tải nến thật của khung đó, chờ tối đa 8 giây
+    try { await Promise.race([Promise.resolve(w.xkSetTf(focus.tf)), new Promise((r) => setTimeout(r, 8000))]); } catch (e) { /* giữ khung đang xem */ }
+  }
+  // Lấy lệnh đang mở mới nhất để AI nhận định cả lệnh (tối đa 4 giây)
+  if (typeof w.aiPosRefresh === "function") {
+    $("actAI").disabled = true;
+    try { await Promise.race([w.aiPosRefresh(), new Promise((r) => setTimeout(r, 4000))]); } catch (e) { /* bỏ qua */ }
+    $("actAI").disabled = false;
+  }
+  // AI tự chạy: cần khung biểu đồ hiện ra để chụp (đang ở Chat thì chuyển qua Biểu đồ một chút, xong quay lại Chat)
+  if (focus && focus.auto && current !== "chart") { show("chart"); await new Promise((r) => setTimeout(r, 700)); }
+  const snap = w.aiSnapshot();
+  if (snap.error) { if (!focus || !focus.auto) { openSettings("data"); showNote("tdMsg", snap.error, "warn"); } return false; }
+  $("actAI").disabled = true;
+  icBtn("actAI", "🤖", "Đang…");
+  sendLive(Object.assign({ type: "xk-analyze" }, snap), focus);
+  return true;
+}
+
+// 📊 Chỉ báo: bảng tín hiệu XIKE của nến mới nhất
+function renderSignals() {
+  const w = fw();
+  const body = $("sigBody"), tfs = $("sigTfs");
+  body.textContent = "";
+  tfs.textContent = "";
+  let r = null;
+  try { r = w && w.xikeReadout ? w.xikeReadout() : null; } catch (e) { r = { error: e.message }; }
+  if (!r || r.error) {
+    $("sigSrc").textContent = "";
+    const p = document.createElement("p");
+    p.className = "note warn";
+    p.textContent = (r && r.error) || "Biểu đồ XIKE chưa sẵn sàng.";
+    body.appendChild(p);
+    return;
+  }
+  $("sigSrc").textContent = r.src;
+  for (const id of r.tfs) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = id;
+    if (id === r.tf) b.className = "on";
+    b.addEventListener("click", async () => {
+      try { await Promise.race([Promise.resolve(w.xkSetTf(id)), new Promise((r) => setTimeout(r, 8000))]); } catch (e) { /* bỏ qua */ }
+      renderSignals();
+    });
+    tfs.appendChild(b);
+  }
+  const row = (k, v, tone, note) => {
+    const d = document.createElement("div");
+    d.className = "sig-row";
+    const a = document.createElement("span"), b = document.createElement("b");
+    a.textContent = k;
+    b.textContent = v + (note ? "  · " + note : "");
+    if (tone) b.className = tone;
+    d.appendChild(a); d.appendChild(b);
+    body.appendChild(d);
+  };
+  const sub = (t) => { const h = document.createElement("div"); h.className = "sig-sub"; h.textContent = t; body.appendChild(h); };
+  if (r.verdict) body.appendChild(verdictCard(r.verdict));
+  for (const x of r.rows) row(x.k, x.v, x.tone, x.note);
+  // Chấm điểm tín hiệu khung đang xem (bảng đủ các khung: ƒx Chỉ báo → 🎯 Chấm điểm tín hiệu)
+  let sc = null;
+  try { sc = w.xikeScoreNow ? w.xikeScoreNow() : null; } catch (e) { sc = null; }
+  if (sc && sc.rows.length) {
+    sub("🎯 Chấm điểm tín hiệu " + r.tf + ": đúng hướng " + sc.k + " ATR trước khi ngược, trong " + sc.h + " nến");
+    for (const x of sc.rows) row(x.label, x.text, x.tone);
+  }
+  sub("Tín hiệu gần đây (BUY P / SELL P, TRIX, Stoch RSI)");
+  if (!r.marks.length) row("—", "Chưa có tín hiệu trong 80 nến gần nhất");
+  for (const m of r.marks) {
+    const c = document.createElement("span");
+    c.className = "sig-chip " + (m.up ? "up" : "down");
+    c.textContent = m.t + " · " + m.when + (m.ago ? " (" + m.ago + " nến trước)" : " (nến hiện tại)");
+    body.appendChild(c);
+  }
+  if (r.gann) {
+    sub("Gann Fan tự động: " + r.gann.info);
+    for (const lv of r.gann.levels) row(lv.t, lv.v);
+  }
+}
+// Chữ Kết quả: MUA / BÁN (MẠNH) hoặc ĐỨNG NGOÀI (Stoch RSI ngược chiều MACD mà lực MACD chưa yếu đi, sắp có tin mạnh)
+function vdWord(v) {
+  if (v.final === "BUY" || v.final === "SELL") return (v.final === "BUY" ? "MUA" : "BÁN") + (v.strong ? " MẠNH" : "");
+  return "ĐỨNG NGOÀI";
+}
+// Phần KẾT QUẢ ở đầu bảng Chỉ báo XIKE: MUA / BÁN / ĐỨNG NGOÀI, lý do từng chỉ báo, gợi ý SL / TP
+// Sức mạnh xu hướng theo cột MACD: số %, thanh đo (vạch ở 40% và 70%) và 40 cột MACD gần nhất, cột vừa đóng tô đậm
+function powerBox(w, el) {
+  const up = w.dir > 0, box = el("div", "vd-pow");
+  const head = el("div", "vd-pow-h");
+  head.appendChild(el("span", "", "Sức mạnh xu hướng · cột MACD"));
+  const num = el("b", "vd-pow-n");
+  num.append(el("i", up ? "up" : "down", up ? "Tăng" : "Giảm"), document.createTextNode(w.pct + "%"));
+  head.appendChild(num);
+  box.appendChild(head);
+  // Lực mua / bán so với các cột trước: mạnh lên, yếu đi hay vừa bắt đầu
+  const f = w.force;
+  if (f) {
+    const fr = el("div", "vd-force " + f.state + (up ? " buy" : " sell"));
+    fr.append(el("b", "", f.tag), el("span", "", f.text.charAt(0).toUpperCase() + f.text.slice(1) + "."));
+    box.appendChild(fr);
+  }
+  const bar = el("div", "vd-meter");
+  bar.setAttribute("role", "meter");
+  bar.setAttribute("aria-valuemin", "0");
+  bar.setAttribute("aria-valuemax", "100");
+  bar.setAttribute("aria-valuenow", String(w.pct));
+  bar.setAttribute("aria-label", "Sức mạnh xu hướng " + (up ? "tăng " : "giảm ") + w.pct + "%");
+  const fill = el("span", up ? "up" : "down");
+  fill.style.width = Math.max(2, Math.min(100, w.pct)) + "%";
+  bar.appendChild(fill);
+  for (const x of [40, 70]) { const tk = el("em"); tk.style.left = "calc(" + x + "% - 1px)"; bar.appendChild(tk); }
+  box.appendChild(bar);
+  const sc = el("div", "vd-scale");
+  sc.append(el("span", w.pct < 40 ? "on" : "", "Yếu"), el("span", w.pct >= 40 && w.pct < 70 ? "on" : "", "Vừa"), el("span", w.pct >= 70 ? "on" : "", "Mạnh"));
+  box.appendChild(sc);
+  const hs = (w.hist || []).filter(Number.isFinite);
+  if (hs.length >= 5) {
+    const NS = "http://www.w3.org/2000/svg", n = w.hist.length, W = 200, H = 36, mid = H / 2, bw = W / n;
+    const top = Math.max(...hs.map(Math.abs)) || 1;
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.setAttribute("aria-hidden", "true");
+    const base = document.createElementNS(NS, "line");
+    base.setAttribute("x1", "0"); base.setAttribute("x2", String(W)); base.setAttribute("y1", String(mid)); base.setAttribute("y2", String(mid));
+    base.setAttribute("class", "vd-base");
+    svg.appendChild(base);
+    w.hist.forEach((h, j) => {
+      if (!Number.isFinite(h) || h === 0) return;
+      const r = document.createElementNS(NS, "rect"), ht = Math.max(0.8, Math.abs(h) / top * (mid - 1));
+      r.setAttribute("x", (j * bw + bw * 0.15).toFixed(2));
+      r.setAttribute("width", (bw * 0.7).toFixed(2));
+      r.setAttribute("y", (h > 0 ? mid - ht : mid).toFixed(2));
+      r.setAttribute("height", ht.toFixed(2));
+      r.setAttribute("class", (h > 0 ? "up" : "down") + (j === n - 1 ? " now" : ""));
+      svg.appendChild(r);
+    });
+    const hb = el("div", "vd-hist");
+    hb.appendChild(svg);
+    box.appendChild(hb);
+  }
+  const how = w.grow ? (w.run > 1 ? "cột " + (w.grow > 0 ? "cao" : "thấp") + " dần " + w.run + " nến liền" : "cột " + (w.grow > 0 ? "cao" : "thấp") + " hơn cột trước") +
+    (w.grow > 0 ? ", xu hướng đang mạnh lên" : ", xu hướng đang yếu đi") : w.age === 1 ? "MACD vừa cắt đường tín hiệu" : "cột bằng cột trước";
+  box.appendChild(el("small", "", "Cột MACD vừa đóng cao hơn " + w.pct + "% số cột trong 200 nến gần nhất · " + (f ? "" : how + " · ") + "MACD ở " + (up ? "trên" : "dưới") + " đường tín hiệu " + w.age + " nến."));
+  return box;
+}
+// Trạng thái Stoch RSI (giống srState trong biểu đồ): 2 mua mạnh, 1 đang mua, −1 đang bán, −2 bán mạnh, −3 chưa qua 50, 0 chưa rõ
+const SR_WORD = { 2: "mua mạnh", 1: "đang mua", 0: "chưa rõ", "-1": "đang bán", "-2": "bán mạnh", "-3": "chưa qua 50" };
+const SR_TAG2 = { 2: "Mua mạnh", 1: "Đang mua", 0: "Chưa rõ", "-1": "Đang bán", "-2": "Bán mạnh", "-3": "Chưa qua 50" };
+function srTextO(c, run) {
+  const v = run === 1;
+  if (c === 2) return (v ? "K vừa vượt lên trên 80" : "K trên 80 được " + run + " nến") + ": lực mua mạnh";
+  if (c === -2) return (v ? "K vừa xuống dưới 20" : "K dưới 20 được " + run + " nến") + ": lực bán mạnh";
+  if (c === -1) return (v ? "K từ trên 80 vừa xuống dưới 80" : "K từ trên 80 xuống dưới 80 được " + run + " nến") + ": đang bán";
+  if (c === 1) return (v ? "K từ dưới 20 vừa lên qua 50" : "K từ dưới 20 lên qua 50 được " + run + " nến") + ": đang mua";
+  if (c === -3) return "K từ dưới 20 đã lên nhưng chưa qua 50: chưa phải đang mua";
+  return "Chưa đủ nến để biết";
+}
+// Stoch RSI như ô MACD: K trên thang 0–100 (vạch 20 / 50 / 80), đường K 40 nến gần nhất, trạng thái theo luật của bạn
+function stochBox(st, trend, el, flip) {
+  const c = st.c, pos = c > 0, neg = c === -1 || c === -2, box = el("div", "vd-pow vd-srsi");
+  const head = el("div", "vd-pow-h");
+  head.appendChild(el("span", "", "Stoch RSI · mua / bán"));
+  const num = el("b", "vd-pow-n");
+  num.append(el("i", pos ? "up" : neg ? "down" : "", SR_TAG2[c]), document.createTextNode("K " + Math.round(st.k)));
+  head.appendChild(num);
+  box.appendChild(head);
+  const bar = el("div", "vd-zone");
+  bar.setAttribute("role", "meter");
+  bar.setAttribute("aria-valuemin", "0");
+  bar.setAttribute("aria-valuemax", "100");
+  bar.setAttribute("aria-valuenow", String(Math.round(st.k)));
+  bar.setAttribute("aria-label", "Stoch RSI K " + Math.round(st.k) + ", " + SR_WORD[c]);
+  bar.append(el("span", "lo"), el("span", "mid"), el("span", "hi"), el("b", "half"));
+  const pin = el("em", pos ? "up" : neg ? "down" : "");
+  pin.style.left = "calc(" + Math.max(0, Math.min(100, st.k)).toFixed(1) + "% - 3px)";
+  bar.appendChild(pin);
+  box.appendChild(bar);
+  const sc = el("div", "vd-scale vd-scale3");
+  sc.append(el("span", c === -2 ? "on" : "", "≤ 20 bán mạnh"), el("span", "", "50"), el("span", c === 2 ? "on" : "", "mua mạnh ≥ 80"));
+  box.appendChild(sc);
+  const ks = st.ks || [];
+  if (ks.filter(Number.isFinite).length >= 5) {
+    const NS = "http://www.w3.org/2000/svg", W = 200, H = 40, n = ks.length, X = j => (n > 1 ? j / (n - 1) * (W - 4) + 2 : W / 2), Y = x => 2 + (1 - x / 100) * (H - 4);
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.setAttribute("aria-hidden", "true");
+    const mk = (tag, at) => { const e = document.createElementNS(NS, tag); for (const kk in at) e.setAttribute(kk, at[kk]); svg.appendChild(e); return e; };
+    mk("rect", { x: 0, y: Y(100), width: W, height: Y(80) - Y(100), class: "z-hi" });
+    mk("rect", { x: 0, y: Y(20), width: W, height: Y(0) - Y(20), class: "z-lo" });
+    for (const lv of [80, 50, 20]) mk("line", { x1: 0, x2: W, y1: Y(lv), y2: Y(lv), class: "vd-guide" + (lv === 50 ? " half" : "") });
+    const pts = ks.map((x, j) => (Number.isFinite(x) ? X(j).toFixed(1) + "," + Y(x).toFixed(1) : null)).filter(Boolean).join(" ");
+    mk("polyline", { points: pts, class: "vd-kline" });
+    const last = ks[n - 1];
+    if (Number.isFinite(last)) {                    // chấm tròn bằng nét dài 0, đầu tròn: không bị méo khi giãn ngang
+      const at = { x1: X(n - 1), x2: X(n - 1), y1: Y(last), y2: Y(last) };
+      mk("line", Object.assign({ class: "vd-kring" }, at));
+      mk("line", Object.assign({ class: "vd-kdot " + (pos ? "up" : neg ? "down" : "") }, at));
+    }
+    const hb = el("div", "vd-hist");
+    hb.appendChild(svg);
+    box.appendChild(hb);
+  }
+  const sd = c > 0 ? 1 : c < 0 ? -1 : 0;
+  const vs = !c ? "" : c === -3 ? (trend > 0 ? " · MACD tăng: đứng ngoài, chờ K lên qua 50." : " · MACD giảm: Kết quả theo MACD (BÁN).")
+    : sd === trend ? " · cùng chiều MACD: " + (sd > 0 ? "MUA" : "BÁN") + (Math.abs(c) === 2 ? " MẠNH." : ".")
+      : flip ? " · ngược chiều MACD nhưng lực " + (trend < 0 ? "bán" : "mua") + " MACD đang yếu đi: " + (flip > 0 ? "MUA" : "BÁN") + " (đảo chiều sớm)."
+        : " · ngược chiều MACD: đứng ngoài" + (c === 1 || c === 2 || c === -1 || c === -2 ? ", lực " + (trend < 0 ? "bán" : "mua") + " MACD yếu đi thì thành " + (sd > 0 ? "MUA" : "BÁN") + " (đảo chiều sớm)." : ".");
+  const next = c === 2 ? " Xuống lại dưới 80 là đang bán." : c === -1 ? " Lại vượt 80 là mua mạnh, xuống dưới 20 là bán mạnh."
+    : c === -2 ? " Lên qua 50 là đang mua." : c === -3 ? " Lên qua 50 là đang mua, xuống lại dưới 20 là bán mạnh."
+      : c === 1 ? " Vượt 80 là mua mạnh, xuống dưới 20 là bán mạnh." : "";
+  box.appendChild(el("small", "", srTextO(c, st.run) + vs + next));
+  return box;
+}
+function verdictCard(v) {
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  const kind = v.final === "BUY" ? "buy" : v.final === "SELL" ? "sell" : "wait";
+  const card = el("div", "vd " + kind);
+  const top = el("div", "vd-top");
+  top.append(el("span", "", "Kết quả " + v.tf), el("small", "", "nến đóng " + v.at));
+  card.appendChild(top);
+  card.appendChild(el("div", "vd-act", vdWord(v)));
+  // Đảo chiều sớm: lực MACD phía kia đang yếu đi + Stoch RSI đã sang phía này
+  if (v.crossDir && (v.final === "BUY" || v.final === "SELL")) card.appendChild(el("div", "vd-flip", v.flip ? "↺ Stoch RSI K và D cắt rộng · đảo chiều ngược MACD, lot nhỏ, SL chặt" : "↗ Stoch RSI K và D cắt rộng cùng chiều MACD · vào sớm"));
+  else if (v.flip && (v.final === "BUY" || v.final === "SELL")) card.appendChild(el("div", "vd-flip", "↺ Đảo chiều sớm · ngược MACD, lot nhỏ, SL chặt"));
+  else if (v.cross === "tight") card.appendChild(el("div", "vd-flip", "≈ Stoch RSI K và D cắt nhau sát, đi ngang · giá đang đi ngang"));
+  card.appendChild(el("div", "vd-sub", "Xu hướng (MACD): " + (v.trend > 0 ? "tăng" : v.trend < 0 ? "giảm" : "chưa rõ") + (v.power ? " " + v.power.pct + "%" + (v.power.force ? " · " + v.power.force.tag.toLowerCase() : "") : "") + ("trix" in v ? (v.trix === v.trend ? " · TRIX cùng chiều" : " · TRIX ngược chiều") : "") +
+    (v.stoch && v.stoch.c ? " · Stoch RSI " + SR_WORD[v.stoch.c] : "") +
+    (kind === "wait" && v.lean ? " · chỉ báo đã đủ (" + (v.lean === "BUY" ? "MUA" : "BÁN") + (v.strong ? " MẠNH" : "") + ")" + ", đứng ngoài vì sắp có tin mạnh" : "")));
+  // Đồng thuận nhiều khung: Kết quả của 2 khung lớn hơn, ✓ cùng hướng, ✗ ngược hướng
+  if (v.htf && v.htf.length) {
+    const g = v.final === "BUY" || (!v.final || v.final === "WAIT") && v.lean === "BUY" ? 1 : v.final === "SELL" || (!v.final || v.final === "WAIT") && v.lean === "SELL" ? -1 : 0;
+    const row = el("div", "vd-htf");
+    row.appendChild(el("span", "lb", "Khung lớn"));
+    let ok = 0, n = 0, opp = 0;
+    for (const h of v.htf) {
+      const w = h.d === null ? "đang tải…" : h.d > 0 ? "MUA" + (h.strong ? " MẠNH" : "") : h.d < 0 ? "BÁN" + (h.strong ? " MẠNH" : "") : "ĐỨNG NGOÀI";
+      const mark = g && h.d !== null ? (h.d === g ? " ✓" : h.d === -g ? " ✗" : "") : "";
+      if (g && h.d !== null) { n++; if (h.d === g) ok++; if (h.d === -g) opp++; }
+      row.appendChild(el("b", h.d === null ? "" : h.d > 0 ? "up" : h.d < 0 ? "down" : "wait", h.tf + " " + w + mark));
+    }
+    if (g && n) row.appendChild(el("em", ok === n ? "up" : !ok && opp ? "down" : "", ok === n ? "thuận cả " + n + " khung lớn" : opp === n ? "ngược cả " + n + " khung lớn"
+      : !ok && opp ? "ngược khung lớn" : !ok ? "khung lớn đứng ngoài" : "thuận " + ok + "/" + n + " khung lớn"));
+    card.appendChild(row);
+  }
+  if (v.stand.length) {
+    const ul = el("ul", "vd-why");
+    for (const t of v.stand) ul.appendChild(el("li", "", t));
+    card.appendChild(ul);
+  }
+  if (v.power) card.appendChild(powerBox(v.power, el));
+  if (v.stoch) card.appendChild(stochBox(v.stoch, v.trend, el, v.flip));
+  const vt = el("div", "vd-votes");
+  for (const x of v.votes) {
+    const r = el("div", "vd-vote");
+    const tag = x.tag ? el("b", x.tag.cls, x.tag.text) : el("b", x.v > 0 ? "up" : x.v < 0 ? "down" : "", x.v > 0 ? "Mua" : x.v < 0 ? "Bán" : "—");
+    const name = el("span", "nm", x.name);
+    const why = el("small", "", x.why + (x.pct !== null && x.cnt ? " · chấm điểm " + x.pct + "% đúng (" + x.cnt + ")" : ""));
+    name.appendChild(why);
+    r.append(name, tag);
+    vt.appendChild(r);
+  }
+  card.appendChild(vt);
+  if (v.notes.length) {
+    const ul = el("ul", "vd-notes");
+    for (const t of v.notes) ul.appendChild(el("li", "", t));
+    card.appendChild(ul);
+  }
+  if (v.plan && kind !== "wait") {
+    const p = v.plan, d = (a, b) => (a - b >= 0 ? "+" : "−") + Math.abs(a - b).toFixed(2);
+    const pl = el("div", "vd-plan");
+    pl.append(el("b", "", "Gợi ý vào lệnh (" + (p.src === "ATR" ? "SL 1.5 ATR, TP 1.5 lần quãng SL" : "SL / TP theo Gann Fan") + ")"));
+    const g = el("div", "vd-grid");
+    for (const [k2, val, sub2] of [["Vào", p.entry.toFixed(2), "giá hiện tại"], ["SL", p.sl.toFixed(2), d(p.sl, p.entry)], ["TP", p.tp.toFixed(2), d(p.tp, p.entry)]]) {
+      const c = el("div");
+      c.append(el("span", "", k2), el("b", "", val), el("small", "", sub2));
+      g.appendChild(c);
+    }
+    pl.appendChild(g);
+    pl.appendChild(el("small", "", "Lời / lỗ ≈ 1 : " + p.rr));
+    card.appendChild(pl);
+    const btn = el("button", "vd-fill", "📋 Điền vào khung Đặt lệnh");
+    btn.type = "button";
+    btn.addEventListener("click", () => { toggleSignals(false); fillOrderFromAI({ bias: p.bias, entry: p.entry, sl: p.sl, tp: [p.tp], by: 'Kết quả chỉ báo' }, p.entry); });
+    card.appendChild(btn);
+  }
+  card.appendChild(btSection(v.tf));
+  card.appendChild(el("p", "vd-foot", "Tổng hợp tự động từ chỉ báo trên nến đã đóng, không chắc thắng. Bạn vẫn tự quyết, tự chọn lot và bấm gửi."));
+  return card;
+}
+
+// 🧪 Kiểm tra Kết quả trên dữ liệu cũ. Khối kết quả giữ nguyên qua các lần làm mới bảng (20 giây một lần).
+let vdBt = { tf: "", busy: false, node: null };
+function btRerender() {
+  if ($("sigSheet").hidden) return;
+  const sh = $("sigSheet"), y = sh.scrollTop;
+  renderSignals();
+  sh.scrollTop = y;
+}
+function btSection(tf) {
+  if (vdBt.node && vdBt.tf === tf) return vdBt.node;
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  const box = el("div", "bt");
+  box.appendChild(el("b", "bt-title", "🧪 Kiểm tra trên dữ liệu cũ"));
+  box.appendChild(el("p", "bt-lead", "Nếu lần nào cũng làm theo Kết quả trên khung " + tf + " thì trên các nến đã qua thắng bao nhiêu, lời lỗ ra sao, so với vài cách làm khác."));
+  const b = el("button", "bt-run", "▶️ Chạy kiểm tra khung " + tf);
+  b.type = "button";
+  b.addEventListener("click", () => btRun(tf));
+  box.appendChild(b);
+  return box;
+}
+async function btRun(tf) {
+  if (vdBt.busy) return;
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  const wait = el("div", "bt");
+  wait.append(el("b", "bt-title", "🧪 Kiểm tra trên dữ liệu cũ"), el("p", "bt-lead", "Đang tải nến và tính lại Kết quả trên từng nến khung " + tf + "..."));
+  vdBt = { tf, busy: true, node: wait };
+  btRerender();
+  let node;
+  try {
+    const r = await fw().xkBacktest();
+    node = btResult(r);
+  } catch (e) {
+    node = el("div", "bt");
+    node.append(el("b", "bt-title", "🧪 Kiểm tra trên dữ liệu cũ"), el("p", "note err", (e && e.message) || "Lỗi không rõ."));
+    const again = el("button", "bt-run", "▶️ Thử lại");
+    again.type = "button";
+    again.addEventListener("click", () => { vdBt = { tf: "", busy: false, node: null }; btRun(tf); });
+    node.appendChild(again);
+  }
+  vdBt = { tf, busy: false, node };
+  btRerender();
+}
+function btBotBox(b, el, R) {
+  const wrap = el("div", "bt-bot");
+  wrap.appendChild(el("b", "bt-sub", "🤖 Quy tắc bot trên dữ liệu cũ" + (b.label ? " · " + b.label : "")));
+  if (b.error) { wrap.appendChild(el("p", "note warn", b.error)); return wrap; }
+  const c = b.cfg, m = b.main, px = (r) => (r >= 0 ? "+" : "−") + Math.abs(r * c.sl).toFixed(0) + " giá";
+  wrap.appendChild(el("small", "bt-range", b.nBars.toLocaleString("vi-VN") + " nến · " + b.fromTxt + " → " + b.toTxt + " · vào khi " + (c.strongOnly ? "MUA / BÁN MẠNH" : "Kết quả đổi sang MUA / BÁN") +
+    (c.fHtf ? " · lọc khung lớn" : "") + (c.fEma ? " · lọc EMA 34/80" : "") + (c.fMacd ? " · bỏ MACD yếu" : "") +
+    " · SL " + c.sl + " · TP " + c.tp + (c.tpHtf ? " (" + c.tpHtf + " khi thuận " + (b.htf.join(" + ") || "khung lớn") + ")" : "") + (c.be ? " · lời " + c.be + " thì SL về giá vào" : "") +
+    (c.closeFlip ? " · đóng khi Kết quả đổi ngược" : "") + " · spread " + b.spread.toFixed(2)));
+  const kpi = el("div", "bt-kpi");
+  const tile = (k, v, s, tone) => { const d = el("div"); d.append(el("span", "", k), el("b", tone || "", v), el("small", "", s)); kpi.appendChild(d); };
+  tile("Số lệnh", String(m.n), "≈ " + (m.n / b.weeks).toFixed(1) + " lệnh / tuần");
+  tile("Thắng", m.pct === null ? "—" : m.pct + "%", "lệnh có lời / tổng lệnh", m.pct === null ? "" : m.pct >= 50 ? "up" : "down");
+  tile("Tổng lời / lỗ", R(m.total), "≈ " + px(m.total) + " (0.01 lot ≈ " + (m.total >= 0 ? "+" : "−") + Math.abs(m.total * c.sl).toFixed(0) + " USD)", m.total > 0 ? "up" : m.total < 0 ? "down" : "");
+  tile("Sụt giảm lớn nhất", m.dd ? "−" + m.dd.toFixed(1) + "R" : "0R", "thua liên tiếp dài nhất " + m.ls + " lệnh");
+  wrap.appendChild(kpi);
+  const tone = m.n < 20 ? "warn" : m.total > 0 && (m.pf || 0) >= 1.15 ? "ok" : m.total > 0 ? "warn" : "err";
+  wrap.appendChild(el("p", "note " + tone, m.n < 20 ? "Mới có " + m.n + " lệnh: quá ít để kết luận." :
+    m.total > 0 ? "Quy tắc bot có lời trên dữ liệu cũ: " + R(m.total) + " sau " + m.n + " lệnh (hệ số lời / lỗ " + (m.pf || 0).toFixed(2) + "). Chưa tính AI lọc lệnh và tin tức; quá khứ có lời không chắc tương lai lặp lại." :
+      "Quy tắc bot lỗ trên dữ liệu cũ: " + R(m.total) + " sau " + m.n + " lệnh. Nên giảm rủi ro, hoặc xem bảng so sánh bên dưới trước khi để bot chạy tiền thật."));
+  const ul = el("ul", "bt-more");
+  const part = (name, s) => name + ": " + s.n + " lệnh" + (s.n ? " (" + R(s.R) + ")" : "");
+  const w = b.why;
+  ul.appendChild(el("li", "", "Cách đóng · " + [part("chạm TP", w.tp), part("chạm SL", w.sl), part("SL hoà vốn", w.be), part("Kết quả đổi ngược", w.flip), part("giữ quá 100 nến", w.time)].join(" · ")));
+  if (c.tpHtf) ul.appendChild(el("li", "", "Theo TP · TP " + c.tp + ": " + b.kind.base.n + " lệnh, thắng " + (b.kind.base.n ? Math.round(b.kind.base.w / b.kind.base.n * 100) : 0) + "%, " + R(b.kind.base.R) +
+    " · TP " + c.tpHtf + " (thuận khung lớn): " + b.kind.htf.n + " lệnh, thắng " + (b.kind.htf.n ? Math.round(b.kind.htf.w / b.kind.htf.n * 100) : 0) + "%, " + R(b.kind.htf.R)));
+  wrap.appendChild(ul);
+  const tb = el("div", "bt-var");
+  const hr = el("div", "bt-tr head");
+  for (const t of ["Cách làm", "Lệnh", "Thắng", "Tổng", "Sụt giảm"]) hr.appendChild(el("span", "", t));
+  tb.appendChild(hr);
+  for (const x of b.vars) {
+    const tr = el("div", "bt-tr" + (x.cur ? " cur" : ""));
+    tr.append(el("span", "", x.name), el("span", "", String(x.n)), el("span", "", x.pct === null ? "—" : x.pct + "%"),
+      el("span", x.total > 0 ? "up" : x.total < 0 ? "down" : "", R(x.total)), el("span", "", x.dd ? "−" + x.dd.toFixed(1) + "R" : "0R"));
+    tb.appendChild(tr);
+  }
+  wrap.appendChild(tb);
+  wrap.appendChild(el("small", "bt-range", "1R = quãng SL (" + c.sl + " giá). Vào ở giá mở nến sau tín hiệu; Kết quả đổi ngược thì đóng ở giá mở nến sau. Chưa tính AI duyệt / AI theo dõi lệnh (không kiểm tra lại được trên quá khứ), tin tức và phí qua đêm."));
+  // 🔎 Tìm cài đặt bot tốt hơn trên dữ liệu thật
+  const ob = el("button", "btn gold", "🔎 Tìm cài đặt bot tốt hơn (M15 / M30 / H1, khoảng 1.700 cách)");
+  ob.type = "button";
+  const os = el("div", "bt-opt");
+  ob.addEventListener("click", async () => {
+    ob.disabled = true;
+    os.textContent = "";
+    const st = el("p", "note", "Đang chuẩn bị…");
+    os.appendChild(st);
+    let res = null;
+    try { res = await fw().xkBotOptimize(b.botCfg || {}, t => { st.textContent = t; }); }
+    catch (err) { st.textContent = "Không chạy được: " + (err.message || err); st.className = "note err"; ob.disabled = false; return; }
+    ob.disabled = false;
+    os.textContent = "";
+    os.appendChild(btOptBox(res, el, R));
+  });
+  wrap.append(ob, os);
+  return wrap;
+}
+function btOptBox(res, el, R) {
+  const box = el("div", "bt-optres");
+  const tfs = Object.keys(res.info).map(k => typeof res.info[k] === "string" ? k + ": " + res.info[k] :
+    k + ": " + res.info[k].from + " → " + res.info[k].split + " (chọn) · " + res.info[k].split + " → " + res.info[k].to + " (kiểm lại)").join(" · ");
+  box.appendChild(el("small", "bt-range", "Đã thử " + res.runs.toLocaleString("vi-VN") + " cách trên dữ liệu thật · " + tfs + " · spread " + res.spread +
+    ". Xếp theo 70% dữ liệu cũ; cột 30% mới nhất là phần chưa dùng để chọn: cách tốt thật phải còn lời ở cột này."));
+  const fx = r => {
+    const o = r.o, f = [o.fEma ? "EMA" : "", o.fHtf ? "khung lớn" : "", o.fMacd ? "MACD yếu" : ""].filter(Boolean);
+    return r.tf + " · " + (o.strongOnly ? "chỉ MẠNH" : "vào sớm") + " · SL " + o.sl + " / TP " + o.tp + (o.tpHtf ? " (" + o.tpHtf + " thuận khung lớn)" : "") +
+      (o.be ? " · hoà vốn " + o.be : "") + (o.closeFlip ? " · đóng khi đổi ngược" : " · giữ tới SL/TP") + (f.length ? " · lọc " + f.join(" + ") : "");
+  };
+  const cell = s => s.n + " lệnh · " + (s.pct === null ? "—" : s.pct + "%") + " · " + R(s.total);
+  const tb = el("div", "bt-var bt-opt-t");
+  const hr = el("div", "bt-tr head");
+  for (const t of ["Cách cài", "70% cũ", "30% mới nhất", ""]) hr.appendChild(el("span", "", t));
+  tb.appendChild(hr);
+  const row = (r, label) => {
+    const tr = el("div", "bt-tr" + (r.cur ? " cur" : r === res.best ? " best" : ""));
+    tr.append(el("span", "", (label ? label + " · " : "") + fx(r)), el("span", r.train.total > 0 ? "up" : "down", cell(r.train)),
+      el("span", r.test.total > 0 ? "up" : "down", cell(r.test)));
+    const go = el("button", "btn mini", r.cur ? "Đang dùng" : "Điền vào Bot");
+    go.type = "button";
+    go.disabled = !!r.cur;
+    go.addEventListener("click", () => { fw().botFill(r); if (typeof openBotCard === "function") openBotCard(); });
+    tr.appendChild(go);
+    tb.appendChild(tr);
+  };
+  if (res.cur) row(res.cur, "Bot đang dùng");
+  res.top.forEach((r, i) => row(r, "#" + (i + 1)));
+  box.appendChild(tb);
+  const b = res.best;
+  box.appendChild(el("p", "note " + (b ? "ok" : "warn"), b ? "Nên thử: " + fx(b) + ". Trên 30% dữ liệu mới nhất (chưa dùng để chọn) vẫn " + R(b.test.total) + " sau " + b.test.n +
+    " lệnh, thắng " + b.test.pct + "%. Bấm Điền vào Bot, kiểm tra rồi 💾 Lưu; nên hạ rủi ro mỗi lệnh xuống 0,5–1% khi đổi cách." :
+    "Chưa có cách nào vừa lời trên 70% dữ liệu cũ vừa còn lời trên 30% mới nhất: quy tắc hiện tại chưa cho lợi thế rõ. Nên tạm tắt bot hoặc hạ rủi ro xuống 0,25–0,5% mỗi lệnh."));
+  return box;
+}
+function btResult(r) {
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  const m = r.main, R = (v) => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(1) + "R";
+  const box = el("div", "bt");
+  const head = el("div", "bt-head");
+  head.appendChild(el("b", "bt-title", "🧪 Kiểm tra trên dữ liệu cũ · " + r.label));
+  const re = el("button", "bt-re", "↻ Chạy lại");
+  re.type = "button";
+  re.addEventListener("click", () => { vdBt.busy = false; btRun(r.tf); });
+  head.appendChild(re);
+  box.appendChild(head);
+  box.appendChild(el("small", "bt-range", r.nBars.toLocaleString("vi-VN") + " nến · " + r.fromTxt + " → " + r.toTxt + " (≈ " + Math.round(r.weeks) + " tuần)" +
+    " · spread " + r.spread.toFixed(2)));
+  const be = Math.round(100 / (1 + r.rr));
+  const kpi = el("div", "bt-kpi");
+  const tile = (k, v, s, tone) => { const d = el("div"); d.append(el("span", "", k), el("b", tone || "", v), el("small", "", s)); kpi.appendChild(d); };
+  tile("Số lệnh", String(m.n), "≈ " + (m.n / r.weeks).toFixed(1) + " lệnh / tuần");
+  tile("Thắng", m.pct === null ? "—" : m.pct + "%", "cần trên " + be + "% mới có lời", m.pct === null ? "" : m.pct > be ? "up" : "down");
+  tile("Tổng lời / lỗ", R(m.total), m.n ? "trung bình " + (m.avg >= 0 ? "+" : "−") + Math.abs(m.avg).toFixed(2) + "R / lệnh" : "", m.total > 0 ? "up" : m.total < 0 ? "down" : "");
+  tile("Sụt giảm lớn nhất", m.dd ? "−" + m.dd.toFixed(1) + "R" : "0R", "thua liên tiếp dài nhất " + m.ls + " lệnh");
+  box.appendChild(kpi);
+  let say, tone;
+  if (m.n < 20) { say = "Mới có " + m.n + " lệnh: quá ít để kết luận. Thử khung nhỏ hơn, hoặc dùng nguồn Exness/MT5 qua VPS để có nhiều nến hơn."; tone = "warn"; }
+  else if (m.total > 0 && (m.pf || 0) >= 1.15) { say = "Có lời trên dữ liệu cũ: làm theo Kết quả máy móc được " + R(m.total) + " sau " + m.n + " lệnh (hệ số lời / lỗ " + m.pf.toFixed(2) + "). Quá khứ có lời không chắc tương lai lặp lại."; tone = "ok"; }
+  else if (m.total > 0) { say = "Lời mỏng: " + R(m.total) + " sau " + m.n + " lệnh (hệ số lời / lỗ " + (m.pf || 0).toFixed(2) + ", gần hoà vốn). Đừng tin tuyệt đối, đánh lot nhỏ."; tone = "warn"; }
+  else { say = "Lỗ trên dữ liệu cũ: làm theo Kết quả máy móc trên khung " + r.label + " được " + R(m.total) + " sau " + m.n + " lệnh. Chỉ nên dùng Kết quả làm tham khảo, kết hợp quy tắc của bạn; xem thêm bảng so sánh bên dưới."; tone = "err"; }
+  box.appendChild(el("p", "note " + tone, say));
+  if (m.trades.length) {
+    const cv = el("canvas", "bt-cv"), tip = el("p", "bt-tip", "Lời / lỗ cộng dồn theo từng lệnh (R = số lần quãng SL). Chạm vào đường để xem từng lệnh.");
+    box.append(cv, tip);
+    requestAnimationFrame(() => { try { fw().btLine(cv, tip, m.trades); } catch (e) { /* bỏ qua */ } });
+  }
+  const hrs = (m.hold * r.sec) / 3600;
+  const ul = el("ul", "bt-more");
+  const side = (n, s) => n + ": " + s.n + " lệnh" + (s.n ? ", thắng " + Math.round((s.w / s.n) * 100) + "%, " + R(s.R) : "");
+  ul.appendChild(el("li", "", side("Mua", m.buy) + " · " + side("Bán", m.sell)));
+  if (m.n) ul.appendChild(el("li", "", "Giữ lệnh trung bình " + m.hold.toFixed(0) + " nến (≈ " + (hrs >= 24 ? (hrs / 24).toFixed(1) + " ngày" : hrs.toFixed(1) + " giờ") + ")."));
+  if (m.n) ul.appendChild(el("li", "", "Quy ra tài khoản (cộng đơn, không lãi kép): mỗi lệnh rủi ro 1% thì tổng ≈ " + (m.total >= 0 ? "+" : "−") + Math.abs(m.total).toFixed(1) +
+    "%, lúc tệ nhất ≈ −" + m.dd.toFixed(1) + "% từ đỉnh; rủi ro 5% thì gấp 5 lần (≈ " + (m.total >= 0 ? "+" : "−") + Math.abs(5 * m.total).toFixed(1) + "%, tệ nhất ≈ −" + (5 * m.dd).toFixed(1) + "%)."));
+  if (m.open) ul.appendChild(el("li", "", "Lệnh cuối (" + (m.open.dir > 0 ? "Mua" : "Bán") + " vào " + m.open.e.toFixed(2) + ") chưa chạm SL / TP: chưa tính."));
+  box.appendChild(ul);
+  // So sánh vài cách làm khác trên cùng dữ liệu
+  const best = r.vars.filter((x) => x.n >= 20).reduce((a, x) => (!a || x.total > a.total ? x : a), null);
+  const tb = el("div", "bt-var");
+  const hr = el("div", "bt-tr head");
+  for (const t of ["Cách làm", "Lệnh", "Thắng", "Tổng", "Sụt giảm"]) hr.appendChild(el("span", "", t));
+  tb.appendChild(hr);
+  for (const x of r.vars) {
+    const tr = el("div", "bt-tr" + (x.cur ? " cur" : ""));
+    tr.append(el("span", "", (x === best ? "★ " : "") + x.name), el("span", "", String(x.n)), el("span", "", x.pct === null ? "—" : x.pct + "%"),
+      el("span", x.total > 0 ? "up" : x.total < 0 ? "down" : "", R(x.total)), el("span", "", x.dd ? "−" + x.dd.toFixed(1) + "R" : "0R"));
+    tb.appendChild(tr);
+  }
+  box.appendChild(el("b", "bt-sub", "So sánh trên cùng dữ liệu"));
+  box.appendChild(tb);
+  if (best && !best.cur) box.appendChild(el("small", "bt-range", "★ = tổng lời cao nhất trong bảng (từ 20 lệnh trở lên). Chỉ là quá khứ, có thể do may: thử thêm khung khác trước khi đổi cách làm."));
+  // 🤖 Quy tắc bot (giống bot trên VPS, chưa tính AI và tin tức)
+  if (r.bot) box.appendChild(btBotBox(r.bot, el, R));
+  box.appendChild(el("p", "vd-foot", "Cách tính: tính lại Kết quả trên từng nến đã đóng, như bảng trên (hướng theo MACD, Stoch RSI ngược chiều MACD thì đứng ngoài, trừ khi lực MACD phía đó đang yếu đi thì theo Stoch RSI). Kết quả vừa đổi sang MUA/BÁN thì vào lệnh ở giá mở nến sau, " +
+    "SL 1.5 ATR, TP " + r.rr + " lần quãng SL, mỗi lúc một lệnh, giữ tối đa 100 nến. Một nến chạm cả SL lẫn TP thì tính chạm SL. Đã trừ spread; chưa tính tin tức, phí qua đêm và SL / TP theo Gann Fan."));
+  return box;
+}
+function toggleSignals(open) {
+  const sh = $("sigSheet");
+  const on = open === undefined ? sh.hidden : open;
+  sh.hidden = !on;
+  $("actInd").classList.toggle("on", on);
+  if (on) renderSignals();
+}
+// Bảng đang mở: làm mới mỗi 20 giây (nến mới đóng thì kết quả đổi theo)
+setInterval(() => { try { if (!$("sigSheet").hidden && !document.hidden) { const sh = $("sigSheet"), y = sh.scrollTop; renderSignals(); sh.scrollTop = y; } } catch (e) { /* bỏ qua */ } }, 20000);
+
+// ===== 🛰️ HỆ THỐNG: màn hình đầu tiên khi mở app =====
+// Lấy số thật từ khung biểu đồ XIKE: Kết quả chỉ báo (xikeReadout), giá Bán / Mua trên nút dưới biểu đồ.
+const HM = { last: "", mark: "", live: null, src: "", ok: null };
+function hmLog(cls, text) {
+  const box = $("hmLog");
+  if (!box) return;
+  const d = hmNow(), z = (n) => String(n).padStart(2, "0");
+  const p = document.createElement("p");
+  p.className = cls || "";
+  p.textContent = "[" + z(d.getHours()) + ":" + z(d.getMinutes()) + ":" + z(d.getSeconds()) + "] " + text;
+  box.appendChild(p);
+  while (box.children.length > 12) box.firstChild.remove();
+}
+function hmNow() { return new Date(Date.now() + (new Date().getTimezoneOffset() + 420) * 60000); }   // giờ Việt Nam
+function hmClock() {
+  const d = hmNow(), z = (n) => String(n).padStart(2, "0"), h = d.getHours();
+  $("hmClk").textContent = z(h) + ":" + z(d.getMinutes()) + ":" + z(d.getSeconds());
+  $("hmSess").textContent = h >= 19 || h < 2 ? "phiên Mỹ" : h >= 14 ? "phiên Âu" : h >= 6 ? "phiên Á" : "ngoài giờ chính";
+}
+function hmNodes(st) {
+  // Bốn ô quanh lõi: bấm để mở mục tương ứng (Nhật Ký là tab riêng của app Android)
+  const N = [
+    { n: "Nhật ký XAUUSD", s: "lệnh · gấp thếp", go: "journal" },
+    { n: "AI Cloud", s: "biểu đồ · đặt lệnh", go: "chart", ok: st.cloud },
+    { n: "Tin tức", s: "lịch kinh tế", go: "news" },
+    { n: "AI", s: "phân tích", go: "chat", ok: st.ai }
+  ];
+  const ang = [-45, 45, 225, 135];
+  $("hmNodes").innerHTML = N.map((d, i) => {
+    const a = ang[i] * Math.PI / 180, x = 200 + 168 * Math.sin(a), y = 200 - 168 * Math.cos(a);
+    const ix = 200 + 88 * Math.sin(a), iy = 200 - 88 * Math.cos(a);
+    const dot = "ok" in d ? '<circle cx="' + (x - 48) + '" cy="' + (y - 6) + '" r="3" />' : "";
+    return '<line x1="' + ix + '" y1="' + iy + '" x2="' + x + '" y2="' + y + '" stroke="#2ee6ff" stroke-opacity=".45" stroke-dasharray="3 4" />' +
+      '<g class="hm-node' + (d.ok ? " ok" : "") + '" data-node="' + d.go + '" role="button" tabindex="0" aria-label="Mở ' + d.n + '"><rect x="' + (x - 56) + '" y="' + (y - 19) + '" width="112" height="38" rx="3" />' + dot +
+      '<text x="' + x + '" y="' + (y - 2) + '" text-anchor="middle">' + d.n + '</text>' +
+      '<text class="s" x="' + x + '" y="' + (y + 12) + '" text-anchor="middle">' + d.s + '</text></g>';
+  }).join("");
+}
+// 📒 Mở Nhật Ký trong AI Cloud: lần đầu nạp trang Nhật Ký vào khung, các lần sau đọc lại dữ liệu mới nhất
+function nkOpen() {
+  const f = $("nkFrame");
+  if (!f.dataset.on) { f.dataset.on = "1"; f.srcdoc = $("nkSrc").value; return; }
+  try { const j = f.contentWindow; if (j && typeof j.__nkReload === "function") j.__nkReload(); } catch (e) { /* bỏ qua */ }
+}
+function hmNodeGo(go) {
+  userNav = true;
+  // Nhật ký XAUUSD: mở trang Nhật Ký ngay trong AI Cloud
+  show(go);
+}
+// Giá Bán / Mua: hỏi thẳng khung biểu đồ (bid / ask từ MT5, không có thì giá đóng nến mới nhất),
+// không phụ thuộc nút dưới biểu đồ (nút đó chỉ cập nhật khi đã mở tab Giao dịch)
+function hmQuote() {
+  const f2 = (v) => (Number.isFinite(v) && v > 0 ? (Math.round(v * 100) / 100).toFixed(2) : "");
+  try {
+    const w = fw(), q = w && typeof w.ordQuote === "function" ? w.ordQuote() : null;
+    if (q && f2(q.bid)) return { bid: f2(q.bid), ask: f2(q.ask) || f2(q.bid), live: !!q.live };
+  } catch (e) { /* khung chưa sẵn sàng */ }
+  const bid = ($("qSellPx").textContent || "").trim(), ask = ($("qBuyPx").textContent || "").trim();
+  return /\d/.test(bid) ? { bid, ask, live: true } : null;
+}
+function hmPrice() {
+  const q = hmQuote(), has = !!q;
+  $("hmPx").textContent = has ? q.bid : "—";
+  $("hmBA").textContent = has ? (q.live ? "Mua " + q.ask : "giá đóng nến gần nhất") : "Đang chờ giá";
+  $("hmSellPx").textContent = has ? q.bid : "—";
+  $("hmBuyPx").textContent = has ? q.ask : "—";
+  if (HM.live !== has) {
+    if (HM.live !== null || has) hmLog(has ? "g" : "a", has ? "Nhận giá XAUUSD: Bán " + q.bid + " · Mua " + q.ask : "Mất giá trực tiếp, đang chờ dữ liệu");
+    HM.live = has;
+  }
+  return has;
+}
+function hmRender() {
+  const w = fw();
+  let r = null;
+  try { r = w && w.xikeReadout ? w.xikeReadout() : null; } catch (e) { r = { error: e.message }; }
+  const live = hmPrice();
+  const ok = !!(r && !r.error);
+  const src = ok ? r.src || "" : "";
+  let aiOn = false;
+  try { aiOn = !!(w && typeof w.aiSnapshot === "function"); } catch (e) { aiOn = false; }
+  hmNodes({ cloud: ok, ai: aiOn });
+  const pill = $("hmState");
+  pill.className = "hm-pill" + (ok ? " ok" : "");
+  pill.lastElementChild.textContent = ok ? "Hệ thống trực tuyến" : "Đang chờ dữ liệu";
+  $("hmSrc").textContent = ok ? "Nguồn: " + src : (r && r.error) || "Đang chờ biểu đồ XIKE…";
+  if (HM.ok !== ok) { hmLog(ok ? "g" : "a", ok ? "Biểu đồ XIKE sẵn sàng · " + src : "Biểu đồ chưa có dữ liệu: " + ((r && r.error) || "đang tải")); HM.ok = ok; }
+  else if (ok && src !== HM.src) hmLog("", "Đổi nguồn dữ liệu: " + src);
+  HM.src = src;
+  const tfs = $("hmTfs"), body = $("hmSig"), marks = $("hmMarks");
+  tfs.textContent = "";
+  body.textContent = "";
+  marks.textContent = "";
+  $("hmTf").textContent = ok ? "khung " + r.tf : "";
+  if (!ok) {
+    const p = document.createElement("p");
+    p.className = "note warn";
+    p.textContent = (r && r.error) || "Biểu đồ XIKE chưa sẵn sàng, đợi vài giây.";
+    body.appendChild(p);
+    const li = document.createElement("li");
+    li.textContent = "Chưa có dữ liệu";
+    marks.appendChild(li);
+    return;
+  }
+  for (const id of r.tfs) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = id;
+    if (id === r.tf) b.className = "on";
+    b.addEventListener("click", async () => {
+      hmLog("m", "Chuyển khung " + id + "…");
+      try { await Promise.race([Promise.resolve(w.xkSetTf(id)), new Promise((res) => setTimeout(res, 8000))]); } catch (e) { /* bỏ qua */ }
+      hmRender();
+    });
+    tfs.appendChild(b);
+  }
+  if (r.verdict) {
+    // Dùng đúng thẻ Kết quả của bảng Chỉ báo XIKE; phần kiểm tra dữ liệu cũ vẫn ở trong bảng dưới biểu đồ
+    const keep = vdBt;
+    vdBt = { tf: "", busy: false, node: null };
+    let card = null;
+    try { card = verdictCard(r.verdict); } catch (e) { card = null; }
+    vdBt = keep;
+    if (card) {
+      const bt = card.querySelector(".bt");
+      if (bt) bt.remove();
+      body.appendChild(card);
+    }
+    const v = r.verdict, word = vdWord(v);
+    const key = r.tf + "|" + word + "|" + v.at;
+    if (key !== HM.last) { hmLog(v.final === "BUY" ? "g" : v.final === "SELL" ? "r" : "a", "Kết quả " + r.tf + ": " + word + " · nến đóng " + v.at); HM.last = key; }
+  } else {
+    const p = document.createElement("p");
+    p.className = "note info";
+    p.textContent = "Chưa tính được Kết quả cho khung " + r.tf + ".";
+    body.appendChild(p);
+  }
+  if (!r.marks.length) {
+    const li = document.createElement("li");
+    li.textContent = "Chưa có tín hiệu trong 80 nến gần nhất";
+    marks.appendChild(li);
+  }
+  for (const m of r.marks) {
+    const li = document.createElement("li"), b = document.createElement("b"), s = document.createElement("span");
+    b.className = m.up ? "up" : "down";
+    b.textContent = m.t;
+    s.textContent = m.when + (m.ago ? " · " + m.ago + " nến trước" : " · nến hiện tại");
+    li.append(b, s);
+    marks.appendChild(li);
+  }
+  const top = r.marks[0];
+  if (top) {
+    const mk = r.tf + "|" + top.t + "|" + top.when;
+    if (mk !== HM.mark) { if (HM.mark) hmLog(top.up ? "g" : "r", "Tín hiệu mới " + r.tf + ": " + top.t + " lúc " + top.when); HM.mark = mk; }
+  }
+}
+function hmBind() {
+  const ticks = [];
+  for (let i = 0; i < 72; i++) {
+    const a = i * 5 * Math.PI / 180, r2 = i % 6 ? 144 : 150;
+    ticks.push('<line x1="' + (200 + 140 * Math.sin(a)) + '" y1="' + (200 - 140 * Math.cos(a)) + '" x2="' + (200 + r2 * Math.sin(a)) + '" y2="' + (200 - r2 * Math.cos(a)) + '" stroke="#2ee6ff" stroke-opacity="' + (i % 6 ? .3 : .8) + '" />');
+  }
+  $("hmTicks").innerHTML = ticks.join("");
+  hmNodes({});
+  // Nhấn giữ logo AI XIKE: bảng phiên bản trang của app (thay cho nhấn giữ thanh tab cũ)
+  let hmHold = 0;
+  const logo = document.querySelector(".hm-logo");
+  logo.addEventListener("pointerdown", () => { clearTimeout(hmHold); hmHold = setTimeout(() => { try { location.href = "aixike://tab?name=version"; } catch (e) { /* bỏ qua */ } }, 700); });
+  for (const ev of ["pointerup", "pointerleave", "pointercancel"]) logo.addEventListener(ev, () => clearTimeout(hmHold));
+  logo.addEventListener("contextmenu", (e) => e.preventDefault());
+  $("hmNodes").addEventListener("click", (e) => { const g = e.target.closest("[data-node]"); if (g) hmNodeGo(g.dataset.node); });
+  $("hmNodes").addEventListener("keydown", (e) => { const g = e.target.closest("[data-node]"); if (g && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); hmNodeGo(g.dataset.node); } });
+  hmClock();
+  hmLog("m", "Khởi động lõi AI XIKE");
+  hmLog("", "Nạp chỉ báo EMA 34/80 · MACD 12/26 · TRIX 25/15 · Stoch RSI");
+  $("hmBuy").addEventListener("click", () => { userNav = true; show("chart"); openTrade("BUY"); });
+  $("hmSell").addEventListener("click", () => { userNav = true; show("chart"); openTrade("SELL"); });
+  for (const b of document.querySelectorAll("#view-home [data-go]")) {
+    b.addEventListener("click", () => {
+      userNav = true;
+      const g = b.dataset.go;
+      if (g === "ai") { runAI(); return; }
+      show(g);
+    });
+  }
+  setInterval(() => { if (current === "home" && !document.hidden) { hmClock(); hmPrice(); } }, 1000);
+  setInterval(() => { if (current === "home" && !document.hidden) hmRender(); }, 15000);
+  // Biểu đồ cần vài giây để tải nến: thử lại sớm vài lần lúc mới mở app
+  for (const t of [1500, 4000, 8000]) setTimeout(() => { if (current === "home") hmRender(); }, t);
+}
+
+function setChartFull(on) {
+  document.body.classList.toggle("chart-full", !!on);
+  const f = $("xauFrame");
+  if (f && f.contentWindow) f.contentWindow.postMessage({ type: "xk-full", on: !!on }, "*");
+}
+window.addEventListener("message", (e) => {
+  const f = $("xauFrame");
+  if (!f || e.source !== f.contentWindow || !e.data || e.data.type !== "xk-full") return;
+  setChartFull(!!e.data.on);
+});
+
+// Nút quay lại của điện thoại
+window.onBack = function () {
+  if (!$("viewer").hidden) {
+    closeViewer();
+    return true;
+  }
+  if (document.body.classList.contains("chart-full")) {
+    setChartFull(false);
+    return true;
+  }
+  if (current === "journal") {
+    try { const j = $("nkFrame").contentWindow; if (j && j.onBack && j.onBack()) return true; } catch (e) { /* bỏ qua */ }
+  }
+  if (current !== "home") {
+    show("home");
+    return true;
+  }
+  return false;
+};
+
+// ===== PHÂN TÍCH VÀ TRÒ CHUYỆN =====
+let history = [];
+let attached = null;
+let chatBusy = false;
+let saveTimer = null;
+
+function scrollLogEnd() {
+  const log = $("log");
+  log.scrollTop = log.scrollHeight;
+}
+
+function renderEmpty() {
+  const box = document.createElement("div");
+  box.className = "empty";
+  box.innerHTML =
+    "<h3>Phân tích biểu đồ theo quy tắc của bạn</h3>" +
+    "<ol><li>Bấm <b>📎 Ảnh</b> và chọn ảnh chụp biểu đồ.</li>" +
+    "<li>Ghi chú thêm nếu cần, ví dụ khung M30.</li>" +
+    "<li>Bấm <b>📈 Phân tích</b>.</li></ol>" +
+    "<p>Bạn cũng có thể hỏi bằng chữ, ví dụ: SELL P cần những điều kiện gì?</p>";
+  $("log").appendChild(box);
+}
+
+function toolsEl() {
+  const tools = document.createElement("div");
+  tools.className = "log-tools";
+  const clear = document.createElement("button");
+  clear.className = "link danger";
+  clear.textContent = "Xoá hội thoại";
+  clear.addEventListener("click", () => confirmTap(clear, clearChat, "Bấm lần nữa để xoá"));
+  tools.appendChild(clear);
+  return tools;
+}
+
+function renderLog() {
+  const log = $("log");
+  log.innerHTML = "";
+  if (!history.length) {
+    renderEmpty();
+    return;
+  }
+  log.appendChild(toolsEl());
+  for (const h of history) log.appendChild(messageEl(h));
+  scrollLogEnd();
+}
+
+// Thêm một ô tin nhắn vào cuối, bỏ phần hướng dẫn nếu đang hiện
+function addToLog(el) {
+  const log = $("log");
+  const empty = log.querySelector(".empty");
+  if (empty) empty.remove();
+  if (!log.querySelector(".log-tools")) log.insertBefore(toolsEl(), log.firstChild);
+  log.appendChild(el);
+  scrollLogEnd();
+  return el;
+}
+
+// ===== VẼ PHÂN TÍCH LÊN ẢNH =====
+// AI trả một khối <<<VE {json} VE>>> ở cuối. App bỏ khối đó khỏi chữ, rồi tự vẽ các mức lên ảnh gốc.
+function extractDraw(text) {
+  const src = String(text || "");
+  let m = src.match(/<<<\s*VE\s*([\s\S]*?)\s*VE\s*>>>/);
+  if (!m) m = src.match(/```(?:json)?\s*(\{[\s\S]*?"axis"[\s\S]*?\})\s*```/);
+  if (!m) return { clean: src.trim(), data: null };
+  const clean = (src.slice(0, m.index) + src.slice(m.index + m[0].length)).replace(/\n{3,}/g, "\n\n").trim();
+  let raw = m[1].trim().replace(/^```(?:json)?/, "").replace(/```$/, "").trim();
+  const a = raw.indexOf("{"), b = raw.lastIndexOf("}");
+  if (a < 0 || b <= a) return { clean, data: null };
+  try {
+    return { clean, data: JSON.parse(raw.slice(a, b + 1)) };
+  } catch (e) {
+    return { clean, data: null };
+  }
+}
+
+function numOrNull(v) {
+  const n = Number(v);
+  return v === null || v === "" || !Number.isFinite(n) || n <= 0 ? null : n;
+}
+function numList(v) {
+  return (Array.isArray(v) ? v : [v]).map(numOrNull).filter((n) => n !== null).slice(0, 4);
+}
+function fmtPrice(n) {
+  const parts = Number(n).toFixed(2).split(".");
+  return parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",") + "." + parts[1];
+}
+
+function loadImg(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("Không đọc được ảnh."));
+    img.src = src;
+  });
+}
+
+// Chia chữ thành các dòng vừa chiều rộng
+function wrapText(cx, text, maxW) {
+  const words = String(text).split(/\s+/).filter(Boolean);
+  const lines = [];
+  let line = "";
+  for (const w of words) {
+    const t = line ? line + " " + w : w;
+    if (cx.measureText(t).width <= maxW || !line) line = t;
+    else { lines.push(line); line = w; }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function roundRect(cx, x, y, w, h, r) {
+  cx.beginPath();
+  cx.moveTo(x + r, y);
+  cx.arcTo(x + w, y, x + w, y + h, r);
+  cx.arcTo(x + w, y + h, x, y + h, r);
+  cx.arcTo(x, y + h, x, y, r);
+  cx.arcTo(x, y, x + w, y, r);
+  cx.closePath();
+}
+
+async function annotateChart(src, d) {
+  const img = await loadImg(src);
+  const W = img.naturalWidth, H = img.naturalHeight;
+  const cv = document.createElement("canvas");
+  cv.width = W;
+  cv.height = H;
+  const cx = cv.getContext("2d");
+  cx.drawImage(img, 0, 0);
+  const u = Math.max(9, Math.round(Math.min(W, H * 0.75) / 40));   // cỡ chữ gốc theo kích thước ảnh
+  const FONT = 'system-ui, Roboto, "Segoe UI", sans-serif';
+  const fx = (v, def) => { const n = Number(v); return (Number.isFinite(n) && n >= 0 && n <= 1000 ? n : def) / 1000 * W; };
+  const fy = (v, def) => { const n = Number(v); return (Number.isFinite(n) && n >= 0 && n <= 1000 ? n : def) / 1000 * H; };
+
+  // Chữ trắng có viền tối, đọc được trên mọi nền
+  function label(text, x, y, color, size, align, base) {
+    cx.font = "700 " + Math.round(size) + "px " + FONT;
+    cx.textAlign = align || "center";
+    cx.textBaseline = base || "middle";
+    cx.lineJoin = "round";
+    cx.lineWidth = size * 0.28;
+    cx.strokeStyle = "rgba(8,11,18,.9)";
+    cx.strokeText(text, x, y);
+    cx.fillStyle = color || "#ffffff";
+    cx.fillText(text, x, y);
+  }
+  function lines(arr, x, y, color, size, align) {
+    const lh = size * 1.22;
+    arr.forEach((t, i) => label(t, x, y + i * lh, color, size, align, "top"));
+    return arr.length * lh;
+  }
+  function arrow(x0, y0, x1, y1, opt) {
+    const o = opt || {};
+    cx.save();
+    cx.strokeStyle = cx.fillStyle = o.color || "#ffffff";
+    cx.shadowColor = "rgba(0,0,0,.65)";
+    cx.shadowBlur = u * 0.3;
+    cx.lineWidth = o.width || Math.max(2, u * 0.16);
+    cx.setLineDash(o.dash || []);
+    const ang = Math.atan2(y1 - y0, x1 - x0), head = o.head || u * 0.9;
+    cx.beginPath();
+    cx.moveTo(x0, y0);
+    cx.lineTo(x1 - Math.cos(ang) * head * 0.7, y1 - Math.sin(ang) * head * 0.7);
+    cx.stroke();
+    cx.setLineDash([]);
+    cx.beginPath();
+    cx.moveTo(x1, y1);
+    cx.lineTo(x1 - head * Math.cos(ang - 0.45), y1 - head * Math.sin(ang - 0.45));
+    cx.lineTo(x1 - head * Math.cos(ang + 0.45), y1 - head * Math.sin(ang + 0.45));
+    cx.closePath();
+    cx.fill();
+    cx.restore();
+  }
+
+  // Thang giá: nối 2 mức giá AI đọc trên trục giá (giá cao phải nằm trên)
+  let yOf = null;
+  const ax = Array.isArray(d.axis) ? d.axis.map((a) => ({ p: numOrNull(a && a.price), y: Number(a && a.y) }))
+    .filter((a) => a.p !== null && Number.isFinite(a.y) && a.y >= 0 && a.y <= 1000) : [];
+  if (ax.length >= 2) {
+    ax.sort((a, b) => b.p - a.p);
+    const hi = ax[0], lo = ax[ax.length - 1];
+    if (hi.p > lo.p && hi.y < lo.y) {
+      const k = (lo.y - hi.y) / (hi.p - lo.p);
+      yOf = (p) => ((hi.y + (hi.p - p) * k) / 1000) * H;
+    }
+  }
+  // Vùng nến: khi vẽ lên biểu đồ trong app, chỉ vẽ trong ô giá (không đè xuống ô MACD/TRIX)
+  const pTop = d.pane && Number.isFinite(+d.pane.top) ? +d.pane.top / 1000 * H : H * 0.03;
+  const pBot = d.pane && Number.isFinite(+d.pane.bottom) ? +d.pane.bottom / 1000 * H : H * 0.97;
+  const inside = (y) => y > pTop && y < pBot;
+
+  const bias = String(d.bias || "").toUpperCase();
+  const now = numOrNull(d.now);
+  const res = numList(d.resistance).slice(0, 2), sup = numList(d.support).slice(0, 2);
+  const entry = numOrNull(d.entry), sl = numOrNull(d.sl), tps = numList(d.tp).slice(0, 3);
+  const lastX = fx(d.last_x, 550);
+  cx.font = "700 " + Math.round(u * 0.85) + "px " + FONT;
+  const tagW = cx.measureText("0,000.00").width + u * 0.9, tagH = u * 1.4;
+  const notShown = [];
+  // Khung nhận định góc trên phải: tính chỗ trước để các chữ khác tránh ra
+  let boxW = Math.min(W * 0.54, u * 16.5);
+  const noteSz = u * 0.86, noteLh = noteSz * 1.25, notePad = u * 0.45;
+  const biasText = bias === "BUY" ? "Xu hướng tăng (Bullish)" : bias === "SELL" ? "Xu hướng giảm (Bearish)" : bias ? "Đi ngang (Sideways)" : "";
+  cx.font = "700 " + Math.round(noteSz) + "px " + FONT;
+  // Khung nhận định chỉ ghi xu hướng
+  const noteLines = ["NHẬN ĐỊNH: " + (biasText || "—")];
+  boxW = Math.min(boxW, cx.measureText(noteLines[0]).width + notePad * 2 + u * 0.2);
+  const boxX = () => W - tagW - boxW - u * 0.4;   // bên trái cột nhãn giá, không che SL/TP
+  const box = { x: boxX(), y: d.pane ? pTop + u * 0.3 : fy(d.note_y, 100), w: boxW, h: 0 };
+  box.h = notePad * 2 + noteLh * noteLines.length + u * 0.8 + (yOf ? 0 : noteSz * 1.15 * 3);   // chiều cao dự kiến, gồm dòng chữ nhỏ bên dưới
+  const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  const hits = (r) => overlap(r, box);
+  const taken = [];   // vùng đã có chữ, để chú thích tránh ra
+  const tags = [];   // nhãn giá ở mép phải, xếp không chồng nhau
+  function tag(p, color, text) {
+    let y = yOf(p) - tagH / 2;
+    for (const t of tags) if (Math.abs(y - t) < tagH + 2) y = t + tagH + 2;
+    tags.push(y);
+    cx.fillStyle = color;
+    roundRect(cx, W - tagW, y, tagW, tagH, u * 0.2);
+    cx.fill();
+    cx.font = "700 " + Math.round(u * 0.85) + "px " + FONT;
+    cx.fillStyle = "#0b0f17";
+    cx.textAlign = "center";
+    cx.textBaseline = "middle";
+    cx.fillText(text || fmtPrice(p), W - tagW / 2, y + tagH / 2);
+  }
+  function hline(p, color, dash, x0) {
+    cx.save();
+    cx.strokeStyle = color;
+    cx.lineWidth = Math.max(2, u * 0.16);
+    cx.setLineDash(dash);
+    cx.beginPath();
+    cx.moveTo(x0 || 0, yOf(p));
+    cx.lineTo(W - tagW, yOf(p));
+    cx.stroke();
+    cx.restore();
+  }
+
+  if (yOf) {
+    // Kháng cự, hỗ trợ: đường đứt nét ngang cả ảnh, nhãn 2 dòng đặt cạnh nến cuối
+    const srLabels = [], srDraw = [];
+    // SELL: kháng cự bên phải, hỗ trợ bên trái (chừa đường cho mũi tên đi xuống). BUY thì ngược lại.
+    const rightX = Math.min(lastX + W * 0.17, W - tagW - u * 5.5);
+    const leftX = Math.max(u * 5.5, lastX - W * 0.22);
+    const srs = res.map((p) => ({ p, up: true })).concat(sup.map((p) => ({ p, up: false })));
+    for (const L of srs) {
+      if (!inside(yOf(L.p))) { notShown.push((L.up ? "Kháng cự " : "Hỗ trợ ") + fmtPrice(L.p)); continue; }
+      const color = L.up ? "#ef4444" : "#22c55e";
+      hline(L.p, color, [u * 0.9, u * 0.55]);
+      tag(L.p, color);
+      const txt = [(L.up ? "Kháng cự (Resistance):" : "Hỗ trợ (Support):"), "~" + fmtPrice(L.p)];
+      const sz = u * 0.95, hh = sz * 1.22 * 2;
+      let y = L.up ? yOf(L.p) - hh - u * 0.35 : yOf(L.p) + u * 0.35;
+      for (const r of srLabels) if (y < r + hh && y + hh > r) y = L.up ? r - hh - u * 0.2 : r + hh + u * 0.2;
+      srLabels.push(y);
+      const onRight = bias === "BUY" ? !L.up : L.up;
+      let lx = onRight ? rightX : leftX;
+      cx.font = "700 " + Math.round(sz) + "px " + FONT;
+      let lw = Math.max(...txt.map((t) => cx.measureText(t).width));
+      const fitX = (x, w) => Math.max(w / 2 + u * 0.3, Math.min(W - tagW - u * 0.5 - w / 2, x));   // không lấn cột giá
+      lx = fitX(lx, lw);
+      let out = txt;
+      if (hits({ x: lx - lw / 2, y, w: lw, h: hh })) {
+        // Chật: thử nhãn 1 dòng sát đường, không được thì đổi bên
+        const one = [(L.up ? "Kháng cự " : "Hỗ trợ ") + "~" + fmtPrice(L.p)];
+        const y1 = L.up ? yOf(L.p) - sz * 1.22 - u * 0.3 : yOf(L.p) + u * 0.3;
+        const w1 = cx.measureText(one[0]).width;
+        if (!hits({ x: lx - w1 / 2, y: y1, w: w1, h: sz * 1.22 })) { out = one; y = y1; }
+        else lx = onRight ? leftX : rightX;
+      }
+      lw = Math.max(...out.map((t) => cx.measureText(t).width));
+      lx = fitX(lx, lw);
+      taken.push({ x: lx - lw / 2, y, w: lw, h: out.length * sz * 1.22 });
+      srDraw.push(() => lines(out, lx, y, L.up ? "#f87171" : "#4ade80", sz, "center"));
+    }
+    // Kế hoạch lệnh: chỉ vẽ ngắn từ nến cuối ra mép phải
+    const plan = [];
+    if (entry !== null) plan.push({ p: entry, n: "Entry", c: "#f5b301" });
+    if (sl !== null) plan.push({ p: sl, n: "SL", c: "#fb7185" });
+    tps.forEach((p, i) => plan.push({ p, n: "TP" + (i + 1), c: "#86efac" }));
+    for (const L of plan) {
+      if (!inside(yOf(L.p))) { notShown.push(L.n + " " + fmtPrice(L.p)); continue; }
+      if (res.concat(sup).some((q) => Math.abs(q - L.p) < 0.005)) continue;   // trùng đường hỗ trợ/kháng cự
+      hline(L.p, L.c, [u * 0.25, u * 0.3], lastX + u * 0.5);
+      tag(L.p, L.c, L.n + " " + Math.round(L.p));
+    }
+
+    // Mũi tên lớn chỉ hướng giá, từ nến cuối
+    if (now !== null && (bias === "BUY" || bias === "SELL")) {
+      const up = bias === "BUY";
+      const y0 = yOf(now);
+      const ahead = (q) => (up ? q > now : q < now) && Math.abs(yOf(q) - y0) >= u * 3;
+      const near = (a, b) => Math.abs(a - now) - Math.abs(b - now);
+      const cands = (up ? res : sup).filter(ahead).concat(tps.filter(ahead)).sort(near);
+      let y1 = cands.length ? yOf(cands[cands.length > 1 ? 1 : 0]) + (up ? -1 : 1) * u * 2 : y0 + (up ? -1 : 1) * H * 0.12;
+      y1 = Math.max(pTop + u, Math.min(pBot - u, y1));
+      const x0 = lastX + u * 1.2, x1 = Math.min(W - tagW - u * 1.5, x0 + W * 0.3);
+      if (x1 > x0 + u * 2) arrow(x0, y0 + (up ? -u : u), x1, y1, { width: Math.max(4, u * 0.38), dash: [u * 1.2, u * 0.8], head: u * 1.8 });
+    }
+    srDraw.forEach((f) => f());   // chữ hỗ trợ/kháng cự vẽ sau cùng, nằm trên đường và mũi tên
+  }
+
+  // Chú thích kèm mũi tên chỉ vào chi tiết trên biểu đồ (EMA, MACD, tín hiệu...)
+  const callouts = Array.isArray(d.callouts) ? d.callouts.slice(0, 5) : [];
+  for (const c of callouts) {
+    if (!c || !c.text) continue;
+    const px = fx(c.x, NaN), py = fy(c.y, NaN), tx = fx(c.tx, NaN), ty = fy(c.ty, NaN);
+    if (![px, py, tx, ty].every(Number.isFinite)) continue;
+    const sz = u * 0.9;
+    cx.font = "700 " + Math.round(sz) + "px " + FONT;
+    const arr = wrapText(cx, String(c.text).slice(0, 80), Math.min(W * 0.42, u * 13)).slice(0, 3);
+    const tw = Math.max(...arr.map((t) => cx.measureText(t).width)), th = arr.length * sz * 1.22;
+    // Tìm chỗ trống gần vị trí AI chọn: dời lên/xuống, hoặc sang trái khung nhận định; tránh khung và chữ khác
+    const clampX = (v) => Math.max(tw / 2 + u * 0.3, Math.min(W - tw / 2 - u * 0.3, v));
+    const clampY = (v) => Math.max(u * 0.3, Math.min(H - th - u * 0.3, v));
+    const by0 = clampY(ty - th / 2), step = th + u * 0.4;
+    const xs = [clampX(tx), clampX(box.x - tw / 2 - u * 0.4)];
+    const ys = [by0];
+    for (let k = 1; k <= 4; k++) ys.push(clampY(by0 + k * step), clampY(by0 - k * step));
+    const rect = (x, y) => ({ x: x - tw / 2 - u * 0.2, y: y - u * 0.15, w: tw + u * 0.4, h: th + u * 0.3 });
+    let bx = xs[0], by = by0, found = false;
+    for (const yv of ys) {
+      for (const xv of xs) {
+        if (![box].concat(taken).some((r) => overlap(rect(xv, yv), r))) { bx = xv; by = yv; found = true; break; }
+      }
+      if (found) break;
+    }
+    if (!found) {   // không có chỗ trống hẳn: ít nhất không nằm dưới khung nhận định
+      outer: for (const yv of ys) for (const xv of xs) if (!overlap(rect(xv, yv), box)) { bx = xv; by = yv; break outer; }
+    }
+    taken.push({ x: bx - tw / 2, y: by, w: tw, h: th });
+    lines(arr, bx, by, "#ffffff", sz, "center");
+    // Mũi tên từ mép khung chữ gần điểm cần chỉ nhất
+    const sx = Math.max(bx - tw / 2, Math.min(bx + tw / 2, px)), sy = py < by ? by - u * 0.2 : py > by + th ? by + th + u * 0.2 : by + th / 2;
+    const ssx = sy === by + th / 2 ? (px < bx ? bx - tw / 2 - u * 0.3 : bx + tw / 2 + u * 0.3) : sx;
+    if (Math.hypot(px - ssx, py - sy) > u * 1.2) arrow(ssx, sy, px, py, { width: Math.max(2, u * 0.13), head: u * 0.8 });
+  }
+
+  // Vẽ khung nhận định (sau cùng, nằm trên mọi thứ)
+  const extra = yOf ? notShown : res.map((p) => "Kháng cự " + fmtPrice(p)).concat(sup.map((p) => "Hỗ trợ " + fmtPrice(p)),
+    entry !== null ? ["Entry " + fmtPrice(entry)] : [], sl !== null ? ["SL " + fmtPrice(sl)] : [], tps.map((p, i) => "TP" + (i + 1) + " " + fmtPrice(p)));
+  cx.font = "600 " + Math.round(noteSz * 0.9) + "px " + FONT;
+  const extraLines = extra.length ? wrapText(cx, (yOf ? "Ngoài khung: " : "") + extra.join(" · "), boxW - notePad * 2).slice(0, 3) : [];
+  const stamp = "AI XIKE · chỉ để tham khảo" + (yOf ? "" : " · không đọc được trục giá");
+  if (extraLines.length) {
+    boxW = Math.max(boxW, Math.min(W * 0.54, u * 16.5));
+    box.w = boxW;
+    box.x = boxX();
+  }
+  box.h = notePad * 2 + noteLh * noteLines.length + noteSz * 1.15 * extraLines.length;
+  cx.fillStyle = "rgba(0,0,0,.85)";
+  roundRect(cx, box.x, box.y, box.w, box.h, u * 0.3);
+  cx.fill();
+  cx.strokeStyle = "rgba(255,255,255,.85)";
+  cx.lineWidth = Math.max(1.5, u / 10);
+  cx.stroke();
+  cx.textAlign = "left";
+  cx.textBaseline = "top";
+  cx.font = "700 " + Math.round(noteSz) + "px " + FONT;
+  cx.fillStyle = "#ffffff";
+  let yy = box.y + notePad;
+  cx.fillText("NHẬN ĐỊNH: ", box.x + notePad, yy);
+  cx.fillStyle = bias === "BUY" ? "#4ade80" : bias === "SELL" ? "#f87171" : "#fde68a";
+  cx.fillText(biasText || "—", box.x + notePad + cx.measureText("NHẬN ĐỊNH: ").width, yy);
+  yy += noteLh;
+  cx.font = "600 " + Math.round(noteSz * 0.9) + "px " + FONT;
+  cx.fillStyle = "#fde68a";
+  for (const t of extraLines) { cx.fillText(t, box.x + notePad, yy); yy += noteSz * 1.15; }
+  cx.font = "600 " + Math.round(u * 0.55) + "px " + FONT;
+  cx.textAlign = "right";
+  cx.fillStyle = "rgba(255,255,255,.6)";
+  cx.fillText(stamp, box.x + box.w, box.y + box.h + u * 0.25);
+
+  return { dataUrl: cv.toDataURL("image/jpeg", 0.9), scaled: !!yOf };
+}
+
+function messageEl(h) {
+  const el = document.createElement("div");
+  if (h.role === "model") {
+    el.className = "msg ai" + (h.vps ? " vps" : "");
+    if (h.vps) {
+      const head = document.createElement("div");
+      head.className = "vps-head";
+      const when = new Date((h.vps.t || 0) * 1000);
+      const p2 = (n) => String(n).padStart(2, "0");
+      head.textContent = "🛰️ AI trên VPS · " + (h.vps.tf || "") + " · " + p2(when.getDate()) + "/" + p2(when.getMonth() + 1) + " " +
+        p2(when.getHours()) + ":" + p2(when.getMinutes()) + " · Vì: " + (h.vps.reasons || []).join("; ");
+      el.appendChild(head);
+    }
+    if (h.ann || h.annThumb) {
+      const img = document.createElement("img");
+      img.className = "thumb ann";
+      img.alt = "Ảnh phân tích";
+      img.src = h.annThumb || h.ann;
+      img.addEventListener("click", () => openViewer(h.ann || h.annThumb));
+      el.appendChild(img);
+    }
+    const body = document.createElement("div");
+    body.className = "ai-text";
+    body.innerHTML = formatAI(h.text);
+    el.appendChild(body);
+    const foot = document.createElement("div");
+    foot.className = "ai-foot";
+    const copy = document.createElement("button");
+    copy.className = "link";
+    copy.textContent = "📋 Sao chép";
+    copy.addEventListener("click", () => {
+      api("copy", { text: h.text })
+        .then(() => {
+          copy.textContent = "✓ Đã sao chép";
+          setTimeout(() => { copy.textContent = "📋 Sao chép"; }, 2000);
+        })
+        .catch((e) => { copy.textContent = e.message; });
+    });
+    foot.appendChild(copy);
+    const plan = h.vps && h.vps.draw;
+    if (plan && /^(BUY|SELL)$/i.test(String(plan.bias || "")) && numOrNull(plan.entry) && numOrNull(plan.sl)) {
+      const fill = document.createElement("button");
+      fill.className = "link fill";
+      fill.textContent = "📋 Điền vào Đặt lệnh";
+      fill.addEventListener("click", () => fillOrderFromAI(plan, h.vps.now));
+      foot.appendChild(fill);
+    }
+    if (h.model) {
+      const m = document.createElement("span");
+      m.textContent = h.model;
+      foot.appendChild(m);
+    }
+    el.appendChild(foot);
+    if (h.rules && h.rules.length) {
+      const r = document.createElement("div");
+      r.className = "ai-rules";
+      r.textContent = "Theo quy tắc: " + h.rules.join(", ");
+      el.appendChild(r);
+    }
+    if (h.note) {
+      const n = document.createElement("div");
+      n.className = "ai-warn";
+      n.textContent = h.note;
+      el.appendChild(n);
+    }
+  } else {
+    el.className = "msg me";
+    if (h.thumb || h.full) {
+      const img = document.createElement("img");
+      img.className = "thumb";
+      img.alt = "Ảnh biểu đồ";
+      img.src = h.thumb || h.full;
+      img.addEventListener("click", () => openViewer(h.full || h.thumb));
+      el.appendChild(img);
+    }
+    const t = document.createElement("div");
+    t.textContent = h.display || h.text;
+    el.appendChild(t);
+  }
+  return el;
+}
+
+function errorEl(message) {
+  const el = document.createElement("div");
+  el.className = "msg ai err";
+  const t = document.createElement("div");
+  t.style.whiteSpace = "pre-wrap";
+  t.textContent = "❌ " + message;
+  el.appendChild(t);
+  if (/Cài đặt/.test(message)) {
+    const b = document.createElement("button");
+    b.className = "link";
+    b.textContent = "Mở Cài đặt";
+    b.addEventListener("click", () => openSettings("keys"));
+    el.appendChild(b);
+  }
+  return el;
+}
+
+function typingEl(label) {
+  const el = document.createElement("div");
+  el.className = "msg ai typing";
+  el.innerHTML = "<span></span><span></span><span></span>";
+  el.appendChild(document.createTextNode(label));
+  return el;
+}
+
+function hint(text) {
+  const el = $("composerHint");
+  el.textContent = text || "";
+  el.hidden = !text;
+}
+
+function setAttach(a) {
+  attached = a;
+  $("attachImg").src = a.thumb;
+  $("attach").hidden = false;
+  hint("");
+}
+
+function clearAttach() {
+  attached = null;
+  $("attach").hidden = true;
+  $("attachImg").removeAttribute("src");
+}
+
+function setChatBusy(busy) {
+  chatBusy = busy;
+  $("btnAnalyze").disabled = busy;
+  $("btnSend").disabled = busy;
+  $("pickChat").disabled = busy;
+}
+
+function growComposer() {
+  const t = $("msg");
+  t.style.height = "auto";
+  t.style.height = Math.min(t.scrollHeight + 2, 140) + "px";
+}
+
+async function send(analyze) {
+  if (chatBusy) return;
+  const note = $("msg").value.trim();
+  if (analyze && !attached) {
+    hint("Chọn ảnh biểu đồ bằng nút 📎 Ảnh trước, rồi bấm Phân tích.");
+    return;
+  }
+  if (!note && !attached) {
+    hint("Nhập câu hỏi hoặc chọn ảnh biểu đồ.");
+    return;
+  }
+  hint("");
+  const isAnalyze = analyze || (!note && !!attached);
+  const text = isAnalyze ? ANALYZE_PROMPT + (note ? "\n\nGhi chú của tôi: " + note : "") : note;
+  const image = attached;
+  const entry = {
+    role: "user",
+    text: image ? text + "\n[Có gửi kèm ảnh biểu đồ]" : text,
+    display: note || "📈 Phân tích biểu đồ",
+    thumb: image ? image.thumb : "",
+    full: image ? image.dataUrl : "",
+    t: Date.now()
+  };
+  history.push(entry);
+  const bubble = addToLog(messageEl(entry));
+  $("msg").value = "";
+  growComposer();
+  clearAttach();
+  setChatBusy(true);
+  const waiting = addToLog(typingEl(isAnalyze ? "AI đang đọc biểu đồ…" : "AI đang trả lời…"));
+
+  let extra = "";
+  if ($("withJournal").checked) {
+    try {
+      extra = await journalContext();
+    } catch (e) {
+      extra = "";
+    }
+  }
+  // Gửi tối đa 12 tin gần nhất, bắt đầu bằng tin của người dùng
+  const recent = history.slice(-12).map((h) => ({ role: h.role, text: h.text }));
+  while (recent.length && recent[0].role !== "user") recent.shift();
+
+  try {
+    const r = await api("chat", {
+      history: recent,
+      imageB64: image ? image.b64 : "",
+      imageMime: image ? image.mime : "",
+      analyze: isAnalyze,
+      query: note || (isAnalyze ? ANALYZE_QUERY : text),
+      extraContext: extra
+    });
+    const ex = extractDraw(r.text);
+    const reply = { role: "model", text: ex.clean, model: r.model, rules: r.rules || [], note: r.note || "", t: Date.now() };
+    if (image && ex.data) {
+      try {
+        const out = await annotateChart(image.dataUrl, ex.data);
+        reply.ann = out.dataUrl;
+        reply.annThumb = (await shrink(out.dataUrl, 900, 0.8)).dataUrl;
+        if (!out.scaled) reply.note = (reply.note ? reply.note + "\n" : "") + "AI không đọc được trục giá nên chỉ ghi các mức trong khung nhận định.";
+      } catch (err) {
+        reply.note = (reply.note ? reply.note + "\n" : "") + "Không vẽ được lên ảnh: " + (err.message || "lỗi không rõ") + ".";
+      }
+    } else if (image && isAnalyze) {
+      reply.note = (reply.note ? reply.note + "\n" : "") + "AI không trả số liệu để vẽ lên ảnh lần này.";
+    }
+    waiting.remove();
+    history.push(reply);
+    addToLog(messageEl(reply));
+    saveChat();
+  } catch (e) {
+    waiting.remove();
+    bubble.remove();
+    history.pop();
+    // Trả lại nội dung và ảnh để bấm gửi lại
+    $("msg").value = note;
+    growComposer();
+    if (image) setAttach(image);
+    addToLog(errorEl(e.message));
+  } finally {
+    setChatBusy(false);
+  }
+}
+
+// Nhận gói dữ liệu từ biểu đồ (nút 🤖 AI), gửi số liệu cho AI, vẽ kết quả lên ảnh biểu đồ đúng thang giá
+async function sendLive(snap, focus) {
+  if (chatBusy) { show("chat"); hint("AI đang trả lời câu trước, đợi xong rồi bấm lại."); return; }
+  // Xem riêng một lệnh: không lấy (và không xoá) chữ đang gõ dở trong ô chat
+  const note = focus ? "" : $("msg").value.trim();
+  const text = LIVE_PROMPT + (focus ? "\n\n" + focus.text : "") + (note ? "\n\nGhi chú của tôi: " + note : "") + "\n\nDỮ LIỆU:\n" + snap.text;
+  let thumb = "";
+  try { thumb = (await shrink(snap.image, 900, 0.8)).dataUrl; } catch (e) { thumb = ""; }
+  const label = focus ? focus.label + " · " + snap.tf : "📈 Phân tích dữ liệu live " + snap.tf + (note ? " · " + note : "");
+  const entry = { role: "user", text, display: label, thumb, full: snap.image, t: Date.now() };
+  history.push(entry);
+  const bubble = addToLog(messageEl(entry));
+  if (!focus) $("msg").value = "";
+  growComposer();
+  setChatBusy(true);
+  const waiting = addToLog(typingEl("AI đang đọc dữ liệu " + snap.tf + "…"));
+  let extra = "";
+  if ($("withJournal").checked) {
+    try { extra = await journalContext(); } catch (e) { extra = ""; }
+  }
+  const recent = history.slice(-12).map((h) => ({ role: h.role, text: h.text }));
+  while (recent.length && recent[0].role !== "user") recent.shift();
+  try {
+    const r = await api("chat", {
+      history: recent, imageB64: "", imageMime: "", analyze: true,
+      query: (focus && focus.query) || note || ANALYZE_QUERY, extraContext: extra
+    });
+    const ex = extractDraw(r.text);
+    const reply = { role: "model", text: ex.clean, model: r.model, rules: r.rules || [], note: r.note || "", t: Date.now() };
+    if (ex.data) {
+      // Chụp lại biểu đồ với thang giá đủ các mức AI đưa ra (nếu tab Biểu đồ còn mở)
+      const now0 = numOrNull(ex.data.now) || snap.now;
+      const lv = [now0].concat(numList(ex.data.resistance), numList(ex.data.support), numList(ex.data.tp),
+        [numOrNull(ex.data.entry), numOrNull(ex.data.sl)].filter((x) => x !== null)).filter((x) => Math.abs(x - now0) / now0 < 0.08);
+      const shot = (await reshoot(Math.min(...lv), Math.max(...lv))) || snap;
+      // Thang giá và vị trí nến cuối lấy từ biểu đồ, không cần AI đọc ảnh
+      const d = Object.assign({}, ex.data, { axis: shot.axis, last_x: shot.last_x, pane: shot.pane, callouts: [] });
+      if (!numOrNull(d.now)) d.now = snap.now;
+      try {
+        const out = await annotateChart(shot.image, d);
+        reply.ann = out.dataUrl;
+        reply.annThumb = (await shrink(out.dataUrl, 900, 0.8)).dataUrl;
+      } catch (err) {
+        reply.note = (reply.note ? reply.note + "\n" : "") + "Không vẽ được lên biểu đồ: " + (err.message || "lỗi không rõ") + ".";
+      }
+    } else {
+      reply.note = (reply.note ? reply.note + "\n" : "") + "AI không trả số liệu để vẽ lên biểu đồ lần này.";
+    }
+    waiting.remove();
+    history.push(reply);
+    addToLog(messageEl(reply));
+    saveChat();
+  } catch (e) {
+    waiting.remove();
+    bubble.remove();
+    history.pop();
+    if (!focus) $("msg").value = note;
+    growComposer();
+    addToLog(errorEl(e.message));
+  } finally {
+    setChatBusy(false);
+    $("actAI").disabled = false;
+    icBtn("actAI", "🤖", "AI");
+    show("chat");
+  }
+}
+
+// Nhờ khung biểu đồ chụp lại với thang giá [lo, hi]; trả null nếu tab Biểu đồ đã đóng hoặc quá 4 giây
+let shotSeq = 0;
+function reshoot(lo, hi) {
+  const f = $("xauFrame");
+  if (!f || !f.contentWindow || !Number.isFinite(lo) || !Number.isFinite(hi)) return Promise.resolve(null);
+  const id = "s" + ++shotSeq;
+  return new Promise((resolve) => {
+    const done = (v) => { window.removeEventListener("message", on); clearTimeout(timer); resolve(v); };
+    const on = (e) => {
+      if (e.source !== f.contentWindow || !e.data || e.data.type !== "xk-shot-done" || e.data.id !== id) return;
+      done(e.data.image && /^data:image\//.test(e.data.image) ? e.data : null);
+    };
+    const timer = setTimeout(() => done(null), 4000);
+    window.addEventListener("message", on);
+    f.contentWindow.postMessage({ type: "xk-shot", id, lo, hi }, "*");
+  });
+}
+
+window.addEventListener("message", (e) => {
+  const f = $("xauFrame");
+  if (!f || e.source !== f.contentWindow || !e.data || e.data.type !== "xk-analyze") return;
+  const d = e.data;
+  if (typeof d.text !== "string" || typeof d.image !== "string" || !/^data:image\//.test(d.image)) return;
+  sendLive(d);
+});
+
+function saveChat() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    const items = history.slice(-40).map((h) => ({
+      role: h.role,
+      text: h.text,
+      display: h.display || "",
+      thumb: h.thumb || "",
+      annThumb: h.annThumb || "",
+      model: h.model || "",
+      rules: h.rules || [],
+      note: h.note || "",
+      vps: h.vps || null,
+      t: h.t || 0
+    }));
+    api("save", { name: "chat", data: JSON.stringify({ v: 1, items }) }).catch(() => {});
+  }, 300);
+}
+
+let chatReady = false;
+let userNav = false;     // bạn đã tự bấm chuyển tab từ lúc mở app: kết quả AI mới không tự kéo sang tab Phân tích   // đã đọc lịch sử chat đã lưu (trước đó không thêm tin từ VPS, kẻo bị ghi đè)
+async function loadChat() {
+  try {
+    const raw = await api("load", { name: "chat" });
+    if (raw) {
+      const data = JSON.parse(raw);
+      if (data && Array.isArray(data.items)) history = data.items;
+    }
+  } catch (e) {
+    history = [];
+  }
+  chatReady = true;
+  renderLog();
+}
+
+function clearChat() {
+  history = [];
+  saveChat();
+  renderLog();
+}
+
+// Tóm tắt bảng gấp thếp ở tab Nhật Ký để AI nhận xét khi bạn bật ô "Nhật ký".
+// Dữ liệu cùng dạng với file index.html gốc: tierDays (1 thắng, -1 thua, 0 chưa ghi), tierDayAmt, tierDayDate.
+async function journalContext() {
+  const raw = await api("load", { name: "gapthep" });
+  if (!raw) return "";
+  const data = JSON.parse(raw);
+  const capital = Number(data.capital) || 1000;
+  const pct = Number(data.percent) || 5;
+  const tp = Number(data.tpPrices) || 10;
+  const days = Math.max(1, Math.round(Number(data.daysPerTier) || 20));
+  const currentTier = Math.min(10, Math.max(1, Number(data.currentTier) || 1));
+  const tierDays = data.tierDays || {};
+  const tierDayAmt = data.tierDayAmt || {};
+  const tierDayDate = data.tierDayDate || {};
+  const usd = (n) => Math.round(n).toLocaleString("vi-VN");
+  const signed = (n) => (n >= 0 ? "+$" : "-$") + usd(Math.abs(n));
+  const base = (t) => capital * Math.pow(2, t - 1);
+  const winDay = (t) => (base(t) * pct) / 100;
+  const lot = (t) => Math.max(0.01, Math.round((winDay(t) / (tp * 100)) * 100) / 100);
+
+  let sum = 0;
+  let wins = 0;
+  let losses = 0;
+  let maxLoss = 0;
+  const done = [];
+  for (let t = 1; t <= 10; t++) {
+    const list = Array.isArray(tierDays[t]) ? tierDays[t] : [];
+    list.forEach((v, i) => {
+      if (v !== 1 && v !== -1) return;
+      const amt = Number((tierDayAmt[t] || [])[i]) || 0;
+      sum += amt;
+      if (v === 1) wins++;
+      else losses++;
+      if (amt < maxLoss) maxLoss = amt;
+      done.push({ t, i, v, amt, date: (tierDayDate[t] || [])[i] || "" });
+    });
+  }
+
+  const lines = [
+    "NHẬT KÝ GẤP THẾP XIKE GOLD CỦA NGƯỜI DÙNG (1 pip = 0.1 giá, 10 giá = 100 pip, 1 lot = 100 oz):",
+    "Kế hoạch: vốn đầu $" + usd(capital) + ", mỗi lệnh " + pct + "% vốn của bậc, TP " + tp + " giá (" + tp * 10 +
+      " pip), " + days + " ngày mỗi bậc, qua mỗi bậc vốn gấp đôi, tổng 10 bậc."
+  ];
+  const curList = Array.isArray(tierDays[currentTier]) ? tierDays[currentTier] : [];
+  const pendingIdx = curList.findIndex((v) => v !== 1 && v !== -1);
+  const nextDay = pendingIdx === -1 ? (curList.length < days ? curList.length + 1 : days) : pendingIdx + 1;
+  let tierProfit = 0;
+  curList.forEach((v, i) => {
+    if (v === 1 || v === -1) tierProfit += Number((tierDayAmt[currentTier] || [])[i]) || 0;
+  });
+  lines.push(
+    "Đang ở Bậc " + currentTier + ", Ngày " + nextDay + "/" + days + ": vốn bậc $" + usd(base(currentTier)) + ", lô " +
+      lot(currentTier).toFixed(2) + ", mục tiêu " + signed(winDay(currentTier)) + " mỗi ngày. Vốn hiện tại của bậc $" +
+      usd(base(currentTier) + tierProfit) + "."
+  );
+  const rate = wins + losses ? Math.round((wins / (wins + losses)) * 100) + "%" : "chưa có";
+  lines.push(
+    "Đã ghi " + done.length + " ngày: thắng " + wins + ", thua " + losses + ", tỉ lệ thắng " + rate +
+      ". Lợi nhuận tích luỹ " + signed(sum) + ". Lỗ lớn nhất " + (maxLoss < 0 ? signed(maxLoss) : "chưa có") + "."
+  );
+  if (done.length) {
+    lines.push("Các ngày gần nhất:");
+    for (const d of done.slice(-15).reverse()) {
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(d.date) ? " (" + d.date.split("-").reverse().join("/") + ")" : "";
+      lines.push("- Bậc " + d.t + " Ngày " + (d.i + 1) + date + ": " + (d.v === 1 ? "WIN " : "LOSS ") + signed(d.amt));
+    }
+  }
+  return lines.join("\n");
+}
+
+// ===== QUY TẮC =====
+let rulesLoaded = false;
+let rules = [];
+let editingId = "";
+let ruleImage = null;
+
+async function loadRules() {
+  $("ruleStats").textContent = "";
+  $("ruleList").innerHTML = '<p class="hint">Đang tải…</p>';
+  try {
+    const r = await api("listRules");
+    rules = r.rules || [];
+    rulesLoaded = true;
+    // Từ 6 quy tắc trở xuống app gửi hết; nhiều hơn thì chọn 5 quy tắc gần câu hỏi nhất
+    $("ruleStats").textContent = !rules.length
+      ? ""
+      : rules.length + " quy tắc, " + r.imageCount + " ảnh mẫu. " +
+        (rules.length <= 6 ? "AI dùng tất cả quy tắc mỗi lần phân tích." : "AI chọn 5 quy tắc hợp nhất cho mỗi câu hỏi.");
+    renderRules();
+  } catch (e) {
+    rulesLoaded = false;
+    $("ruleList").innerHTML = "";
+    const p = document.createElement("p");
+    p.className = "note err";
+    p.textContent = e.message;
+    $("ruleList").appendChild(p);
+    if (/Cài đặt/.test(e.message)) {
+      const b = document.createElement("button");
+      b.className = "link";
+      b.textContent = "Mở Cài đặt";
+      b.addEventListener("click", () => openSettings("keys"));
+      $("ruleList").appendChild(b);
+    }
+  }
+}
+
+function renderRules() {
+  const list = $("ruleList");
+  list.innerHTML = "";
+  if (!rules.length) {
+    const p = document.createElement("p");
+    p.className = "hint";
+    p.textContent = "Chưa có quy tắc nào. Viết quy tắc đầu tiên ở khung phía trên, ví dụ cách đọc chỉ báo EMA 34/80.";
+    list.appendChild(p);
+    return;
+  }
+  for (const rule of rules) {
+    const item = document.createElement("div");
+    item.className = "rule";
+    const head = document.createElement("div");
+    head.className = "rule-head";
+    const title = document.createElement("b");
+    title.textContent = rule.title;
+    const meta = document.createElement("span");
+    meta.className = "rule-meta";
+    meta.textContent = (rule.images ? "🖼 " + rule.images + "  " : "") + fmtDate(rule.createdAt);
+    head.appendChild(title);
+    head.appendChild(meta);
+    const body = document.createElement("div");
+    body.className = "rule-body";
+    body.textContent = rule.text.split("\n").slice(1).join("\n").trim() || rule.text;
+    const actions = document.createElement("div");
+    actions.className = "rule-actions";
+    const more = document.createElement("button");
+    more.className = "link";
+    more.textContent = "Xem đủ";
+    more.addEventListener("click", () => {
+      const open = body.classList.toggle("open");
+      more.textContent = open ? "Thu gọn" : "Xem đủ";
+    });
+    const edit = document.createElement("button");
+    edit.className = "link";
+    edit.textContent = "Sửa";
+    edit.addEventListener("click", () => startEdit(rule));
+    const del = document.createElement("button");
+    del.className = "link danger";
+    del.textContent = "Xoá";
+    del.addEventListener("click", () => confirmTap(del, () => deleteRule(rule, del), "Bấm lần nữa để xoá"));
+    // Chỉ hiện "Xem đủ" khi nội dung dài hơn 3 dòng
+    const bodyText = body.textContent;
+    if (bodyText.length > 120 || bodyText.split("\n").length > 3) actions.appendChild(more);
+    actions.appendChild(edit);
+    actions.appendChild(del);
+    item.appendChild(head);
+    item.appendChild(body);
+    item.appendChild(actions);
+    list.appendChild(item);
+  }
+}
+
+function startEdit(rule) {
+  editingId = rule.id;
+  $("ruleText").value = rule.text;
+  $("ruleFormTitle").textContent = "Sửa quy tắc";
+  $("ruleSave").textContent = "Lưu thay đổi";
+  $("ruleCancel").hidden = false;
+  $("ruleImgNote").textContent = rule.images ? "Chọn ảnh mới sẽ thay ảnh mẫu cũ" : "Không bắt buộc";
+  showNote("ruleMsg", "");
+  document.querySelector("#view-settings .scroll").scrollTop = 0;
+}
+
+function resetRuleForm() {
+  editingId = "";
+  ruleImage = null;
+  $("ruleText").value = "";
+  $("ruleFormTitle").textContent = "Dạy quy tắc mới";
+  $("ruleSave").textContent = "Lưu quy tắc";
+  $("ruleCancel").hidden = true;
+  $("ruleImgBox").hidden = true;
+  $("ruleImg").removeAttribute("src");
+  $("ruleImgNote").textContent = "Không bắt buộc";
+}
+
+async function saveRule() {
+  const text = $("ruleText").value.trim();
+  if (!text) {
+    showNote("ruleMsg", "Nhập nội dung quy tắc trước.", "err");
+    return;
+  }
+  const btn = $("ruleSave");
+  setBusy(btn, true, "Đang lưu…");
+  const wasEditing = !!editingId;
+  try {
+    const r = await api("saveRule", {
+      id: editingId,
+      text,
+      imageB64: ruleImage ? ruleImage.b64 : "",
+      imageMime: ruleImage ? ruleImage.mime : ""
+    });
+    setBusy(btn, false);
+    resetRuleForm();
+    if (r.warning) showNote("ruleMsg", r.warning, "warn");
+    else showNote("ruleMsg", wasEditing ? "Đã lưu thay đổi." : "Đã lưu quy tắc.", "ok");
+    loadRules();
+  } catch (e) {
+    setBusy(btn, false);
+    showNote("ruleMsg", e.message, "err");
+  }
+}
+
+async function deleteRule(rule, btn) {
+  btn.disabled = true;
+  btn.textContent = "Đang xoá…";
+  try {
+    await api("deleteRule", { id: rule.id });
+    if (editingId === rule.id) resetRuleForm();
+    loadRules();
+  } catch (e) {
+    btn.disabled = false;
+    btn.textContent = "Xoá";
+    showNote("ruleMsg", e.message, "err");
+  }
+}
+
+// ===== CÀI ĐẶT =====
+function applySettings(s) {
+  $("sUrl").value = s.supabaseUrl || "";
+  $("sKey").value = "";
+  $("sKey").placeholder = s.supabaseKeyHint ? "Đã lưu: " + s.supabaseKeyHint : "Dán khoá sb_secret_...";
+  $("gKey").value = "";
+  $("gKey").placeholder = s.geminiKeyHint ? "Đã lưu: " + s.geminiKeyHint : "Dán khoá Gemini";
+  $("mMain").value = s.model || "";
+  $("mFallback").value = s.fallbackModel || "";
+  $("mEmbed").value = s.embedModel || "";
+  $("cKey").value = "";
+  $("cKey").placeholder = s.claudeKeyHint ? "Đã lưu: " + s.claudeKeyHint : "Dán khoá sk-ant-...";
+  $("cModel").value = s.claudeModel || "";
+  $("provider").value = s.provider === "claude" ? "claude" : "gemini";
+}
+
+async function loadSettings() {
+  try {
+    const s = await api("getSettings");
+    applySettings(s);
+    if (!s.hasGemini && !s.hasClaude) {
+      showNote("setIntro", "Nhập khoá Gemini hoặc khoá Claude để bắt đầu. Khoá Supabase cần cho phần quy tắc.", "info");
+      openSettings("keys");
+    }
+  } catch (e) {
+    showNote("setMsg", e.message, "err");
+  }
+}
+
+async function saveSettings() {
+  const btn = $("setSave");
+  setBusy(btn, true, "Đang lưu…");
+  try {
+    const s = await api("saveSettings", {
+      supabaseUrl: $("sUrl").value.trim(),
+      supabaseKey: $("sKey").value.trim(),
+      geminiKey: $("gKey").value.trim(),
+      model: $("mMain").value.trim(),
+      fallbackModel: $("mFallback").value.trim(),
+      embedModel: $("mEmbed").value.trim(),
+      claudeKey: $("cKey").value.trim(),
+      claudeModel: $("cModel").value.trim(),
+      provider: $("provider").value
+    });
+    applySettings(s);
+    showNote("setIntro", "");
+    showNote("setMsg", "Đã lưu. Bấm Kiểm tra kết nối để thử.", "ok");
+    rulesLoaded = false;
+  } catch (e) {
+    showNote("setMsg", e.message, "err");
+  } finally {
+    setBusy(btn, false);
+  }
+}
+
+async function runDiagnose() {
+  const btn = $("setTest"), btn2 = $("setTest2");
+  setTab("check");                       // kết quả hiện ở mục 🔍 Kiểm tra
+  setBusy(btn, true, "Đang kiểm tra…");
+  setBusy(btn2, true, "Đang kiểm tra…");
+  showNote("chkMsg", "");
+  const list = $("diagList");
+  list.innerHTML = "";
+  try {
+    const r = await api("diagnose");
+    for (const item of r.items) {
+      const li = document.createElement("li");
+      const icon = document.createElement("span");
+      icon.className = item.ok ? "ok" : "bad";
+      icon.textContent = item.ok ? "✓" : "✗";
+      const text = document.createElement("div");
+      text.textContent = item.name;
+      const small = document.createElement("small");
+      small.textContent = item.detail;
+      text.appendChild(small);
+      li.appendChild(icon);
+      li.appendChild(text);
+      list.appendChild(li);
+    }
+    const allOk = r.items.every((i) => i.ok);
+    $("sqlCard").classList.toggle("attn", !!r.needSql);
+    if (r.needSql) {
+      showNote("chkMsg", "Supabase cần tạo bảng hoặc cấp quyền: xem mục 🗄️ SQL.", "warn");
+      showNote("sqlMsg", "Supabase cần tạo bảng hoặc cấp quyền. Bấm Sao chép SQL, dán vào SQL Editor của Supabase, bấm Run, rồi quay lại mục 🔍 Kiểm tra bấm Kiểm tra ngay.", "warn");
+      setTab("sql");
+    } else if (allOk) {
+      showNote("chkMsg", "Mọi thứ đã sẵn sàng.", "ok");
+      showNote("sqlMsg", "");
+    }
+  } catch (e) {
+    showNote("chkMsg", e.message, "err");
+  } finally {
+    setBusy(btn, false);
+    setBusy(btn2, false);
+  }
+}
+
+// ===== KHỞI ĐỘNG =====
+function bind() {
+  for (const v of VIEWS) { const nb = $("nav-" + v); if (nb) nb.addEventListener("click", () => { userNav = true; show(v); }); }
+  $("actAI").addEventListener("click", runAI);
+  $("actInd").addEventListener("click", openIndicators);
+  $("sigClose").addEventListener("click", () => toggleSignals(false));
+  $("actOrd").addEventListener("click", toggleTrade);
+  for (const b of document.querySelectorAll("#colorSeg button")) b.addEventListener("click", () => applyColor(b.dataset.color, true));
+  for (const b of document.querySelectorAll("#skinSeg button")) b.addEventListener("click", () => applySkin(b.dataset.skin, true));
+  $("qBuy").addEventListener("click", () => openTrade("BUY"));
+  $("qSell").addEventListener("click", () => openTrade("SELL"));
+  $("trClose").addEventListener("click", closeTrade);
+  $("trLink").addEventListener("click", openTrail);
+  $("gdLink").addEventListener("click", openGuard);
+  $("trBack").addEventListener("click", closeTrade);
+  // Vị thế: tab Mở / Đang chờ / Lịch sử
+  for (const b of document.querySelectorAll("#posTabs button")) {
+    b.addEventListener("click", () => {
+      for (const x of document.querySelectorAll("#posTabs button")) x.classList.toggle("on", x === b);
+      for (const p of document.querySelectorAll("#view-pos .scroll > [data-pt]")) p.hidden = p.dataset.pt !== b.dataset.pt;
+      $("posEnable").closest("label").hidden = b.dataset.pt === "hist";   // lịch sử không cần ô cho phép sửa/đóng
+      $("trBox").hidden = b.dataset.pt !== "open";
+      if (b.dataset.pt === "hist") { try { fw().posHistLoad(true); } catch (e) { /* bỏ qua */ } }
+    });
+  }
+  for (const b of document.querySelectorAll("#view-settings .set-tabs button")) b.addEventListener("click", () => setTab(b.dataset.set));
+  let lastTab = "data";
+  try { lastTab = localStorage.getItem(SET_KEY) || "data"; } catch (e) { /* bỏ qua */ }
+  setTab(lastTab);
+  $("updCheck").addEventListener("click", () => updCheck(false));
+  $("updApply").addEventListener("click", updApply);
+  $("updReset").addEventListener("click", updReset);
+  // Tự kiểm tra bản mới (tối đa 1 giờ một lần) khi chạy trong app: có bản mới thì hiện dòng báo ở màn hình Hệ thống
+  // và chấm đỏ ở Cài đặt. Bản mới thấy lần trước được nhớ lại ngay khi mở app.
+  $("updBarGo").addEventListener("click", updFromBar);
+  $("updBarLater").addEventListener("click", () => {
+    const n = updNewGet();
+    if (n) { n.later = true; updNewPut(n); }
+    updBanner();
+  });
+  updBanner();
+  const updAuto = () => {
+    if (!window.AndroidBridge || document.hidden) return;
+    let last = 0;
+    try { last = Number(localStorage.getItem(UPD_KEY)) || 0; } catch (e) { /* bỏ qua */ }
+    if (Date.now() - last > UPD_EVERY) updCheck(true);
+  };
+  setTimeout(updAuto, 6000);
+  setInterval(updAuto, 10 * 60e3);
+  // 📲 APK mới: kiểm tra cùng nhịp với trang (tối đa 1 giờ một lần)
+  for (const b of document.querySelectorAll(".al-nav button")) {
+    b.addEventListener("click", () => { const c = document.getElementById(b.dataset.card); if (c) c.scrollIntoView({ behavior: "smooth", block: "start" }); });
+  }
+  $("apkBarGo").addEventListener("click", apkDownload);
+  $("apkGet").addEventListener("click", apkDownload);
+  $("apkBarLater").addEventListener("click", () => { const st = apkState(); st.later = true; apkPut(st); apkRender(); });
+  $("apkCheckBtn").addEventListener("click", () => { $("apkStat").textContent = "Đang kiểm tra trên GitHub…"; apkCheck(true); });
+  apkRender();
+  if (window.AndroidBridge) { setTimeout(() => apkCheck(false), 9000); setInterval(() => { if (!document.hidden) apkCheck(false); }, 10 * 60e3); }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(updAuto, 3000); });
+  $("ordMt5").addEventListener("click", openMt5);
+  $("actDraw").addEventListener("click", toggleDrawBar);
+  syncDrawBtn();
+
+  $("pickChat").addEventListener("click", () => $("fileChat").click());
+  $("fileChat").addEventListener("change", async (ev) => {
+    try {
+      const img = await takeImage(ev.target, 2000, 0.85);
+      if (img) setAttach(img);
+    } catch (e) {
+      hint(e.message);
+    }
+  });
+  $("attachRemove").addEventListener("click", clearAttach);
+  $("attachImg").addEventListener("click", () => attached && openViewer(attached.dataUrl));
+  $("btnAnalyze").addEventListener("click", () => send(true));
+  $("btnSend").addEventListener("click", () => send(false));
+  $("msg").addEventListener("input", growComposer);
+
+  $("pickRule").addEventListener("click", () => $("fileRule").click());
+  $("fileRule").addEventListener("change", async (ev) => {
+    try {
+      const img = await takeImage(ev.target, 1280, 0.8);
+      if (!img) return;
+      ruleImage = img;
+      $("ruleImg").src = img.thumb;
+      $("ruleImgBox").hidden = false;
+    } catch (e) {
+      showNote("ruleMsg", e.message, "err");
+    }
+  });
+  $("ruleImg").addEventListener("click", () => ruleImage && openViewer(ruleImage.dataUrl));
+  $("ruleImgRemove").addEventListener("click", () => {
+    ruleImage = null;
+    $("ruleImgBox").hidden = true;
+  });
+  $("ruleSave").addEventListener("click", saveRule);
+  $("ruleCancel").addEventListener("click", () => {
+    resetRuleForm();
+    showNote("ruleMsg", "");
+  });
+  $("ruleReload").addEventListener("click", loadRules);
+
+  $("setSave").addEventListener("click", saveSettings);
+  $("setTest").addEventListener("click", runDiagnose);
+  $("setTest2").addEventListener("click", runDiagnose);
+  $("sqlBox").textContent = SQL;
+  $("sqlCopy").addEventListener("click", () => {
+    api("copy", { text: SQL })
+      .then(() => {
+        $("sqlCopy").textContent = "✓ Đã sao chép SQL";
+        setTimeout(() => { $("sqlCopy").textContent = "Sao chép SQL"; }, 2500);
+      })
+      .catch((e) => showNote("setMsg", e.message, "err"));
+  });
+
+  $("viewerClose").addEventListener("click", closeViewer);
+  $("viewerImg").addEventListener("click", toggleZoom);
+
+  // Bàn phím bật lên thì giữ tin nhắn mới nhất trong tầm nhìn
+  window.addEventListener("resize", () => {
+    if (current === "chat") scrollLogEnd();
+  });
+}
+
+// ===== 🤖 Bot nến 5 phút trên VPS (GET / POST /bot_m5): thẻ riêng trong Cài đặt → Cảnh báo + dòng trạng thái ở màn Hệ thống =====
+// Dùng lại hàm kết nối của khung biểu đồ XIKE (fw()): vpsConn, acctGet, ordPost, secCheck.
+var BM5 = (() => {
+  let data = null, busy = false, dirty = false, armT = 0, armSig = "", stopT = 0, seq = 0;
+  const FORM = ["m5Mode", "m5Entry", "m5K", "m5Vol", "m5VolMa", "m5Min", "m5Sl", "m5Tp", "m5Risk", "m5Max", "m5Spread", "m5EndSec", "m5Exit", "m5News"];
+  const EXIT = { tp: "chạm TP", sl: "chạm SL", time: "hết nến M5", be: "SL hoà vốn", ai: "AI đóng", flip: "Kết quả đổi ngược", stop: "tắt bot", weekend: "trước cuối tuần", manual: "đóng tay", so: "sàn cắt", other: "khác" };
+  const el = (id) => document.getElementById(id);
+  const num = (id) => Number(el(id).value);
+  const sg = (v, d) => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(d == null ? 2 : d);
+  const pad = (n) => String(n).padStart(2, "0");
+  const hm = (t) => { const d = new Date(t * 1000); return pad(d.getHours()) + ":" + pad(d.getMinutes()); };
+  const dhm = (t) => { const d = new Date(t * 1000); return pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + " " + hm(t); };
+  const say = (t, kind) => { const n = el("m5Stat"); if (!n) return; n.textContent = t; n.className = "note" + (kind ? " " + kind : ""); };
+  const link = () => {
+    try { const w = fw(), c = w && typeof w.vpsConn === "function" ? w.vpsConn() : null; return c ? { w, c } : null; } catch (e) { return null; }
+  };
+  const fail = (e) => /50[01]|404|chưa có cổng/.test((e && e.message) || "")
+    ? "Bot 5 phút cần cầu nối VPS bản mới: chạy lại cai_dat.ps1 trên VPS rồi mở lại XIKE Bridge."
+    : ((e && e.message) || "Lỗi không rõ.");
+
+  function put(id, v) {
+    const n = el(id);
+    if (!n) return;
+    const s = String(v);
+    if (n.tagName === "SELECT" && !Array.from(n.options).some((o) => o.value === s)) {
+      const o = document.createElement("option");
+      o.value = s;
+      o.textContent = s + (id === "m5Risk" ? "%" : id === "m5Max" ? " lệnh" : "");
+      n.appendChild(o);
+    }
+    n.value = s;
+  }
+  function sync() {
+    el("m5K").disabled = el("m5Entry").value !== "fixed";
+    el("m5VolMa").disabled = el("m5Vol").value !== "ma";
+    el("m5EndSec").disabled = !el("m5Exit").checked;
+  }
+  function readForm() {
+    return {
+      mode: el("m5Mode").value, entry: el("m5Entry").value, entry_k: num("m5K"), vol_mode: el("m5Vol").value, vol_ma: num("m5VolMa") || 20,
+      min_move: num("m5Min") || 0, sl_pts: num("m5Sl"), tp_pts: num("m5Tp"), risk_pct: num("m5Risk"), max_day: num("m5Max"),
+      max_spread: num("m5Spread") || 0, end_sec: num("m5EndSec") || 5, exit_end: el("m5Exit").checked, news_stop: el("m5News").checked
+    };
+  }
+  function check(b) {
+    if (!(b.sl_pts >= 0.2 && b.sl_pts <= 500 && b.tp_pts >= 0.2 && b.tp_pts <= 500)) return "SL và TP phải từ 0,2 giá trở lên.";
+    if (b.vol_mode === "ma" && !(b.vol_ma >= 3 && b.vol_ma <= 100)) return "Số cây M1 tính volume trung bình phải từ 3 đến 100.";
+    if (!(b.min_move >= 0 && b.min_move <= 50)) return "Biên độ tối thiểu phải từ 0 đến 50 giá.";
+    if (!(b.max_spread >= 0 && b.max_spread <= 20)) return "Spread tối đa phải từ 0 đến 20 giá.";
+    if (b.exit_end && !(b.end_sec >= 1 && b.end_sec <= 30)) return "Đóng trước hết nến phải từ 1 đến 30 giây.";
+    return "";
+  }
+
+  // ----- vẽ -----
+  const tile = (name, s, unit) => {
+    const d = document.createElement("div"), b = document.createElement("b"), v = document.createElement("div"), sm = document.createElement("small");
+    d.className = "bs";
+    b.textContent = name;
+    v.className = "v" + (s && s.n ? (s.net >= 0 ? " up" : " dn") : "");
+    v.textContent = s && s.n ? sg(s.net) + (unit || "") : "—";
+    sm.textContent = s && s.n ? s.n + " lệnh · thắng " + s.w + " (" + Math.round(s.w * 100 / s.n) + "%)" : "chưa có lệnh đóng";
+    d.append(b, v, sm);
+    return d;
+  };
+  const why = (text) => { const d = document.createElement("div"); d.className = "bs-why"; d.textContent = text; return d; };
+  const byText = (by, unit) => Object.entries(by || {}).sort((a, b) => b[1].n - a[1].n)
+    .map(([k, v]) => (EXIT[k] || k) + " " + v.n + " (" + sg(v.net) + (unit || "") + ")").join(" · ");
+  function btText(bt) {
+    if (bt.error) return "📊 Kiểm tra nhanh: " + bt.error;
+    const c = bt.cfg || {}, n = bt.signals || 0;
+    const head = "📊 Kiểm tra nhanh lúc " + hm(bt.at) + " trên khoảng " + bt.days + " ngày nến M1 gần nhất (" + bt.windows + " nến M5 đủ 5 cây M1, spread ~" + bt.spread + " giá, " +
+      (c.entry === "fixed" ? "vào sau cây M1 thứ " + c.entry_k : "vào ở cây M1 nào đủ điều kiện trước") + ", SL " + c.sl_pts + " / TP " + c.tp_pts + " giá): ";
+    if (!n) return head + "luật này không có lệnh nào.";
+    return head + n + " lệnh · thắng " + Math.round(bt.wins * 100 / n) + "% · hướng nến M5 đúng " + Math.round(bt.dir_ok * 100 / n) + "% · tổng " + sg(bt.net) + " giá (" +
+      sg(bt.net / n) + " giá mỗi lệnh) · " + byText(bt.by, " giá") + ". Chỉ là thử trên dữ liệu cũ, chưa tính trượt giá; quá khứ không đảm bảo tương lai.";
+  }
+  function renderStats() {
+    const box = el("m5Stats");
+    if (!box || !data) return;
+    box.textContent = "";
+    const p = data.paper || {}, st = data.stats || {}, real = !st.error && st.d30 && st.d30.n > 0;
+    const showPaper = p.n > 0 || (data.cfg && data.cfg.mode === "paper");
+    if (data.bt) box.append(why(btText(data.bt)));
+    if (showPaper) box.append(tile("🧪 Giả lập hôm nay", p.today, " giá"), tile("🧪 Giả lập tổng", p, " giá"));
+    if (real) box.append(tile("🤖 Lệnh thật tuần này", st.week || { n: 0 }), tile("Lệnh thật 30 ngày", st.d30));
+    if (showPaper && p.n) box.append(why("Giả lập · cách đóng: " + byText(p.by, " giá") + ". Vào ở giá Mua / Bán thật, chưa tính trượt giá và phí."));
+    if (real) box.append(why("Lệnh thật 30 ngày · cách đóng: " + byText(st.d30.by)));
+    box.hidden = !box.childNodes.length;
+  }
+  function renderChip() {
+    const b = el("hmBotM5");
+    if (!b || !data || !data.cfg) return;
+    const c = data.cfg, ps = data.positions || [], po = data.paper_open;
+    let t = "🤖 Bot 5 phút";
+    if (c.mode === "off") t += " đang tắt";
+    else {
+      t += c.mode === "paper" ? " · giả lập" : " · bật thật";
+      if (ps.length) t += " · giữ " + (ps[0].type === "BUY" ? "Mua " : "Bán ") + ps[0].volume + " lot " + sg(Number(ps[0].profit));
+      else if (po) t += " · giữ lệnh giả lập " + (po.side > 0 ? "Mua" : "Bán");
+      else t += data.feed === "stale" ? " · ⏸ chưa có giá mới" : " · chờ nến M5";
+      const day = c.mode === "paper" ? (data.paper || {}).today : null, w = data.stats && data.stats.week;
+      if (day && day.n) t += " · hôm nay " + sg(day.net) + " giá";
+      else if (c.mode === "live" && w && w.n) t += " · tuần " + sg(w.net);
+    }
+    b.textContent = t;
+    b.className = "hm-bot" + (c.mode !== "off" ? (ps.length || po ? " hold" : " on") : "");
+    b.hidden = false;
+  }
+  function render() {
+    if (!data || !data.cfg || !el("m5Mode")) return;
+    const c = data.cfg, ps = data.positions || [], po = data.paper_open;
+    if (!dirty) {
+      put("m5Mode", c.mode); put("m5Entry", c.entry); put("m5K", c.entry_k); put("m5Vol", c.vol_mode); put("m5VolMa", c.vol_ma);
+      put("m5Min", c.min_move); put("m5Sl", c.sl_pts); put("m5Tp", c.tp_pts); put("m5Risk", c.risk_pct); put("m5Max", c.max_day);
+      put("m5Spread", c.max_spread); put("m5EndSec", c.end_sec);
+      el("m5Exit").checked = !!c.exit_end;
+      el("m5News").checked = !!c.news_stop;
+      sync();
+    }
+    let t = c.mode === "live" ? "🟢 ĐANG BẬT, đặt lệnh thật" : c.mode === "paper" ? "🧪 Đang chạy GIẢ LẬP (không đặt lệnh thật)" : "Đang tắt";
+    if (c.mode !== "off") {
+      t += " · " + (c.entry === "fixed" ? "vào sau cây M1 thứ " + c.entry_k : "vào ở cây M1 nào đủ điều kiện trước") + " · SL " + c.sl_pts + " / TP " + c.tp_pts + " giá";
+      if (c.mode === "live") t += " · hôm nay " + (data.today || 0) + "/" + c.max_day + " lệnh";
+      if (ps.length) t += " · đang giữ " + ps.map((p) => (p.type === "BUY" ? "Mua " : "Bán ") + p.volume + " lot #" + p.ticket + " (" + sg(Number(p.profit)) + ")").join(", ");
+      else if (po) t += " · đang giữ lệnh giả lập " + (po.side > 0 ? "Mua" : "Bán") + " từ " + Number(po.pin).toFixed(2);
+      else t += " · chưa có lệnh";
+      if (data.feed === "stale") t += " · ⏸ chưa có giá mới (thị trường nghỉ hoặc mất kết nối)";
+      else if (data.feed === "mt5") t += " · ⚠️ MT5 trên VPS chưa sẵn sàng";
+    }
+    if (data.busy) t += " · " + data.busy + "…";
+    if (data.guard_risk && c.risk_pct > data.guard_risk) t += " · rủi ro bị giới hạn " + data.guard_risk + "% theo Bảo vệ tài khoản";
+    if (c.mode !== "off" && data.last) t += " · nến " + hm(data.last.t) + ": " + data.last.text;
+    say(t, c.mode === "live" ? "ok" : "");
+    renderStats();
+    renderChip();
+    const ul = el("m5Log");
+    if (ul) {
+      ul.textContent = "";
+      for (const e of (data.log || []).slice().reverse().slice(0, 10)) {
+        const li = document.createElement("li");
+        li.className = "bot-" + (e.kind || "info");
+        li.textContent = dhm(e.t) + " · " + e.text;
+        ul.appendChild(li);
+      }
+    }
+  }
+
+  // ----- gọi VPS -----
+  async function load() {
+    const l = link();
+    if (!l || busy || !el("m5Mode")) return;
+    const my = ++seq;
+    try {
+      const d = await l.w.acctGet(l.c.base, l.c.token, "/bot_m5");
+      if (my !== seq) return;
+      data = d;
+      render();
+    } catch (e) {
+      if (my === seq) say(fail(e), "warn");
+    }
+  }
+  async function post(body) {
+    const l = link();
+    if (!l) { say("Chưa kết nối VPS: vào mục 🏦 Tài khoản trước.", "err"); return false; }
+    if (busy) return false;
+    busy = true;
+    seq++;
+    try { data = await l.w.ordPost(l.c.base, l.c.token, "/bot_m5", body); render(); return true; }
+    catch (e) { say(fail(e), "err"); return false; }
+    finally { busy = false; }
+  }
+  async function save() {
+    if (busy) return;
+    const b = readForm(), bad = check(b);
+    if (bad) { say(bad, "err"); return; }
+    const goingLive = b.mode === "live" && !(data && data.cfg && data.cfg.mode === "live");
+    if (goingLive) {
+      // Bật bot đặt lệnh thật: bấm Lưu hai lần trong 8 giây (và quét vân tay nếu bật khoá app)
+      const sig = JSON.stringify(b);
+      if (!armT || armSig !== sig) {
+        clearTimeout(armT);
+        armSig = sig;
+        armT = setTimeout(() => { armT = 0; armSig = ""; }, 8000);
+        say("⚠️ Bot sẽ tự ĐẶT LỆNH THẬT trên MT5 của VPS: rủi ro " + b.risk_pct + "% số dư mỗi lệnh, SL " + b.sl_pts + " giá, tối đa " + b.max_day + " lệnh mỗi ngày. Bấm 💾 Lưu lần nữa trong 8 giây để bật.", "warn");
+        return;
+      }
+      clearTimeout(armT);
+      armT = 0;
+      armSig = "";
+      const l = link();
+      if (!l || typeof l.w.secCheck !== "function") { say("Chưa kết nối VPS hoặc biểu đồ XIKE chưa sẵn sàng: thử lại sau vài giây.", "err"); return; }
+      if (!(await l.w.secCheck("Bật bot nến 5 phút đặt lệnh thật", say))) return;
+    }
+    if (await post(b)) {
+      dirty = false;
+      render();
+      if (goingLive) say("Đã bật bot thật: chờ nến M5 kế tiếp. Vào / thoát lệnh đều báo về điện thoại.", "ok");
+      else if (b.mode === "paper") say("Đã lưu: bot chạy GIẢ LẬP, chưa đặt lệnh thật. Kết quả hiện ở các ô bên dưới.", "ok");
+    }
+  }
+  async function test() {
+    if (busy) return;
+    const b = readForm(), bad = check(b);
+    if (bad) { say(bad, "err"); return; }
+    say("Đang chạy thử luật trên các cây M1 gần đây của MT5 (vài giây)…", "info");
+    const keep = dirty;
+    if (await post({ test: { entry: b.entry, entry_k: b.entry_k, vol_mode: b.vol_mode, vol_ma: b.vol_ma, min_move: b.min_move, sl_pts: b.sl_pts, tp_pts: b.tp_pts } })) {
+      dirty = keep;
+      const bt = data && data.bt;
+      say(bt && !bt.error ? "Đã chạy thử xong: kết quả 📊 ngay bên dưới (không lưu gì, không đặt lệnh)." : (bt && bt.error) || "Chưa có kết quả.", bt && !bt.error ? "ok" : "warn");
+    }
+  }
+  async function stop() {
+    if (busy) return;
+    if (!stopT) {
+      stopT = setTimeout(() => { stopT = 0; }, 8000);
+      say("Bấm 🛑 lần nữa trong 8 giây để TẮT bot và ĐÓNG mọi lệnh bot đang giữ.", "warn");
+      return;
+    }
+    clearTimeout(stopT);
+    stopT = 0;
+    if (await post({ stop: true })) {
+      dirty = false;
+      render();
+      say(data.log && data.log.length ? data.log[data.log.length - 1].text : "Đã tắt bot.", "ok");
+    }
+  }
+  function open() {
+    openSettings("alert");
+    setTimeout(() => { const b = document.querySelector('.al-nav button[data-card="alc-botm5"]'); if (b) b.click(); }, 250);
+  }
+  function bind() {
+    if (!el("m5Mode")) return;
+    el("m5Save").addEventListener("click", save);
+    el("m5Test").addEventListener("click", test);
+    el("m5Stop").addEventListener("click", stop);
+    for (const id of FORM) {
+      const n = el(id);
+      if (n) n.addEventListener(n.type === "checkbox" || n.tagName === "SELECT" ? "change" : "input", () => { dirty = true; sync(); });
+    }
+    const chip = el("hmBotM5");
+    if (chip) chip.addEventListener("click", open);
+    setTimeout(load, 6000);
+    setInterval(() => {
+      if (document.hidden) return;
+      const card = el("alc-botm5");
+      if ((card && card.offsetParent !== null) || (data && data.cfg && data.cfg.mode !== "off")) load();
+    }, 15000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && data && data.cfg && data.cfg.mode !== "off") setTimeout(load, 1500); });
+  }
+  return { load, bind, open };
+})();
+
+bind();
+hmBind();
+BM5.bind();
+loadChat().then(loadSettings);
+</script>
+</body>
+</html>

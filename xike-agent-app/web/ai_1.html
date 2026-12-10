@@ -352,7 +352,8 @@ html.scifi .al-nav button { border-color: var(--hud-line); border-radius: 3px; b
 .bot-log li.bot-out { color: var(--text); }
 .bot-log li.bot-err { color: var(--sell); }
 .bot-log li.bot-be { color: var(--amber, #ffc857); }
-#botStop { border-color: var(--sell); color: var(--sell); }
+#botStop, #m5Stop { border-color: var(--sell); color: var(--sell); }
+.bot-log li.bot-skip { color: var(--amber, #ffc857); }
 .al-sig { padding-left: 26px; }
 .al-in { flex: 1 1 120px; min-width: 0; margin: 0; }
 .rp-text { margin: 8px 0 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); color: var(--text); font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 420px; overflow-y: auto; }
@@ -1082,6 +1083,7 @@ html:not(.scifi) .hm-ring, html:not(.scifi) .hm-glow { display: none; }
     </div>
     <p id="hmSrc" class="hm-src">Đang chờ biểu đồ XIKE…</p>
     <button type="button" id="hmBot" class="hm-bot" hidden></button>
+    <button type="button" id="hmBotM5" class="hm-bot" hidden></button>
 
     <div class="hm-panel">
       <h2>Tín hiệu chỉ báo <small id="hmTf"></small></h2>
@@ -12508,7 +12510,7 @@ else xkBoot();
     </div>
 
     <div class="set-pane" data-pane="alert" hidden>
-    <div class="al-nav" role="navigation" aria-label="Các mục cảnh báo"><button type="button" data-card="alertsCard">🔔 Kênh</button><button type="button" data-card="alc-gmail">📧 Gmail</button><button type="button" data-card="alc-sig">📈 Tín hiệu</button><button type="button" data-card="alc-watch">🛰️ Lệnh chạy</button><button type="button" data-card="alc-vd">🧭 Kết quả</button><button type="button" data-card="alc-wk">⏰ Cuối tuần</button><button type="button" data-card="alc-rp">📊 Báo cáo</button><button type="button" data-card="alc-shot">📸 Ảnh lệnh</button><button type="button" data-card="alc-health">🩺 Sự cố</button><button type="button" data-card="alc-ai">🤖 AI VPS</button><button type="button" data-card="alc-bot">🤖 Bot</button><button type="button" data-card="alc-price">🎯 Giá</button></div>
+    <div class="al-nav" role="navigation" aria-label="Các mục cảnh báo"><button type="button" data-card="alertsCard">🔔 Kênh</button><button type="button" data-card="alc-gmail">📧 Gmail</button><button type="button" data-card="alc-sig">📈 Tín hiệu</button><button type="button" data-card="alc-watch">🛰️ Lệnh chạy</button><button type="button" data-card="alc-vd">🧭 Kết quả</button><button type="button" data-card="alc-wk">⏰ Cuối tuần</button><button type="button" data-card="alc-rp">📊 Báo cáo</button><button type="button" data-card="alc-shot">📸 Ảnh lệnh</button><button type="button" data-card="alc-health">🩺 Sự cố</button><button type="button" data-card="alc-ai">🤖 AI VPS</button><button type="button" data-card="alc-bot">🤖 Bot</button><button type="button" data-card="alc-botm5">🤖 Bot 5 phút</button><button type="button" data-card="alc-price">🎯 Giá</button></div>
     <div class="card al-card" id="alertsCard">
       <h2>🔔 Cảnh báo về điện thoại</h2>
       <p class="hint">VPS tự theo dõi và gửi thông báo qua app <b>ntfy</b> (miễn phí trên CH Play), kể cả khi app XIKE đang tắt. Cài ntfy → bấm <b>+</b> → nhập đúng <b>tên kênh</b> dưới đây → Subscribe. Giữ kín tên kênh như mật khẩu.</p>
@@ -12686,6 +12688,44 @@ else xkBoot();
       <p class="note" id="botStat">Bot: chưa tải.</p>
       <div class="bot-stats" id="botStats" hidden></div>
       <ul class="bot-log" id="botLog"></ul>
+    </div>
+    <div class="card al-card" id="alc-botm5">
+      <h2>🤖 Bot nến 5 phút</h2>
+      <p class="hint">Bot riêng, tách khỏi 🤖 Bot XIKE. Mỗi nến M5 gồm 5 cây M1: khi cây M1 thứ <b>k</b> đóng, bot so <b>giá đóng cây M1 đó với giá mở của nến M5</b>. Cao hơn thì MUA, thấp hơn thì BÁN, vào lệnh cùng hướng với SL / TP cố định; chưa chạm thì đóng lệnh khi hết nến M5. Không dùng AI, chỉ chạy đúng luật này. Lệnh của bot có mã riêng (magic 14016, ghi chú "XIKE bot M5") nên không lẫn với lệnh tay và Bot XIKE.</p>
+      <p class="note warn">⚠️ Luật này chưa được chứng minh là có lãi. Nếu lệnh nào cũng chạm TP hoặc SL thì với TP 1 giá / SL 3 giá phải thắng 3 trên 4 lệnh mới hoà vốn (chưa tính spread). Nên chạy 🧪 Giả lập vài ngày và bấm 📊 Kiểm tra nhanh trước; chế độ Bật thật đặt lệnh bằng tiền thật.</p>
+      <div class="al-sig">
+        <div class="al-news-opt">
+          <label>Chế độ<select id="m5Mode"><option value="off">Tắt</option><option value="paper">Giả lập</option><option value="live">Bật thật</option></select></label>
+          <label>Vào lệnh<select id="m5Entry"><option value="fixed">Sau cây k</option><option value="any">Cây nào đủ</option></select></label>
+          <label>Cây M1 thứ k<select id="m5K"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option></select></label>
+        </div>
+        <div class="al-news-opt">
+          <label>Lọc volume<select id="m5Vol"><option value="off">Không lọc</option><option value="ma">Trên TB N cây</option><option value="prev">Trên cây trước</option></select></label>
+          <label>N cây (TB volume)<input id="m5VolMa" type="number" min="3" max="100" step="1" value="20" inputmode="numeric"></label>
+          <label>Biên độ tối thiểu (giá)<input id="m5Min" type="number" min="0" max="50" step="0.1" value="0" inputmode="decimal"></label>
+        </div>
+        <div class="al-news-opt">
+          <label>SL (giá)<input id="m5Sl" type="number" min="0.2" max="500" step="0.1" value="3" inputmode="decimal"></label>
+          <label>TP (giá)<input id="m5Tp" type="number" min="0.2" max="500" step="0.1" value="1" inputmode="decimal"></label>
+          <label>Rủi ro mỗi lệnh<select id="m5Risk"><option value="0.25">0,25%</option><option value="0.5">0,5%</option><option value="1" selected>1%</option><option value="1.5">1,5%</option><option value="2">2%</option><option value="3">3%</option></select></label>
+        </div>
+        <div class="al-news-opt">
+          <label>Tối đa mỗi ngày<select id="m5Max"><option value="1">1 lệnh</option><option value="3">3 lệnh</option><option value="5">5 lệnh</option><option value="10" selected>10 lệnh</option><option value="20">20 lệnh</option><option value="30">30 lệnh</option></select></label>
+          <label>Spread tối đa (giá, 0 = tắt)<input id="m5Spread" type="number" min="0" max="20" step="0.1" value="0.6" inputmode="decimal"></label>
+          <label>Đóng trước hết nến (giây)<input id="m5EndSec" type="number" min="1" max="30" step="1" value="5" inputmode="numeric"></label>
+        </div>
+        <label class="vchk"><input type="checkbox" id="m5Exit" checked> Chưa chạm SL / TP thì đóng lệnh khi hết nến M5</label>
+        <label class="vchk"><input type="checkbox" id="m5News" checked> Đứng ngoài khi có tin kinh tế mạnh sắp ra / vừa ra</label>
+        <p class="hint">1 giá = 100 pip (1 pip = 0,01). <b>Giả lập</b> chạy đúng luật trên giá thật nhưng chỉ ghi kết quả giả định, không đặt lệnh. <b>Bật thật</b>: lot tính theo % rủi ro với SL đã chọn, mỗi lúc chỉ 1 lệnh, qua 🛡️ Bảo vệ tài khoản như lệnh tay; tài khoản nhỏ mà lot tối thiểu đã vượt mức rủi ro thì bot bỏ qua lệnh và ghi lý do. Bot tự quản lệnh của nó nên không dời SL và không nhắc "sắp chạm TP". 📊 Kiểm tra nhanh chạy luật đang nhập trên nến M1 gần đây của MT5 (không lưu, không đặt lệnh).</p>
+      </div>
+      <div class="row">
+        <button type="button" id="m5Save" class="btn">💾 Lưu</button>
+        <button type="button" id="m5Test" class="btn">📊 Kiểm tra nhanh</button>
+        <button type="button" id="m5Stop" class="btn">🛑 Tắt và đóng lệnh của bot</button>
+      </div>
+      <p class="note" id="m5Stat">Bot 5 phút: chưa tải.</p>
+      <div class="bot-stats" id="m5Stats" hidden></div>
+      <ul class="bot-log" id="m5Log"></ul>
     </div>
     <div class="card al-card" id="alc-price">
       <h2>🎯 Giá chạm mức</h2>
@@ -13282,7 +13322,7 @@ function setTab(name) {
   try { localStorage.setItem(SET_KEY, name); } catch (e) { /* bỏ qua */ }
   const sc = document.querySelector("#view-settings .scroll");
   if (sc) sc.scrollTop = 0;
-  if (name === "alert") { try { const f = fw(); if (f && typeof f.aiLoad === "function") f.aiLoad(); } catch (e) { /* bỏ qua */ } }
+  if (name === "alert") { try { const f = fw(); if (f && typeof f.aiLoad === "function") f.aiLoad(); } catch (e) { /* bỏ qua */ } try { if (window.BM5) window.BM5.load(); } catch (e) { /* bỏ qua */ } }
   if (name === "rules" && !rulesLoaded) loadRules();
   if (name === "update") updOpen();
   const chip = document.querySelector('#view-settings .set-tabs button[data-set="' + name + '"]');
@@ -15970,8 +16010,262 @@ function bind() {
   });
 }
 
+// ===== 🤖 Bot nến 5 phút trên VPS (GET / POST /bot_m5): thẻ riêng trong Cài đặt → Cảnh báo + dòng trạng thái ở màn Hệ thống =====
+// Dùng lại hàm kết nối của khung biểu đồ XIKE (fw()): vpsConn, acctGet, ordPost, secCheck.
+var BM5 = (() => {
+  let data = null, busy = false, dirty = false, armT = 0, armSig = "", stopT = 0, seq = 0;
+  const FORM = ["m5Mode", "m5Entry", "m5K", "m5Vol", "m5VolMa", "m5Min", "m5Sl", "m5Tp", "m5Risk", "m5Max", "m5Spread", "m5EndSec", "m5Exit", "m5News"];
+  const EXIT = { tp: "chạm TP", sl: "chạm SL", time: "hết nến M5", be: "SL hoà vốn", ai: "AI đóng", flip: "Kết quả đổi ngược", stop: "tắt bot", weekend: "trước cuối tuần", manual: "đóng tay", so: "sàn cắt", other: "khác" };
+  const el = (id) => document.getElementById(id);
+  const num = (id) => Number(el(id).value);
+  const sg = (v, d) => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(d == null ? 2 : d);
+  const pad = (n) => String(n).padStart(2, "0");
+  const hm = (t) => { const d = new Date(t * 1000); return pad(d.getHours()) + ":" + pad(d.getMinutes()); };
+  const dhm = (t) => { const d = new Date(t * 1000); return pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + " " + hm(t); };
+  const say = (t, kind) => { const n = el("m5Stat"); if (!n) return; n.textContent = t; n.className = "note" + (kind ? " " + kind : ""); };
+  const link = () => {
+    try { const w = fw(), c = w && typeof w.vpsConn === "function" ? w.vpsConn() : null; return c ? { w, c } : null; } catch (e) { return null; }
+  };
+  const fail = (e) => /50[01]|404|chưa có cổng/.test((e && e.message) || "")
+    ? "Bot 5 phút cần cầu nối VPS bản mới: chạy lại cai_dat.ps1 trên VPS rồi mở lại XIKE Bridge."
+    : ((e && e.message) || "Lỗi không rõ.");
+
+  function put(id, v) {
+    const n = el(id);
+    if (!n) return;
+    const s = String(v);
+    if (n.tagName === "SELECT" && !Array.from(n.options).some((o) => o.value === s)) {
+      const o = document.createElement("option");
+      o.value = s;
+      o.textContent = s + (id === "m5Risk" ? "%" : id === "m5Max" ? " lệnh" : "");
+      n.appendChild(o);
+    }
+    n.value = s;
+  }
+  function sync() {
+    el("m5K").disabled = el("m5Entry").value !== "fixed";
+    el("m5VolMa").disabled = el("m5Vol").value !== "ma";
+    el("m5EndSec").disabled = !el("m5Exit").checked;
+  }
+  function readForm() {
+    return {
+      mode: el("m5Mode").value, entry: el("m5Entry").value, entry_k: num("m5K"), vol_mode: el("m5Vol").value, vol_ma: num("m5VolMa") || 20,
+      min_move: num("m5Min") || 0, sl_pts: num("m5Sl"), tp_pts: num("m5Tp"), risk_pct: num("m5Risk"), max_day: num("m5Max"),
+      max_spread: num("m5Spread") || 0, end_sec: num("m5EndSec") || 5, exit_end: el("m5Exit").checked, news_stop: el("m5News").checked
+    };
+  }
+  function check(b) {
+    if (!(b.sl_pts >= 0.2 && b.sl_pts <= 500 && b.tp_pts >= 0.2 && b.tp_pts <= 500)) return "SL và TP phải từ 0,2 giá trở lên.";
+    if (b.vol_mode === "ma" && !(b.vol_ma >= 3 && b.vol_ma <= 100)) return "Số cây M1 tính volume trung bình phải từ 3 đến 100.";
+    if (!(b.min_move >= 0 && b.min_move <= 50)) return "Biên độ tối thiểu phải từ 0 đến 50 giá.";
+    if (!(b.max_spread >= 0 && b.max_spread <= 20)) return "Spread tối đa phải từ 0 đến 20 giá.";
+    if (b.exit_end && !(b.end_sec >= 1 && b.end_sec <= 30)) return "Đóng trước hết nến phải từ 1 đến 30 giây.";
+    return "";
+  }
+
+  // ----- vẽ -----
+  const tile = (name, s, unit) => {
+    const d = document.createElement("div"), b = document.createElement("b"), v = document.createElement("div"), sm = document.createElement("small");
+    d.className = "bs";
+    b.textContent = name;
+    v.className = "v" + (s && s.n ? (s.net >= 0 ? " up" : " dn") : "");
+    v.textContent = s && s.n ? sg(s.net) + (unit || "") : "—";
+    sm.textContent = s && s.n ? s.n + " lệnh · thắng " + s.w + " (" + Math.round(s.w * 100 / s.n) + "%)" : "chưa có lệnh đóng";
+    d.append(b, v, sm);
+    return d;
+  };
+  const why = (text) => { const d = document.createElement("div"); d.className = "bs-why"; d.textContent = text; return d; };
+  const byText = (by, unit) => Object.entries(by || {}).sort((a, b) => b[1].n - a[1].n)
+    .map(([k, v]) => (EXIT[k] || k) + " " + v.n + " (" + sg(v.net) + (unit || "") + ")").join(" · ");
+  function btText(bt) {
+    if (bt.error) return "📊 Kiểm tra nhanh: " + bt.error;
+    const c = bt.cfg || {}, n = bt.signals || 0;
+    const head = "📊 Kiểm tra nhanh lúc " + hm(bt.at) + " trên khoảng " + bt.days + " ngày nến M1 gần nhất (" + bt.windows + " nến M5 đủ 5 cây M1, spread ~" + bt.spread + " giá, " +
+      (c.entry === "fixed" ? "vào sau cây M1 thứ " + c.entry_k : "vào ở cây M1 nào đủ điều kiện trước") + ", SL " + c.sl_pts + " / TP " + c.tp_pts + " giá): ";
+    if (!n) return head + "luật này không có lệnh nào.";
+    return head + n + " lệnh · thắng " + Math.round(bt.wins * 100 / n) + "% · hướng nến M5 đúng " + Math.round(bt.dir_ok * 100 / n) + "% · tổng " + sg(bt.net) + " giá (" +
+      sg(bt.net / n) + " giá mỗi lệnh) · " + byText(bt.by, " giá") + ". Chỉ là thử trên dữ liệu cũ, chưa tính trượt giá; quá khứ không đảm bảo tương lai.";
+  }
+  function renderStats() {
+    const box = el("m5Stats");
+    if (!box || !data) return;
+    box.textContent = "";
+    const p = data.paper || {}, st = data.stats || {}, real = !st.error && st.d30 && st.d30.n > 0;
+    const showPaper = p.n > 0 || (data.cfg && data.cfg.mode === "paper");
+    if (data.bt) box.append(why(btText(data.bt)));
+    if (showPaper) box.append(tile("🧪 Giả lập hôm nay", p.today, " giá"), tile("🧪 Giả lập tổng", p, " giá"));
+    if (real) box.append(tile("🤖 Lệnh thật tuần này", st.week || { n: 0 }), tile("Lệnh thật 30 ngày", st.d30));
+    if (showPaper && p.n) box.append(why("Giả lập · cách đóng: " + byText(p.by, " giá") + ". Vào ở giá Mua / Bán thật, chưa tính trượt giá và phí."));
+    if (real) box.append(why("Lệnh thật 30 ngày · cách đóng: " + byText(st.d30.by)));
+    box.hidden = !box.childNodes.length;
+  }
+  function renderChip() {
+    const b = el("hmBotM5");
+    if (!b || !data || !data.cfg) return;
+    const c = data.cfg, ps = data.positions || [], po = data.paper_open;
+    let t = "🤖 Bot 5 phút";
+    if (c.mode === "off") t += " đang tắt";
+    else {
+      t += c.mode === "paper" ? " · giả lập" : " · bật thật";
+      if (ps.length) t += " · giữ " + (ps[0].type === "BUY" ? "Mua " : "Bán ") + ps[0].volume + " lot " + sg(Number(ps[0].profit));
+      else if (po) t += " · giữ lệnh giả lập " + (po.side > 0 ? "Mua" : "Bán");
+      else t += data.feed === "stale" ? " · ⏸ chưa có giá mới" : " · chờ nến M5";
+      const day = c.mode === "paper" ? (data.paper || {}).today : null, w = data.stats && data.stats.week;
+      if (day && day.n) t += " · hôm nay " + sg(day.net) + " giá";
+      else if (c.mode === "live" && w && w.n) t += " · tuần " + sg(w.net);
+    }
+    b.textContent = t;
+    b.className = "hm-bot" + (c.mode !== "off" ? (ps.length || po ? " hold" : " on") : "");
+    b.hidden = false;
+  }
+  function render() {
+    if (!data || !data.cfg || !el("m5Mode")) return;
+    const c = data.cfg, ps = data.positions || [], po = data.paper_open;
+    if (!dirty) {
+      put("m5Mode", c.mode); put("m5Entry", c.entry); put("m5K", c.entry_k); put("m5Vol", c.vol_mode); put("m5VolMa", c.vol_ma);
+      put("m5Min", c.min_move); put("m5Sl", c.sl_pts); put("m5Tp", c.tp_pts); put("m5Risk", c.risk_pct); put("m5Max", c.max_day);
+      put("m5Spread", c.max_spread); put("m5EndSec", c.end_sec);
+      el("m5Exit").checked = !!c.exit_end;
+      el("m5News").checked = !!c.news_stop;
+      sync();
+    }
+    let t = c.mode === "live" ? "🟢 ĐANG BẬT, đặt lệnh thật" : c.mode === "paper" ? "🧪 Đang chạy GIẢ LẬP (không đặt lệnh thật)" : "Đang tắt";
+    if (c.mode !== "off") {
+      t += " · " + (c.entry === "fixed" ? "vào sau cây M1 thứ " + c.entry_k : "vào ở cây M1 nào đủ điều kiện trước") + " · SL " + c.sl_pts + " / TP " + c.tp_pts + " giá";
+      if (c.mode === "live") t += " · hôm nay " + (data.today || 0) + "/" + c.max_day + " lệnh";
+      if (ps.length) t += " · đang giữ " + ps.map((p) => (p.type === "BUY" ? "Mua " : "Bán ") + p.volume + " lot #" + p.ticket + " (" + sg(Number(p.profit)) + ")").join(", ");
+      else if (po) t += " · đang giữ lệnh giả lập " + (po.side > 0 ? "Mua" : "Bán") + " từ " + Number(po.pin).toFixed(2);
+      else t += " · chưa có lệnh";
+      if (data.feed === "stale") t += " · ⏸ chưa có giá mới (thị trường nghỉ hoặc mất kết nối)";
+      else if (data.feed === "mt5") t += " · ⚠️ MT5 trên VPS chưa sẵn sàng";
+    }
+    if (data.busy) t += " · " + data.busy + "…";
+    if (data.guard_risk && c.risk_pct > data.guard_risk) t += " · rủi ro bị giới hạn " + data.guard_risk + "% theo Bảo vệ tài khoản";
+    if (c.mode !== "off" && data.last) t += " · nến " + hm(data.last.t) + ": " + data.last.text;
+    say(t, c.mode === "live" ? "ok" : "");
+    renderStats();
+    renderChip();
+    const ul = el("m5Log");
+    if (ul) {
+      ul.textContent = "";
+      for (const e of (data.log || []).slice().reverse().slice(0, 10)) {
+        const li = document.createElement("li");
+        li.className = "bot-" + (e.kind || "info");
+        li.textContent = dhm(e.t) + " · " + e.text;
+        ul.appendChild(li);
+      }
+    }
+  }
+
+  // ----- gọi VPS -----
+  async function load() {
+    const l = link();
+    if (!l || busy || !el("m5Mode")) return;
+    const my = ++seq;
+    try {
+      const d = await l.w.acctGet(l.c.base, l.c.token, "/bot_m5");
+      if (my !== seq) return;
+      data = d;
+      render();
+    } catch (e) {
+      if (my === seq) say(fail(e), "warn");
+    }
+  }
+  async function post(body) {
+    const l = link();
+    if (!l) { say("Chưa kết nối VPS: vào mục 🏦 Tài khoản trước.", "err"); return false; }
+    if (busy) return false;
+    busy = true;
+    seq++;
+    try { data = await l.w.ordPost(l.c.base, l.c.token, "/bot_m5", body); render(); return true; }
+    catch (e) { say(fail(e), "err"); return false; }
+    finally { busy = false; }
+  }
+  async function save() {
+    if (busy) return;
+    const b = readForm(), bad = check(b);
+    if (bad) { say(bad, "err"); return; }
+    const goingLive = b.mode === "live" && !(data && data.cfg && data.cfg.mode === "live");
+    if (goingLive) {
+      // Bật bot đặt lệnh thật: bấm Lưu hai lần trong 8 giây (và quét vân tay nếu bật khoá app)
+      const sig = JSON.stringify(b);
+      if (!armT || armSig !== sig) {
+        clearTimeout(armT);
+        armSig = sig;
+        armT = setTimeout(() => { armT = 0; armSig = ""; }, 8000);
+        say("⚠️ Bot sẽ tự ĐẶT LỆNH THẬT trên MT5 của VPS: rủi ro " + b.risk_pct + "% số dư mỗi lệnh, SL " + b.sl_pts + " giá, tối đa " + b.max_day + " lệnh mỗi ngày. Bấm 💾 Lưu lần nữa trong 8 giây để bật.", "warn");
+        return;
+      }
+      clearTimeout(armT);
+      armT = 0;
+      armSig = "";
+      const l = link();
+      if (!l || typeof l.w.secCheck !== "function") { say("Chưa kết nối VPS hoặc biểu đồ XIKE chưa sẵn sàng: thử lại sau vài giây.", "err"); return; }
+      if (!(await l.w.secCheck("Bật bot nến 5 phút đặt lệnh thật", say))) return;
+    }
+    if (await post(b)) {
+      dirty = false;
+      render();
+      if (goingLive) say("Đã bật bot thật: chờ nến M5 kế tiếp. Vào / thoát lệnh đều báo về điện thoại.", "ok");
+      else if (b.mode === "paper") say("Đã lưu: bot chạy GIẢ LẬP, chưa đặt lệnh thật. Kết quả hiện ở các ô bên dưới.", "ok");
+    }
+  }
+  async function test() {
+    if (busy) return;
+    const b = readForm(), bad = check(b);
+    if (bad) { say(bad, "err"); return; }
+    say("Đang chạy thử luật trên các cây M1 gần đây của MT5 (vài giây)…", "info");
+    const keep = dirty;
+    if (await post({ test: { entry: b.entry, entry_k: b.entry_k, vol_mode: b.vol_mode, vol_ma: b.vol_ma, min_move: b.min_move, sl_pts: b.sl_pts, tp_pts: b.tp_pts } })) {
+      dirty = keep;
+      const bt = data && data.bt;
+      say(bt && !bt.error ? "Đã chạy thử xong: kết quả 📊 ngay bên dưới (không lưu gì, không đặt lệnh)." : (bt && bt.error) || "Chưa có kết quả.", bt && !bt.error ? "ok" : "warn");
+    }
+  }
+  async function stop() {
+    if (busy) return;
+    if (!stopT) {
+      stopT = setTimeout(() => { stopT = 0; }, 8000);
+      say("Bấm 🛑 lần nữa trong 8 giây để TẮT bot và ĐÓNG mọi lệnh bot đang giữ.", "warn");
+      return;
+    }
+    clearTimeout(stopT);
+    stopT = 0;
+    if (await post({ stop: true })) {
+      dirty = false;
+      render();
+      say(data.log && data.log.length ? data.log[data.log.length - 1].text : "Đã tắt bot.", "ok");
+    }
+  }
+  function open() {
+    openSettings("alert");
+    setTimeout(() => { const b = document.querySelector('.al-nav button[data-card="alc-botm5"]'); if (b) b.click(); }, 250);
+  }
+  function bind() {
+    if (!el("m5Mode")) return;
+    el("m5Save").addEventListener("click", save);
+    el("m5Test").addEventListener("click", test);
+    el("m5Stop").addEventListener("click", stop);
+    for (const id of FORM) {
+      const n = el(id);
+      if (n) n.addEventListener(n.type === "checkbox" || n.tagName === "SELECT" ? "change" : "input", () => { dirty = true; sync(); });
+    }
+    const chip = el("hmBotM5");
+    if (chip) chip.addEventListener("click", open);
+    setTimeout(load, 6000);
+    setInterval(() => {
+      if (document.hidden) return;
+      const card = el("alc-botm5");
+      if ((card && card.offsetParent !== null) || (data && data.cfg && data.cfg.mode !== "off")) load();
+    }, 15000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && data && data.cfg && data.cfg.mode !== "off") setTimeout(load, 1500); });
+  }
+  return { load, bind, open };
+})();
+
 bind();
 hmBind();
+BM5.bind();
 loadChat().then(loadSettings);
 </script>
 </body>

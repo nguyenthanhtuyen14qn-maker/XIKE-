@@ -237,6 +237,24 @@ Mỗi khi nến của khung đã chọn (mặc định M30) đóng:
 
 Lệnh của bot có magic 14015 và ghi chú `XIKE bot` (lệnh bấm tay không bị bot đụng tới). Vào lệnh, thoát lệnh, bỏ qua (AI không đồng ý, đủ lệnh trong ngày...) đều báo về điện thoại và ghi trong nhật ký ở ô Bot. Nút **🛑 Tắt và đóng lệnh của bot** (bấm hai lần): tắt bot và đóng mọi lệnh bot đang giữ. Cài đặt lưu ở `C:\xike\vps\bot_xike.json`; sao lưu / khôi phục sang VPS mới giữ cài đặt nhưng để bot **tắt**.
 
+## 🤖 Bot nến 5 phút: mục riêng, chạy độc lập với 🤖 Bot XIKE
+Mở trong app: ⚙️ Cài đặt → 🔔 Cảnh báo → nút **🤖 Bot 5 phút** (hoặc chạm dòng 🤖 Bot 5 phút ở màn Hệ thống). Đây là bot **riêng**: cài đặt, nhật ký, thống kê và magic đều tách khỏi 🤖 Bot XIKE (M30). **Mặc định TẮT** và **không dùng AI**, chỉ theo luật dưới đây.
+
+Mỗi nến M5 (mở ở phút chia hết cho 5, giờ server MT5) được dựng từ 5 cây M1:
+1. Khi cây M1 thứ **k** đóng (mặc định k = 2; ô "Vào lệnh" chọn "Cây nào đủ" thì cây M1 nào trong 4 cây đầu đủ điều kiện trước, mỗi nến chỉ vào 1 lệnh): **hướng nến = giá đóng cây M1 đó trừ giá mở nến M5**. Cao hơn là MUA, thấp hơn là BÁN. "Biên độ tối thiểu" (mặc định 0) là mức chênh phải đạt mới tính có hướng.
+2. Lọc volume (tuỳ chọn, mặc định "Không lọc"): volume cây M1 đó phải cao hơn trung bình N cây M1 trước ("Trên TB N cây"), hoặc cao hơn cây liền trước ("Trên cây trước").
+3. Có hướng thì vào lệnh cùng hướng, SL / TP cố định (mặc định SL 3 giá = 300 pip, TP 1 giá = 100 pip; 1 giá = 100 pip, 1 pip = 0,01). Lot theo **% rủi ro** (mặc định 1% số dư nếu chạm SL), không vượt mức rủi ro của 🛡️ Bảo vệ tài khoản; lot nhỏ nhất vẫn quá rủi ro thì bỏ qua và ghi lý do trong nhật ký. Lệnh qua đủ luật Bảo vệ tài khoản như lệnh bấm tay.
+4. Chưa chạm SL / TP thì **đóng lệnh cuối nến M5** (mặc định 5 giây trước khi nến kết thúc, tắt được).
+5. Giới hạn: mỗi lúc 1 lệnh; tối đa 10 lệnh thật mỗi ngày (giờ VN, đổi được); bỏ qua khi spread lớn hơn mức đặt (mặc định 0,6 giá, 0 = tắt); đứng ngoài khi thị trường vàng nghỉ hoặc còn dưới 2,5 phút là nghỉ, và khi có tin mạnh (tuỳ chọn, mặc định bật, cùng quy tắc 🤖 Bot XIKE). Giá không cập nhật quá 2 phút thì bot đứng yên. Bật bot giữa nến thì chờ nến kế (cây M1 đã đóng quá 20 giây thì bỏ lượt đó).
+
+**Ba chế độ:** Tắt · 🧪 **Giả lập** · 🤖 **Bật thật**. Giả lập chạy đúng luật trên giá thật nhưng chỉ ghi kết quả giả định (không đặt lệnh, không báo về điện thoại), hiện ở ô "Giả lập hôm nay / tổng"; nên chạy giả lập vài ngày rồi mới bật thật. Bật thật: bấm **💾 Lưu** hai lần trong 8 giây (và quét vân tay nếu bật khoá app).
+
+📊 **Kiểm tra nhanh** chạy luật đang nhập trên khoảng 14.000 cây M1 gần nhất của MT5 (tối đa ~10 ngày giao dịch), **không lưu cài đặt và không đặt lệnh**. Kết quả (số lệnh, tỉ lệ thắng, hướng nến M5 đúng bao nhiêu %, tổng số giá, spread đã tính) hiện ngay dưới dòng trạng thái. Một cây M1 chạm cả SL lẫn TP thì tính là chạm SL trước (thận trọng). Hướng nến M5 đoán đúng nhiều **chưa** có nghĩa là có lãi: spread và các lệnh đóng cuối nến ăn vào kết quả, nên xem tổng số giá. Với TP 1 giá / SL 3 giá, nếu lệnh nào cũng chạm TP hoặc SL thì phải thắng ít nhất 3 trên 4 lệnh mới hoà vốn (chưa tính spread). Luật này **chưa được chứng minh là có lãi**, hãy chạy Giả lập và Kiểm tra nhanh trước.
+
+Lệnh thật của bot có magic **14016** và ghi chú `XIKE bot M5` (🤖 Bot XIKE dùng 14015; lệnh bấm tay và hai bot không đụng tới lệnh của nhau). Lệnh của bot M5 tự quản nên 🔔 Cảnh báo **không** dời SL, không báo "sắp chạm TP" và không báo đảo chiều cho lệnh này. Vào lệnh, thoát lệnh (chạm TP / SL hoặc hết nến) và lỗi đặt lệnh đều báo về điện thoại; ảnh biểu đồ lệnh vẽ ở khung M1, chú thích có "🤖 Bot M5"; báo cáo định kỳ có thêm dòng 🤖 Bot nến 5 phút. Nút **🛑 Tắt và đóng lệnh của bot** (bấm hai lần) tắt bot và chỉ đóng lệnh magic 14016. Cài đặt lưu ở `C:\xike\vps\bot_m5.json`; sao lưu / khôi phục sang VPS mới giữ cài đặt nhưng để bot **tắt**.
+
+**Cập nhật lên bản có bot này:** chạy lại `cai_dat.ps1` trên VPS (chép luôn file `bot_m5.py`), rồi trong app ⚙️ Cài đặt → Cập nhật.
+
 ## 🧭 Báo khi Kết quả XIKE đổi sang MUA / BÁN
 **Cách tính Kết quả** (bảng Chỉ báo XIKE trong app và VPS tính giống hệt nhau, trên nến đã đóng):
 - **Xu hướng chính** theo **MACD**: MACD trên đường tín hiệu là tăng (nghiêng MUA), dưới là giảm (nghiêng BÁN).
