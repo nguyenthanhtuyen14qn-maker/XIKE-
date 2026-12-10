@@ -449,7 +449,59 @@ RETCODE_VI = {
     10016: "SL hoặc TP không hợp lệ (quá gần giá hoặc sai phía)",
     10017: "Tài khoản đang bị cấm giao dịch (chỉ xem)",
     10044: "Mã này chỉ cho đóng lệnh, không cho mở lệnh mới",
+    10030: "Sàn không nhận kiểu khớp lệnh (filling) nào cho mã này",
+    10015: "Giá không hợp lệ: giá đặt lệnh chờ quá gần hoặc sai phía giá hiện tại",
+    10022: "Sàn không nhận thời hạn của lệnh chờ",
+    10029: "Lệnh đang bị khoá sửa vì giá quá gần SL/TP (vùng đóng băng của sàn): đợi giá đi xa hơn rồi thử lại",
+    10021: "Chưa có giá: thị trường đang đóng hoặc MT5 mất kết nối",
+    10004: "Giá vừa đổi (requote): bấm lại",
+    10006: "Sàn từ chối lệnh",
+    10013: "Yêu cầu không hợp lệ với sàn",
+    10024: "Gửi quá nhiều yêu cầu cùng lúc: đợi vài giây rồi thử lại",
+    10031: "MT5 trên VPS mất kết nối tới máy chủ sàn",
+    10036: "Lệnh này đã đóng rồi",
 }
+
+FILL_NAMES = ("ORDER_FILLING_FOK", "ORDER_FILLING_IOC", "ORDER_FILLING_RETURN")
+
+
+def send_trade(req, what):
+    """Gửi yêu cầu giao dịch tới MT5 (gọi trong LOCK).
+    Sàn không nhận kiểu khớp lệnh (mã 10030) thì thử lần lượt kiểu khác: lệnh bị từ chối hẳn nên gửi lại không bị trùng.
+    Mỗi lần gửi ghi một dòng vào cửa sổ XIKE Bridge để dễ xem lý do khi lệnh không được."""
+    r = mt5.order_send(req)
+    if r is not None and r.retcode == 10030 and "type_filling" in req:
+        tried = {req["type_filling"]}
+        for name in FILL_NAMES:
+            f = getattr(mt5, name, None)
+            if f is None or f in tried:
+                continue
+            tried.add(f)
+            r = mt5.order_send(dict(req, type_filling=f))
+            if r is None or r.retcode != 10030:
+                break
+    try:
+        res = "MT5 không phản hồi " + str(mt5_error()) if r is None else f"{r.retcode} {r.comment or ''}".strip()
+        print(time.strftime("%H:%M:%S"), "[lệnh]", what, "→", res, flush=True)
+    except Exception:
+        pass
+    return r
+
+
+def norm_price(info, x):
+    """Làm tròn giá theo bước giá của sàn (tick size) và số chữ số của mã."""
+    x = float(x or 0)
+    if x <= 0:
+        return 0.0
+    ts = float(getattr(info, "trade_tick_size", 0) or 0)
+    if ts > 0:
+        x = round(x / ts) * ts
+    return round(x, int(getattr(info, "digits", 2)))
+
+
+def stops_min(info):
+    """Khoảng cách tối thiểu sàn yêu cầu giữa giá và SL/TP / giá lệnh chờ (0 = không yêu cầu)."""
+    return float(getattr(info, "trade_stops_level", 0) or 0) * float(getattr(info, "point", 0) or 0)
 
 
 def trade_block(a):
@@ -567,10 +619,11 @@ def order():
             return err("Không có giá cho " + sym, 503)
         buy = side == "BUY"
         mkt = tick.ask if buy else tick.bid
+        sl, tp = norm_price(info, sl), norm_price(info, tp)
         if kind == "market":
             price = mkt
         else:
-            price = round(entry, info.digits)
+            price = norm_price(info, entry)
             # Limit: mua dưới / bán trên giá hiện tại. Stop: mua trên / bán dưới giá hiện tại.
             below = (kind == "limit") == buy
             if below and price >= mkt:
@@ -581,6 +634,12 @@ def order():
             return err(f"SL sai phía giá vào {price}")
         if tp and ((buy and tp <= price) or (not buy and tp >= price)):
             return err(f"TP sai phía giá vào {price}")
+        gap = stops_min(info)
+        if gap > 0:
+            if kind != "market" and abs(price - mkt) < gap:
+                return err(f"Giá đặt lệnh chờ phải cách giá hiện tại {mkt} ít nhất {gap:g} (mức tối thiểu của sàn)")
+            if abs(price - sl) < gap or (tp and abs(tp - price) < gap):
+                return err(f"SL/TP phải cách giá vào ít nhất {gap:g} (mức tối thiểu của sàn)")
         if GUARD is not None:                     # 🛡️ luật bảo vệ tài khoản (lỗ ngày, thua liên tiếp, rủi ro mỗi lệnh)
             why = GUARD.check_order_locked(sym, buy, vol, price, sl, info)
             if why:
@@ -596,13 +655,14 @@ def order():
         else:
             otype = {("limit", True): mt5.ORDER_TYPE_BUY_LIMIT, ("limit", False): mt5.ORDER_TYPE_SELL_LIMIT,
                      ("stop", True): mt5.ORDER_TYPE_BUY_STOP, ("stop", False): mt5.ORDER_TYPE_SELL_STOP}[(kind, buy)]
+            em = int(getattr(info, "expiration_mode", 1) or 1)      # bit 1: sàn nhận lệnh chờ không thời hạn (GTC)
             req = {
                 "action": mt5.TRADE_ACTION_PENDING, "symbol": sym, "volume": vol, "type": otype,
                 "price": price, "sl": sl, "tp": tp, "magic": MAGIC,
                 "comment": str(b.get("comment", "XIKE"))[:20],
-                "type_time": mt5.ORDER_TIME_GTC, "type_filling": mt5.ORDER_FILLING_RETURN,
+                "type_time": mt5.ORDER_TIME_GTC if em & 1 else mt5.ORDER_TIME_DAY, "type_filling": mt5.ORDER_FILLING_RETURN,
             }
-        r = mt5.order_send(req)
+        r = send_trade(req, f"/order {kind} {side} {vol} {sym} @ {price} SL {sl} TP {tp}")
     ok_codes = (mt5.TRADE_RETCODE_DONE, getattr(mt5, "TRADE_RETCODE_PLACED", 10008))
     if r is None or r.retcode not in ok_codes:
         return send_fail(r, "Lệnh bị từ chối")
@@ -652,7 +712,7 @@ def close():
             "price": tick.bid if is_buy else tick.ask, "deviation": 30, "magic": MAGIC,
             "comment": "XIKE close", "type_time": mt5.ORDER_TIME_GTC, "type_filling": filling_for(info),
         }
-        r = mt5.order_send(req)
+        r = send_trade(req, f"/close #{p.ticket} {vol} lot")
     if r is None or r.retcode != mt5.TRADE_RETCODE_DONE:
         return send_fail(r, "Không đóng được lệnh")
     out = {"ok": True, "price": r.price, "volume": vol, "partial": vol < full - 1e-9}
@@ -689,16 +749,24 @@ def modify():
         tick = mt5.symbol_info_tick(p.symbol)
         is_buy = p.type == mt5.POSITION_TYPE_BUY
         now = tick.bid if is_buy else tick.ask          # giá đóng lệnh hiện tại
+        sl, tp = norm_price(info, sl), norm_price(info, tp)
+        if abs(sl - (p.sl or 0)) < 1e-9 and abs(tp - (p.tp or 0)) < 1e-9:
+            return ok({"ok": True, "ticket": ticket, "sl": sl, "tp": tp, "same": True})
         if (is_buy and sl >= now) or (not is_buy and sl <= now):
             return err(f"SL sai phía giá hiện tại {now}")
         if tp and ((is_buy and tp <= now) or (not is_buy and tp >= now)):
             return err(f"TP sai phía giá hiện tại {now}")
+        gap = stops_min(info)
+        if gap > 0 and (abs(now - sl) < gap or (tp and abs(tp - now) < gap)):
+            return err(f"SL/TP phải cách giá hiện tại {now} ít nhất {gap:g} (mức tối thiểu của sàn)")
         if GUARD is not None:
             why = GUARD.check_modify_locked(p, sl, info)
             if why:
                 return err(why, 403, guard=True)
-        r = mt5.order_send({"action": mt5.TRADE_ACTION_SLTP, "symbol": p.symbol, "position": p.ticket,
-                            "sl": round(sl, info.digits), "tp": round(tp, info.digits), "magic": MAGIC})
+        r = send_trade({"action": mt5.TRADE_ACTION_SLTP, "symbol": p.symbol, "position": p.ticket,
+                        "sl": sl, "tp": tp, "magic": MAGIC}, f"/modify #{p.ticket} SL {sl} TP {tp}")
+    if r is not None and r.retcode == 10025:            # không có gì thay đổi: coi như xong
+        return ok({"ok": True, "ticket": ticket, "sl": sl, "tp": tp, "same": True})
     if r is None or r.retcode != mt5.TRADE_RETCODE_DONE:
         return send_fail(r, "Không sửa được SL/TP")
     return ok({"ok": True, "ticket": ticket, "sl": sl, "tp": tp})
@@ -739,7 +807,7 @@ def cancel():
         bad = trade_guard(a)
         if bad:
             return bad
-        r = mt5.order_send({"action": mt5.TRADE_ACTION_REMOVE, "order": ticket})
+        r = send_trade({"action": mt5.TRADE_ACTION_REMOVE, "order": ticket}, f"/cancel #{ticket}")
     if r is None or r.retcode != mt5.TRADE_RETCODE_DONE:
         return send_fail(r, "Không huỷ được lệnh chờ")
     return ok({"ok": True, "ticket": ticket})
@@ -767,12 +835,12 @@ def vps_close(ticket, comment="XIKE cuoi tuan"):
         info = mt5.symbol_info(p.symbol)
         tick = mt5.symbol_info_tick(p.symbol)
         is_buy = p.type == mt5.POSITION_TYPE_BUY
-        r = mt5.order_send({
+        r = send_trade({
             "action": mt5.TRADE_ACTION_DEAL, "symbol": p.symbol, "volume": p.volume, "position": p.ticket,
             "type": mt5.ORDER_TYPE_SELL if is_buy else mt5.ORDER_TYPE_BUY,
             "price": tick.bid if is_buy else tick.ask, "deviation": 50, "magic": getattr(p, "magic", 0) or MAGIC,
             "comment": str(comment)[:20], "type_time": mt5.ORDER_TIME_GTC, "type_filling": filling_for(info),
-        })
+        }, f"tự đóng #{p.ticket}")
     if r is None:
         return False, "MT5 không phản hồi"
     if r.retcode != mt5.TRADE_RETCODE_DONE:
@@ -782,7 +850,7 @@ def vps_close(ticket, comment="XIKE cuoi tuan"):
 
 def vps_cancel(ticket):
     with LOCK:
-        r = mt5.order_send({"action": mt5.TRADE_ACTION_REMOVE, "order": ticket})
+        r = send_trade({"action": mt5.TRADE_ACTION_REMOVE, "order": ticket}, f"/cancel #{ticket}")
     if r is None or r.retcode != mt5.TRADE_RETCODE_DONE:
         return False, (r.comment if r is not None else "MT5 không phản hồi")
     return True, "đã huỷ"

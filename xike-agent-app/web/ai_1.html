@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-10T22:12:13Z">
+<meta name="xike-build" content="2026-12-10T22:47:12Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -319,6 +319,9 @@ body.chart-full .chart-actions { display: none; }
 .pos-edit { display: flex; gap: 6px; margin-top: 6px; align-items: center; }
 .pos-edit input { flex: 1 1 0; min-width: 0; margin: 0; padding: 8px; font-size: 13px; }
 .pos-edit button { flex: none; min-height: 34px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--gold); background: var(--gold); color: var(--gold-ink); font-weight: 700; }
+.pos-note { margin: 6px 0 0; padding: 7px 9px; border-radius: 8px; background: var(--raised); color: var(--text); font-size: 12.5px; line-height: 1.4; }
+.pos-note.err { color: var(--bad); background: rgba(242, 54, 69, .12); }
+.pos-note.ok { color: var(--up); }
 /* Cảnh báo */
 .al-topic b { user-select: all; -webkit-user-select: all; }
 .al-card .vchk, #skinCard .vchk { display: flex; align-items: center; gap: 10px; color: var(--text); font-size: 14px; }
@@ -570,6 +573,9 @@ input, textarea, select { background: var(--raised); border-color: var(--line); 
 .stepper button:last-child { border-radius: 0 10px 10px 0; }
 .trade .stepper input { flex: 1 1 0; min-width: 0; margin: 0; border: 0; border-radius: 0; background: var(--raised); text-align: center; font: 600 16px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-variant-numeric: tabular-nums; }
 .tr-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tr-follow { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: -4px; color: var(--muted); font-size: 12px; line-height: 1.35; }
+.tr-follow button { flex: none; min-height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--raised); color: var(--muted); font: 600 12px/1 system-ui, sans-serif; }
+.tr-follow button.on { border-color: var(--accent); color: var(--accent); }
 .tr-risk { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; }
 .trade .tr-risk input { width: 64px; flex: none; padding: 7px 8px; text-align: center; }
 .tr-risk .tr-calc { flex: 1 1 auto; min-height: 36px; align-self: auto; border: 0; background: var(--raised); color: var(--accent); }
@@ -7410,6 +7416,9 @@ function bindUI() {
     for (const [id, f, d] of [[&#x27;ordPxDn&#x27;, &#x27;ordPx&#x27;, -1], [&#x27;ordPxUp&#x27;, &#x27;ordPx&#x27;, 1], [&#x27;ordSlDn&#x27;, &#x27;ordSl&#x27;, -1], [&#x27;ordSlUp&#x27;, &#x27;ordSl&#x27;, 1], [&#x27;ordTpDn&#x27;, &#x27;ordTp&#x27;, -1], [&#x27;ordTpUp&#x27;, &#x27;ordTp&#x27;, 1]]) {
       $(id).addEventListener(&#x27;click&#x27;, () =&gt; ordNudge(f, d));
     }
+    $(&#x27;ordSl&#x27;).addEventListener(&#x27;input&#x27;, () =&gt; ordGapFrom(&#x27;sl&#x27;));
+    $(&#x27;ordTp&#x27;).addEventListener(&#x27;input&#x27;, () =&gt; ordGapFrom(&#x27;tp&#x27;));
+    if ($(&#x27;ordSlMax&#x27;)) $(&#x27;ordSlMax&#x27;).addEventListener(&#x27;click&#x27;, ordSlMax);
     for (const id of [&#x27;ordVol&#x27;, &#x27;ordSl&#x27;, &#x27;ordTp&#x27;, &#x27;ordPx&#x27;, &#x27;ordSym&#x27;]) $(id).addEventListener(&#x27;input&#x27;, ordSummary);
     $(&#x27;ordKind&#x27;).addEventListener(&#x27;change&#x27;, () =&gt; { ordKindSeg(); ordSummary(); });
     $(&#x27;ordSym&#x27;).addEventListener(&#x27;input&#x27;, () =&gt; { if ($(&#x27;trTitle&#x27;)) $(&#x27;trTitle&#x27;).textContent = (ordSide === &#x27;BUY&#x27; ? &#x27;Mua &#x27; : &#x27;Bán &#x27;) + ($(&#x27;ordSym&#x27;).value.trim() || &#x27;XAUUSD&#x27;); });
@@ -7591,6 +7600,7 @@ function posCardsInto(box, list, c) {
     if (wl) card.appendChild(wl);
     const tk = Number(o.ticket);
     if (Number.isInteger(tk) &amp;&amp; tk &gt; 0) { if ($(&#x27;ordEnable&#x27;).checked) posActions(card, o, tk); else posUnlockRow(card, o); }
+    posNoteRestore(card, o.ticket);
     box.appendChild(card);
   }
 }
@@ -8201,6 +8211,7 @@ function acctRenderPosInto(box, list, c) {
     const wl = posWatchEl(o);
     if (wl) r.appendChild(wl);
     if (Number.isInteger(tk) &amp;&amp; tk &gt; 0) { if ($(&#x27;ordEnable&#x27;).checked) posActions(r, o, tk); else posUnlockRow(r, o); }
+    posNoteRestore(r, o.ticket);
     box.appendChild(r);
   }
 }
@@ -9568,30 +9579,126 @@ function ordKindSeg() {
 }
 // Nút −/+ cho giá đặt, SL, TP: mỗi bước 1 giá (10 pip với vàng). Ô trống thì lấy mốc từ giá hiện tại.
 function ordNudge(id, dir) {
-  const q = ordQuote();
-  const ref = ordKind() === &#x27;market&#x27; ? (q ? (ordSide === &#x27;BUY&#x27; ? q.ask : q.bid) : null) : ordNum(&#x27;ordPx&#x27;);
+  const ref = ordEntryNow();
   let v = ordNum(id);
   if (!(v &gt; 0)) {
-    const base = id === &#x27;ordPx&#x27; ? (q ? (ordSide === &#x27;BUY&#x27; ? q.ask : q.bid) : null) : ref;
-    if (!(base &gt; 0)) { ordSay(&#x27;Chưa có giá: mở biểu đồ với nguồn VPS trước.&#x27;, &#x27;err&#x27;); return; }
-    const away = id === &#x27;ordSl&#x27; ? -10 : id === &#x27;ordTp&#x27; ? 20 : 0;    // SL mặc định cách 10 giá, TP 20 giá
-    v = base + (ordSide === &#x27;BUY&#x27; ? away : -away);
+    if (id === &#x27;ordPx&#x27;) v = ordPxDefault(ordKind());
+    else {
+      if (!(ref &gt; 0)) { ordSay(ordKind() === &#x27;market&#x27; ? &#x27;Chưa có giá: mở biểu đồ với nguồn VPS trước.&#x27; : &#x27;Nhập Giá đặt của lệnh chờ trước.&#x27;, &#x27;err&#x27;); return; }
+      const m = ordMaxGap() &gt;= ORD_MIN_GAP ? ordMaxGap() : 10;        // SL mặc định: xa nhất còn trong luật; TP gấp đôi
+      const away = id === &#x27;ordSl&#x27; ? -m : ORD_TP_X * m;
+      v = ref + (ordSide === &#x27;BUY&#x27; ? away : -away);
+    }
+    if (!(v &gt; 0)) { ordSay(&#x27;Chưa có giá: mở biểu đồ với nguồn VPS trước.&#x27;, &#x27;err&#x27;); return; }
   } else {
     v += dir;
   }
   $(id).value = (Math.round(v * 100) / 100).toFixed(2);
   $(id).dispatchEvent(new Event(&#x27;input&#x27;));
 }
+/* ===== SL/TP bám theo giá vào: giá chạy (lệnh thị trường) hoặc đổi Giá đặt (lệnh chờ) thì SL, TP chạy theo, giữ nguyên khoảng cách.
+   Mặc định SL cách xa nhất mà lệnh vẫn trong mức rủi ro tối đa (🛡️ Bảo vệ tài khoản, không bật thì theo ô Rủi ro %), TP gấp đôi khoảng SL.
+   Gõ hoặc bấm −/+ ở ô SL / TP là chọn khoảng cách mới; nút &quot;SL tối đa&quot; trở lại khoảng xa nhất. ===== */
+const ORD_TP_X = 2;
+const ORD_MIN_GAP = 1;              // SL gần hơn 1 giá (10 pip) thì không tự điền: dễ bị quét ngay
+let ordGap = { sl: 0, tp: 0, slAuto: true, tpAuto: true };   // khoảng cách tới giá vào (đơn vị giá, 1 giá = 10 pip vàng)
+function ordEntryNow() {
+  const q = ordQuote();
+  return ordKind() === &#x27;market&#x27; ? (q ? (ordSide === &#x27;BUY&#x27; ? q.ask : q.bid) : null) : ordNum(&#x27;ordPx&#x27;);
+}
+// Tiền mất khi giá đi ngược 1 giá với 1 lô (vàng: 100 USD)
+function ordPerPrice() {
+  return symSpec &amp;&amp; symSpec.tick_size &gt; 0 &amp;&amp; (symSpec.tick_value_loss || symSpec.tick_value) &gt; 0 ? (symSpec.tick_value_loss || symSpec.tick_value) / symSpec.tick_size : 100;
+}
+// Mức rủi ro tối đa của lệnh mới (tiền): theo 🛡️ nếu bật, không thì theo ô Rủi ro % số dư. null = chưa biết
+function ordRiskCap() {
+  const cap = gdCap();
+  if (cap != null) return cap;
+  const bal = Number((symSpec &amp;&amp; symSpec.balance) || (acctLast.account &amp;&amp; acctLast.account.balance)) || 0, r = ordNum(&#x27;ordRisk&#x27;);
+  return bal &gt; 0 &amp;&amp; r &gt; 0 ? bal * r / 100 : null;
+}
+// Khoảng SL xa nhất (đơn vị giá) với số lô đang nhập; chừa 2% cho trượt giá, làm tròn xuống 0.1 giá (1 pip). null = chưa biết mức rủi ro
+function ordMaxGap() {
+  const vol = ordNum(&#x27;ordVol&#x27;), cap = ordRiskCap();
+  if (!(vol &gt; 0) || cap == null) return null;
+  return cap &gt; 0 ? Math.floor(cap * 0.98 / (vol * ordPerPrice()) * 10 + 1e-9) / 10 : 0;
+}
+// Giá đặt mặc định của lệnh chờ: cách giá hiện tại 1 giá (10 pip), đúng phía của loại lệnh
+function ordPxDefault(kind) {
+  const q = ordQuote();
+  if (!q) return null;
+  const buy = ordSide === &#x27;BUY&#x27;, cur = buy ? q.ask : q.bid;
+  return Math.round((cur + ((kind === &#x27;limit&#x27;) === buy ? -1 : 1)) * 100) / 100;
+}
+// Loại lệnh chờ đúng theo giá đặt: Mua dưới giá / Bán trên giá = Limit, Mua trên giá / Bán dưới giá = Stop
+function ordPendKind(entry, q) {
+  if (!(entry &gt; 0) || !q) return &#x27;&#x27;;
+  const buy = ordSide === &#x27;BUY&#x27;, cur = buy ? q.ask : q.bid;
+  if (Math.abs(entry - cur) &lt; 0.005) return &#x27;&#x27;;
+  return (entry &lt; cur) === buy ? &#x27;limit&#x27; : &#x27;stop&#x27;;
+}
+function ordFollow() {
+  const e = ordEntryNow();
+  if (!(e &gt; 0)) return;
+  if (ordGap.slAuto) { const m = ordMaxGap(); ordGap.sl = m === null ? (ordGap.sl || 10) : m &gt;= ORD_MIN_GAP ? m : 0; }
+  if (ordGap.tpAuto) ordGap.tp = ordGap.sl &gt; 0 ? Math.round(ordGap.sl * ORD_TP_X * 100) / 100 : 0;
+  const g = ordSide === &#x27;BUY&#x27; ? 1 : -1;
+  let act = null;
+  try { act = (XK_HOST &amp;&amp; XK_HOST.activeElement) || document.activeElement; } catch (err) { act = null; }
+  for (const [id, d, s, auto] of [[&#x27;ordSl&#x27;, ordGap.sl, -1, ordGap.slAuto], [&#x27;ordTp&#x27;, ordGap.tp, 1, ordGap.tpAuto]]) {
+    const el = $(id);
+    if (!el || el === act) continue;                          // đang gõ ô này thì không ghi đè
+    const v = d &gt; 0 ? (Math.round((e + s * g * d) * 100) / 100).toFixed(2) : auto ? &#x27;&#x27; : null;   // tự điền mà không đủ chỗ: để trống
+    if (v !== null &amp;&amp; el.value !== v) el.value = v;
+  }
+}
+// Người dùng gõ / bấm −+ ở ô SL hoặc TP: nhớ khoảng cách mới tới giá vào (sai phía hoặc để trống thì thôi bám)
+function ordGapFrom(which) {
+  const e = ordEntryNow(), v = ordNum(which === &#x27;sl&#x27; ? &#x27;ordSl&#x27; : &#x27;ordTp&#x27;);
+  const g = ordSide === &#x27;BUY&#x27; ? 1 : -1, d = which === &#x27;sl&#x27; ? g * (e - v) : g * (v - e);
+  const gap = e &gt; 0 &amp;&amp; v &gt; 0 &amp;&amp; d &gt; 0 ? Math.round(d * 100) / 100 : 0;
+  if (which === &#x27;sl&#x27;) { ordGap.sl = gap; ordGap.slAuto = false; }
+  else { ordGap.tp = gap; ordGap.tpAuto = false; }
+}
+function ordSlMax() {
+  ordGap.slAuto = true;
+  ordFollow();
+  ordSummary();
+  const m = ordGap.sl, cap = ordRiskCap();
+  if (!(m &gt; 0)) { ordSay($(&#x27;ordFollowTxt&#x27;) ? $(&#x27;ordFollowTxt&#x27;).textContent : &#x27;Không đủ chỗ cho SL trong mức rủi ro tối đa.&#x27;, &#x27;err&#x27;); return; }
+  ordSay(&#x27;SL cách giá vào &#x27; + m.toFixed(1) + &#x27; giá (&#x27; + Math.round(m * 10) + &#x27; pip)&#x27; + (cap &gt; 0 ? &#x27;, xa nhất để lệnh &#x27; + (ordNum(&#x27;ordVol&#x27;) || 0).toFixed(2) + &#x27; lô không quá &#x27; + cap.toFixed(2) + &#x27; &#x27; + ((acctLast.account &amp;&amp; acctLast.account.currency) || &#x27;USD&#x27;) + &#x27; nếu chạm SL&#x27; : &#x27;&#x27;) + &#x27;. SL chạy theo giá cho tới khi bạn gửi lệnh.&#x27;, &#x27;ok&#x27;);
+}
+function ordGapReset() {
+  ordGap = { sl: 0, tp: 0, slAuto: true, tpAuto: true };
+  ordSummary();
+}
 function ordSummary() {
   if (!$(&#x27;ordSum&#x27;)) return;
   const buy = ordSide === &#x27;BUY&#x27;, q = ordQuote();
-  const kind = ordKind(), vol = ordNum(&#x27;ordVol&#x27;), sl = ordNum(&#x27;ordSl&#x27;), tp = ordNum(&#x27;ordTp&#x27;);
+  let kind = ordKind();
+  if (kind !== &#x27;market&#x27;) {                                        // chọn nhầm Limit/Stop so với giá đặt: tự đổi cho đúng
+    const want = ordPendKind(ordNum(&#x27;ordPx&#x27;), q);
+    if (want &amp;&amp; want !== kind) { $(&#x27;ordKind&#x27;).value = want; ordKindSeg(); kind = want; }
+  }
+  ordFollow();
+  const vol = ordNum(&#x27;ordVol&#x27;), sl = ordNum(&#x27;ordSl&#x27;), tp = ordNum(&#x27;ordTp&#x27;);
   const entry = kind === &#x27;market&#x27; ? (q ? (buy ? q.ask : q.bid) : null) : ordNum(&#x27;ordPx&#x27;);
   const pip = d =&gt; Math.round(Math.abs(d) * 10) + &#x27; pip&#x27;;
   const okSide = (lvl, above) =&gt; (above ? lvl &gt; entry : lvl &lt; entry);
   $(&#x27;ordSlInfo&#x27;).textContent = sl &gt; 0 &amp;&amp; entry &gt; 0 ? (okSide(sl, !buy) ? pip(entry - sl) : &#x27;sai phía&#x27;) : &#x27;&#x27;;
   $(&#x27;ordTpInfo&#x27;).textContent = tp &gt; 0 &amp;&amp; entry &gt; 0 ? (okSide(tp, buy) ? pip(tp - entry) : &#x27;sai phía&#x27;) : &#x27;&#x27;;
-  if ($(&#x27;ordPxInfo&#x27;)) $(&#x27;ordPxInfo&#x27;).textContent = kind !== &#x27;market&#x27; &amp;&amp; entry &gt; 0 &amp;&amp; q ? (entry &gt; (buy ? q.ask : q.bid) ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; giá hiện tại &#x27; + pip(entry - (buy ? q.ask : q.bid)) : &#x27;&#x27;;
+  if ($(&#x27;ordPxInfo&#x27;)) $(&#x27;ordPxInfo&#x27;).textContent = kind !== &#x27;market&#x27; &amp;&amp; entry &gt; 0 &amp;&amp; q ? (entry &gt; (buy ? q.ask : q.bid) ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; giá hiện tại &#x27; + pip(entry - (buy ? q.ask : q.bid)) + &#x27; → &#x27; + kind.toUpperCase() : &#x27;&#x27;;
+  if ($(&#x27;ordSlMax&#x27;)) $(&#x27;ordSlMax&#x27;).classList.toggle(&#x27;on&#x27;, !!ordGap.slAuto);
+  if ($(&#x27;ordFollowTxt&#x27;)) {
+    const gp = d =&gt; Math.round(d * 10) + &#x27; pip&#x27;;
+    const cap = ordRiskCap(), ccy = (acctLast.account &amp;&amp; acctLast.account.currency) || &#x27;USD&#x27;;
+    $(&#x27;ordFollowTxt&#x27;).textContent = ordGap.slAuto &amp;&amp; !(ordGap.sl &gt; 0) &amp;&amp; cap != null &amp;&amp; cap &lt;= 0.005
+      ? &#x27;🛑 Hết mức rủi ro theo 🛡️ Bảo vệ tài khoản: VPS sẽ từ chối lệnh mới (xem ở 💼 Vị thế).&#x27;
+      : ordGap.slAuto &amp;&amp; !(ordGap.sl &gt; 0) &amp;&amp; cap != null
+      ? &#x27;⚠️ Chỉ còn được rủi ro &#x27; + Math.max(0, cap).toFixed(2) + &#x27; &#x27; + ccy + &#x27;: với &#x27; + (vol &gt; 0 ? vol.toFixed(2) : &#x27;—&#x27;) + &#x27; lô SL xa nhất chỉ &#x27; + gp(Math.max(0, ordMaxGap() || 0)) + &#x27;, quá gần. Giảm lô, đặt SL tay, hoặc nghỉ.&#x27;
+      : &#x27;SL / TP chạy theo &#x27; + (kind === &#x27;market&#x27; ? &#x27;giá&#x27; : &#x27;Giá đặt&#x27;) +
+        (ordGap.sl &gt; 0 ? &#x27; · SL cách &#x27; + gp(ordGap.sl) + (ordGap.slAuto ? &#x27; (tối đa)&#x27; : &#x27;&#x27;) : &#x27; · SL không bám&#x27;) + (ordGap.tp &gt; 0 ? &#x27; · TP cách &#x27; + gp(ordGap.tp) : &#x27;&#x27;);
+  }
   // Tiền mất nếu chạm SL: theo thông số mã trên VPS nếu đã có, không thì ước 100 oz mỗi lô (vàng)
   let risk = &#x27;&#x27;, riskMoney = 0, riskPer = 0;
   if (sl &gt; 0 &amp;&amp; entry &gt; 0 &amp;&amp; vol &gt; 0 &amp;&amp; okSide(sl, !buy)) {
@@ -9672,16 +9779,16 @@ function ordRead(side) {
     if (side === &#x27;BUY&#x27; &amp;&amp; !(tp &gt; sl)) return { error: &#x27;Lệnh BUY: TP phải cao hơn SL.&#x27; };
     if (side === &#x27;SELL&#x27; &amp;&amp; !(tp &lt; sl)) return { error: &#x27;Lệnh SELL: TP phải thấp hơn SL.&#x27; };
   }
-  const kind = ordKind(), live = ordChartPrice();
-  let px = live, where = &#x27;giá hiện tại&#x27;;
+  const q = ordQuote(), live = q ? (side === &#x27;BUY&#x27; ? q.ask : q.bid) : null;
+  let kind = ordKind(), px = live, where = &#x27;giá hiện tại&#x27;;
   if (kind !== &#x27;market&#x27;) {
     const entry = ordNum(&#x27;ordPx&#x27;);
-    if (!(entry &gt; 0)) return { error: &#x27;Lệnh chờ cần Giá đặt.&#x27; };
+    if (!(entry &gt; 0)) return { error: &#x27;Lệnh chờ cần Giá đặt (bấm − / + ở ô Giá đặt).&#x27; };
     if (live !== null) {
-      // Limit: mua dưới / bán trên giá hiện tại. Stop: mua trên / bán dưới giá hiện tại.
-      const below = (kind === &#x27;limit&#x27;) === (side === &#x27;BUY&#x27;);
-      if (below &amp;&amp; !(entry &lt; live)) return { error: kind.toUpperCase() + &#x27; &#x27; + side + &#x27;: Giá đặt phải thấp hơn giá hiện tại &#x27; + live + &#x27;.&#x27; };
-      if (!below &amp;&amp; !(entry &gt; live)) return { error: kind.toUpperCase() + &#x27; &#x27; + side + &#x27;: Giá đặt phải cao hơn giá hiện tại &#x27; + live + &#x27;.&#x27; };
+      if (Math.abs(entry - live) &lt; 0.005) return { error: &#x27;Giá đặt đang bằng giá hiện tại &#x27; + live + &#x27;: dời Giá đặt lên hoặc xuống, hoặc chọn Thị trường để vào ngay.&#x27; };
+      // Mua dưới / Bán trên giá hiện tại = Limit. Mua trên / Bán dưới = Stop. Chọn nhầm thì tự đổi cho đúng.
+      const want = (entry &lt; live) === (side === &#x27;BUY&#x27;) ? &#x27;limit&#x27; : &#x27;stop&#x27;;
+      if (want !== kind) { kind = want; $(&#x27;ordKind&#x27;).value = want; ordKindSeg(); }
     }
     px = entry;
     where = &#x27;giá đặt&#x27;;
@@ -9748,8 +9855,7 @@ async function ordClick(side) {
     const vn = side === &#x27;BUY&#x27; ? &#x27;Mua&#x27; : &#x27;Bán&#x27;;
     if (o.kind !== &#x27;market&#x27;) ordSay(&#x27;Đã đặt lệnh chờ &#x27; + vn + &#x27; &#x27; + o.kind.toUpperCase() + &#x27; &#x27; + o.volume.toFixed(2) + &#x27; lô @ &#x27; + o.price + (d.ticket ? &#x27; · #&#x27; + d.ticket : &#x27;&#x27;) + &#x27;. Xem ở 💼 Vị thế → Đang chờ.&#x27;, &#x27;ok&#x27;);
     else ordSay(&#x27;Đã khớp &#x27; + vn + &#x27; &#x27; + o.volume.toFixed(2) + &#x27; lô&#x27; + (d.price ? &#x27; giá &#x27; + d.price : &#x27;&#x27;) + (d.ticket ? &#x27; · #&#x27; + d.ticket : &#x27;&#x27;) + &#x27;. Xem ở 💼 Vị thế.&#x27;, &#x27;ok&#x27;);
-    $(&#x27;ordSl&#x27;).value = &#x27;&#x27;;
-    $(&#x27;ordTp&#x27;).value = &#x27;&#x27;;
+    ordGapReset();
     say(&#x27;Đã đặt lệnh &#x27; + side + (d.ticket ? &#x27; #&#x27; + d.ticket : &#x27;&#x27;));
   } catch (err) {
     ordSay(&#x27;Không đặt được lệnh: &#x27; + (err.message || &#x27;Lỗi không rõ.&#x27;), &#x27;err&#x27;);
@@ -9799,7 +9905,12 @@ function ordKind() {
   return v === &#x27;limit&#x27; || v === &#x27;stop&#x27; ? v : &#x27;market&#x27;;
 }
 function ordKindChange() {
-  $(&#x27;ordPxWrap&#x27;).hidden = ordKind() === &#x27;market&#x27;;
+  const kind = ordKind();
+  $(&#x27;ordPxWrap&#x27;).hidden = kind === &#x27;market&#x27;;
+  if (kind !== &#x27;market&#x27;) {
+    const px = ordNum(&#x27;ordPx&#x27;), now = ordPendKind(px, ordQuote());
+    if (!(px &gt; 0) || (now &amp;&amp; now !== kind)) { const d = ordPxDefault(kind); if (d &gt; 0) $(&#x27;ordPx&#x27;).value = d.toFixed(2); }
+  }
   if (ordArm) { ordDisarm(); ordSay(&#x27;Đã đổi loại lệnh: bấm lại BUY hoặc SELL.&#x27;); }
 }
 function vpsConn() {
@@ -9818,6 +9929,7 @@ async function ordCalcLot() {
   if (!(entry &gt; 0)) { show(ordKind() === &#x27;market&#x27; ? &#x27;Chưa có giá live: chọn nguồn Exness/MT5 qua VPS trong Cài đặt.&#x27; : &#x27;Nhập Giá đặt của lệnh chờ trước.&#x27;, &#x27;err&#x27;); return; }
   const dist = Math.abs(entry - sl);
   if (!(dist &gt; 0)) { show(&#x27;SL trùng giá vào lệnh.&#x27;, &#x27;err&#x27;); return; }
+  ordGapFrom(&#x27;sl&#x27;);                       // giữ khoảng SL đang nhập, lô tính theo nó
   const c = vpsConn();
   let spec = null, note = &#x27;&#x27;;
   if (c) {
@@ -10551,27 +10663,59 @@ function lockBind() {
     }
   });
 }
-async function posPost(path, body, okText) {
+// Dòng báo ngay trong thẻ lệnh vừa bấm (dòng báo chung ở đầu màn Vị thế dễ bị cuộn khuất)
+const posNoteKeep = {};          // số lệnh → { text, kind, until }: làm mới danh sách lệnh thì hiện lại dòng báo
+function posNoteShow(row, x) {
+  let n = row.querySelector(&#x27;.pos-note&#x27;);
+  if (!n) { n = document.createElement(&#x27;p&#x27;); row.appendChild(n); }
+  n.className = &#x27;pos-note&#x27; + (x.kind ? &#x27; &#x27; + x.kind : &#x27;&#x27;);
+  n.textContent = x.text;
+}
+function posNote(row, text, kind) {
+  if (!row) return;
+  const x = { text, kind, until: Date.now() + (kind === &#x27;err&#x27; ? 30000 : 10000) };
+  if (row.dataset &amp;&amp; row.dataset.tk) posNoteKeep[row.dataset.tk] = x;
+  posNoteShow(row, x);
+}
+function posNoteRestore(row, tk) {
+  const x = posNoteKeep[String(tk)];
+  if (!x) return;
+  if (x.until &gt; Date.now()) posNoteShow(row, x); else delete posNoteKeep[String(tk)];
+}
+async function posPost(path, body, okText, row) {
   const c = vpsConn();
-  if (!c) { ordSay(&#x27;Chưa kết nối VPS.&#x27;, &#x27;err&#x27;); return false; }
-  if (ordBusy) return false;
+  if (!c) { ordSay(&#x27;Chưa kết nối VPS.&#x27;, &#x27;err&#x27;); posNote(row, &#x27;Chưa kết nối VPS: vào ⚙️ Cài đặt → 🏦 Tài khoản.&#x27;, &#x27;err&#x27;); return false; }
+  if (ordBusy) { posNote(row, &#x27;Đang gửi lệnh khác, đợi vài giây rồi bấm lại.&#x27;, &#x27;err&#x27;); return false; }
   const what = { &#x27;/close&#x27;: &#x27;Đóng lệnh&#x27;, &#x27;/modify&#x27;: &#x27;Sửa SL/TP&#x27;, &#x27;/cancel&#x27;: &#x27;Huỷ lệnh chờ&#x27; }[path] || &#x27;Gửi lệnh&#x27;;
-  if ((await lockCheck(what + (body.ticket ? &#x27; #&#x27; + body.ticket : &#x27;&#x27;))) !== true) return false;
+  const lk = await lockCheck(what + (body.ticket ? &#x27; #&#x27; + body.ticket : &#x27;&#x27;));
+  if (lk !== true) { posNote(row, LOCK_MSG[lk] || LOCK_MSG.fail, &#x27;err&#x27;); return false; }
   ordBusy = true;
   ordSync();
+  posNote(row, what + &#x27;: đang gửi tới VPS...&#x27;);
   try {
     const d = await ordPost(c.base, c.token, path, Object.assign({ client_id: ordId() }, body));
     ordSay(okText(d), &#x27;ok&#x27;);
+    posNote(row, &#x27;✅ &#x27; + okText(d), &#x27;ok&#x27;);
     for (const id of [&#x27;acctPos&#x27;, &#x27;tradePos&#x27;]) { const bx = $(id); if (bx) bx.querySelectorAll(&#x27;.pos-edit&#x27;).forEach(x =&gt; x.remove()); }
     return true;
   } catch (err) {
-    ordSay(err.message || &#x27;Lỗi không rõ.&#x27;, &#x27;err&#x27;);
+    ordSay(what + &#x27; không được: &#x27; + (err.message || &#x27;Lỗi không rõ.&#x27;), &#x27;err&#x27;);
+    posNote(row, &#x27;⚠️ &#x27; + what + &#x27; không được: &#x27; + (err.message || &#x27;Lỗi không rõ.&#x27;), &#x27;err&#x27;);
     return false;
   } finally {
     ordBusy = false;
     $(&#x27;ordBuy&#x27;).disabled = $(&#x27;ordSell&#x27;).disabled = !$(&#x27;ordEnable&#x27;).checked;
     acctRefresh();
   }
+}
+// SL/TP mới sai phía so với giá đóng lệnh hiện tại (Mua: bid, Bán: ask) thì MT5 sẽ từ chối: báo trước
+function posSideErr(o, sl, tp) {
+  const buy = o.type === &#x27;BUY&#x27;, q = ordQuote();
+  const now = q &amp;&amp; q.live ? (buy ? q.bid : q.ask) : Number(o.price_current);
+  if (!(now &gt; 0)) return &#x27;&#x27;;
+  if (buy ? sl &gt;= now : sl &lt;= now) return &#x27;SL &#x27; + sl + &#x27; phải &#x27; + (buy ? &#x27;thấp&#x27; : &#x27;cao&#x27;) + &#x27; hơn giá hiện tại &#x27; + now + &#x27; của lệnh &#x27; + (buy ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + &#x27;.&#x27;;
+  if (tp &gt; 0 &amp;&amp; (buy ? tp &lt;= now : tp &gt;= now)) return &#x27;TP &#x27; + tp + &#x27; phải &#x27; + (buy ? &#x27;cao&#x27; : &#x27;thấp&#x27;) + &#x27; hơn giá hiện tại &#x27; + now + &#x27; của lệnh &#x27; + (buy ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + &#x27;.&#x27;;
+  return &#x27;&#x27;;
 }
 // Ô &quot;Cho phép sửa / đóng lệnh&quot; tắt mỗi lần mở app (an toàn): thẻ lệnh hiện một nút để bật nhanh ngay tại chỗ
 function posUnlockRow(row, o) {
@@ -10591,6 +10735,7 @@ function posUnlockRow(row, o) {
   row.appendChild(acts);
 }
 function posActions(row, o, tk) {
+  const hint = (t, kind) =&gt; { ordSay(t, kind); posNote(row, t, kind); };
   const acts = document.createElement(&#x27;div&#x27;);
   acts.className = &#x27;pos-acts&#x27;;
   const mk = (txt, cls, fn) =&gt; {
@@ -10613,30 +10758,34 @@ function posActions(row, o, tk) {
     iTp.value = Number(o.tp) ? o.tp : &#x27;&#x27;;
     save.addEventListener(&#x27;click&#x27;, () =&gt; {
       const sl = Number(String(iSl.value).replace(&#x27;,&#x27;, &#x27;.&#x27;)), tp = String(iTp.value).trim() ? Number(String(iTp.value).replace(&#x27;,&#x27;, &#x27;.&#x27;)) : 0;
-      if (!(sl &gt; 0)) { ordSay(&#x27;SL là bắt buộc.&#x27;, &#x27;err&#x27;); return; }
-      if (!Number.isFinite(tp) || tp &lt; 0) { ordSay(&#x27;TP không hợp lệ.&#x27;, &#x27;err&#x27;); return; }
-      if (!armOnce(save, &#x27;mod&#x27; + tk, &#x27;Xác nhận&#x27;)) { ordSay(&#x27;Bấm Xác nhận để đổi #&#x27; + tk + &#x27;: SL &#x27; + sl + &#x27; · TP &#x27; + (tp || &#x27;—&#x27;) + &#x27;.&#x27;); return; }
-      posPost(&#x27;/modify&#x27;, { ticket: tk, sl, tp }, () =&gt; &#x27;Đã đổi #&#x27; + tk + &#x27;: SL &#x27; + sl + &#x27; · TP &#x27; + (tp || &#x27;—&#x27;) + &#x27;.&#x27;);
+      if (!(sl &gt; 0)) { hint(&#x27;SL là bắt buộc.&#x27;, &#x27;err&#x27;); return; }
+      if (!Number.isFinite(tp) || tp &lt; 0) { hint(&#x27;TP không hợp lệ.&#x27;, &#x27;err&#x27;); return; }
+      const why = posSideErr(o, sl, tp);
+      if (why) { hint(why, &#x27;err&#x27;); return; }
+      if (!armOnce(save, &#x27;mod&#x27; + tk, &#x27;Xác nhận&#x27;)) { hint(&#x27;Bấm Xác nhận để đổi #&#x27; + tk + &#x27;: SL &#x27; + sl + &#x27; · TP &#x27; + (tp || &#x27;—&#x27;) + &#x27;.&#x27;); return; }
+      posPost(&#x27;/modify&#x27;, { ticket: tk, sl, tp }, () =&gt; &#x27;Đã đổi #&#x27; + tk + &#x27;: SL &#x27; + sl + &#x27; · TP &#x27; + (tp || &#x27;—&#x27;) + &#x27;.&#x27;, row);
     });
     row.appendChild(ed);
     iSl.focus();
   });
   mk(&#x27;⚖️ Hoà vốn&#x27;, &#x27;&#x27;, (b) =&gt; {
     const sl = Number(o.price_open);
-    if (!armOnce(b, &#x27;be&#x27; + tk, &#x27;Xác nhận&#x27;)) { ordSay(&#x27;Bấm Xác nhận để dời SL #&#x27; + tk + &#x27; về giá vào &#x27; + sl + &#x27; (giá phải đang có lãi).&#x27;); return; }
-    posPost(&#x27;/modify&#x27;, { ticket: tk, sl, tp: Number(o.tp) || 0 }, () =&gt; &#x27;Đã dời SL #&#x27; + tk + &#x27; về hoà vốn &#x27; + sl + &#x27;.&#x27;);
+    const why = posSideErr(o, sl, Number(o.tp) || 0);
+    if (why) { hint(&#x27;Chưa dời về hoà vốn được: lệnh phải đang có lãi (giá đã đi qua giá vào &#x27; + sl + &#x27;). &#x27; + why, &#x27;err&#x27;); return; }
+    if (!armOnce(b, &#x27;be&#x27; + tk, &#x27;Xác nhận&#x27;)) { hint(&#x27;Bấm Xác nhận để dời SL #&#x27; + tk + &#x27; về giá vào &#x27; + sl + &#x27;.&#x27;); return; }
+    posPost(&#x27;/modify&#x27;, { ticket: tk, sl, tp: Number(o.tp) || 0 }, () =&gt; &#x27;Đã dời SL #&#x27; + tk + &#x27; về hoà vốn &#x27; + sl + &#x27;.&#x27;, row);
   });
   const half = Math.floor(Number(o.volume) / 2 * 100 + 1e-9) / 100;
   if (half &gt;= 0.01) {
     mk(&#x27;✂️ Đóng ½&#x27;, &#x27;&#x27;, (b) =&gt; {
-      if (!armOnce(b, &#x27;half&#x27; + tk, &#x27;Xác nhận&#x27;)) { ordSay(&#x27;Bấm Xác nhận để đóng &#x27; + half.toFixed(2) + &#x27; lot của #&#x27; + tk + &#x27;.&#x27;); return; }
-      posPost(&#x27;/close&#x27;, { ticket: tk, volume: half }, (d) =&gt; &#x27;Đã đóng &#x27; + half.toFixed(2) + &#x27; lot #&#x27; + tk + (d.price ? &#x27; giá &#x27; + d.price : &#x27;&#x27;) + &#x27;.&#x27;);
+      if (!armOnce(b, &#x27;half&#x27; + tk, &#x27;Xác nhận&#x27;)) { hint(&#x27;Bấm Xác nhận để đóng &#x27; + half.toFixed(2) + &#x27; lot của #&#x27; + tk + &#x27;.&#x27;); return; }
+      posPost(&#x27;/close&#x27;, { ticket: tk, volume: half }, (d) =&gt; &#x27;Đã đóng &#x27; + half.toFixed(2) + &#x27; lot #&#x27; + tk + (d.price ? &#x27; giá &#x27; + d.price : &#x27;&#x27;) + &#x27;.&#x27;, row);
     });
   }
   mk(&#x27;🤖 AI&#x27;, &#x27;&#x27;, () =&gt; aiAskPos(o, false));
   mk(&#x27;Đóng&#x27;, &#x27;danger&#x27;, (b) =&gt; {
-    if (!armOnce(b, &#x27;cl&#x27; + tk, &#x27;Xác nhận đóng&#x27;)) { ordSay(&#x27;Bấm Xác nhận đóng để đóng hết #&#x27; + tk + &#x27;.&#x27;); return; }
-    posPost(&#x27;/close&#x27;, { ticket: tk }, (d) =&gt; &#x27;Đã đóng lệnh #&#x27; + tk + (d.price ? &#x27; giá &#x27; + d.price : &#x27;&#x27;) + &#x27;.&#x27;);
+    if (!armOnce(b, &#x27;cl&#x27; + tk, &#x27;Xác nhận đóng&#x27;)) { hint(&#x27;Bấm Xác nhận đóng (trong 6 giây) để đóng hết #&#x27; + tk + &#x27;.&#x27;); return; }
+    posPost(&#x27;/close&#x27;, { ticket: tk }, (d) =&gt; &#x27;Đã đóng lệnh #&#x27; + tk + (d.price ? &#x27; giá &#x27; + d.price : &#x27;&#x27;) + &#x27;.&#x27;, row);
   });
   row.appendChild(acts);
 }
@@ -10670,12 +10819,13 @@ function ordersRender(list) {
       b.className = &#x27;danger&#x27;;
       b.textContent = &#x27;Huỷ lệnh chờ&#x27;;
       b.addEventListener(&#x27;click&#x27;, () =&gt; {
-        if (!armOnce(b, &#x27;cx&#x27; + tk, &#x27;Xác nhận huỷ&#x27;)) { ordSay(&#x27;Bấm Xác nhận huỷ để huỷ lệnh chờ #&#x27; + tk + &#x27;.&#x27;); return; }
-        posPost(&#x27;/cancel&#x27;, { ticket: tk }, () =&gt; &#x27;Đã huỷ lệnh chờ #&#x27; + tk + &#x27;.&#x27;);
+        if (!armOnce(b, &#x27;cx&#x27; + tk, &#x27;Xác nhận huỷ&#x27;)) { ordSay(&#x27;Bấm Xác nhận huỷ để huỷ lệnh chờ #&#x27; + tk + &#x27;.&#x27;); posNote(card, &#x27;Bấm Xác nhận huỷ để huỷ lệnh chờ #&#x27; + tk + &#x27;.&#x27;); return; }
+        posPost(&#x27;/cancel&#x27;, { ticket: tk }, () =&gt; &#x27;Đã huỷ lệnh chờ #&#x27; + tk + &#x27;.&#x27;, card);
       });
       acts.appendChild(b);
       card.appendChild(acts);
     }
+    posNoteRestore(card, o.ticket);
     box.appendChild(card);
   }
 }
@@ -11387,6 +11537,8 @@ function ordFillFromAI(plan, now) {
   if (kind !== &#x27;market&#x27;) $(&#x27;ordPx&#x27;).value = String(entry);
   $(&#x27;ordSl&#x27;).value = String(sl);
   $(&#x27;ordTp&#x27;).value = tp ? String(tp) : &#x27;&#x27;;
+  ordGapFrom(&#x27;sl&#x27;);                       // giữ đúng SL/TP của AI (khoảng cách tới giá vào), từ đây chạy theo giá
+  ordGapFrom(&#x27;tp&#x27;);
   for (const id of [&#x27;ordSl&#x27;, &#x27;ordTp&#x27;, &#x27;ordPx&#x27;]) $(id).dispatchEvent(new Event(&#x27;input&#x27;));
   ordSay(&#x27;Đã điền theo &#x27; + (plan.by || &#x27;AI&#x27;) + &#x27;: &#x27; + (side === &#x27;BUY&#x27; ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + (kind === &#x27;market&#x27; ? &#x27; thị trường&#x27; : &#x27; &#x27; + kind.toUpperCase() + &#x27; &#x27; + entry) + &#x27; · SL &#x27; + sl + &#x27; · TP &#x27; + (tp || &#x27;—&#x27;) +
     &#x27;. Kiểm tra số lô (🧮 Tính lô theo SL), rồi bấm nút &#x27; + (side === &#x27;BUY&#x27; ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + &#x27; bên dưới để gửi.&#x27;, &#x27;ok&#x27;);
@@ -11812,6 +11964,7 @@ else xkBoot();
         <div class="stepper"><button type="button" id="ordTpDn" aria-label="Giảm TP">−</button><input id="ordTp" type="text" inputmode="decimal" placeholder="tuỳ chọn"><button type="button" id="ordTpUp" aria-label="Tăng TP">+</button></div>
       </label>
     </div>
+    <div class="tr-follow"><span id="ordFollowTxt">SL / TP chạy theo giá</span><button type="button" id="ordSlMax" class="on">🛡️ SL tối đa</button></div>
     <p class="note warn" id="ordNews" hidden></p>
     <p class="note" id="ordGuard" hidden></p>
     <div class="wr" id="ordWin" hidden></div>
