@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="XI KE">
+<meta name="theme-color" content="#02060C">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<title>XI KE</title>
+<style>
+  :root { --a:#00E5FF; --b:#FF2BD6; --bg:#02060C; --dim:#7FA9B8;
+          --st: env(safe-area-inset-top, 20px); --sb: env(safe-area-inset-bottom, 0px); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
+  html, body { margin:0; height:100%; background:var(--bg); color:#fff; overflow:hidden;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace; overscroll-behavior:none; touch-action:manipulation; }
+  canvas, #whale { position:fixed; left:0; top:0; pointer-events:none; }
+  #whale { will-change:transform; transform-origin:0 0; opacity:.92; display:none; }
+  #home { position:fixed; inset:0; display:flex; flex-direction:column;
+    padding: calc(var(--st) + 8px) 18px calc(var(--sb) + 10px); transition: opacity .22s, transform .22s; }
+  .row { display:flex; align-items:center; }
+  .dim { color:var(--dim); }
+  .acc { color:var(--a); text-shadow:0 0 8px color-mix(in srgb, var(--a) 70%, transparent); }
+  #top { font-size:11px; letter-spacing:.06em; justify-content:space-between; }
+  #online { animation: blink 1.8s infinite; }
+  @keyframes blink { 50% { opacity:.35; } }
+  #clock { font-size:64px; font-weight:700; text-align:center; letter-spacing:.06em; margin-top:10px;
+    text-shadow: 0 0 18px var(--a); }
+  #date { font-size:13px; text-align:center; letter-spacing:.15em; text-transform:uppercase; }
+  #orbBox { flex:1; position:relative; min-height:160px; margin:6px 0; }
+  #orb { position:absolute; pointer-events:auto; touch-action:none; }
+  #console { font-size:12.5px; line-height:1.45; min-height:4.4em; color:var(--a);
+    text-shadow:0 0 6px color-mix(in srgb, var(--a) 70%, transparent); white-space:pre-wrap; word-break:break-word; margin-bottom:10px; }
+  #dock { display:flex; justify-content:space-around; margin-top:6px; min-height:84px; }
+  #hint { text-align:center; font-size:10px; letter-spacing:.1em; padding:8px 0 4px; color:var(--dim); }
+  .tile { display:flex; flex-direction:column; align-items:center; width:64px; cursor:pointer; }
+  .ring { position:relative; width:56px; height:56px; border-radius:50%; display:flex; align-items:center; justify-content:center; }
+  .ring::before { content:""; position:absolute; inset:0; border-radius:50%;
+    border:1px dashed color-mix(in srgb, var(--a) 55%, transparent); animation: spin 18s linear infinite; }
+  .ring::after { content:""; position:absolute; inset:5px; border-radius:50%;
+    border:2px solid transparent; border-top-color:var(--a); border-bottom-color:color-mix(in srgb, var(--a) 60%, transparent);
+    filter: drop-shadow(0 0 3px var(--a)); animation: spin 9s linear infinite reverse; }
+  .plain .ring::before, .plain .ring::after { display:none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .ico { width:38px; height:38px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+    font-size:19px; font-weight:700; color:#fff; font-family:-apple-system, system-ui, sans-serif;
+    background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.35), transparent 60%), var(--c, #1a3a4a);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); }
+  .plain .ico { width:50px; height:50px; border-radius:13px; font-size:24px; }
+  .tile:active .ring { transform: scale(.92); }
+  .name { font-size:9.5px; color:#C9D6DC; margin-top:3px; max-width:64px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:center; }
+  /* Kho ứng dụng */
+  #drawer { position:fixed; inset:0; background: color-mix(in srgb, var(--bg) 93%, transparent); display:none; flex-direction:column;
+    padding: calc(var(--st) + 10px) 14px 0; opacity:0; transform: translateY(60px); transition: opacity .22s, transform .22s; }
+  #drawer.open { opacity:1; transform:none; }
+  #dhead { justify-content:space-between; margin-bottom:8px; font-size:12px; letter-spacing:.12em; }
+  .chip { color:var(--a); font-size:11px; letter-spacing:.1em; padding:6px 12px; border-radius:99px;
+    background: color-mix(in srgb, var(--a) 8%, transparent); border:1px solid color-mix(in srgb, var(--a) 45%, transparent); }
+  #bar { display:flex; align-items:center; border-radius:99px; padding:0 6px 0 12px; height:44px;
+    background: color-mix(in srgb, var(--a) 5%, transparent); border:1px solid color-mix(in srgb, var(--a) 35%, transparent); }
+  #bar span { color:var(--a); font-size:15px; }
+  #q { flex:1; background:none; border:none; outline:none; color:#fff; font:inherit; font-size:16px; padding:0 8px; -webkit-user-select:text; user-select:text; }
+  #q::placeholder { color:var(--dim); }
+  .ibtn { width:36px; height:36px; display:flex; align-items:center; justify-content:center; color:var(--a); font-size:18px; border-radius:50%; }
+  #grid { flex:1; overflow-y:auto; display:grid; grid-template-columns: repeat(5, 1fr); gap:14px 0; padding:14px 0 calc(var(--sb) + 20px);
+    justify-items:center; align-content:start; -webkit-overflow-scrolling:touch; }
+  /* Bảng cấu hình */
+  #sheet { position:fixed; inset:0; background:rgba(0,0,0,.55); display:none; align-items:flex-end; z-index:20; }
+  #sheet .box { width:100%; max-height:82%; overflow-y:auto; background:#08131d; border-top:1px solid color-mix(in srgb, var(--a) 45%, transparent);
+    border-radius:18px 18px 0 0; padding:16px 16px calc(var(--sb) + 16px); box-shadow:0 -10px 40px color-mix(in srgb, var(--a) 18%, transparent); }
+  #sheet h3 { margin:2px 0 12px; color:var(--a); font-size:14px; letter-spacing:.12em; font-weight:700; }
+  .item { padding:13px 4px; border-bottom:1px solid rgba(127,169,184,.15); font-size:14px; color:#dfe9ee; }
+  .item:active { background: color-mix(in srgb, var(--a) 10%, transparent); }
+  .item small { display:block; color:var(--dim); font-size:11px; margin-top:3px; }
+  .field { width:100%; margin:6px 0 10px; padding:11px; font:inherit; font-size:15px; color:#fff; border-radius:10px;
+    background:#02060c; border:1px solid color-mix(in srgb, var(--a) 40%, transparent); outline:none; -webkit-user-select:text; user-select:text; }
+  .btns { display:flex; gap:10px; margin-top:6px; }
+  .btn { flex:1; text-align:center; padding:11px; border-radius:10px; font-size:14px; color:#02060c; background:var(--a); font-weight:700; }
+  .btn.ghost { background:none; color:var(--a); border:1px solid color-mix(in srgb, var(--a) 50%, transparent); }
+  /* Hướng dẫn thêm vào màn hình chính */
+  #install { position:fixed; left:12px; right:12px; bottom:calc(var(--sb) + 12px); z-index:30; display:none;
+    background:#08131d; border:1px solid var(--a); border-radius:14px; padding:14px; font-size:13px; line-height:1.5; color:#dfe9ee;
+    box-shadow: 0 0 30px color-mix(in srgb, var(--a) 30%, transparent); }
+  #install b { color:var(--a); }
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<img id="whale" alt="">
+<canvas id="fx"></canvas>
+
+<div id="home">
+  <div id="top" class="row"><span class="dim">XI KE // OS v1.0</span><span id="online" class="acc">● TRỰC TUYẾN</span></div>
+  <div id="clock">--:--</div>
+  <div id="date" class="acc"></div>
+  <div id="orbBox"><canvas id="orb"></canvas></div>
+  <div id="console"></div>
+  <div id="dock"></div>
+  <div id="hint">︿  VUỐT LÊN ĐỂ MỞ ỨNG DỤNG  ︿</div>
+</div>
+
+<div id="drawer">
+  <div id="dhead" class="row"><span id="dtitle" class="dim">// ỨNG DỤNG</span><span id="lookBtn" class="chip">◐ GIAO DIỆN</span></div>
+  <div id="bar"><span>&gt;</span><input id="q" placeholder="nhập lệnh hoặc tên ứng dụng…" autocomplete="off" autocorrect="off" enterkeyhint="go">
+    <div id="mic" class="ibtn">🎙</div><div id="clr" class="ibtn">✕</div></div>
+  <div id="grid"></div>
+</div>
+
+<div id="sheet"><div class="box" id="sheetBox"></div></div>
+<div id="install"></div>
+
+<script src="agent.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
