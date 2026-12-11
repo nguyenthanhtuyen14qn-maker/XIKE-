@@ -655,6 +655,7 @@ def atr14(bars):
 
 
 SRX_EPS, SRX_WIDE, SRX_TIGHT = 0.5, 6, 5
+SL_FIX, TP_X = 20.0, 2.0                       # luật đặt lệnh: SL 20 giá (200 pip vàng), TP gấp đôi
 
 
 def sr_cross(k, d, i):
@@ -1679,16 +1680,17 @@ class Alerts:
             lines.append("Đảo chiều: trước đó Kết quả là " + ("BÁN" if buy else "MUA") + ".")
         elif prev[2]:
             lines.append("Nến trước đứng ngoài vì " + prev[2] + ".")
-        if A > 0:
-            sl = px - 1.5 * A if buy else px + 1.5 * A
-            tp = px + 2.25 * A if buy else px - 2.25 * A
-            lines.append("Gợi ý theo ATR: vào ~" + _fmt(round(px, 2)) + " · SL " + _fmt(round(sl, 2)) + " · TP " + _fmt(round(tp, 2)) + " (RR 1.5).")
+        if px > 0:                                       # luật đặt lệnh: SL 20 giá (200 pip), TP 40 giá (giống chỉ báo 🎯 Tín hiệu XIKE)
+            sl = px - SL_FIX if buy else px + SL_FIX
+            tp = px + SL_FIX * TP_X if buy else px - SL_FIX * TP_X
+            lines.append("Gợi ý: vào ~" + _fmt(round(px, 2)) + " · SL " + _fmt(round(sl, 2)) + " · TP " + _fmt(round(tp, 2))
+                         + " (SL " + format(SL_FIX, "g") + " giá, TP " + format(SL_FIX * TP_X, "g") + " giá).")
             try:
-                st = win_sim(bars[:-1], atr[:-1], dirs[:-1], side, 1.5, 2.25, sp)[1]
+                st = win_sim(bars[:-1], [1.0] * (len(bars) - 1), dirs[:-1], side, SL_FIX, SL_FIX * TP_X, sp)[1]
                 if st["n"] >= 30:
                     lines.append("Thống kê " + str(len(bars) - 1) + " nến " + tf + ": vào " + ("Mua" if buy else "Bán")
                                  + " lúc XIKE cùng hướng, SL/TP như trên thắng " + str(round(st["p"] * 100)) + "% ("
-                                 + str(st["n"]) + " lần), hoà vốn cần 40%.")
+                                 + str(st["n"]) + " lần), hoà vốn cần " + str(round(100 / (1 + TP_X))) + "%.")
             except Exception:
                 pass
         lines.append("Chỉ là gợi ý: mở app xem biểu đồ trước khi vào lệnh.")

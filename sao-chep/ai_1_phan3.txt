@@ -1,3 +1,67 @@
+function showSheetView(which, title) {
+  const lib = which === &#x27;lib&#x27;, score = which === &#x27;score&#x27;;
+  if (!score) scSeq++;   // rời bảng chấm điểm: bỏ lượt chấm đang chạy
+  $(&#x27;libView&#x27;).hidden = !lib;
+  $(&#x27;editView&#x27;).hidden = lib || score;
+  $(&#x27;scoreView&#x27;).hidden = !score;
+  $(&#x27;sheetBack&#x27;).hidden = lib;
+  $(&#x27;sheetTitle&#x27;).textContent = lib ? &#x27;Chỉ báo&#x27; : score ? &#x27;Chấm điểm tín hiệu&#x27; : (title || &#x27;Cài đặt chỉ báo&#x27;);
+  if (lib) {
+    editUid = null;
+    renderActive();
+    renderLib();
+  }
+}
+
+function openEditor(uid) {
+  const inst = S.inds.find(x =&gt; x.uid === uid);
+  if (!inst) return;
+  const def = IND_BY_ID[inst.id];
+  editUid = uid;
+  const box = $(&#x27;edFields&#x27;);
+  box.textContent = &#x27;&#x27;;
+  for (const f of def.params) {
+    const lb = document.createElement(&#x27;label&#x27;);
+    lb.textContent = f.label;
+    const inp = document.createElement(&#x27;input&#x27;);
+    inp.type = &#x27;number&#x27;;
+    inp.inputMode = f.float ? &#x27;decimal&#x27; : &#x27;numeric&#x27;;
+    inp.min = String(f.min);
+    inp.max = String(f.max);
+    inp.step = f.float ? &#x27;0.01&#x27; : &#x27;1&#x27;;
+    inp.value = String(inst.p[f.k]);
+    inp.dataset.k = f.k;
+    lb.appendChild(inp);
+    box.appendChild(lb);
+  }
+  $(&#x27;edNote&#x27;).textContent = def.desc + (def.params.length ? &#x27;&#x27; : &#x27; Chỉ báo này không có tham số để chỉnh.&#x27;);
+  $(&#x27;edReset&#x27;).hidden = !def.params.length;
+  showSheetView(&#x27;edit&#x27;, def.label(inst.p));
+}
+
+function saveEditor() {
+  const inst = S.inds.find(x =&gt; x.uid === editUid);
+  if (!inst) { showSheetView(&#x27;lib&#x27;); return; }
+  const def = IND_BY_ID[inst.id];
+  for (const inp of Array.from($(&#x27;edFields&#x27;).querySelectorAll(&#x27;input&#x27;))) {
+    const f = def.params.find(x =&gt; x.k === inp.dataset.k);
+    if (f) inst.p[f.k] = cleanParam(f, inp.value);
+  }
+  touchInds();
+  say(&#x27;Đã áp dụng cài đặt &#x27; + def.label(inst.p) + &#x27;.&#x27;);
+  showSheetView(&#x27;lib&#x27;);
+}
+
+function resetEditor() {
+  const inst = S.inds.find(x =&gt; x.uid === editUid);
+  if (!inst) return;
+  const def = IND_BY_ID[inst.id];
+  for (const inp of Array.from($(&#x27;edFields&#x27;).querySelectorAll(&#x27;input&#x27;))) {
+    const f = def.params.find(x =&gt; x.k === inp.dataset.k);
+    if (f) inp.value = String(f.def);
+  }
+}
+
 /* ===== Bản vẽ xu hướng: 12 công cụ của nhóm &quot;Công cụ xu hướng&quot; (theo video TradingView) ===== */
 const DRAW_TOOLS = [
   { id: &#x27;tl&#x27;, type: &#x27;tl&#x27;, name: &#x27;Đường xu hướng&#x27;, pts: 2, hint: &#x27;Đường xu hướng: chạm điểm đầu, rồi chạm điểm cuối.&#x27; },
@@ -2200,7 +2264,7 @@ function aiTableText() {
   } catch (err) { /* thiếu nến: bỏ dòng EMA */ }
   if (v.plan) {
     out.push(&#x27;- Gợi ý của bảng: &#x27; + (v.plan.bias === &#x27;BUY&#x27; ? &#x27;BUY&#x27; : &#x27;SELL&#x27;) + &#x27; vào &#x27; + v.plan.entry + &#x27; · SL &#x27; + v.plan.sl + &#x27; · TP &#x27; + v.plan.tp +
-      &#x27; (R:R 1:&#x27; + v.plan.rr + &#x27;, SL theo &#x27; + v.plan.src + &#x27;)&#x27; + (g ? &#x27;&#x27; : &#x27;: chỉ để tham khảo, Kết quả đang ĐỨNG NGOÀI&#x27;));
+      &#x27; (R:R 1:&#x27; + v.plan.rr + &#x27;, &#x27; + (v.plan.srcTxt || &#x27;SL theo &#x27; + v.plan.src) + &#x27;)&#x27; + (g ? &#x27;&#x27; : &#x27;: chỉ để tham khảo, Kết quả đang ĐỨNG NGOÀI&#x27;));
   }
   if (rd.gann &amp;&amp; rd.gann.info) {
     out.push(&#x27;- Gann Fan tự động: &#x27; + rd.gann.info + (rd.gann.levels.length ? &#x27; · &#x27; + rd.gann.levels.map(lv =&gt; lv.t + &#x27; &#x27; + lv.v).join(&#x27;, &#x27;) : &#x27;&#x27;));
@@ -2541,21 +2605,12 @@ function xkVerdict(bars, gann, tf) {
   let soft = &#x27;&#x27;;
   try { soft = nh ? &#x27;&#x27; : newsWarn(); } catch (err) { soft = &#x27;&#x27;; }
   if (soft) notes.push(soft.replace(/^⚠️ /, &#x27;&#x27;));
-  // Gợi ý vào lệnh: SL / TP theo Gann Fan nếu cùng hướng và hợp lý, không thì theo ATR (SL 1.5 ATR, TP 1.5 lần quãng SL)
+  // Gợi ý vào lệnh theo luật của bạn: SL 20 giá (200 pip), TP gấp đôi (40 giá), giống chỉ báo 🎯 Tín hiệu XIKE và khung Đặt lệnh
   let plan = null;
-  if (lean &amp;&amp; A &gt; 0) {
-    const buy = lean === &#x27;BUY&#x27;, lv = name =&gt; { const x = gann &amp;&amp; gann.levels &amp;&amp; gann.levels.find(z =&gt; z.text === name); return x ? Number(x.v) : NaN; };
-    const gDir = gann &amp;&amp; /^TĂNG/.test(gann.info || &#x27;&#x27;) ? &#x27;BUY&#x27; : gann &amp;&amp; /^GIẢM/.test(gann.info || &#x27;&#x27;) ? &#x27;SELL&#x27; : &#x27;&#x27;;
-    let sl = NaN, tp = NaN, src = &#x27;ATR&#x27;;
-    if (gDir === lean) {
-      const gs = lv(&#x27;SL&#x27;), gt = lv(&#x27;TP1&#x27;);
-      if (Number.isFinite(gs) &amp;&amp; (buy ? gs &lt; px : gs &gt; px) &amp;&amp; Math.abs(px - gs) &gt;= 0.5 * A &amp;&amp; Math.abs(px - gs) &lt;= 4 * A) { sl = gs; src = &#x27;Gann Fan&#x27;; }
-      if (Number.isFinite(sl) &amp;&amp; Number.isFinite(gt) &amp;&amp; (buy ? gt &gt; px : gt &lt; px) &amp;&amp; Math.abs(gt - px) &gt;= 0.5 * Math.abs(px - sl)) tp = gt;
-    }
-    if (!Number.isFinite(sl)) sl = buy ? px - 1.5 * A : px + 1.5 * A;
-    if (!Number.isFinite(tp)) tp = buy ? px + 1.5 * Math.abs(px - sl) : px - 1.5 * Math.abs(px - sl);
-    const r2 = x =&gt; Math.round(x * 100) / 100;
-    plan = { bias: lean, entry: r2(px), sl: r2(sl), tp: r2(tp), rr: (Math.abs(tp - px) / Math.abs(px - sl)).toFixed(1), src };
+  if (lean) {
+    const buy = lean === &#x27;BUY&#x27;, slD = ORD_SL_FIX, tpD = ORD_SL_FIX * ORD_TP_X, r2 = x =&gt; Math.round(x * 100) / 100;
+    const sl = buy ? px - slD : px + slD, tp = buy ? px + tpD : px - tpD;
+    plan = { bias: lean, entry: r2(px), sl: r2(sl), tp: r2(tp), rr: (tpD / slD).toFixed(1), src: &#x27;XIKE&#x27;, srcTxt: &#x27;SL &#x27; + slD + &#x27; giá, TP &#x27; + tpD + &#x27; giá&#x27; };
   }
   const stoch = Number.isFinite(k) ? { k, c: sk, run: srun, ks: Array.from(sr.k.slice(Math.max(0, i - 39), i + 1)) } : null;
   return { tf, at: fmtTs(bars[i].t, &#x27;dhm&#x27;), final, lean, strong, trend, flip: 0, cross: &#x27;&#x27;, crossDir: 0, al: r4.al, near, same, clear: r4.trend, candles: cps, trix: t, ema: e, k, power, stoch,
@@ -2666,7 +2721,7 @@ function btTrades(bars, dirs, atr, o) {
   for (let i = BT_WARM + 1; i &lt; N - 1;) {
     const dir = dirs[i], A = atr[i];
     if (!dir || dirs[i - 1] === dir || !(A &gt; 0)) { i++; continue; }     // chỉ vào khi Kết quả vừa đổi sang MUA/BÁN
-    const e = bars[i + 1].o, slD = 1.5 * A, sl = e - dir * slD, tp = e + dir * o.rr * slD;
+    const e = bars[i + 1].o, slD = o.fix &gt; 0 ? o.fix : 1.5 * A, sl = e - dir * slD, tp = e + dir * o.rr * slD;
     let res = null, k;
     for (k = i + 1; k &lt; N; k++) {
       const b = bars[k];
@@ -2732,6 +2787,7 @@ async function xkBacktest(tfArg) {
   vars.push({ name: &#x27;Bỏ Stoch RSI (MACD, TRIX cùng chiều)&#x27;, s: run(v({ mode: &#x27;no_sr&#x27; })) });
   vars.push({ name: &#x27;Bản trước: theo MACD, Stoch RSI ngược chiều thì đứng ngoài, có đảo chiều sớm&#x27;, s: run(v({ mode: &#x27;prev&#x27; })) });
   vars.push({ name: &#x27;Cách cũ: 5 phiếu EMA 34/80, MACD, TRIX, Stoch RSI&#x27; + (hOld ? &#x27;, EMA khung &#x27; + hOld.id : &#x27;&#x27;), s: run(v({ mode: &#x27;old&#x27; })) });
+  vars.push({ name: &#x27;SL 20 giá, TP 40 giá (luật đặt lệnh, chỉ báo 🎯 Tín hiệu XIKE)&#x27;, s: run(v({ fix: ORD_SL_FIX, rr: ORD_TP_X })) });
   vars.push({ name: &#x27;TP bằng SL (1 : 1)&#x27;, s: run(v({ rr: 1 })) });
   vars.push({ name: &#x27;TP gấp đôi SL (1 : 2)&#x27;, s: run(v({ rr: 2 })) });
   const from = bars[BT_WARM].t, to = bars[bars.length - 1].t;
