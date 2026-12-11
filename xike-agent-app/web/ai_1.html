@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-11T09:00:44Z">
+<meta name="xike-build" content="2026-12-11T10:31:01Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -4610,9 +4610,9 @@ function xkSigCalc(bars, p) {
     }
   }
   if (open) {
-    levels.push({ v: open.tp, text: &#x27;TP&#x27;, color: PAL.green, right: true });
-    levels.push({ v: open.e, text: &#x27;Entry &#x27; + (open.d &gt; 0 ? &#x27;BUY&#x27; : &#x27;SELL&#x27;), color: PAL.gold, right: true });
-    levels.push({ v: open.sl, text: &#x27;SL&#x27;, color: PAL.red, right: true });
+    levels.push({ v: open.tp, text: &#x27;TP&#x27;, color: PAL.green, right: true, edge: true });
+    levels.push({ v: open.e, text: &#x27;Entry &#x27; + (open.d &gt; 0 ? &#x27;BUY&#x27; : &#x27;SELL&#x27;), color: PAL.gold, right: true, edge: true });
+    levels.push({ v: open.sl, text: &#x27;SL&#x27;, color: PAL.red, right: true, edge: true });
   }
   const n = done.length, w = done.filter(t =&gt; t.res.R &gt; 0).length, R = done.reduce((s, t) =&gt; s + t.res.R, 0);
   const st = n ? &#x27; · &#x27; + n + &#x27; lệnh cũ: thắng &#x27; + Math.round(w / n * 100) + &#x27;%, &#x27; + (R &gt;= 0 ? &#x27;+&#x27; : &#x27;−&#x27;) + Math.abs(R).toFixed(1) + &#x27;R&#x27; : &#x27;&#x27;;
@@ -5756,6 +5756,7 @@ function render() {
       cx.fillRect(xl / DPR, yt / DPR, bwd / DPR, (yb - yt) / DPR);
     }
 
+    const edgeN = { t: 0, b: 0 };                  // số nhãn mức đã đặt ở mép trên / dưới
     for (const o of ovs) {
       for (const ln of o.r.lines) {
         cx.setLineDash(ln.dash || []);
@@ -5763,7 +5764,18 @@ function render() {
         cx.setLineDash([]);
       }
       for (const lv of o.r.levels || []) {
-        if (lv.v &lt; VP.pMin || lv.v &gt; VP.pMax) continue;
+        if (lv.v &lt; VP.pMin || lv.v &gt; VP.pMax) {
+          // Mức của lệnh đang chạy (🎯 Tín hiệu XIKE) nằm ngoài khung nhìn: nhãn nhỏ ở mép trên / dưới, có mũi tên chỉ hướng
+          if (lv.edge &amp;&amp; Number.isFinite(lv.v)) {
+            const up = lv.v &gt; VP.pMax, k = up ? edgeN.t++ : edgeN.b++, txt = lv.text + &#x27; &#x27; + lv.v.toFixed(2) + (up ? &#x27; ↑&#x27; : &#x27; ↓&#x27;);
+            cx.font = smallFont();
+            const w = Math.ceil(cx.measureText(txt).width) + 10, h = 16, x0 = Math.round(L.plotW - 6 - w);
+            const y0 = Math.round(up ? L.candleTop + 4 + k * (h + 3) : L.candleBottom - h - 4 - k * (h + 3));
+            cx.fillStyle = lv.color; cx.fillRect(x0, y0, w, h);
+            cx.fillStyle = &#x27;#000000&#x27;; cx.textAlign = &#x27;center&#x27;; cx.fillText(txt, x0 + w / 2, y0 + h / 2); cx.textAlign = &#x27;left&#x27;;
+          }
+          continue;
+        }
         const y = thinY(yOf(lv.v));
         // Entry, Biên entry, TP, SL: nét mảnh 1 điểm ảnh, gạch ngắn
         cx.setLineDash([4, 3]); cx.strokeStyle = lv.color; cx.lineWidth = thinW();
