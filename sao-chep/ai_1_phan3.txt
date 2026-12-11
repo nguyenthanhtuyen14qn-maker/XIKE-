@@ -1,87 +1,3 @@
-function openSheet() {
-  $(&#x27;indSearch&#x27;).value = libQuery;
-  $(&#x27;scrim&#x27;).hidden = false;
-  $(&#x27;sheet&#x27;).hidden = false;
-  showSheetView(&#x27;lib&#x27;);
-}
-
-function closeSheet() {
-  $(&#x27;sheet&#x27;).hidden = true;
-  $(&#x27;scrim&#x27;).hidden = true;
-  editUid = null;
-}
-
-function openEditorSheet(uid) {
-  $(&#x27;indSearch&#x27;).value = libQuery;
-  $(&#x27;scrim&#x27;).hidden = false;
-  $(&#x27;sheet&#x27;).hidden = false;
-  openEditor(uid);
-}
-
-function showSheetView(which, title) {
-  const lib = which === &#x27;lib&#x27;, score = which === &#x27;score&#x27;;
-  if (!score) scSeq++;   // rời bảng chấm điểm: bỏ lượt chấm đang chạy
-  $(&#x27;libView&#x27;).hidden = !lib;
-  $(&#x27;editView&#x27;).hidden = lib || score;
-  $(&#x27;scoreView&#x27;).hidden = !score;
-  $(&#x27;sheetBack&#x27;).hidden = lib;
-  $(&#x27;sheetTitle&#x27;).textContent = lib ? &#x27;Chỉ báo&#x27; : score ? &#x27;Chấm điểm tín hiệu&#x27; : (title || &#x27;Cài đặt chỉ báo&#x27;);
-  if (lib) {
-    editUid = null;
-    renderActive();
-    renderLib();
-  }
-}
-
-function openEditor(uid) {
-  const inst = S.inds.find(x =&gt; x.uid === uid);
-  if (!inst) return;
-  const def = IND_BY_ID[inst.id];
-  editUid = uid;
-  const box = $(&#x27;edFields&#x27;);
-  box.textContent = &#x27;&#x27;;
-  for (const f of def.params) {
-    const lb = document.createElement(&#x27;label&#x27;);
-    lb.textContent = f.label;
-    const inp = document.createElement(&#x27;input&#x27;);
-    inp.type = &#x27;number&#x27;;
-    inp.inputMode = f.float ? &#x27;decimal&#x27; : &#x27;numeric&#x27;;
-    inp.min = String(f.min);
-    inp.max = String(f.max);
-    inp.step = f.float ? &#x27;0.01&#x27; : &#x27;1&#x27;;
-    inp.value = String(inst.p[f.k]);
-    inp.dataset.k = f.k;
-    lb.appendChild(inp);
-    box.appendChild(lb);
-  }
-  $(&#x27;edNote&#x27;).textContent = def.desc + (def.params.length ? &#x27;&#x27; : &#x27; Chỉ báo này không có tham số để chỉnh.&#x27;);
-  $(&#x27;edReset&#x27;).hidden = !def.params.length;
-  showSheetView(&#x27;edit&#x27;, def.label(inst.p));
-}
-
-function saveEditor() {
-  const inst = S.inds.find(x =&gt; x.uid === editUid);
-  if (!inst) { showSheetView(&#x27;lib&#x27;); return; }
-  const def = IND_BY_ID[inst.id];
-  for (const inp of Array.from($(&#x27;edFields&#x27;).querySelectorAll(&#x27;input&#x27;))) {
-    const f = def.params.find(x =&gt; x.k === inp.dataset.k);
-    if (f) inst.p[f.k] = cleanParam(f, inp.value);
-  }
-  touchInds();
-  say(&#x27;Đã áp dụng cài đặt &#x27; + def.label(inst.p) + &#x27;.&#x27;);
-  showSheetView(&#x27;lib&#x27;);
-}
-
-function resetEditor() {
-  const inst = S.inds.find(x =&gt; x.uid === editUid);
-  if (!inst) return;
-  const def = IND_BY_ID[inst.id];
-  for (const inp of Array.from($(&#x27;edFields&#x27;).querySelectorAll(&#x27;input&#x27;))) {
-    const f = def.params.find(x =&gt; x.k === inp.dataset.k);
-    if (f) inp.value = String(f.def);
-  }
-}
-
 /* ===== Bản vẽ xu hướng: 12 công cụ của nhóm &quot;Công cụ xu hướng&quot; (theo video TradingView) ===== */
 const DRAW_TOOLS = [
   { id: &#x27;tl&#x27;, type: &#x27;tl&#x27;, name: &#x27;Đường xu hướng&#x27;, pts: 2, hint: &#x27;Đường xu hướng: chạm điểm đầu, rồi chạm điểm cuối.&#x27; },
@@ -2625,7 +2541,7 @@ function xkVerdict(bars, gann, tf) {
   let soft = &#x27;&#x27;;
   try { soft = nh ? &#x27;&#x27; : newsWarn(); } catch (err) { soft = &#x27;&#x27;; }
   if (soft) notes.push(soft.replace(/^⚠️ /, &#x27;&#x27;));
-  // Gợi ý vào lệnh theo luật của bạn: SL 20 giá (200 pip), TP gấp đôi (40 giá), giống chỉ báo 🎯 Tín hiệu XIKE và khung Đặt lệnh
+  // Gợi ý vào lệnh theo luật của bạn: SL 20 giá (200 pip), TP gấp đôi (40 giá), giống khung Đặt lệnh
   let plan = null;
   if (lean) {
     const buy = lean === &#x27;BUY&#x27;, slD = ORD_SL_FIX, tpD = ORD_SL_FIX * ORD_TP_X, r2 = x =&gt; Math.round(x * 100) / 100;
@@ -2807,7 +2723,7 @@ async function xkBacktest(tfArg) {
   vars.push({ name: &#x27;Bỏ Stoch RSI (MACD, TRIX cùng chiều)&#x27;, s: run(v({ mode: &#x27;no_sr&#x27; })) });
   vars.push({ name: &#x27;Bản trước: theo MACD, Stoch RSI ngược chiều thì đứng ngoài, có đảo chiều sớm&#x27;, s: run(v({ mode: &#x27;prev&#x27; })) });
   vars.push({ name: &#x27;Cách cũ: 5 phiếu EMA 34/80, MACD, TRIX, Stoch RSI&#x27; + (hOld ? &#x27;, EMA khung &#x27; + hOld.id : &#x27;&#x27;), s: run(v({ mode: &#x27;old&#x27; })) });
-  vars.push({ name: &#x27;SL 20 giá, TP 40 giá (luật đặt lệnh, chỉ báo 🎯 Tín hiệu XIKE)&#x27;, s: run(v({ fix: ORD_SL_FIX, rr: ORD_TP_X })) });
+  vars.push({ name: &#x27;SL 20 giá, TP 40 giá (luật đặt lệnh)&#x27;, s: run(v({ fix: ORD_SL_FIX, rr: ORD_TP_X })) });
   vars.push({ name: &#x27;TP bằng SL (1 : 1)&#x27;, s: run(v({ rr: 1 })) });
   vars.push({ name: &#x27;TP gấp đôi SL (1 : 2)&#x27;, s: run(v({ rr: 2 })) });
   const from = bars[BT_WARM].t, to = bars[bars.length - 1].t;

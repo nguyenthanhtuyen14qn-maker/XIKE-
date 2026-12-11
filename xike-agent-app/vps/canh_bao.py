@@ -1680,7 +1680,7 @@ class Alerts:
             lines.append("Đảo chiều: trước đó Kết quả là " + ("BÁN" if buy else "MUA") + ".")
         elif prev[2]:
             lines.append("Nến trước đứng ngoài vì " + prev[2] + ".")
-        if px > 0:                                       # luật đặt lệnh: SL 20 giá (200 pip), TP 40 giá (giống chỉ báo 🎯 Tín hiệu XIKE)
+        if px > 0:                                       # luật đặt lệnh: SL 20 giá (200 pip), TP 40 giá
             sl = px - SL_FIX if buy else px + SL_FIX
             tp = px + SL_FIX * TP_X if buy else px - SL_FIX * TP_X
             lines.append("Gợi ý: vào ~" + _fmt(round(px, 2)) + " · SL " + _fmt(round(sl, 2)) + " · TP " + _fmt(round(tp, 2))

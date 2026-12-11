@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-11T10:31:01Z">
+<meta name="xike-build" content="2026-12-11T13:09:51Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -4546,97 +4546,8 @@ function gannAutoCalc(bars, p) {
   };
 }
 
-/* ===== 🎯 Tín hiệu XIKE: Kết quả XIKE thành chỉ báo trên biểu đồ, có Entry / SL / TP như Gann Fan =====
-   Kết quả (MACD, TRIX, Stoch RSI cùng chiều, tính trên nến M30 đã đóng) vừa đổi sang MUA / BÁN → vào lệnh ở giá mở nến M30 kế tiếp,
-   SL cách p.sl giá (mặc định 20 giá = 200 pip), TP gấp p.tp lần SL (mặc định 2 → 40 giá). Mỗi lúc một lệnh, như 🧪 Kiểm tra trên dữ liệu cũ:
-   mở cửa nhảy qua SL / TP thì tính ở giá mở, một nến chạm cả hai tính chạm SL, giữ quá 100 nến thì đóng theo giá.
-   Lệnh đang chạy: Entry, SL, TP kẻ ngang có số ở trục giá (giống Gann Fan). Lệnh cũ: đoạn Entry / SL / TP từ lúc vào tới lúc chạm, nhãn kết quả.
-   Nhãn BUY ✓ / SELL ✓: EMA 34/80 cùng chiều, xu hướng đã rõ. p.ema = 1 thì chỉ vào khi EMA 34/80 cùng chiều. */
-function xkSigTrades(src, sec, p) {
-  const M = src.length, dirs = btDirs(src, sec, { mode: &#x27;&#x27; }), X = xk4Arrays(closesOf(src));
-  const slD = p.sl, tpD = p.sl * p.tp, out = [];
-  for (let i = BT_WARM + 1; i &lt;= M - 2;) {                          // M − 1 là nến M30 đang chạy: chưa có tín hiệu
-    const d = dirs[i];
-    if (!d || dirs[i - 1] === d) { i++; continue; }
-    const ema = sgn0(X.e34[i] - X.e80[i]);
-    if (Number(p.ema) === 1 &amp;&amp; ema !== d) { i++; continue; }
-    const e = src[i + 1].o, sl = e - d * slD, tp = e + d * tpD;
-    let res = null, k;
-    for (k = i + 1; k &lt; M; k++) {
-      const b = src[k];
-      const gapSl = k &gt; i + 1 &amp;&amp; (d &gt; 0 ? b.o &lt;= sl : b.o &gt;= sl), gapTp = k &gt; i + 1 &amp;&amp; (d &gt; 0 ? b.o &gt;= tp : b.o &lt;= tp);
-      if (gapSl || gapTp) { res = { R: d * (b.o - e) / slD, why: gapSl ? &#x27;sl&#x27; : &#x27;tp&#x27;, px: b.o }; break; }
-      if (d &gt; 0 ? b.l &lt;= sl : b.h &gt;= sl) { res = { R: -1, why: &#x27;sl&#x27;, px: sl }; break; }
-      if (d &gt; 0 ? b.h &gt;= tp : b.l &lt;= tp) { res = { R: p.tp, why: &#x27;tp&#x27;, px: tp }; break; }
-      if (k - i &gt;= BT_HOLD &amp;&amp; k &lt; M - 1) { res = { R: d * (b.c - e) / slD, why: &#x27;time&#x27;, px: b.c }; break; }
-    }
-    out.push({ i, d, e, sl, tp, ema, res, tIn: src[i + 1].t, tOut: res ? src[k].t : null, sig: src[i].t });
-    if (!res) break;                                               // lệnh đang chạy
-    i = k;
-  }
-  return out;
-}
-function xkSigCalc(bars, p) {
-  const N = bars.length, none = info =&gt; ({ lines: [], levels: [], marks: [], info, fit: true });
-  if (N &lt; 2) return none(&#x27;Chưa có nến&#x27;);
-  const m30 = Number(p.m30) !== 0, src = m30 ? xkVdBars() : bars;
-  if (!src || src.length &lt; BT_WARM + 50) return Object.assign(none(m30 ? &#x27;Đang tải nến M30…&#x27; : &#x27;Cần ít nhất 200 nến&#x27;), { nocache: true });
-  const tfId = m30 ? VD_TF : S.tf, sec = (TFS.find(t =&gt; t.id === tfId) || {}).sec || baseSec;
-  const all = xkSigTrades(src, sec, p);
-  // nến biểu đồ chứa thời điểm t (−1: trước nến đầu)
-  const at = t =&gt; {
-    if (!(t &gt;= bars[0].t)) return -1;
-    let lo = 0, hi = N - 1;
-    while (lo &lt; hi) { const mid = (lo + hi + 1) &gt;&gt; 1; if (bars[mid].t &lt;= t) lo = mid; else hi = mid - 1; }
-    return lo;
-  };
-  const lines = [], marks = [], levels = [], seg = (a, b, v, color, dash, w) =&gt; {
-    const arr = NAN_ARR(N);
-    for (let j = Math.max(0, a); j &lt;= b; j++) arr[j] = v;
-    lines.push({ name: &#x27;XIKE&#x27;, v: arr, color, w: w || 1, dash: dash || [], nofit: true, legend: false });
-  };
-  const done = all.filter(t =&gt; t.res), open = all.find(t =&gt; !t.res);
-  const show = done.slice(Math.max(0, done.length - Math.max(0, Math.round(p.n)))).concat(open ? [open] : []);
-  for (const t of show) {
-    const a = at(t.tIn), b = t.res ? at(t.tOut) : N - 1;
-    if (b &lt; 0) continue;
-    seg(a, b, t.e, PAL.gold, [], 1.5);
-    seg(a, b, t.sl, PAL.red, [4, 3]);
-    seg(a, b, t.tp, PAL.green, [4, 3]);
-    if (a &gt;= 0) marks.push({ i: a, text: (t.d &gt; 0 ? &#x27;BUY&#x27; : &#x27;SELL&#x27;) + (t.ema === t.d ? &#x27; ✓&#x27; : &#x27;&#x27;), up: t.d &gt; 0 });
-    if (t.res &amp;&amp; b &gt;= 0) {
-      const R = t.res.R, win = R &gt; 0;
-      marks.push({ i: b, text: (t.res.why === &#x27;tp&#x27; ? &#x27;TP &#x27; : t.res.why === &#x27;sl&#x27; ? &#x27;SL &#x27; : &#x27;⏱ &#x27;) + (R &gt;= 0 ? &#x27;+&#x27; : &#x27;−&#x27;) + Math.abs(R).toFixed(1) + &#x27;R&#x27;, up: win, exit: true });
-    }
-  }
-  if (open) {
-    levels.push({ v: open.tp, text: &#x27;TP&#x27;, color: PAL.green, right: true, edge: true });
-    levels.push({ v: open.e, text: &#x27;Entry &#x27; + (open.d &gt; 0 ? &#x27;BUY&#x27; : &#x27;SELL&#x27;), color: PAL.gold, right: true, edge: true });
-    levels.push({ v: open.sl, text: &#x27;SL&#x27;, color: PAL.red, right: true, edge: true });
-  }
-  const n = done.length, w = done.filter(t =&gt; t.res.R &gt; 0).length, R = done.reduce((s, t) =&gt; s + t.res.R, 0);
-  const st = n ? &#x27; · &#x27; + n + &#x27; lệnh cũ: thắng &#x27; + Math.round(w / n * 100) + &#x27;%, &#x27; + (R &gt;= 0 ? &#x27;+&#x27; : &#x27;−&#x27;) + Math.abs(R).toFixed(1) + &#x27;R&#x27; : &#x27;&#x27;;
-  const info = open ? (open.d &gt; 0 ? &#x27;MUA&#x27; : &#x27;BÁN&#x27;) + &#x27; đang chạy · vào &#x27; + open.e.toFixed(2) + &#x27; · SL &#x27; + open.sl.toFixed(2) + &#x27; · TP &#x27; + open.tp.toFixed(2) + st
-    : &#x27;Chưa có lệnh đang chạy&#x27; + st;
-  return { lines, levels, marks, info, fit: true, trades: all };
-}
-
 /* ----- Danh mục chỉ báo. Mỗi mục khai báo cách hiển thị, tham số và hàm tính. ----- */
 const IND_ALL = [
-  {
-    id: &#x27;xk_sig&#x27;, name: &#x27;Tín hiệu XIKE (MACD, TRIX, Stoch RSI cùng chiều · M30)&#x27;, code: &#x27;XIKE&#x27;, group: &#x27;trend&#x27;, pane: false, color: PAL.gold, dec: 2,
-    desc: &#x27;Kết quả XIKE thành chỉ báo: MACD, TRIX và Stoch RSI cùng chiều trên nến M30 đã đóng thì BUY / SELL (✓ = EMA 34/80 cùng chiều, xu hướng đã rõ). Vào ở giá mở nến M30 kế tiếp, SL 20 giá (200 pip), TP 40 giá. Lệnh đang chạy kẻ Entry / SL / TP như Gann Fan; lệnh cũ vẽ đoạn từ lúc vào tới lúc chạm, kèm kết quả TP / SL theo R.&#x27;,
-    keys: &#x27;xike tin hieu ket qua signal entry sl tp macd trix stoch rsi m30 cung chieu&#x27;,
-    params: [
-      { k: &#x27;sl&#x27;, label: &#x27;SL (giá, 1 giá = 10 pip)&#x27;, def: 20, min: 1, max: 500, float: true },
-      { k: &#x27;tp&#x27;, label: &#x27;TP (số lần SL)&#x27;, def: 2, min: 0.5, max: 10, float: true },
-      { k: &#x27;ema&#x27;, label: &#x27;Chỉ vào khi EMA 34/80 cùng chiều (1 = có, 0 = không)&#x27;, def: 0, min: 0, max: 1 },
-      { k: &#x27;m30&#x27;, label: &#x27;Tính trên M30 (1) hay khung đang xem (0)&#x27;, def: 1, min: 0, max: 1 },
-      { k: &#x27;n&#x27;, label: &#x27;Số lệnh cũ vẽ lại&#x27;, def: 20, min: 0, max: 200 }
-    ],
-    label: p =&gt; &#x27;Tín hiệu XIKE&#x27; + (Number(p.m30) !== 0 ? &#x27; M30&#x27; : &#x27;&#x27;) + &#x27; · SL &#x27; + p.sl,
-    calc: (bars, p) =&gt; xkSigCalc(bars, p)
-  },
   {
     id: &#x27;ema_zone&#x27;, name: &#x27;EMA 34/80 vùng xu hướng&#x27;, code: &#x27;EMA&#x27;, group: &#x27;trend&#x27;, pane: false, color: PAL.blue, dec: 2,
     desc: &#x27;Hai EMA, vùng tô xanh khi EMA nhanh nằm trên EMA chậm, đỏ khi nằm dưới. Nút BUY/SELL bật / tắt nhãn tín hiệu (hoặc chỉnh riêng ở 2 tham số cuối): BUY / SELL khi EMA cắt nhau (lọc MACD), BUY P / SELL P khi giá hồi về vùng EMA.&#x27;,
@@ -4962,7 +4873,7 @@ const IND_ALL = [
 
 // Thư viện chỉ hiện các chỉ báo trong IND_ON, theo đúng thứ tự này. Mã của mọi chỉ báo vẫn nằm trong IND_ALL.
 // Muốn hiện lại một chỉ báo, thêm id của nó vào IND_ON.
-const IND_ON = [&#x27;ema_zone&#x27;, &#x27;trix&#x27;, &#x27;macd&#x27;, &#x27;stoch_rsi&#x27;, &#x27;gann_fan&#x27;, &#x27;xk_sig&#x27;];
+const IND_ON = [&#x27;ema_zone&#x27;, &#x27;trix&#x27;, &#x27;macd&#x27;, &#x27;stoch_rsi&#x27;, &#x27;gann_fan&#x27;];
 const IND_BY_ID = {};
 for (const d of IND_ALL) IND_BY_ID[d.id] = d;
 const IND_LIST = IND_ON.map(id =&gt; IND_BY_ID[id]).filter(Boolean);
@@ -5756,7 +5667,6 @@ function render() {
       cx.fillRect(xl / DPR, yt / DPR, bwd / DPR, (yb - yt) / DPR);
     }
 
-    const edgeN = { t: 0, b: 0 };                  // số nhãn mức đã đặt ở mép trên / dưới
     for (const o of ovs) {
       for (const ln of o.r.lines) {
         cx.setLineDash(ln.dash || []);
@@ -5764,18 +5674,7 @@ function render() {
         cx.setLineDash([]);
       }
       for (const lv of o.r.levels || []) {
-        if (lv.v &lt; VP.pMin || lv.v &gt; VP.pMax) {
-          // Mức của lệnh đang chạy (🎯 Tín hiệu XIKE) nằm ngoài khung nhìn: nhãn nhỏ ở mép trên / dưới, có mũi tên chỉ hướng
-          if (lv.edge &amp;&amp; Number.isFinite(lv.v)) {
-            const up = lv.v &gt; VP.pMax, k = up ? edgeN.t++ : edgeN.b++, txt = lv.text + &#x27; &#x27; + lv.v.toFixed(2) + (up ? &#x27; ↑&#x27; : &#x27; ↓&#x27;);
-            cx.font = smallFont();
-            const w = Math.ceil(cx.measureText(txt).width) + 10, h = 16, x0 = Math.round(L.plotW - 6 - w);
-            const y0 = Math.round(up ? L.candleTop + 4 + k * (h + 3) : L.candleBottom - h - 4 - k * (h + 3));
-            cx.fillStyle = lv.color; cx.fillRect(x0, y0, w, h);
-            cx.fillStyle = &#x27;#000000&#x27;; cx.textAlign = &#x27;center&#x27;; cx.fillText(txt, x0 + w / 2, y0 + h / 2); cx.textAlign = &#x27;left&#x27;;
-          }
-          continue;
-        }
+        if (lv.v &lt; VP.pMin || lv.v &gt; VP.pMax) continue;
         const y = thinY(yOf(lv.v));
         // Entry, Biên entry, TP, SL: nét mảnh 1 điểm ảnh, gạch ngắn
         cx.setLineDash([4, 3]); cx.strokeStyle = lv.color; cx.lineWidth = thinW();
@@ -6106,11 +6005,6 @@ function loadInds() {
       try { added = localStorage.getItem(&#x27;xau-chart-srsi-added&#x27;) === &#x27;1&#x27;; } catch (err) { added = true; }
       if (!added &amp;&amp; !v.some(x =&gt; x &amp;&amp; x.id === &#x27;stoch_rsi&#x27;)) v.splice(Math.max(0, v.length - 1), 0, { id: &#x27;stoch_rsi&#x27; });
       try { localStorage.setItem(&#x27;xau-chart-srsi-added&#x27;, &#x27;1&#x27;); } catch (err) { /* bỏ qua */ }
-      // Thêm 🎯 Tín hiệu XIKE một lần (chỉ báo mới: Entry / SL / TP theo Kết quả XIKE)
-      let xs = false;
-      try { xs = localStorage.getItem(&#x27;xau-chart-xksig-added&#x27;) === &#x27;1&#x27;; } catch (err) { xs = true; }
-      if (!xs &amp;&amp; !v.some(x =&gt; x &amp;&amp; x.id === &#x27;xk_sig&#x27;)) v.push({ id: &#x27;xk_sig&#x27; });
-      try { localStorage.setItem(&#x27;xau-chart-xksig-added&#x27;, &#x27;1&#x27;); } catch (err) { /* bỏ qua */ }
       S.inds = sanitizeInds(v);
       return;
     }
@@ -9149,7 +9043,7 @@ function xkVerdict(bars, gann, tf) {
   let soft = &#x27;&#x27;;
   try { soft = nh ? &#x27;&#x27; : newsWarn(); } catch (err) { soft = &#x27;&#x27;; }
   if (soft) notes.push(soft.replace(/^⚠️ /, &#x27;&#x27;));
-  // Gợi ý vào lệnh theo luật của bạn: SL 20 giá (200 pip), TP gấp đôi (40 giá), giống chỉ báo 🎯 Tín hiệu XIKE và khung Đặt lệnh
+  // Gợi ý vào lệnh theo luật của bạn: SL 20 giá (200 pip), TP gấp đôi (40 giá), giống khung Đặt lệnh
   let plan = null;
   if (lean) {
     const buy = lean === &#x27;BUY&#x27;, slD = ORD_SL_FIX, tpD = ORD_SL_FIX * ORD_TP_X, r2 = x =&gt; Math.round(x * 100) / 100;
@@ -9331,7 +9225,7 @@ async function xkBacktest(tfArg) {
   vars.push({ name: &#x27;Bỏ Stoch RSI (MACD, TRIX cùng chiều)&#x27;, s: run(v({ mode: &#x27;no_sr&#x27; })) });
   vars.push({ name: &#x27;Bản trước: theo MACD, Stoch RSI ngược chiều thì đứng ngoài, có đảo chiều sớm&#x27;, s: run(v({ mode: &#x27;prev&#x27; })) });
   vars.push({ name: &#x27;Cách cũ: 5 phiếu EMA 34/80, MACD, TRIX, Stoch RSI&#x27; + (hOld ? &#x27;, EMA khung &#x27; + hOld.id : &#x27;&#x27;), s: run(v({ mode: &#x27;old&#x27; })) });
-  vars.push({ name: &#x27;SL 20 giá, TP 40 giá (luật đặt lệnh, chỉ báo 🎯 Tín hiệu XIKE)&#x27;, s: run(v({ fix: ORD_SL_FIX, rr: ORD_TP_X })) });
+  vars.push({ name: &#x27;SL 20 giá, TP 40 giá (luật đặt lệnh)&#x27;, s: run(v({ fix: ORD_SL_FIX, rr: ORD_TP_X })) });
   vars.push({ name: &#x27;TP bằng SL (1 : 1)&#x27;, s: run(v({ rr: 1 })) });
   vars.push({ name: &#x27;TP gấp đôi SL (1 : 2)&#x27;, s: run(v({ rr: 2 })) });
   const from = bars[BT_WARM].t, to = bars[bars.length - 1].t;

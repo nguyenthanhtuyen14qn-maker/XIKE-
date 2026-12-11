@@ -255,7 +255,7 @@ Mỗi khi nến của khung đã chọn đóng mà Kết quả vừa đổi sang
 - **Khung lớn**: Kết quả của 2 khung lớn hơn (vd M30 thì H1, H4), ✓ cùng hướng, ✗ ngược hướng, và tóm tắt thuận / ngược khung lớn (thẻ Kết quả trong app và widget cũng hiện);
 - MACD, TRIX, Stoch RSI cùng chiều, **% sức mạnh xu hướng** theo cột MACD, cột cao dần hay thấp dần, Stoch RSI K bao nhiêu và đang ở trạng thái nào;
 - EMA 34/80 cùng chiều (xu hướng đã rõ) hay ngược chiều (xu hướng chưa rõ, lot nhỏ);
-- SL / TP gợi ý theo luật đặt lệnh: SL 20 giá (200 pip), TP 40 giá (giống chỉ báo 🎯 Tín hiệu XIKE trong app);
+- SL / TP gợi ý theo luật đặt lệnh: SL 20 giá (200 pip), TP 40 giá (giống khung Đặt lệnh trong app);
 - tỉ lệ thắng theo thống kê trên khoảng 1000 nến gần nhất.
 
 Nếu bật tuỳ chọn tin mạnh thì không báo từ 30 phút trước tới 15 phút sau tin mạnh (Kết quả là ĐỨNG NGOÀI). Không còn luật giờ cấm 18h–22h. Mỗi đợt MACD cùng một phía báo tối đa **hai lần**: một lần khi Kết quả đổi sang MUA / BÁN, một lần khi Stoch RSI vừa vượt 80 / xuống 20 cùng chiều thành **MUA MẠNH / BÁN MẠNH** (nếu hai việc xảy ra cùng nến thì chỉ một tin "Kết quả đổi sang MUA MẠNH"). K ra vào vùng nhiều lần trong cùng đợt thì không báo lại. Trong cùng đợt MACD, Kết quả lỡ về ĐỨNG NGOÀI vì 1 chỉ báo lệch chiều rồi quay lại thì không báo lại (trừ khi lý do là tin mạnh). Kết quả đổi về ĐỨNG NGOÀI thì không báo. Chỉ là gợi ý: tự kiểm tra trước khi vào lệnh.
