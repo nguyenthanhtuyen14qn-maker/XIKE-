@@ -2851,3 +2851,13 @@ function saveEditor() {
   showSheetView(&#x27;lib&#x27;);
 }
 
+function resetEditor() {
+  const inst = S.inds.find(x =&gt; x.uid === editUid);
+  if (!inst) return;
+  const def = IND_BY_ID[inst.id];
+  for (const inp of Array.from($(&#x27;edFields&#x27;).querySelectorAll(&#x27;input&#x27;))) {
+    const f = def.params.find(x =&gt; x.k === inp.dataset.k);
+    if (f) inp.value = String(f.def);
+  }
+}
+

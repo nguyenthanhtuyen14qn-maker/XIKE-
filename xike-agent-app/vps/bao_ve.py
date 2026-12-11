@@ -6,6 +6,7 @@ Luật (mỗi mức đặt 0 = tắt luật đó):
   + lệnh đang mở và lệnh chờ nếu chạm SL + lệnh mới nếu chạm SL. Lỗ đã đóng chạm mức thì nghỉ hết ngày.
 - streak: thua đủ số lệnh liên tiếp trong ngày thì nghỉ hết ngày (lệnh lỗ rất nhỏ coi như hoà vốn, không tính).
 - risk_pct: một lệnh nếu chạm SL không được lỗ quá risk_pct % số dư.
+- max_orders: một ngày vào tối đa max_orders lệnh (lệnh đã vào hôm nay + lệnh chờ đang đặt). Đủ số thì không nhận lệnh mới.
 - (đã bỏ luật giờ cấm 18h–22h: khoá "block" trong tệp cũ được giữ nhưng không còn tác dụng)
 Lệnh mới bắt buộc có SL (đã có sẵn ở /order). Nới SL ra xa cũng bị kiểm tra như lệnh mới.
 
@@ -22,10 +23,12 @@ from datetime import datetime, timezone
 
 VN = 7 * 3600
 DAY_HOUR = 5                      # ngày giao dịch bắt đầu lúc 5h sáng giờ VN
-DEFAULT = {"on": True, "day_pct": 10.0, "streak": 3, "risk_pct": 5.0, "block": False}
+DEFAULT = {"on": True, "day_pct": 10.0, "streak": 3, "risk_pct": 10.0, "max_orders": 5, "block": False}
 OLD_DEFAULT = {"day_pct": 5.0, "risk_pct": 2.0}   # mặc định của bản đầu: file cũ còn giữ thì đổi sang mặc định mới
-VER = 2
-LIMITS = {"day_pct": (0.5, 30.0), "risk_pct": (0.1, 10.0), "streak": (1, 20)}
+# Luật bạn chọn (SL 20 giá, mỗi lệnh 10% tài khoản, 1 ngày tối đa 5 lệnh, lỗ ngày chạm 10% thì nghỉ): tệp cũ đổi sang một lần
+RULE3 = {"day_pct": 10.0, "risk_pct": 10.0, "max_orders": 5}
+VER = 3
+LIMITS = {"day_pct": (0.5, 30.0), "risk_pct": (0.1, 10.0), "streak": (1, 20), "max_orders": (1, 50)}
 
 
 def day_bounds(now=None):
@@ -74,12 +77,21 @@ class Guard:
             with open(path, encoding="utf-8") as f:
                 d = json.load(f)
             self.cfg.update({k: d["cfg"][k] for k in DEFAULT if k in d.get("cfg", {})})
-            if d.get("ver", 1) < VER:       # file của bản đầu: tự lưu cả mức mặc định cũ, đổi sang mặc định mới
+            if d.get("ver", 1) < 2:         # file của bản đầu: tự lưu cả mức mặc định cũ, đổi sang mặc định mới
                 for k, v in OLD_DEFAULT.items():
                     if self.cfg.get(k) == v:
                         self.cfg[k] = DEFAULT[k]
             self.pending = d.get("pending") or None
             self.state = d.get("state") or {}
+            if d.get("ver", 1) < 3:
+                self.cfg.update(RULE3)
+                self.cfg["on"] = True
+                if self.pending and isinstance(self.pending.get("cfg"), dict):
+                    for k in RULE3:
+                        self.pending["cfg"].pop(k, None)
+                    if not self.pending["cfg"]:
+                        self.pending = None
+                self._save()
         except (OSError, ValueError, KeyError, TypeError):
             pass
 
@@ -126,9 +138,10 @@ class Guard:
             if v:
                 lo, hi = LIMITS[k]
                 if not lo <= v <= hi:
-                    name = {"day_pct": "Lỗ tối đa trong ngày (%)", "risk_pct": "Rủi ro mỗi lệnh (%)", "streak": "Số lệnh thua liên tiếp"}[k]
+                    name = {"day_pct": "Lỗ tối đa trong ngày (%)", "risk_pct": "Rủi ro mỗi lệnh (%)", "streak": "Số lệnh thua liên tiếp",
+                            "max_orders": "Số lệnh tối đa một ngày"}[k]
                     raise ValueError(f"{name} phải từ {lo:g} tới {hi:g} (0 = tắt)")
-            out[k] = int(v) if k == "streak" else round(v, 2)
+            out[k] = int(v) if k in ("streak", "max_orders") else round(v, 2)
         return out
 
     def update(self, data):
@@ -198,12 +211,15 @@ class Guard:
         realized, bal_ops = 0.0, 0.0
         closed = {}                                  # vị thế đóng hôm nay -> [lời/lỗ, giờ đóng cuối]
         ins = {}
+        entered = set()                              # vị thế vào hôm nay (đếm số lệnh trong ngày)
         for d in deals:
             t = d.time - off
             net = d.profit + d.commission + d.swap + getattr(d, "fee", 0.0)
             if d.type in trade_types:
                 if d.entry == m.DEAL_ENTRY_IN:
                     ins[d.position_id] = d
+                    if start <= t < end:
+                        entered.add(d.position_id)
                 if t < start:
                     continue
                 realized += net
@@ -244,7 +260,8 @@ class Guard:
                 nosl.append(p.ticket)
         pend_worst = 0.0
         buy_types = (m.ORDER_TYPE_BUY_LIMIT, m.ORDER_TYPE_BUY_STOP)
-        for o in (m.orders_get() or ()):
+        orders = m.orders_get() or ()
+        for o in orders:
             if o.sl:
                 pend_worst += min(0.0, self._calc(o.symbol, o.type in buy_types, o.volume_current, o.price_open, o.sl))
         with self.lk:
@@ -275,6 +292,7 @@ class Guard:
             "room": None if room == math.inf else round(room, 2),
             "risk_cap": None if risk_cap == math.inf else round(risk_cap, 2),
             "streak": streak, "losses": losses, "closed": len(done), "nosl": nosl,
+            "entered": len(entered), "pending_n": len(orders), "used": len(entered) + len(orders),
             "calm": losses == 0 and not open_losing,
             "block_now": False, "lock": lock if cfg["on"] else "",
             "at": int(now),
@@ -303,6 +321,10 @@ class Guard:
             return None
         if s["why"]:
             return s["why"]
+        if cfg.get("max_orders") and s["used"] >= cfg["max_orders"]:
+            return (f"Hôm nay đã vào {s['entered']} lệnh" + (f", đang đặt {s['pending_n']} lệnh chờ" if s["pending_n"] else "")
+                    + f": đủ tối đa {cfg['max_orders']} lệnh một ngày. VPS không nhận lệnh mới tới " + vn_text(s["day"]["end"]) + " (giờ VN)."
+                    + (" Huỷ bớt lệnh chờ thì đặt được lệnh khác." if s["pending_n"] else ""))
         if s["balance"] <= 0 or s["start_balance"] <= 0:
             return None                              # chưa đọc được số dư: để MT5 tự kiểm tra ký quỹ
         info = info or self.mt5.symbol_info(sym)

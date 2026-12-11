@@ -91,6 +91,7 @@ function ordLoad() {
   ordSync();
 }
 function ordStep(dir) {
+  ordGap.volAuto = false;                 // tự chọn lô: thôi tự tính
   const v = ordNum(&#x27;ordVol&#x27;);
   const cur = Number.isFinite(v) &amp;&amp; v &gt; 0 ? v : 0.01;
   const nx = Math.max(0.01, Math.round((cur + dir * 0.01) * 100) / 100);
@@ -138,7 +139,7 @@ function ordNudge(id, dir) {
     if (id === &#x27;ordPx&#x27;) v = ordPxDefault(ordKind());
     else {
       if (!(ref &gt; 0)) { ordSay(ordKind() === &#x27;market&#x27; ? &#x27;Chưa có giá: mở biểu đồ với nguồn VPS trước.&#x27; : &#x27;Nhập Giá đặt của lệnh chờ trước.&#x27;, &#x27;err&#x27;); return; }
-      const m = ordMaxGap() &gt;= ORD_MIN_GAP ? ordMaxGap() : 10;        // SL mặc định: xa nhất còn trong luật; TP gấp đôi
+      const m = ORD_SL_FIX;                                            // SL mặc định 20 giá; TP gấp đôi
       const away = id === &#x27;ordSl&#x27; ? -m : ORD_TP_X * m;
       v = ref + (ordSide === &#x27;BUY&#x27; ? away : -away);
     }
@@ -150,11 +151,14 @@ function ordNudge(id, dir) {
   $(id).dispatchEvent(new Event(&#x27;input&#x27;));
 }
 /* ===== SL/TP bám theo giá vào: giá chạy (lệnh thị trường) hoặc đổi Giá đặt (lệnh chờ) thì SL, TP chạy theo, giữ nguyên khoảng cách.
-   Mặc định SL cách xa nhất mà lệnh vẫn trong mức rủi ro tối đa (🛡️ Bảo vệ tài khoản, không bật thì theo ô Rủi ro %), TP gấp đôi khoảng SL.
-   Gõ hoặc bấm −/+ ở ô SL / TP là chọn khoảng cách mới; nút &quot;SL tối đa&quot; trở lại khoảng xa nhất. ===== */
+   Luật của bạn: SL mỗi lệnh 20 giá (200 pip), TP gấp đôi; số lô tự tính để chạm SL mất không quá ô Rủi ro % số dư (mặc định 10%)
+   và không quá mức 🛡️ Bảo vệ tài khoản còn cho phép. Gõ hoặc bấm −/+ ở ô SL / TP là chọn khoảng cách khác (lô tính lại theo nó);
+   gõ / bấm −+ ở ô lô là tự chọn lô. Nút &quot;SL 20 giá&quot; trở lại mặc định. ===== */
 const ORD_TP_X = 2;
+const ORD_SL_FIX = 20;              // SL mặc định: 20 giá (200 pip vàng)
 const ORD_MIN_GAP = 1;              // SL gần hơn 1 giá (10 pip) thì không tự điền: dễ bị quét ngay
-let ordGap = { sl: 0, tp: 0, slAuto: true, tpAuto: true };   // khoảng cách tới giá vào (đơn vị giá, 1 giá = 10 pip vàng)
+let ordGap = { sl: 0, tp: 0, slAuto: true, tpAuto: true, volAuto: true };   // khoảng cách tới giá vào (đơn vị giá, 1 giá = 10 pip vàng)
+let ordLot = null;                  // lô tự tính gần nhất: { lot, cap, per, short } (short: lô nhỏ nhất cũng vượt mức rủi ro)
 function ordEntryNow() {
   const q = ordQuote();
   return ordKind() === &#x27;market&#x27; ? (q ? (ordSide === &#x27;BUY&#x27; ? q.ask : q.bid) : null) : ordNum(&#x27;ordPx&#x27;);
@@ -169,6 +173,22 @@ function ordRiskCap() {
   if (cap != null) return cap;
   const bal = Number((symSpec &amp;&amp; symSpec.balance) || (acctLast.account &amp;&amp; acctLast.account.balance)) || 0, r = ordNum(&#x27;ordRisk&#x27;);
   return bal &gt; 0 &amp;&amp; r &gt; 0 ? bal * r / 100 : null;
+}
+// Lô tự tính cho khoảng SL gap: rủi ro không quá min(ô Rủi ro % số dư, mức 🛡️ còn cho phép); chừa 2% cho trượt giá
+function ordAutoLot(gap) {
+  const bal = Number((symSpec &amp;&amp; symSpec.balance) || (acctLast.account &amp;&amp; acctLast.account.balance)) || 0, r = ordNum(&#x27;ordRisk&#x27;);
+  const caps = [];
+  if (bal &gt; 0 &amp;&amp; r &gt; 0) caps.push(bal * r / 100);
+  const g = gdCap();
+  if (g != null) caps.push(Math.max(0, g));
+  if (!caps.length || !(gap &gt; 0)) return null;
+  const cap = Math.min(...caps), per = gap * ordPerPrice();
+  const step = (symSpec &amp;&amp; symSpec.volume_step) || 0.01, vmin = (symSpec &amp;&amp; symSpec.volume_min) || 0.01;
+  const vmax = Math.min((symSpec &amp;&amp; symSpec.volume_max) || Infinity, (symSpec &amp;&amp; symSpec.max_lot) || Infinity);
+  let lot = Math.floor(cap * 0.98 / per / step + 1e-9) * step;
+  const short = lot &lt; vmin - 1e-9;
+  lot = Math.min(short ? vmin : lot, vmax);
+  return { lot: Math.round(lot * 100) / 100, cap, per, short, pct: r };
 }
 // Khoảng SL xa nhất (đơn vị giá) với số lô đang nhập; chừa 2% cho trượt giá, làm tròn xuống 0.1 giá (1 pip). null = chưa biết mức rủi ro
 function ordMaxGap() {
@@ -193,11 +213,16 @@ function ordPendKind(entry, q) {
 function ordFollow() {
   const e = ordEntryNow();
   if (!(e &gt; 0)) return;
-  if (ordGap.slAuto) { const m = ordMaxGap(); ordGap.sl = m === null ? (ordGap.sl || 10) : m &gt;= ORD_MIN_GAP ? m : 0; }
+  if (ordGap.slAuto) ordGap.sl = ORD_SL_FIX;
   if (ordGap.tpAuto) ordGap.tp = ordGap.sl &gt; 0 ? Math.round(ordGap.sl * ORD_TP_X * 100) / 100 : 0;
   const g = ordSide === &#x27;BUY&#x27; ? 1 : -1;
   let act = null;
   try { act = (XK_HOST &amp;&amp; XK_HOST.activeElement) || document.activeElement; } catch (err) { act = null; }
+  ordLot = ordGap.volAuto &amp;&amp; ordGap.sl &gt; 0 ? ordAutoLot(ordGap.sl) : null;
+  if (ordLot &amp;&amp; $(&#x27;ordVol&#x27;) &amp;&amp; $(&#x27;ordVol&#x27;) !== act) {
+    const v = ordLot.lot.toFixed(2);
+    if ($(&#x27;ordVol&#x27;).value !== v) $(&#x27;ordVol&#x27;).value = v;
+  }
   for (const [id, d, s, auto] of [[&#x27;ordSl&#x27;, ordGap.sl, -1, ordGap.slAuto], [&#x27;ordTp&#x27;, ordGap.tp, 1, ordGap.tpAuto]]) {
     const el = $(id);
     if (!el || el === act) continue;                          // đang gõ ô này thì không ghi đè
@@ -213,16 +238,17 @@ function ordGapFrom(which) {
   if (which === &#x27;sl&#x27;) { ordGap.sl = gap; ordGap.slAuto = false; }
   else { ordGap.tp = gap; ordGap.tpAuto = false; }
 }
+// Nút &quot;🛡️ SL 20 giá&quot;: trở lại luật mặc định (SL 20 giá, TP gấp đôi, lô tự tính theo rủi ro)
 function ordSlMax() {
-  ordGap.slAuto = true;
+  ordGap = { sl: 0, tp: 0, slAuto: true, tpAuto: true, volAuto: true };
   ordFollow();
   ordSummary();
-  const m = ordGap.sl, cap = ordRiskCap();
-  if (!(m &gt; 0)) { ordSay($(&#x27;ordFollowTxt&#x27;) ? $(&#x27;ordFollowTxt&#x27;).textContent : &#x27;Không đủ chỗ cho SL trong mức rủi ro tối đa.&#x27;, &#x27;err&#x27;); return; }
-  ordSay(&#x27;SL cách giá vào &#x27; + m.toFixed(1) + &#x27; giá (&#x27; + Math.round(m * 10) + &#x27; pip)&#x27; + (cap &gt; 0 ? &#x27;, xa nhất để lệnh &#x27; + (ordNum(&#x27;ordVol&#x27;) || 0).toFixed(2) + &#x27; lô không quá &#x27; + cap.toFixed(2) + &#x27; &#x27; + ((acctLast.account &amp;&amp; acctLast.account.currency) || &#x27;USD&#x27;) + &#x27; nếu chạm SL&#x27; : &#x27;&#x27;) + &#x27;. SL chạy theo giá cho tới khi bạn gửi lệnh.&#x27;, &#x27;ok&#x27;);
+  const L = ordLot, ccy = (acctLast.account &amp;&amp; acctLast.account.currency) || &#x27;USD&#x27;;
+  ordSay(&#x27;SL cách giá vào &#x27; + ORD_SL_FIX + &#x27; giá (&#x27; + ORD_SL_FIX * 10 + &#x27; pip), TP &#x27; + ORD_SL_FIX * ORD_TP_X + &#x27; giá&#x27; +
+    (L ? &#x27;, lô &#x27; + L.lot.toFixed(2) + &#x27; (chạm SL mất ≈ &#x27; + (L.lot * L.per).toFixed(2) + &#x27; &#x27; + ccy + &#x27;)&#x27; : &#x27;&#x27;) + &#x27;. SL chạy theo giá cho tới khi bạn gửi lệnh.&#x27;, L &amp;&amp; L.short ? &#x27;err&#x27; : &#x27;ok&#x27;);
 }
 function ordGapReset() {
-  ordGap = { sl: 0, tp: 0, slAuto: true, tpAuto: true };
+  ordGap = { sl: 0, tp: 0, slAuto: true, tpAuto: true, volAuto: true };
   ordSummary();
 }
 function ordSummary() {
@@ -245,12 +271,16 @@ function ordSummary() {
   if ($(&#x27;ordFollowTxt&#x27;)) {
     const gp = d =&gt; Math.round(d * 10) + &#x27; pip&#x27;;
     const cap = ordRiskCap(), ccy = (acctLast.account &amp;&amp; acctLast.account.currency) || &#x27;USD&#x27;;
-    $(&#x27;ordFollowTxt&#x27;).textContent = ordGap.slAuto &amp;&amp; !(ordGap.sl &gt; 0) &amp;&amp; cap != null &amp;&amp; cap &lt;= 0.005
+    const L = ordLot, gs = gdSt &amp;&amp; gdSt.cfg &amp;&amp; gdSt.cfg.on ? gdSt : null;
+    $(&#x27;ordFollowTxt&#x27;).textContent = gs &amp;&amp; gs.cfg.max_orders &amp;&amp; gs.used &gt;= gs.cfg.max_orders
+      ? &#x27;🛑 Hôm nay đã đủ &#x27; + gs.cfg.max_orders + &#x27; lệnh: VPS không nhận lệnh mới tới &#x27; + gdT(gs.day.end) + &#x27;.&#x27;
+      : cap != null &amp;&amp; cap &lt;= 0.005
       ? &#x27;🛑 Hết mức rủi ro theo 🛡️ Bảo vệ tài khoản: VPS sẽ từ chối lệnh mới (xem ở 💼 Vị thế).&#x27;
-      : ordGap.slAuto &amp;&amp; !(ordGap.sl &gt; 0) &amp;&amp; cap != null
-      ? &#x27;⚠️ Chỉ còn được rủi ro &#x27; + Math.max(0, cap).toFixed(2) + &#x27; &#x27; + ccy + &#x27;: với &#x27; + (vol &gt; 0 ? vol.toFixed(2) : &#x27;—&#x27;) + &#x27; lô SL xa nhất chỉ &#x27; + gp(Math.max(0, ordMaxGap() || 0)) + &#x27;, quá gần. Giảm lô, đặt SL tay, hoặc nghỉ.&#x27;
-      : &#x27;SL / TP chạy theo &#x27; + (kind === &#x27;market&#x27; ? &#x27;giá&#x27; : &#x27;Giá đặt&#x27;) +
-        (ordGap.sl &gt; 0 ? &#x27; · SL cách &#x27; + gp(ordGap.sl) + (ordGap.slAuto ? &#x27; (tối đa)&#x27; : &#x27;&#x27;) : &#x27; · SL không bám&#x27;) + (ordGap.tp &gt; 0 ? &#x27; · TP cách &#x27; + gp(ordGap.tp) : &#x27;&#x27;);
+      : L &amp;&amp; L.short
+      ? &#x27;⚠️ Chỉ được rủi ro &#x27; + L.cap.toFixed(2) + &#x27; &#x27; + ccy + &#x27;: lô nhỏ nhất &#x27; + L.lot.toFixed(2) + &#x27; với SL &#x27; + gp(ordGap.sl) + &#x27; mất &#x27; + (L.lot * L.per).toFixed(2) + &#x27; &#x27; + ccy + &#x27;, vượt mức. Đặt SL gần hơn hoặc nghỉ.&#x27;
+      : &#x27;SL &#x27; + (ordGap.sl &gt; 0 ? gp(ordGap.sl) + (ordGap.slAuto ? &#x27; (20 giá)&#x27; : &#x27;&#x27;) : &#x27;không bám&#x27;) + (ordGap.tp &gt; 0 ? &#x27; · TP &#x27; + gp(ordGap.tp) : &#x27;&#x27;) +
+        (L ? &#x27; · lô &#x27; + L.lot.toFixed(2) + &#x27; tự tính (≤ &#x27; + L.cap.toFixed(2) + &#x27; &#x27; + ccy + &#x27;)&#x27; : ordGap.volAuto ? &#x27;&#x27; : &#x27; · lô tự chọn&#x27;) +
+        (gs &amp;&amp; gs.cfg.max_orders ? &#x27; · hôm nay &#x27; + (gs.used || 0) + &#x27;/&#x27; + gs.cfg.max_orders + &#x27; lệnh&#x27; : &#x27;&#x27;) + &#x27; · chạy theo &#x27; + (kind === &#x27;market&#x27; ? &#x27;giá&#x27; : &#x27;Giá đặt&#x27;);
   }
   // Tiền mất nếu chạm SL: theo thông số mã trên VPS nếu đã có, không thì ước 100 oz mỗi lô (vàng)
   let risk = &#x27;&#x27;, riskMoney = 0, riskPer = 0;
@@ -483,6 +513,7 @@ async function ordCalcLot() {
   const dist = Math.abs(entry - sl);
   if (!(dist &gt; 0)) { show(&#x27;SL trùng giá vào lệnh.&#x27;, &#x27;err&#x27;); return; }
   ordGapFrom(&#x27;sl&#x27;);                       // giữ khoảng SL đang nhập, lô tính theo nó
+  ordGap.volAuto = false;                 // lô do nút này tính, không tự đổi nữa
   const c = vpsConn();
   let spec = null, note = &#x27;&#x27;;
   if (c) {
@@ -1505,16 +1536,17 @@ function alExtraRender() {
   if (!alCfg || !$(&#x27;alVd&#x27;)) return;
   const v = alCfg.verdict || {};
   $(&#x27;alVd&#x27;).checked = !!v.on;
-  $(&#x27;alVdTf&#x27;).value = v.tf || &#x27;M15&#x27;;
+  $(&#x27;alVdTf&#x27;).value = v.tf || &#x27;M30&#x27;;
   $(&#x27;alVdNews&#x27;).checked = v.news !== false;
   const vn = alCfg.verdict_now &amp;&amp; Object.values(alCfg.verdict_now)[0];
   const word = x =&gt; (x &gt; 0 ? &#x27;MUA&#x27; : x &lt; 0 ? &#x27;BÁN&#x27; : &#x27;ĐỨNG NGOÀI&#x27;);
-  $(&#x27;alVdStat&#x27;).textContent = !v.on ? &#x27;Đang tắt. Bật để VPS tính Kết quả trên nến vừa đóng (hướng theo MACD, TRIX để xác nhận, Stoch RSI: vượt 80 mua mạnh, rời 80 đang bán, xuống 20 bán mạnh, lên qua 50 đang mua; giống bảng Chỉ báo XIKE) và báo kèm % sức mạnh xu hướng theo cột MACD, gợi ý SL/TP, tỉ lệ thắng.&#x27;
-    : !vn ? &#x27;Đang bật: VPS tính ở lần đóng nến &#x27; + (v.tf || &#x27;M15&#x27;) + &#x27; kế tiếp.&#x27;
+  $(&#x27;alVdStat&#x27;).textContent = !v.on ? &#x27;Đang tắt. Bật để VPS tính Kết quả trên nến vừa đóng (MACD, TRIX và Stoch RSI cả 3 cùng chiều mới MUA / BÁN, EMA 34/80 để xem xu hướng đã rõ chưa; giống bảng Chỉ báo XIKE; nên chọn khung M30) và báo kèm % sức mạnh xu hướng theo cột MACD, gợi ý SL/TP, tỉ lệ thắng.&#x27;
+    : !vn ? &#x27;Đang bật: VPS tính ở lần đóng nến &#x27; + (v.tf || &#x27;M30&#x27;) + &#x27; kế tiếp.&#x27;
       : !(&#x27;trend&#x27; in vn) ? &#x27;Cầu nối VPS còn bản cũ (tính kèm EMA 34/80 và khung lớn): chạy lại cai_dat.ps1 rồi mở lại XIKE Bridge.&#x27;
         : !(&#x27;sst&#x27; in vn) ? &#x27;Cầu nối VPS còn bản cũ (luật Stoch RSI cũ): chạy lại cai_dat.ps1 rồi mở lại XIKE Bridge.&#x27;
-        : &#x27;Nến &#x27; + vn.tf + &#x27; đóng gần nhất (&#x27; + alWhen(vn.bar) + &#x27;): &#x27; + word(vn.final) + (vn.final &amp;&amp; vn.strong ? &#x27; MẠNH&#x27; : &#x27;&#x27;) + &#x27; · xu hướng &#x27; + (vn.trend &gt; 0 ? &#x27;tăng&#x27; : vn.trend &lt; 0 ? &#x27;giảm&#x27; : &#x27;chưa rõ&#x27;)
-          + (Number.isFinite(vn.pct) ? &#x27; &#x27; + vn.pct + &#x27;%&#x27; : &#x27;&#x27;) + &#x27; (MACD)&#x27; + (vn.stand ? &#x27; · đứng ngoài vì &#x27; + vn.stand : &#x27;&#x27;) + &#x27;. Chỉ báo khi đổi sang MUA / BÁN và khi lên MUA MẠNH / BÁN MẠNH.&#x27;;
+        : !(&#x27;al&#x27; in vn) ? &#x27;Cầu nối VPS còn bản cũ (chưa theo quy tắc MACD, TRIX, Stoch RSI cùng chiều): chạy lại cai_dat.ps1 rồi mở lại XIKE Bridge.&#x27;
+        : &#x27;Nến &#x27; + vn.tf + &#x27; đóng gần nhất (&#x27; + alWhen(vn.bar) + &#x27;): &#x27; + word(vn.final) + (vn.final &amp;&amp; vn.strong ? &#x27; MẠNH&#x27; : &#x27;&#x27;) + &#x27; · &#x27; + [&#x27;EMA 34/80 (xu hướng)&#x27;, &#x27;MACD&#x27;, &#x27;TRIX&#x27;, &#x27;Stoch RSI&#x27;].map((n, j) =&gt; n + (vn.al[j] &gt; 0 ? &#x27; ▲&#x27; : vn.al[j] &lt; 0 ? &#x27; ▼&#x27; : &#x27; –&#x27;)).join(&#x27; &#x27;)
+          + (Number.isFinite(vn.pct) ? &#x27; · cột MACD &#x27; + vn.pct + &#x27;%&#x27; : &#x27;&#x27;) + (vn.stand ? &#x27; · đứng ngoài vì &#x27; + vn.stand : &#x27;&#x27;) + &#x27;. Chỉ báo khi đổi sang MUA / BÁN và khi lên MUA MẠNH / BÁN MẠNH.&#x27;;
   const w = alCfg.weekend || {};
   $(&#x27;alWk&#x27;).value = w.mode || &#x27;remind&#x27;;
   $(&#x27;alWkMin&#x27;).value = String(w.close_min || 10);
@@ -2094,7 +2126,7 @@ function ordFillFromAI(plan, now) {
   ordGapFrom(&#x27;tp&#x27;);
   for (const id of [&#x27;ordSl&#x27;, &#x27;ordTp&#x27;, &#x27;ordPx&#x27;]) $(id).dispatchEvent(new Event(&#x27;input&#x27;));
   ordSay(&#x27;Đã điền theo &#x27; + (plan.by || &#x27;AI&#x27;) + &#x27;: &#x27; + (side === &#x27;BUY&#x27; ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + (kind === &#x27;market&#x27; ? &#x27; thị trường&#x27; : &#x27; &#x27; + kind.toUpperCase() + &#x27; &#x27; + entry) + &#x27; · SL &#x27; + sl + &#x27; · TP &#x27; + (tp || &#x27;—&#x27;) +
-    &#x27;. Kiểm tra số lô (🧮 Tính lô theo SL), rồi bấm nút &#x27; + (side === &#x27;BUY&#x27; ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + &#x27; bên dưới để gửi.&#x27;, &#x27;ok&#x27;);
+    &#x27;. Số lô tự tính theo rủi ro &#x27; + (ordNum(&#x27;ordRisk&#x27;) || &#x27;—&#x27;) + &#x27;% số dư, kiểm tra lại rồi bấm nút &#x27; + (side === &#x27;BUY&#x27; ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + &#x27; bên dưới để gửi.&#x27;, &#x27;ok&#x27;);
   try { $(side === &#x27;BUY&#x27; ? &#x27;ordBuy&#x27; : &#x27;ordSell&#x27;).scrollIntoView({ block: &#x27;nearest&#x27; }); } catch (err) { /* bỏ qua */ }
 }
 
@@ -2127,6 +2159,7 @@ function gdCap() {
   const s = gdSt;
   if (!s || !s.cfg || !s.cfg.on) return null;
   if (s.lock || (s.cfg.block &amp;&amp; s.block_now)) return 0;
+  if (s.cfg.max_orders &amp;&amp; s.used &gt;= s.cfg.max_orders) return 0;      // đủ số lệnh trong ngày
   const caps = [];
   if (s.risk_cap != null) caps.push(s.risk_cap);
   if (s.room != null) caps.push(Math.max(0, s.room));
@@ -2139,6 +2172,7 @@ function gdSummary(s) {
   if (s.lock) return &#x27;🛑 đang nghỉ tới &#x27; + gdT(s.day.end);
   const ccy = s.currency || &#x27;USD&#x27;, parts = [];
   if (s.limit != null) parts.push(&#x27;hôm nay &#x27; + (Math.max(0, -s.worst) / s.start_balance * 100).toFixed(1) + &#x27;% / &#x27; + s.cfg.day_pct + &#x27;%&#x27;);
+  if (s.cfg.max_orders &amp;&amp; &#x27;used&#x27; in s) parts.push((s.used || 0) + &#x27;/&#x27; + s.cfg.max_orders + &#x27; lệnh&#x27;);
   const cap = gdCap();
   if (cap != null) parts.push(&#x27;lệnh mới tối đa &#x27; + cap.toFixed(2) + &#x27; &#x27; + ccy);
   return parts.join(&#x27; · &#x27;) || &#x27;đang bật&#x27;;
@@ -2163,10 +2197,13 @@ function gdStatHtml(s) {
     if (cap != null) h.push(&#x27;&lt;p&gt;Lệnh mới được rủi ro tối đa: &lt;b&gt;&#x27; + cap.toFixed(2) + &#x27; &#x27; + ccy + &#x27;&lt;/b&gt;&#x27; +
       (s.risk_cap != null ? &#x27; (mỗi lệnh &#x27; + s.cfg.risk_pct + &#x27;% = &#x27; + s.risk_cap.toFixed(2) + (s.room != null ? &#x27;, hôm nay còn &#x27; + Math.max(0, s.room).toFixed(2) : &#x27;&#x27;) + &#x27;)&#x27; : &#x27;&#x27;) + &#x27;&lt;/p&gt;&#x27;);
   }
+  if (s.cfg.max_orders &amp;&amp; &#x27;used&#x27; in s) h.push((s.used &gt;= s.cfg.max_orders ? &#x27;&lt;div class=&quot;gd-lock&quot;&gt;🛑 &#x27; : &#x27;&lt;p&gt;&#x27;) + &#x27;Lệnh hôm nay: &lt;b&gt;&#x27; + s.used + &#x27; / &#x27; + s.cfg.max_orders + &#x27;&lt;/b&gt; (đã vào &#x27; + s.entered +
+    (s.pending_n ? &#x27;, lệnh chờ &#x27; + s.pending_n : &#x27;&#x27;) + &#x27;)&#x27; + (s.used &gt;= s.cfg.max_orders ? &#x27;: đủ số lệnh, VPS không nhận lệnh mới tới &#x27; + gdT(s.day.end) + &#x27;.&lt;/div&gt;&#x27; : &#x27;&lt;/p&gt;&#x27;));
+  else if (s.cfg.max_orders) h.push(&#x27;&lt;p class=&quot;gd-pend&quot;&gt;⚠️ VPS chưa đếm số lệnh trong ngày: chạy lại cai_dat.ps1 trên VPS rồi mở lại XIKE Bridge.&lt;/p&gt;&#x27;);
   if (s.cfg.streak) h.push(&#x27;&lt;p&gt;Thua liên tiếp hôm nay: &lt;b&gt;&#x27; + s.streak + &#x27; / &#x27; + s.cfg.streak + &#x27;&lt;/b&gt; lệnh (đã đóng &#x27; + s.closed + &#x27; lệnh, thua &#x27; + s.losses + &#x27;)&lt;/p&gt;&#x27;);
   if (s.nosl &amp;&amp; s.nosl.length) h.push(&#x27;&lt;p class=&quot;gd-pend&quot;&gt;⚠️ Lệnh không có SL: #&#x27; + s.nosl.map(esc).join(&#x27;, #&#x27;) + &#x27;. Không tính được lỗ tối đa của lệnh này, nên đặt SL.&lt;/p&gt;&#x27;);
   if (s.pending &amp;&amp; s.pending.cfg) {
-    const nm = { on: v =&gt; (v ? &#x27;bật&#x27; : &#x27;tắt&#x27;) + &#x27; bảo vệ&#x27;, day_pct: v =&gt; &#x27;lỗ ngày &#x27; + (v || &#x27;không giới hạn&#x27;) + (v ? &#x27;%&#x27; : &#x27;&#x27;), risk_pct: v =&gt; &#x27;mỗi lệnh &#x27; + (v || &#x27;không giới hạn&#x27;) + (v ? &#x27;%&#x27; : &#x27;&#x27;), streak: v =&gt; &#x27;thua liên tiếp &#x27; + (v || &#x27;không giới hạn&#x27;), block: v =&gt; (v ? &#x27;chặn&#x27; : &#x27;bỏ chặn&#x27;) + &#x27; lệnh 18h–22h&#x27; };
+    const nm = { on: v =&gt; (v ? &#x27;bật&#x27; : &#x27;tắt&#x27;) + &#x27; bảo vệ&#x27;, day_pct: v =&gt; &#x27;lỗ ngày &#x27; + (v || &#x27;không giới hạn&#x27;) + (v ? &#x27;%&#x27; : &#x27;&#x27;), risk_pct: v =&gt; &#x27;mỗi lệnh &#x27; + (v || &#x27;không giới hạn&#x27;) + (v ? &#x27;%&#x27; : &#x27;&#x27;), streak: v =&gt; &#x27;thua liên tiếp &#x27; + (v || &#x27;không giới hạn&#x27;), max_orders: v =&gt; &#x27;tối đa &#x27; + (v || &#x27;không giới hạn&#x27;) + (v ? &#x27; lệnh / ngày&#x27; : &#x27; lệnh / ngày&#x27;), block: v =&gt; (v ? &#x27;chặn&#x27; : &#x27;bỏ chặn&#x27;) + &#x27; lệnh 18h–22h&#x27; };
     const t = Object.keys(s.pending.cfg).map(k =&gt; (nm[k] ? nm[k](s.pending.cfg[k]) : k)).join(&#x27;, &#x27;);
     h.push(&#x27;&lt;p class=&quot;gd-pend&quot;&gt;⏳ Đã hẹn nới lỏng: &#x27; + esc(t) + &#x27;. Có hiệu lực từ &#x27; + gdT(s.pending.from) + &#x27; (giờ VN).&lt;/p&gt;&#x27;);
   }
@@ -2184,6 +2221,7 @@ function gdRender() {
     $(&#x27;gdDay&#x27;).value = String(want.day_pct);
     $(&#x27;gdRisk&#x27;).value = String(want.risk_pct);
     $(&#x27;gdStreak&#x27;).value = String(want.streak);
+    if ($(&#x27;gdMax&#x27;)) $(&#x27;gdMax&#x27;).value = String(want.max_orders == null ? 5 : want.max_orders);
   }
   ordSummary();
 }
@@ -2196,6 +2234,7 @@ function gdOrdLine(risk, perLot) {
   if (!s || !s.cfg || !s.cfg.on || !vpsConn()) { put(&#x27;&#x27;); return; }
   const ccy = s.currency || &#x27;USD&#x27;;
   if (s.why) { put(&#x27;🛑 &#x27; + s.why, &#x27;err&#x27;); return; }
+  if (s.cfg.max_orders &amp;&amp; s.used &gt;= s.cfg.max_orders) { put(&#x27;🛑 Hôm nay đã vào &#x27; + s.entered + &#x27; lệnh&#x27; + (s.pending_n ? &#x27;, đang đặt &#x27; + s.pending_n + &#x27; lệnh chờ&#x27; : &#x27;&#x27;) + &#x27;: đủ tối đa &#x27; + s.cfg.max_orders + &#x27; lệnh một ngày. VPS không nhận lệnh mới tới &#x27; + gdT(s.day.end) + &#x27;.&#x27;, &#x27;err&#x27;); return; }
   if (s.cfg.block &amp;&amp; s.block_now) { put(&#x27;🛑 VPS còn bật luật cũ chặn lệnh 18h–22h: chạy lại cai_dat.ps1 trên VPS để bỏ.&#x27;, &#x27;err&#x27;); return; }
   const cap = gdCap();
   if (cap == null) { put(&#x27;&#x27;); return; }
@@ -2207,7 +2246,8 @@ function gdOrdLine(risk, perLot) {
       (ml &gt;= vmin - 1e-9 ? &#x27;Lot tối đa với SL này: &#x27; + ml.toFixed(2) + &#x27; (bấm 🧮 Tính lô theo SL).&#x27; : &#x27;Đặt SL gần hơn.&#x27;), &#x27;err&#x27;);
     return;
   }
-  put(&#x27;🛡️ Lệnh mới được rủi ro tối đa &#x27; + cap.toFixed(2) + &#x27; &#x27; + ccy + (risk &gt; 0 ? &#x27; · lệnh này &#x27; + risk.toFixed(2) + &#x27; &#x27; + ccy + &#x27;: trong luật.&#x27; : &#x27;.&#x27;), &#x27;&#x27;);
+  put(&#x27;🛡️ Lệnh mới được rủi ro tối đa &#x27; + cap.toFixed(2) + &#x27; &#x27; + ccy + (risk &gt; 0 ? &#x27; · lệnh này &#x27; + risk.toFixed(2) + &#x27; &#x27; + ccy + &#x27;: trong luật&#x27; : &#x27;&#x27;) +
+    (s.cfg.max_orders &amp;&amp; &#x27;used&#x27; in s ? &#x27; · hôm nay &#x27; + s.used + &#x27;/&#x27; + s.cfg.max_orders + &#x27; lệnh.&#x27; : &#x27;.&#x27;), &#x27;&#x27;);
 }
 async function gdSave() {
   const c = vpsConn();
@@ -2215,7 +2255,8 @@ async function gdSave() {
   if (gdBusy) return;
   const n = id =&gt; Number(String($(id).value || &#x27;&#x27;).trim().replace(&#x27;,&#x27;, &#x27;.&#x27;));
   const body = { on: $(&#x27;gdOn&#x27;).checked, day_pct: n(&#x27;gdDay&#x27;), risk_pct: n(&#x27;gdRisk&#x27;), streak: n(&#x27;gdStreak&#x27;), block: false };
-  for (const k of [&#x27;day_pct&#x27;, &#x27;risk_pct&#x27;, &#x27;streak&#x27;]) if (!Number.isFinite(body[k]) || body[k] &lt; 0) { gdSay(&#x27;Nhập số cho các ô (0 = tắt mức đó).&#x27;, &#x27;err&#x27;); return; }
+  if ($(&#x27;gdMax&#x27;)) body.max_orders = n(&#x27;gdMax&#x27;);
+  for (const k of [&#x27;day_pct&#x27;, &#x27;risk_pct&#x27;, &#x27;streak&#x27;, &#x27;max_orders&#x27;]) if (k in body) if (!Number.isFinite(body[k]) || body[k] &lt; 0) { gdSay(&#x27;Nhập số cho các ô (0 = tắt mức đó).&#x27;, &#x27;err&#x27;); return; }
   gdBusy = true;
   if (!(await secCheck(&#x27;Đổi Bảo vệ tài khoản&#x27;, gdSay))) { gdBusy = false; return; }
   gdSay(&#x27;Đang lưu lên VPS...&#x27;);
@@ -2233,7 +2274,8 @@ async function gdSave() {
 }
 function gdBind() {
   if (!$(&#x27;gdBox&#x27;)) return;
-  for (const id of [&#x27;gdOn&#x27;, &#x27;gdDay&#x27;, &#x27;gdRisk&#x27;, &#x27;gdStreak&#x27;]) {
+  for (const id of [&#x27;gdOn&#x27;, &#x27;gdDay&#x27;, &#x27;gdRisk&#x27;, &#x27;gdStreak&#x27;, &#x27;gdMax&#x27;]) {
+    if (!$(id)) continue;
     $(id).addEventListener(&#x27;input&#x27;, () =&gt; { gdDirty = true; });
     $(id).addEventListener(&#x27;change&#x27;, () =&gt; { gdDirty = true; });
   }
@@ -2506,7 +2548,7 @@ else xkBoot();
     </label>
     <div class="tr-field"><span>Số lượng (lô) <em id="ordVolInfo"></em></span>
       <div class="stepper tr-lot"><button type="button" id="ordLotDn" aria-label="Giảm lot">−</button><input id="ordVol" type="text" inputmode="decimal" value="0.01" aria-label="Khối lượng (lot)"><button type="button" id="ordLotUp" aria-label="Tăng lot">+</button></div>
-      <div class="tr-risk">Rủi ro<input id="ordRisk" type="text" inputmode="decimal" value="1">% số dư<button type="button" id="ordCalc" class="tr-calc">🧮 Tính lô theo SL</button></div>
+      <div class="tr-risk">Rủi ro<input id="ordRisk" type="text" inputmode="decimal" value="10">% số dư<button type="button" id="ordCalc" class="tr-calc">🧮 Tính lô theo SL</button></div>
     </div>
     <p class="note" id="ordCalcMsg" hidden></p>
     <div class="tr-two">
@@ -2517,7 +2559,7 @@ else xkBoot();
         <div class="stepper"><button type="button" id="ordTpDn" aria-label="Giảm TP">−</button><input id="ordTp" type="text" inputmode="decimal" placeholder="tuỳ chọn"><button type="button" id="ordTpUp" aria-label="Tăng TP">+</button></div>
       </label>
     </div>
-    <div class="tr-follow"><span id="ordFollowTxt">SL / TP chạy theo giá</span><button type="button" id="ordSlMax" class="on">🛡️ SL tối đa</button></div>
+    <div class="tr-follow"><span id="ordFollowTxt">SL / TP chạy theo giá</span><button type="button" id="ordSlMax" class="on">🛡️ SL 20 giá</button></div>
     <p class="note warn" id="ordNews" hidden></p>
     <p class="note" id="ordGuard" hidden></p>
     <div class="wr" id="ordWin" hidden></div>
@@ -2586,14 +2628,15 @@ else xkBoot();
       <label class="tr-on"><input type="checkbox" id="gdOn" checked> Bật: VPS từ chối lệnh mới vượt luật (lệnh từ app và AI; lúc nóng đầu cũng không vượt được)</label>
       <div class="tr-row">
         <label class="tr-f">Lỗ tối đa trong ngày (% số dư đầu ngày)<input id="gdDay" type="text" inputmode="decimal" value="10"></label>
-        <label class="tr-f">Rủi ro mỗi lệnh tối đa (% số dư)<input id="gdRisk" type="text" inputmode="decimal" value="5"></label>
+        <label class="tr-f">Rủi ro mỗi lệnh tối đa (% số dư)<input id="gdRisk" type="text" inputmode="decimal" value="10"></label>
       </div>
       <div class="tr-row">
         <label class="tr-f">Thua liên tiếp bao nhiêu lệnh thì nghỉ hết ngày<input id="gdStreak" type="text" inputmode="numeric" value="3"></label>
+        <label class="tr-f">Số lệnh tối đa một ngày<input id="gdMax" type="text" inputmode="numeric" value="5"></label>
       </div>
       <div class="tr-row"><button type="button" id="gdSave" class="tr-calc">💾 Lưu lên VPS</button></div>
       <p class="note" id="gdMsg" hidden></p>
-      <p class="note">Ngày giao dịch tính từ 5h sáng tới 5h sáng hôm sau (giờ VN). Lỗ trong ngày tính cả phần có thể mất: lệnh đã đóng, cộng lệnh đang mở và lệnh chờ nếu chạm SL, cộng lệnh mới nếu chạm SL. Vì vậy dù mọi lệnh cùng chạm SL, tổng lỗ cũng không vượt mức đặt. Lỗ đã đóng chạm mức, hoặc thua đủ số lệnh liên tiếp, thì VPS không nhận lệnh mới tới 5h sáng hôm sau và báo về điện thoại. Nới SL ra xa cũng bị kiểm tra. Siết luật có hiệu lực ngay. Nới luật (tắt, tăng %) chỉ có hiệu lực ngay khi hôm nay chưa thua lệnh nào; nếu không thì phải chờ sang ngày sau. Đặt 0 để tắt từng mức. Lệnh đặt tay trong app MT5 thì VPS không chặn được.</p>
+      <p class="note">Ngày giao dịch tính từ 5h sáng tới 5h sáng hôm sau (giờ VN). Lỗ trong ngày tính cả phần có thể mất: lệnh đã đóng, cộng lệnh đang mở và lệnh chờ nếu chạm SL, cộng lệnh mới nếu chạm SL. Vì vậy dù mọi lệnh cùng chạm SL, tổng lỗ cũng không vượt mức đặt. Lỗ đã đóng chạm mức, hoặc thua đủ số lệnh liên tiếp, thì VPS không nhận lệnh mới tới 5h sáng hôm sau và báo về điện thoại. Số lệnh một ngày tính cả lệnh đã vào hôm nay và lệnh chờ đang đặt; đủ số thì VPS không nhận lệnh mới (huỷ bớt lệnh chờ thì đặt được). Nới SL ra xa cũng bị kiểm tra. Siết luật có hiệu lực ngay. Nới luật (tắt, tăng %) chỉ có hiệu lực ngay khi hôm nay chưa thua lệnh nào; nếu không thì phải chờ sang ngày sau. Đặt 0 để tắt từng mức. Lệnh đặt tay trong app MT5 thì VPS không chặn được.</p>
     </details>
     <details class="tr-more tr-trail pos-trail" id="trBox">
       <summary>🛡️ Tự dời SL <span id="trSum" class="tr-sum">đang tắt</span></summary>

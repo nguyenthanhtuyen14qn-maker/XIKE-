@@ -56,7 +56,7 @@ LIVE_PROMPT = "\n".join([
     "Phân tích XAUUSD từ ảnh biểu đồ, dữ liệu nến, chỉ báo và BẢNG TÍN HIỆU CÁC CHỈ BÁO dưới đây (số đã tính sẵn từ giá thật), theo đúng các quy tắc tôi đã dạy. Trả lời theo thứ tự:",
     "1. Khung thời gian và giá hiện tại.",
     "2. Bảng tín hiệu: ghi KẾT QUẢ XIKE của bảng, khung lớn thuận hay ngược, và lưu ý của bảng nếu có.",
-    "3. Xu hướng chính theo MACD (MACD trên đường tín hiệu là tăng, dưới là giảm). TRIX để xác nhận: cùng chiều MACD thì mạnh hơn, ngược chiều thì yếu hơn. Sức mạnh xu hướng theo cột MACD (Hist): cột hiện tại cao hơn bao nhiêu % số cột trong 200 nến gần nhất, từ 70% là mạnh, dưới 40% là yếu; cột cao dần là đang mạnh lên, thấp dần là đang yếu đi. Ghi % này. Stoch RSI K: vượt lên 80 là lực mua mạnh, từ trên 80 xuống dưới 80 là đang bán; xuống dưới 20 là lực bán mạnh, từ dưới 20 lên qua 50 là đang mua (chưa qua 50 thì chưa phải mua). Cùng chiều MACD thì theo MACD (ở vùng 80 / 20 là MUA MẠNH / BÁN MẠNH), ngược chiều MACD thì đứng ngoài, trừ khi lực MACD phía đó đang yếu đi (cột MACD nông / thấp hơn cột trước): lực bán MACD yếu đi mà Stoch RSI đang mua / mua mạnh thì MUA, lực mua MACD yếu đi mà Stoch RSI đang bán / bán mạnh thì BÁN (đảo chiều sớm, ngược MACD nên lot nhỏ, SL chặt). Ghi giá trị trong dữ liệu. Stoch RSI K và D cắt nhau rồi đi ngang sát nhau là giá đi ngang (ĐỨNG NGOÀI); cắt rồi tách rộng là đảo chiều: cắt lên rộng từ vùng 20 mà MACD mua hoặc lực bán MACD yếu đi thì MUA ngay, cắt xuống rộng từ vùng 80 mà MACD bán hoặc lực mua MACD yếu đi thì BÁN ngay. Mẫu nến (nhấn chìm, búa / pin bar, sao băng, sao mai / sao hôm, doji) chỉ để tham khảo thời điểm vào, không đổi Kết quả.",
+    "3. Quy tắc tín hiệu (khung M30): chỉ MUA khi cả 3 chỉ báo cùng Mua: MACD trên đường tín hiệu, TRIX trên đường tín hiệu, Stoch RSI đang mua hoặc mua mạnh; chỉ BÁN khi cả 3 cùng Bán: MACD dưới đường tín hiệu, TRIX dưới đường tín hiệu, Stoch RSI đang bán hoặc bán mạnh. Thiếu 1 chỉ báo là ĐỨNG NGOÀI. EMA 34/80 là xu hướng, chỉ để tham khảo (không đổi Kết quả): EMA 34 trên EMA 80 là xu hướng tăng, dưới là giảm; cùng chiều tín hiệu thì xu hướng đã rõ, ngược chiều thì xu hướng chưa rõ, nên đánh lot nhỏ. Stoch RSI K: vượt lên 80 là lực mua mạnh, từ trên 80 xuống dưới 80 là đang bán; xuống dưới 20 là lực bán mạnh, từ dưới 20 lên qua 50 là đang mua (chưa qua 50 thì chưa có chiều). Cả 3 cùng chiều mà Stoch RSI ở vùng 80 / 20 là MUA MẠNH / BÁN MẠNH. Sức mạnh xu hướng theo cột MACD (Hist): cột hiện tại cao hơn bao nhiêu % số cột trong 200 nến gần nhất, từ 70% là mạnh, dưới 40% là yếu; cột cao dần là đang mạnh lên, thấp dần là đang yếu đi. Ghi % này và chiều của từng chỉ báo. Ghi giá trị trong dữ liệu. Mẫu nến (nhấn chìm, búa / pin bar, sao băng, sao mai / sao hôm, doji) chỉ để tham khảo thời điểm vào, không đổi Kết quả.",
     "4. Tín hiệu theo quy tắc: đã có hay chưa, thuộc quy tắc nào, còn thiếu điều kiện gì.",
     "5. Kế hoạch: BUY, SELL hoặc ĐỨNG NGOÀI, bám theo KẾT QUẢ XIKE của bảng: bảng ĐỨNG NGOÀI thì không vào lệnh và ghi cần chờ điều kiện gì; bảng MUA thì chỉ xét BUY, bảng BÁN thì chỉ xét SELL. Ngược khung lớn hoặc bảng có lưu ý thì nói rõ nên giảm lot. SL/TP tham khảo Gợi ý của bảng (Gann Fan hoặc ATR). Thấy ảnh hoặc dữ liệu khác với bảng thì nói rõ chỗ khác. Nếu vào lệnh thì ghi vùng entry, SL, TP1, TP2, TP3, mỗi mức ghi khoảng cách bằng giá và pip (10 giá = 100 pip).",
     "6. Điều kiện huỷ kế hoạch.",
@@ -171,12 +171,12 @@ def crosses(bars, idx, want):
         else:
             parts.append(f["tag"] + ": " + f["text"])
     main = "; ".join(parts)
-    # Kết quả XIKE thật trên nến idx (có đảo chiều sớm, K/D cắt rộng / cắt sát), giống bảng trong app
+    # Kết quả XIKE thật trên nến idx (MACD, TRIX, Stoch RSI cùng chiều; EMA 34/80 tham khảo), giống bảng trong app
     vdirs, vinf = cb.verdict_dirs([b[:5] for b in bars[:idx + 1]], detail_from=idx)
     vi, vd = vinf.get(idx) or {}, vdirs[idx] if idx < len(vdirs) else 0
     vword = ("MUA" if vd > 0 else "BÁN" if vd < 0 else "ĐỨNG NGOÀI") + (" MẠNH" if vd and vi.get("strong") else "") \
-        + (" (K/D Stoch RSI cắt rộng)" if vd and vi.get("cdir") else " (đảo chiều sớm)" if vd and vi.get("flip") else "") \
-        + (" (K/D Stoch RSI cắt sát, đi ngang)" if not vd and vi.get("cross") == "tight" else "")
+        + ((", xu hướng EMA 34/80 đã rõ" if vi.get("clear") else ", EMA 34/80 ngược chiều: xu hướng chưa rõ") if vd else
+           (" (" + cb.vd_wait(vi) + ")" if vi.get("al") else ""))
     main = main.replace("(Kết quả XIKE đứng ngoài)", "(Kết quả XIKE " + vword + ")")
     extra = "MACD hist " + format(mac[idx] - sg[idx], "+.2f")
     if pw:
@@ -185,7 +185,7 @@ def crosses(bars, idx, want):
         extra += " · Stoch RSI K " + str(round(kk)) + ": " + cb.SR_WORD[cs]
         if cs == 2 * m:                                  # vùng 80 / 20 cùng chiều MACD: Kết quả XIKE MUA MẠNH / BÁN MẠNH
             extra += ", cùng chiều MACD (Kết quả XIKE " + ("MUA" if m > 0 else "BÁN") + " MẠNH)"
-        elif sd == -m:                                   # ngược chiều MACD: thường đứng ngoài, trừ đảo chiều sớm
+        elif sd == -m:                                   # ngược chiều MACD: Kết quả đứng ngoài
             extra += ", ngược chiều MACD"
     extra += " · Kết quả XIKE " + vword
     return [main, extra]

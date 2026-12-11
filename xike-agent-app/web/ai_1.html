@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-10T22:47:12Z">
+<meta name="xike-build" content="2026-12-11T03:08:47Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -7417,6 +7417,7 @@ function bindUI() {
       $(id).addEventListener(&#x27;click&#x27;, () =&gt; ordNudge(f, d));
     }
     $(&#x27;ordSl&#x27;).addEventListener(&#x27;input&#x27;, () =&gt; ordGapFrom(&#x27;sl&#x27;));
+    $(&#x27;ordVol&#x27;).addEventListener(&#x27;input&#x27;, e =&gt; { if (e.isTrusted) ordGap.volAuto = false; });   // gõ tay số lô: thôi tự tính
     $(&#x27;ordTp&#x27;).addEventListener(&#x27;input&#x27;, () =&gt; ordGapFrom(&#x27;tp&#x27;));
     if ($(&#x27;ordSlMax&#x27;)) $(&#x27;ordSlMax&#x27;).addEventListener(&#x27;click&#x27;, ordSlMax);
     for (const id of [&#x27;ordVol&#x27;, &#x27;ordSl&#x27;, &#x27;ordTp&#x27;, &#x27;ordPx&#x27;, &#x27;ordSym&#x27;]) $(id).addEventListener(&#x27;input&#x27;, ordSummary);
@@ -8671,16 +8672,17 @@ function aiTableText() {
   const side = x =&gt; (x.tag ? x.tag.text : x.v &gt; 0 ? &#x27;Mua&#x27; : x.v &lt; 0 ? &#x27;Bán&#x27; : &#x27;trung lập&#x27;);
   const g = v.final === &#x27;BUY&#x27; ? 1 : v.final === &#x27;SELL&#x27; ? -1 : 0;
   const out = [&#x27;BẢNG TÍN HIỆU CÁC CHỈ BÁO (app đã tính theo quy tắc của tôi, trên nến đóng lúc &#x27; + v.at + &#x27;, khung &#x27; + v.tf + &#x27;):&#x27;];
-  out.push(&#x27;- KẾT QUẢ XIKE: &#x27; + word(v.final, v.strong) + (g ? (v.crossDir ? &#x27; (Stoch RSI: K và D vừa cắt &#x27; + (g &gt; 0 ? &#x27;lên&#x27; : &#x27;xuống&#x27;) + &#x27; và tách rộng&#x27; + (v.flip ? &#x27;, đảo chiều ngược MACD vì lực MACD phía kia yếu đi&#x27; : &#x27;, cùng chiều MACD&#x27;) + &#x27;)&#x27; : v.flip ? &#x27; (đảo chiều sớm: lực &#x27; + (v.trend &lt; 0 ? &#x27;bán&#x27; : &#x27;mua&#x27;) + &#x27; MACD yếu đi, Stoch RSI đã sang phía &#x27; + (g &gt; 0 ? &#x27;mua&#x27; : &#x27;bán&#x27;) + &#x27;)&#x27; : &#x27;&#x27;) : &#x27; (MACD đang nghiêng &#x27; + (v.trend &gt; 0 ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + &#x27;)&#x27;));
+  out.push(&#x27;- KẾT QUẢ XIKE (quy tắc: MACD, TRIX, Stoch RSI cả 3 cùng chiều mới MUA / BÁN, tính trên khung &#x27; + v.tf + &#x27;; EMA 34/80 là xu hướng, tham khảo): &#x27; + word(v.final, v.strong) +
+    (v.lean ? &#x27; (cả 3 chỉ báo cùng &#x27; + (v.lean === &#x27;BUY&#x27; ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + (v.clear ? &#x27;, EMA 34/80 cùng chiều: xu hướng đã rõ&#x27; : &#x27;, EMA 34/80 ngược chiều: xu hướng chưa rõ&#x27;) + &#x27;)&#x27;
+      : &#x27; (mới &#x27; + v.same + &#x27;/3 chỉ báo &#x27; + (v.near &gt; 0 ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + &#x27;)&#x27;));
   for (const x of v.votes) {
     out.push(&#x27;- &#x27; + x.name + &#x27;: &#x27; + side(x) + &#x27; · &#x27; + x.why + (x.pct !== null &amp;&amp; x.cnt ? &#x27; · chấm điểm &#x27; + x.pct + &#x27;% đúng / &#x27; + x.cnt + &#x27; tín hiệu&#x27; : &#x27;&#x27;));
   }
-  out.push(&#x27;- Stoch RSI K và D: &#x27; + (v.cross === &#x27;wide&#x27; ? &#x27;vừa cắt nhau và tách rộng (đảo chiều)&#x27; : v.cross === &#x27;tight&#x27; ? &#x27;cắt nhau rồi đi ngang sát nhau (giá đi ngang)&#x27; : &#x27;không có điểm cắt mới đáng kể&#x27;) + &#x27;.&#x27;);
   if (v.stand.length) out.push(&#x27;- Vì sao đứng ngoài: &#x27; + v.stand.join(&#x27; &#x27;));
   if (v.notes.length) out.push(&#x27;- Lưu ý của bảng: &#x27; + v.notes.join(&#x27; &#x27;));
   const htf = v.htf || [];
   if (htf.length) {
-    out.push(&#x27;- Khung lớn (Kết quả MACD + Stoch RSI): &#x27; + htf.map(h =&gt; h.tf + &#x27; &#x27; + (h.d === null ? &#x27;chưa đủ nến&#x27; :
+    out.push(&#x27;- Khung lớn (Kết quả MACD, TRIX, Stoch RSI cùng chiều): &#x27; + htf.map(h =&gt; h.tf + &#x27; &#x27; + (h.d === null ? &#x27;chưa đủ nến&#x27; :
       word(h.d &gt; 0 ? &#x27;BUY&#x27; : h.d &lt; 0 ? &#x27;SELL&#x27; : &#x27;WAIT&#x27;, h.strong) + (g &amp;&amp; h.d ? (h.d === g ? &#x27; (thuận)&#x27; : &#x27; (ngược)&#x27;) : &#x27;&#x27;))).join(&#x27; · &#x27;));
   }
   try {
@@ -8812,13 +8814,7 @@ function xkSetTf(id) {
   schedule();
   return true;
 }
-/* ===== Kết quả: MUA / BÁN / ĐỨNG NGOÀI =====
-   Tính trên nến đã đóng gần nhất (không nhảy qua lại theo từng tick).
-   Xu hướng chính theo MACD: MACD trên đường tín hiệu thì MUA, dưới thì BÁN.
-   TRIX chỉ để xác nhận: cùng chiều MACD là tín hiệu mạnh hơn, ngược chiều thì chỉ ghi lưu ý (không đổi Kết quả).
-   Stoch RSI K (srState): vượt lên 80 lực mua mạnh, từ trên 80 xuống dưới 80 đang bán, xuống dưới 20 lực bán mạnh,
-   từ dưới 20 lên qua 50 đang mua. Cùng chiều MACD thì theo MACD (vùng 80 / 20 là MUA MẠNH / BÁN MẠNH); ngược chiều MACD thì ĐỨNG NGOÀI.
-   Sắp có tin mạnh thì ĐỨNG NGOÀI.
+/* ===== Kết quả: MUA / BÁN / ĐỨNG NGOÀI (xem xkVerdict: MACD, TRIX, Stoch RSI cùng chiều, khung M30; EMA 34/80 tham khảo) =====
    (Khung lớn để lọc: các hàm htfFor / xkHtfBars chỉ còn dùng cho dòng &quot;Cách cũ&quot; trong phần kiểm tra dữ liệu cũ.) */
 const HTF_OF = { M1: &#x27;M15&#x27;, M5: &#x27;H1&#x27;, M15: &#x27;H1&#x27;, M30: &#x27;H4&#x27;, H1: &#x27;H4&#x27;, H4: &#x27;D1&#x27; };
 // Khung lớn để lọc do người dùng chọn cho từng khung: &#x27;auto&#x27; (theo bảng trên), một khung lớn hơn, hoặc &#x27;off&#x27; (tắt)
@@ -8854,21 +8850,14 @@ function xkHtfBars(id) {
   }
   return agg;
 }
-/* ===== Đồng thuận nhiều khung: Kết quả (MACD + Stoch RSI, chưa tính tin) trên 2 khung lớn hơn khung đang xem ===== */
+/* ===== Đồng thuận nhiều khung: Kết quả (MACD, TRIX, Stoch RSI cùng chiều; chưa tính tin) trên 2 khung lớn hơn ===== */
 const HTF2 = { M1: [&#x27;M5&#x27;, &#x27;M15&#x27;], M5: [&#x27;M15&#x27;, &#x27;H1&#x27;], M15: [&#x27;H1&#x27;, &#x27;H4&#x27;], M30: [&#x27;H1&#x27;, &#x27;H4&#x27;], H1: [&#x27;H4&#x27;, &#x27;D1&#x27;], H4: [&#x27;D1&#x27;], D1: [] };
-// Kết quả trên nến đã đóng gần nhất: { d: 1 Mua / -1 Bán / 0 đứng ngoài, strong }; null khi chưa đủ nến
+// Kết quả trên nến đã đóng gần nhất: { d: 1 Mua / -1 Bán / 0 đứng ngoài, strong, al }; null khi chưa đủ nến
 function xkDirAt(bars) {
-  const N = bars ? bars.length : 0, i = N - 2;
-  if (N &lt; 80) return null;
-  const c = closesOf(bars), mac = macdLineArr(c, 12, 26), sg = ema(mac, 9), sr = stochRsiCalc(c, 14, 14, 3, 3);
-  const hist = mac[i] - sg[i];
-  if (!Number.isFinite(hist)) return null;
-  const trend = hist &gt; 0 ? 1 : -1, sk = srState(sr.k, i + 1)[i], sd = sk &gt; 0 ? 1 : sk &lt; 0 ? -1 : 0;
-  const weak = histWeak([mac[i - 1] - sg[i - 1], hist], 1), cx = srCross(sr.k, sr.d, i), cd = srCrossDir(cx, sr.k[i], trend, weak);
-  if (cx.kind === &#x27;tight&#x27;) return { d: 0, strong: false, flip: false, cross: &#x27;tight&#x27; };
-  if (cd) return { d: cd, strong: false, flip: cd !== trend, cross: &#x27;wide&#x27; };
-  const flip = xkFlip(trend, sk, weak);
-  return { d: flip || (sd === -trend ? 0 : trend), strong: !flip &amp;&amp; sk === 2 * trend, flip: !!flip };
+  const N = bars ? bars.length : 0;
+  if (N &lt; 100) return null;
+  const r = xk4At(xk4Arrays(closesOf(bars)), N - 2);
+  return r ? { d: r.d, strong: r.strong, al: r.al } : null;
 }
 function xkHtfAgree(tf) {
   return (HTF2[tf] || []).map(id =&gt; {
@@ -8948,14 +8937,49 @@ function histWeak(h, i) {
   const a = h[i], b = h[i - 1];
   return i &gt;= 1 &amp;&amp; Number.isFinite(a) &amp;&amp; Number.isFinite(b) &amp;&amp; (a &gt; 0 ? 1 : -1) === (b &gt; 0 ? 1 : -1) &amp;&amp; Math.abs(a) &lt; Math.abs(b);
 }
-function xkVerdict(bars, gann) {
+/* ===== Kết quả XIKE (quy tắc của bạn): MACD, TRIX và Stoch RSI cùng chiều mới cho tín hiệu, tính trên khung M30 =====
+   Chiều từng chỉ báo trên nến đã đóng: MACD trên / dưới đường tín hiệu; TRIX trên / dưới đường tín hiệu;
+   Stoch RSI theo srState (đang mua, mua mạnh = Mua; đang bán, bán mạnh = Bán; chưa qua 50, chưa rõ = chưa có chiều).
+   Cả 3 cùng Mua → MUA, cả 3 cùng Bán → BÁN; Stoch RSI ở vùng 80 / 20 cùng chiều → MUA MẠNH / BÁN MẠNH. Còn lại ĐỨNG NGOÀI.
+   EMA 34/80 là xu hướng, chỉ để tham khảo (không đổi Kết quả): cùng chiều tín hiệu thì xu hướng đã rõ.
+   Sắp có tin mạnh thì ĐỨNG NGOÀI. VPS tính giống hệt: canh_bao.verdict_dirs. */
+const VD_TF = &#x27;M30&#x27;;
+const XK4 = [&#x27;EMA 34/80&#x27;, &#x27;MACD&#x27;, &#x27;TRIX&#x27;, &#x27;Stoch RSI&#x27;];      // al[0] = EMA (xu hướng, tham khảo), al[1..3] quyết định Kết quả
+function xk4Arrays(c) {
+  const mac = macdLineArr(c, 12, 26), sr = stochRsiCalc(c, 14, 14, 3, 3);
+  return { e34: ema(c, 34), e80: ema(c, 80), mac, sg: ema(mac, 9), tr: trixCalc(c, 25, 15), sr, st: srState(sr.k) };
+}
+const sgn0 = x =&gt; (x &gt; 0 ? 1 : x &lt; 0 ? -1 : 0);
+// Chiều các chỉ báo ở nến i và Kết quả: { al: [EMA, MACD, TRIX, Stoch RSI], d: 1 / -1 / 0 (MACD, TRIX, Stoch RSI cùng chiều),
+// strong, trend: EMA cùng chiều d (xu hướng đã rõ), sst }; null khi chưa đủ số
+function xk4At(X, i) {
+  const e = X.e34[i] - X.e80[i], h = X.mac[i] - X.sg[i], t = X.tr.t[i] - X.tr.s[i], sc = X.st[i];
+  if (!Number.isFinite(e) || !Number.isFinite(h) || !Number.isFinite(t)) return null;
+  const al = [sgn0(e), sgn0(h), sgn0(t), sc === 1 || sc === 2 ? 1 : sc === -1 || sc === -2 ? -1 : 0];
+  const d = al[1] &amp;&amp; al[2] === al[1] &amp;&amp; al[3] === al[1] ? al[1] : 0;
+  return { al, d, strong: !!d &amp;&amp; sc === 2 * d, trend: !!d &amp;&amp; al[0] === d, sst: sc };
+}
+// Chưa cùng chiều: nghiêng về phía nhiều chỉ báo hơn trong MACD, TRIX, Stoch RSI (hoà thì theo MACD)
+function xk4Near(al) { const s = al[1] + al[2] + al[3]; return s &gt; 0 ? 1 : s &lt; 0 ? -1 : al[1]; }
+// Chỉ báo thứ j còn thiếu gì để thành MUA (g = 1) / BÁN (g = −1); sc: trạng thái Stoch RSI
+function xk4Need(j, g, sc) {
+  if (j === 0) return &#x27;EMA 34 cắt &#x27; + (g &gt; 0 ? &#x27;lên trên&#x27; : &#x27;xuống dưới&#x27;) + &#x27; EMA 80&#x27;;
+  if (j === 1) return &#x27;MACD cắt &#x27; + (g &gt; 0 ? &#x27;lên&#x27; : &#x27;xuống&#x27;) + &#x27; đường tín hiệu&#x27;;
+  if (j === 2) return &#x27;TRIX cắt &#x27; + (g &gt; 0 ? &#x27;lên&#x27; : &#x27;xuống&#x27;) + &#x27; đường tín hiệu&#x27;;
+  if (!sc) return &#x27;Stoch RSI đủ nến&#x27;;
+  if (g &gt; 0) return sc === -1 ? &#x27;Stoch RSI K lại vượt 80, hoặc xuống dưới 20 rồi lên qua 50&#x27; : &#x27;Stoch RSI K lên qua 50&#x27;;
+  return sc === 1 ? &#x27;Stoch RSI K xuống dưới 20, hoặc vượt 80 rồi xuống lại dưới 80&#x27; : sc === 2 ? &#x27;Stoch RSI K xuống dưới 80&#x27; : &#x27;Stoch RSI K xuống lại dưới 20&#x27;;
+}
+function xkVerdict(bars, gann, tf) {
+  tf = tf || S.tf;
   const N = bars.length, i = N - 2;
   if (N &lt; 100) return null;
   const c = closesOf(bars), px = c[N - 1];
-  const e34 = ema(c, 34), mac = macdLineArr(c, 12, 26), sg = ema(mac, 9);
-  const tr = trixCalc(c, 25, 15), sr = stochRsiCalc(c, 14, 14, 3, 3), atr = scAtr(bars), A = atr[i];
+  const X = xk4Arrays(c), r4 = xk4At(X, i);
+  if (!r4) return null;
+  const { e34, e80, mac, sg, sr } = X, atr = scAtr(bars), A = atr[i];
   let sc = null;
-  try { sc = scNow(); } catch (err) { sc = null; }
+  if (tf === S.tf) { try { sc = scNow(); } catch (err) { sc = null; } }   // chấm điểm chỉ có cho khung đang xem
   const scoreOf = id =&gt; {
     if (!sc) return null;
     const r = sc.rows.find(x =&gt; x.id === id);
@@ -8967,62 +8991,49 @@ function xkVerdict(bars, gann) {
     votes.push({ name, v, why, pct: s ? scPct(s) : null, cnt: s ? scDone(s) : 0, tag });
   };
   const f2 = x =&gt; (Number.isFinite(x) ? x.toFixed(2) : &#x27;—&#x27;);
-  const hist = mac[i] - sg[i], m = hist &gt; 0 ? 1 : -1, t = tr.t[i] &gt; tr.s[i] ? 1 : -1, trend = m;
+  const [e, m, t, sd] = r4.al, d = r4.d, hist = mac[i] - sg[i], trend = m;
   const hArr = NAN_ARR(N);
   for (let j = 0; j &lt;= i; j++) if (Number.isFinite(mac[j]) &amp;&amp; Number.isFinite(sg[j])) hArr[j] = mac[j] - sg[j];
   const pw = macdPower(hArr, i);
   const power = pw ? Object.assign({ hist: Array.from(hArr.slice(Math.max(0, i - 39), i + 1)), force: macdForce(pw) }, pw) : null;
-  add(&#x27;MACD · xu hướng chính&#x27;, m, &#x27;MACD &#x27; + (m &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; đường tín hiệu (hist &#x27; + hist.toFixed(2) + &#x27;)&#x27; +
-    (pw ? &#x27; · cột MACD &#x27; + powText(pw) : &#x27;&#x27;), &#x27;macd&#x27;);
-  add(&#x27;TRIX · xác nhận&#x27;, t, &#x27;TRIX &#x27; + (t &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; đường tín hiệu: &#x27; + (t === m ? &#x27;cùng chiều MACD&#x27; : &#x27;ngược chiều MACD, tín hiệu yếu hơn&#x27;) + &#x27; · không đổi Kết quả&#x27;, &#x27;trix&#x27;);
-  const k = sr.k[i], kTxt = Number.isFinite(k) ? String(Math.round(k) || 0) : &#x27;—&#x27;, stA = srState(sr.k, i + 1), sk = stA[i], srun = srRun(stA, i);
-  const sd = sk &gt; 0 ? 1 : sk &lt; 0 ? -1 : 0;                           // −3 (chưa qua 50) tính như phía bán: chặn MUA
-  add(&#x27;Stoch RSI · mua / bán&#x27;, sk === -3 ? 0 : sd, &#x27;K &#x27; + kTxt + &#x27;: &#x27; + srText(sk, srun) + (sk &amp;&amp; sk !== -3 ? (sd === m ? &#x27;, cùng chiều MACD&#x27; : &#x27;, ngược chiều MACD&#x27;) : &#x27;&#x27;),
-    null, { text: SR_TAG[sk], cls: sk &gt; 0 ? &#x27;up&#x27; : sk === -1 || sk === -2 ? &#x27;down&#x27; : &#x27;&#x27; });
-  const up = votes.filter(x =&gt; x.v &gt; 0).length, dn = votes.filter(x =&gt; x.v &lt; 0).length;
+  add(&#x27;MACD&#x27;, m, &#x27;MACD &#x27; + (m &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; đường tín hiệu (hist &#x27; + hist.toFixed(2) + &#x27;)&#x27; + (pw ? &#x27; · cột MACD &#x27; + powText(pw) : &#x27;&#x27;), &#x27;macd&#x27;);
+  add(&#x27;TRIX&#x27;, t, &#x27;TRIX &#x27; + (t &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; đường tín hiệu&#x27;, &#x27;trix&#x27;);
+  const k = sr.k[i], kTxt = Number.isFinite(k) ? String(Math.round(k) || 0) : &#x27;—&#x27;, sk = r4.sst, srun = srRun(X.st, i);
+  add(&#x27;Stoch RSI&#x27;, sd, &#x27;K &#x27; + kTxt + &#x27;: &#x27; + srText(sk, srun) + (sd ? &#x27;&#x27; : &#x27; (chưa tính là Mua hay Bán)&#x27;), null,
+    { text: SR_TAG[sk], cls: sd &gt; 0 ? &#x27;up&#x27; : sd &lt; 0 ? &#x27;down&#x27; : &#x27;&#x27; });
+  const up = votes.filter(x =&gt; x.v &gt; 0).length, dn = votes.filter(x =&gt; x.v &lt; 0).length;   // 3 chỉ báo quyết định Kết quả
+  add(&#x27;EMA 34 / 80 · xu hướng, tham khảo&#x27;, e, &#x27;EMA 34 (&#x27; + f2(e34[i]) + &#x27;) &#x27; + (e &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; EMA 80 (&#x27; + f2(e80[i]) + &#x27;): xu hướng &#x27; + (e &gt; 0 ? &#x27;tăng&#x27; : &#x27;giảm&#x27;) +
+    (d ? (e === d ? &#x27;, cùng chiều tín hiệu: xu hướng đã rõ&#x27; : &#x27;, ngược chiều tín hiệu&#x27;) : &#x27;&#x27;) + &#x27; · không đổi Kết quả&#x27;, &#x27;ema_zone&#x27;);
   const cps = candlePat(bars, i, A), cpd = cps.reduce((s, x) =&gt; s + x.dir, 0), cpDir = cpd &gt; 0 ? 1 : cpd &lt; 0 ? -1 : 0;
   add(&#x27;Mẫu nến · tham khảo&#x27;, cpDir, cps.length ? cps.map(x =&gt; x.name).join(&#x27; · &#x27;) + &#x27; (nến vừa đóng) · không đổi Kết quả&#x27; : &#x27;Nến vừa đóng không có mẫu nến rõ · không đổi Kết quả&#x27;, null,
     { text: cps.length ? cps[0].name.split(&#x27; (&#x27;)[0].split(&#x27; / &#x27;)[0] : &#x27;Không rõ&#x27;, cls: cpDir &gt; 0 ? &#x27;up&#x27; : cpDir &lt; 0 ? &#x27;down&#x27; : &#x27;&#x27; });
-  const weak = !!(pw &amp;&amp; pw.age &gt; 1 &amp;&amp; pw.grow &lt; 0);
-  const cx = srCross(sr.k, sr.d, i), cd = srCrossDir(cx, k, trend, weak);     // K và D cắt rộng / cắt sát đi ngang
-  const tight = cx.kind === &#x27;tight&#x27;;
-  const flip = cd ? (cd !== trend ? cd : 0) : xkFlip(trend, sk, weak);  // đảo chiều sớm: lực MACD yếu đi + Stoch RSI sang phía kia
-  const blockSr = trend !== 0 &amp;&amp; sd === -trend &amp;&amp; !flip &amp;&amp; !cd;       // Stoch RSI ngược chiều MACD
-  const strong = trend !== 0 &amp;&amp; sk === 2 * trend &amp;&amp; !cd &amp;&amp; !tight;    // vùng 80 / 20 cùng chiều MACD: MUA MẠNH / BÁN MẠNH
-  const lean = tight ? &#x27;&#x27; : cd ? (cd &gt; 0 ? &#x27;BUY&#x27; : &#x27;SELL&#x27;) : blockSr ? &#x27;&#x27; : flip ? (flip &gt; 0 ? &#x27;BUY&#x27; : &#x27;SELL&#x27;) : trend &gt; 0 ? &#x27;BUY&#x27; : trend &lt; 0 ? &#x27;SELL&#x27; : &#x27;&#x27;;
+  const lean = d &gt; 0 ? &#x27;BUY&#x27; : d &lt; 0 ? &#x27;SELL&#x27; : &#x27;&#x27;, strong = r4.strong;
   const stand = [];
-  const vnNow = Math.floor(Date.now() / 1000);
   let nh = &#x27;&#x27;;
   try { nh = xkNewsHard(); } catch (err) { nh = &#x27;&#x27;; }
   if (nh) stand.push(nh);
-  if (tight) stand.push(&#x27;Stoch RSI: K và D vừa cắt nhau rồi đi ngang sát nhau (cách &#x27; + Math.round(cx.gap) + &#x27;): giá đang đi ngang. Chờ hai đường tách rộng ra.&#x27;);
-  else if (blockSr) stand.push((trend &gt; 0 ? &#x27;MACD nghiêng Mua nhưng Stoch RSI &#x27; : &#x27;MACD nghiêng Bán nhưng Stoch RSI &#x27;) + srText(sk, srun) + &#x27; (K &#x27; + kTxt + &#x27;). &#x27; +
-    (trend &gt; 0 ? (sk === -1 ? &#x27;Chờ K lại vượt 80 (mua mạnh), hoặc xuống dưới 20 rồi lên qua 50 (đang mua).&#x27; : &#x27;Chờ K lên qua 50 (đang mua).&#x27;)
-      : (sk === 1 ? &#x27;Chờ K xuống dưới 20 (bán mạnh), hoặc lại vượt 80 rồi xuống dưới 80 (đang bán).&#x27; : &#x27;Chờ K xuống dưới 80 (đang bán).&#x27;)));
+  const near = d || xk4Near(r4.al), same = [1, 2, 3].filter(j =&gt; r4.al[j] === near).length;
+  if (!d) {
+    const word = x =&gt; (x &gt; 0 ? &#x27;Mua&#x27; : x &lt; 0 ? &#x27;Bán&#x27; : &#x27;chưa rõ&#x27;);
+    const need = [1, 2, 3].map(j =&gt; (r4.al[j] === near ? &#x27;&#x27; : xk4Need(j, near, sk))).filter(Boolean);
+    stand.push(&#x27;Mới &#x27; + same + &#x27;/3 chỉ báo &#x27; + (near &gt; 0 ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + &#x27; (&#x27; + [1, 2, 3].map(j =&gt; XK4[j] + &#x27; &#x27; + word(r4.al[j])).join(&#x27;, &#x27;) + &#x27;). &#x27; +
+      &#x27;Cần MACD, TRIX, Stoch RSI cùng chiều: chờ &#x27; + need.join(&#x27;; &#x27;) + &#x27; thì thành &#x27; + (near &gt; 0 ? &#x27;MUA&#x27; : &#x27;BÁN&#x27;) + &#x27;.&#x27;);
+  }
   const final = stand.length ? &#x27;WAIT&#x27; : lean;
   // Lưu ý thêm (không đổi kết quả)
   const notes = [];
-  const g = lean === &#x27;BUY&#x27; ? 1 : lean === &#x27;SELL&#x27; ? -1 : 0;
-  if (cd) {
-    notes.push(&#x27;Stoch RSI: K cắt &#x27; + (cd &gt; 0 ? &#x27;lên&#x27; : &#x27;xuống&#x27;) + &#x27; D và tách rộng (cách &#x27; + Math.round(cx.gap) + &#x27;), đang đi &#x27; + (cd &gt; 0 ? &#x27;lên từ vùng 20&#x27; : &#x27;xuống từ vùng 80&#x27;) +
-      (cd === trend ? &#x27;, cùng chiều MACD: vào sớm theo MACD.&#x27; : &#x27;, trong khi lực &#x27; + (trend &lt; 0 ? &#x27;bán&#x27; : &#x27;mua&#x27;) + &#x27; MACD đang yếu đi: đảo chiều, &#x27; + (cd &gt; 0 ? &#x27;MUA&#x27; : &#x27;BÁN&#x27;) +
-        &#x27; ngay. Vào ngược MACD nên lot nhỏ, SL chặt; MACD cắt &#x27; + (cd &gt; 0 ? &#x27;lên&#x27; : &#x27;xuống&#x27;) + &#x27; là xác nhận.&#x27;));
-  } else if (flip) {
-    const f = macdForce(pw);
-    notes.push(&#x27;Đảo chiều sớm: lực &#x27; + (trend &lt; 0 ? &#x27;bán&#x27; : &#x27;mua&#x27;) + &#x27; MACD đang yếu đi&#x27; + (f ? &#x27; (&#x27; + f.text + &#x27;)&#x27; : &#x27;&#x27;) + &#x27; và Stoch RSI &#x27; +
-      SR_TAG[sk].toLowerCase() + &#x27; nên &#x27; + (flip &gt; 0 ? &#x27;MUA&#x27; : &#x27;BÁN&#x27;) + &#x27;, dù MACD còn &#x27; + (trend &lt; 0 ? &#x27;dưới&#x27; : &#x27;trên&#x27;) + &#x27; đường tín hiệu. &#x27; +
-      &#x27;Vào ngược MACD: đánh lot nhỏ, SL chặt; MACD cắt &#x27; + (flip &gt; 0 ? &#x27;lên&#x27; : &#x27;xuống&#x27;) + &#x27; là xác nhận, lực &#x27; + (trend &lt; 0 ? &#x27;bán&#x27; : &#x27;mua&#x27;) + &#x27; mạnh lên lại thì thoát.&#x27;);
-  }
+  const g = d;
+  if (g &amp;&amp; e === g) notes.push(&#x27;EMA 34/80 cùng chiều (EMA 34 &#x27; + (g &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; EMA 80): xu hướng đã rõ.&#x27;);
+  else if (g &amp;&amp; e === -g) notes.push(&#x27;EMA 34/80 còn ngược chiều (xu hướng &#x27; + (e &gt; 0 ? &#x27;tăng&#x27; : &#x27;giảm&#x27;) + &#x27;): xu hướng chưa rõ, &#x27; + (g &gt; 0 ? &#x27;MUA&#x27; : &#x27;BÁN&#x27;) + &#x27; ngược xu hướng nên đánh lot nhỏ, chờ EMA 34 cắt &#x27; + (g &gt; 0 ? &#x27;lên&#x27; : &#x27;xuống&#x27;) + &#x27; EMA 80 là rõ.&#x27;);
   if (g &amp;&amp; cpDir === -g) notes.push(&#x27;Mẫu nến &#x27; + cps.filter(x =&gt; x.dir === -g).map(x =&gt; x.name).join(&#x27;, &#x27;) + &#x27; ngược hướng &#x27; + (g &gt; 0 ? &#x27;MUA&#x27; : &#x27;BÁN&#x27;) + &#x27;: cân nhắc chờ thêm 1 nến.&#x27;);
   else if (g &amp;&amp; cpDir === g) notes.push(&#x27;Mẫu nến &#x27; + cps.filter(x =&gt; x.dir === g).map(x =&gt; x.name).join(&#x27;, &#x27;) + &#x27; ủng hộ &#x27; + (g &gt; 0 ? &#x27;MUA&#x27; : &#x27;BÁN&#x27;) + &#x27;.&#x27;);
-  if (g &amp;&amp; !flip &amp;&amp; t !== m) notes.push(&#x27;TRIX còn &#x27; + (t &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; đường tín hiệu, chưa cùng chiều MACD: tín hiệu yếu hơn, nên đánh lot nhỏ.&#x27;);
-  if (g &amp;&amp; !flip &amp;&amp; pw &amp;&amp; pw.pct &lt; 40) notes.push(&#x27;Cột MACD còn thấp (&#x27; + pw.pct + &#x27;%: thấp hơn phần lớn cột trong &#x27; + MACD_PCT_N + &#x27; nến gần nhất): xu hướng yếu, dễ đi ngang hoặc đảo, nên đánh lot nhỏ.&#x27;);
-  else if (g &amp;&amp; !flip &amp;&amp; pw &amp;&amp; pw.grow &lt; 0 &amp;&amp; pw.run &gt;= 3) notes.push(&#x27;Cột MACD thấp dần &#x27; + pw.run + &#x27; nến liền: xu hướng đang yếu đi, coi chừng MACD cắt ngược.&#x27;);
+  if (g &amp;&amp; pw &amp;&amp; pw.pct &lt; 40) notes.push(&#x27;Cột MACD còn thấp (&#x27; + pw.pct + &#x27;%: thấp hơn phần lớn cột trong &#x27; + MACD_PCT_N + &#x27; nến gần nhất): xu hướng yếu, dễ đi ngang hoặc đảo, nên đánh lot nhỏ.&#x27;);
+  else if (g &amp;&amp; pw &amp;&amp; pw.grow &lt; 0 &amp;&amp; pw.run &gt;= 3) notes.push(&#x27;Cột MACD thấp dần &#x27; + pw.run + &#x27; nến liền: xu hướng đang yếu đi, coi chừng MACD cắt ngược.&#x27;);
   if (g &amp;&amp; A &gt; 0 &amp;&amp; Math.abs(px - e34[N - 1]) &gt; 2 * A) notes.push(&#x27;Giá đang cách EMA 34 hơn 2 ATR (&#x27; + f2(Math.abs(px - e34[N - 1])) + &#x27;): dễ hồi, cân nhắc chờ.&#x27;);
   const agree = votes.filter(x =&gt; g &amp;&amp; x.v === g &amp;&amp; x.pct !== null &amp;&amp; x.cnt &gt;= SC_MIN_SIG);
   if (agree.length) {
     const avg = Math.round(agree.reduce((s, x) =&gt; s + x.pct, 0) / agree.length);
-    notes.push(&#x27;Chấm điểm trên &#x27; + tfLabel(S.tf) + &#x27;: các chỉ báo đồng thuận đúng hướng trung bình &#x27; + avg + &#x27;%&#x27; +
+    notes.push(&#x27;Chấm điểm trên &#x27; + tfLabel(tf) + &#x27;: các chỉ báo đồng thuận đúng hướng trung bình &#x27; + avg + &#x27;%&#x27; +
       (avg &lt; 52 ? &#x27; (gần tung đồng xu): đừng vào lot lớn.&#x27; : avg &gt;= 55 ? &#x27; (khá).&#x27; : &#x27;.&#x27;));
   }
   let soft = &#x27;&#x27;;
@@ -9045,12 +9056,32 @@ function xkVerdict(bars, gann) {
     plan = { bias: lean, entry: r2(px), sl: r2(sl), tp: r2(tp), rr: (Math.abs(tp - px) / Math.abs(px - sl)).toFixed(1), src };
   }
   const stoch = Number.isFinite(k) ? { k, c: sk, run: srun, ks: Array.from(sr.k.slice(Math.max(0, i - 39), i + 1)) } : null;
-  return { tf: S.tf, at: fmtTs(bars[i].t, &#x27;dhm&#x27;), final, lean, strong, trend, flip, cross: cx.kind, crossDir: cd, candles: cps, trix: t, k, power, stoch, up, dn, n: votes.length, votes, stand, notes, plan };
+  return { tf, at: fmtTs(bars[i].t, &#x27;dhm&#x27;), final, lean, strong, trend, flip: 0, cross: &#x27;&#x27;, crossDir: 0, al: r4.al, near, same, clear: r4.trend, candles: cps, trix: t, ema: e, k, power, stoch,
+    up, dn, n: 3, votes, stand, notes, plan };
+}
+// Nến cho Kết quả (khung M30): đang xem M30 thì dùng luôn; nguồn VPS thì tải riêng nến M30 (làm mới mỗi phút);
+// nguồn khác gộp từ nến khung nhỏ hơn đang có. null khi chưa có (VPS đang tải: lần làm mới sau sẽ có).
+function xkVdBars() {
+  if (!hasData) return null;
+  if (S.tf === VD_TF) return series(S.tf).bars;
+  const def = TFS.find(t =&gt; t.id === VD_TF), hit = VPS_TF_CACHE[VD_TF], age = hit ? Date.now() - hit.at : Infinity;
+  if (vpsLive()) {
+    if (age &gt; 60000 &amp;&amp; !htfLoading[VD_TF]) {
+      htfLoading[VD_TF] = true;
+      tdFetch(Object.assign({}, tdStored(), { tf: VD_TF }), 1000)
+        .then(bars =&gt; { if (bars.length &gt;= 2) VPS_TF_CACHE[VD_TF] = { bars, at: Date.now() }; })
+        .catch(() =&gt; { /* lần sau thử lại */ })
+        .finally(() =&gt; { htfLoading[VD_TF] = false; });
+    }
+    if (hit &amp;&amp; age &lt; 31 * 60000 &amp;&amp; hit.bars.length &gt;= 100) return hit.bars;
+  }
+  if (hit &amp;&amp; hit.feed &amp;&amp; hit.bars.length &gt;= 100) return hit.bars;          // nến VPS đưa sẵn khi tự phân tích
+  const agg = def &amp;&amp; def.sec &gt;= baseSec ? series(VD_TF).bars : null;
+  return agg &amp;&amp; agg.length &gt;= 100 ? agg : null;
 }
 /* ===== 🧪 Kiểm tra Kết quả MUA/BÁN trên dữ liệu cũ =====
    Tính lại Kết quả trên từng nến đã đóng trong quá khứ, cùng cách với bảng Chỉ báo XIKE:
-   hướng theo MACD, Stoch RSI (vượt 80, rời 80, xuống 20, lên qua 50) ngược chiều MACD thì đứng ngoài,
-   trừ khi lực MACD phía đó đang yếu đi: khi đó theo Stoch RSI (đảo chiều sớm, xkFlip).
+   MACD, TRIX và Stoch RSI (vượt 80, rời 80, xuống 20, lên qua 50) cả 3 cùng chiều mới MUA / BÁN (xk4At).
    Kết quả vừa đổi sang MUA/BÁN thì vào lệnh ở giá mở nến kế tiếp, SL 1.5 ATR, TP 1.5 lần quãng SL (như gợi ý theo ATR).
    Mỗi lúc chỉ một lệnh. Một nến chạm cả SL lẫn TP thì tính chạm SL (thận trọng). Có trừ spread.
    Chưa tính tin tức và SL/TP theo Gann Fan (quá khứ không có lịch tin đầy đủ). */
@@ -9058,7 +9089,9 @@ const BT_HOLD = 100;          // giữ tối đa 100 nến rồi đóng theo gi�
 const BT_WARM = 150;          // bỏ 150 nến đầu cho EMA 80, TRIX, Stoch RSI ổn định
 // Phiếu Stoch RSI: K trên D thì Mua (trừ khi đã quá mua ≥ 80), K dưới D thì Bán (trừ khi đã quá bán ≤ 20)
 function srVote(k, d) { return k &gt; d &amp;&amp; k &lt; 80 ? 1 : k &lt; d &amp;&amp; k &gt; 20 ? -1 : 0; }
-// Hướng Kết quả trên từng nến. o.mode: &#x27;&#x27; cách hiện tại (hướng theo MACD; trạng thái Stoch RSI srState ngược chiều MACD thì đứng ngoài),
+// Hướng Kết quả trên từng nến. o.mode: &#x27;&#x27; cách hiện tại (MACD, TRIX, Stoch RSI cùng chiều: xk4At),
+// &#x27;strong4&#x27; (như hiện tại, chỉ khi MUA MẠNH / BÁN MẠNH), &#x27;no_sr&#x27; (bỏ Stoch RSI), &#x27;ema4&#x27; (thêm EMA 34/80 cùng chiều: xu hướng rõ),
+// &#x27;prev&#x27; (bản trước: hướng theo MACD; Stoch RSI ngược chiều thì đứng ngoài, có đảo chiều sớm và K / D cắt nhau),
 // &#x27;strong&#x27; (chỉ khi Stoch RSI ở vùng 80 / 20 cùng chiều MACD: MUA MẠNH / BÁN MẠNH), &#x27;zone&#x27; (bản trước: chỉ xét vùng 80 / 20),
 // &#x27;ob&#x27; (cách cũ hơn: chặn Mua khi K ≥ 80, chặn Bán khi K ≤ 20),
 // &#x27;trend&#x27; (chỉ MACD, bỏ Stoch RSI), &#x27;sr&#x27; (MACD, Stoch RSI K trên / dưới D cùng chiều, srVote),
@@ -9067,7 +9100,7 @@ function srVote(k, d) { return k &gt; d &amp;&amp; k &lt; 80 ? 1 : k &lt; d &amp
 function btDirs(bars, sec, o, hbars, hsec) {
   const N = bars.length, c = closesOf(bars), mode = o.mode || &#x27;&#x27;;
   const mac = macdLineArr(c, 12, 26), sg = ema(mac, 9), tr = trixCalc(c, 25, 15), sr = stochRsiCalc(c, 14, 14, 3, 3);
-  const stA = srState(sr.k);
+  const stA = srState(sr.k), X4 = { e34: ema(c, 34), e80: ema(c, 80), mac, sg, tr, sr, st: stA };
   let hArr = null;
   if (mode === &#x27;pow&#x27;) {
     hArr = NAN_ARR(N);
@@ -9105,14 +9138,17 @@ function btDirs(bars, sec, o, hbars, hsec) {
       lean = up &gt;= 3 &amp;&amp; sum &gt;= 2 ? 1 : dn &gt;= 3 &amp;&amp; sum &lt;= -2 ? -1 : 0;
     } else if (mode === &#x27;trend&#x27;) lean = trend;
     else if (mode === &#x27;sr&#x27;) lean = trend &amp;&amp; srVote(k, sr.d[i]) === trend ? trend : 0;
-    else if (mode === &#x27;pow&#x27;) {                         // như hiện tại nhưng chờ cột MACD mạnh từ o.pow %
-      const w = macdPower(hArr, i);
-      lean = w &amp;&amp; w.pct &gt;= o.pow &amp;&amp; sd !== -trend ? trend : 0;
+    else if (mode === &#x27;&#x27; || mode === &#x27;strong4&#x27; || mode === &#x27;pow&#x27; || mode === &#x27;ema4&#x27;) {   // MACD, TRIX, Stoch RSI cùng chiều
+      const r4 = xk4At(X4, i), w = mode === &#x27;pow&#x27; ? macdPower(hArr, i) : null;
+      lean = !r4 || (mode === &#x27;strong4&#x27; &amp;&amp; !r4.strong) || (mode === &#x27;ema4&#x27; &amp;&amp; !r4.trend) || (mode === &#x27;pow&#x27; &amp;&amp; !(w &amp;&amp; w.pct &gt;= o.pow)) ? 0 : r4.d;
+    } else if (mode === &#x27;no_sr&#x27;) {
+      const r4 = xk4At(X4, i);
+      lean = r4 &amp;&amp; r4.al[1] &amp;&amp; r4.al[2] === r4.al[1] ? r4.al[1] : 0;
     }
     else if (mode === &#x27;strong&#x27;) lean = trend &amp;&amp; sc === 2 * trend ? trend : 0;
     else if (mode === &#x27;zone&#x27;) lean = trend &amp;&amp; hot === -trend ? 0 : trend;          // bản trước: chỉ vùng 80 / 20
     else if (mode === &#x27;ob&#x27;) lean = trend &amp;&amp; hot === trend ? 0 : trend;            // cách cũ hơn: chặn quá mua / quá bán
-    else {                                                                         // &#x27;&#x27;, &#x27;noflip&#x27; và &#x27;both&#x27;
+    else {                                                                         // &#x27;prev&#x27;, &#x27;noflip&#x27;, &#x27;nocross&#x27; và &#x27;both&#x27;
       const weak = histWeak([mac[i - 1] - sg[i - 1], mac[i] - sg[i]], 1);
       const cx = mode === &#x27;noflip&#x27; || mode === &#x27;nocross&#x27; ? null : srCross(sr.k, sr.d, i), cd = cx ? srCrossDir(cx, k, trend, weak) : 0;
       const fl = cd ? (cd !== trend ? cd : 0) : mode === &#x27;noflip&#x27; ? 0 : xkFlip(trend, sc, weak);
@@ -9166,9 +9202,9 @@ function btStats(trades) {
   return s;
 }
 // Chạy kiểm tra cho khung đang xem. Trả kết quả chính và các biến thể để so sánh.
-async function xkBacktest() {
+async function xkBacktest(tfArg) {
   if (!hasData) throw new Error(&#x27;Chưa có nến. Tải nến ở ⚙️ Cài đặt → Dữ liệu trước.&#x27;);
-  const tf = S.tf, def = TFS.find(t =&gt; t.id === tf), sec = def ? def.sec : baseSec;
+  const tf = TFS.some(t =&gt; t.id === tfArg) ? tfArg : VD_TF, def = TFS.find(t =&gt; t.id === tf), sec = def ? def.sec : baseSec;
   let all = null;
   try { all = await scBarsFor(tf); } catch (err) { all = null; }
   if (!all || all.length &lt; 300) all = series(tf).bars;
@@ -9187,16 +9223,13 @@ async function xkBacktest() {
   const base = { rr: 1.5, mode: &#x27;&#x27;, spread };
   const v = x =&gt; Object.assign({}, base, x);
   const main = run(base);
-  const vars = [{ name: &#x27;Như Kết quả hiện tại&#x27;, s: main, cur: true }];
-  vars.push({ name: &#x27;Bản trước: chưa có quy tắc K và D cắt nhau (cắt rộng / cắt sát đi ngang)&#x27;, s: run(v({ mode: &#x27;nocross&#x27; })) });
-  vars.push({ name: &#x27;Bản cũ hơn: không đảo chiều sớm (Stoch RSI ngược MACD là đứng ngoài)&#x27;, s: run(v({ mode: &#x27;noflip&#x27; })) });
-  vars.push({ name: &#x27;Chỉ vào khi MUA MẠNH / BÁN MẠNH&#x27;, s: run(v({ mode: &#x27;strong&#x27; })) });
-  vars.push({ name: &#x27;Bản trước: Stoch RSI chỉ xét vùng 80 / 20&#x27;, s: run(v({ mode: &#x27;zone&#x27; })) });
-  vars.push({ name: &#x27;Cách cũ hơn: Stoch RSI từ 80 chặn Mua, tới 20 chặn Bán&#x27;, s: run(v({ mode: &#x27;ob&#x27; })) });
-  vars.push({ name: &#x27;Chờ cột MACD mạnh từ 70%&#x27;, s: run(v({ mode: &#x27;pow&#x27;, pow: 70 })) });
-  vars.push({ name: &#x27;Bỏ Stoch RSI (chỉ MACD)&#x27;, s: run(v({ mode: &#x27;trend&#x27; })) });
-  vars.push({ name: &#x27;Cần TRIX cùng chiều MACD&#x27;, s: run(v({ mode: &#x27;both&#x27; })) });
-  vars.push({ name: &#x27;Cách cũ: thêm EMA 34/80&#x27; + (hOld ? &#x27;, khung &#x27; + hOld.id : &#x27;&#x27;), s: run(v({ mode: &#x27;old&#x27; })) });
+  const vars = [{ name: &#x27;Như Kết quả hiện tại: MACD, TRIX, Stoch RSI cùng chiều&#x27;, s: main, cur: true }];
+  vars.push({ name: &#x27;Chỉ vào khi xu hướng đã rõ (thêm EMA 34/80 cùng chiều)&#x27;, s: run(v({ mode: &#x27;ema4&#x27; })) });
+  vars.push({ name: &#x27;Chỉ vào khi MUA MẠNH / BÁN MẠNH (Stoch RSI ở vùng 80 / 20)&#x27;, s: run(v({ mode: &#x27;strong4&#x27; })) });
+  vars.push({ name: &#x27;Cùng chiều và cột MACD mạnh từ 70%&#x27;, s: run(v({ mode: &#x27;pow&#x27;, pow: 70 })) });
+  vars.push({ name: &#x27;Bỏ Stoch RSI (MACD, TRIX cùng chiều)&#x27;, s: run(v({ mode: &#x27;no_sr&#x27; })) });
+  vars.push({ name: &#x27;Bản trước: theo MACD, Stoch RSI ngược chiều thì đứng ngoài, có đảo chiều sớm&#x27;, s: run(v({ mode: &#x27;prev&#x27; })) });
+  vars.push({ name: &#x27;Cách cũ: 5 phiếu EMA 34/80, MACD, TRIX, Stoch RSI&#x27; + (hOld ? &#x27;, EMA khung &#x27; + hOld.id : &#x27;&#x27;), s: run(v({ mode: &#x27;old&#x27; })) });
   vars.push({ name: &#x27;TP bằng SL (1 : 1)&#x27;, s: run(v({ rr: 1 })) });
   vars.push({ name: &#x27;TP gấp đôi SL (1 : 2)&#x27;, s: run(v({ rr: 2 })) });
   const from = bars[BT_WARM].t, to = bars[bars.length - 1].t;
@@ -9426,19 +9459,25 @@ function xikeReadout() {
     for (const m of stochRsiMarks(sr.k, 80, 20)) if (m.i &gt;= N - 80) marks.push({ i: m.i, t: &#x27;Stoch RSI &#x27; + m.text, up: m.up });
   } catch (err) { /* bỏ qua phần tín hiệu */ }
   marks.sort((a, b) =&gt; b.i - a.i);
-  let gann = null, graw = null;
+  let gann = null, graw = null, gInst = null;
   try {
-    const inst = S.inds.find(x =&gt; x.id === &#x27;gann_fan&#x27;) || sanitizeInds([{ id: &#x27;gann_fan&#x27; }])[0];
-    const g = gannAutoCalc(bars, inst.p);
+    gInst = S.inds.find(x =&gt; x.id === &#x27;gann_fan&#x27;) || sanitizeInds([{ id: &#x27;gann_fan&#x27; }])[0];
+    const g = gannAutoCalc(bars, gInst.p);
     graw = g;
     if (g &amp;&amp; g.levels &amp;&amp; g.levels.length) gann = { info: g.info, levels: g.levels.map(lv =&gt; ({ t: lv.text, v: f(lv.v, 2) })) };
     else if (g &amp;&amp; g.info) gann = { info: g.info, levels: [] };
   } catch (err) { gann = null; }
-  let verdict = null;
-  try { verdict = xkVerdict(bars, graw); } catch (err) { verdict = null; }
-  if (verdict) { try { verdict.htf = xkHtfAgree(S.tf); } catch (err) { verdict.htf = null; } }
+  // Kết quả luôn tính trên khung M30 (quy tắc của bạn), dù biểu đồ đang xem khung nào
+  let verdict = null, vdNote = &#x27;&#x27;;
+  const vb = xkVdBars();
+  if (vb &amp;&amp; vb.length &gt;= 100) {
+    let gv = graw;
+    if (S.tf !== VD_TF) { try { gv = gInst ? gannAutoCalc(vb, gInst.p) : null; } catch (err) { gv = null; } }
+    try { verdict = xkVerdict(vb, gv, VD_TF); } catch (err) { verdict = null; }
+  } else vdNote = vpsLive() ? &#x27;Đang tải nến &#x27; + VD_TF + &#x27; để tính Kết quả… (vài giây)&#x27; : &#x27;Kết quả tính trên khung &#x27; + VD_TF + &#x27;: nguồn giá đang dùng chưa có đủ nến &#x27; + VD_TF + &#x27;. Chọn khung &#x27; + VD_TF + &#x27; hoặc nhỏ hơn.&#x27;;
+  if (verdict) { try { verdict.htf = xkHtfAgree(VD_TF); } catch (err) { verdict.htf = null; } }
   return {
-    tf: S.tf, src: baseName, rows, verdict,
+    tf: S.tf, src: baseName, rows, verdict, vdNote, vdTf: VD_TF,
     marks: marks.slice(0, 6).map(m =&gt; ({ t: m.t, up: m.up, when: fmtTs(bars[m.i].t, &#x27;dhm&#x27;), ago: N - 1 - m.i })),
     // Nguồn VPS: khung nào cũng tải được nến thật (giống nút khung của biểu đồ), nguồn khác chỉ gộp lên khung lớn hơn
     gann, tfs: TFS.filter(t =&gt; t.sec &gt;= baseSec || vpsLive()).map(t =&gt; t.id)
@@ -9538,6 +9577,7 @@ function ordLoad() {
   ordSync();
 }
 function ordStep(dir) {
+  ordGap.volAuto = false;                 // tự chọn lô: thôi tự tính
   const v = ordNum(&#x27;ordVol&#x27;);
   const cur = Number.isFinite(v) &amp;&amp; v &gt; 0 ? v : 0.01;
   const nx = Math.max(0.01, Math.round((cur + dir * 0.01) * 100) / 100);
@@ -9585,7 +9625,7 @@ function ordNudge(id, dir) {
     if (id === &#x27;ordPx&#x27;) v = ordPxDefault(ordKind());
     else {
       if (!(ref &gt; 0)) { ordSay(ordKind() === &#x27;market&#x27; ? &#x27;Chưa có giá: mở biểu đồ với nguồn VPS trước.&#x27; : &#x27;Nhập Giá đặt của lệnh chờ trước.&#x27;, &#x27;err&#x27;); return; }
-      const m = ordMaxGap() &gt;= ORD_MIN_GAP ? ordMaxGap() : 10;        // SL mặc định: xa nhất còn trong luật; TP gấp đôi
+      const m = ORD_SL_FIX;                                            // SL mặc định 20 giá; TP gấp đôi
       const away = id === &#x27;ordSl&#x27; ? -m : ORD_TP_X * m;
       v = ref + (ordSide === &#x27;BUY&#x27; ? away : -away);
     }
@@ -9597,11 +9637,14 @@ function ordNudge(id, dir) {
   $(id).dispatchEvent(new Event(&#x27;input&#x27;));
 }
 /* ===== SL/TP bám theo giá vào: giá chạy (lệnh thị trường) hoặc đổi Giá đặt (lệnh chờ) thì SL, TP chạy theo, giữ nguyên khoảng cách.
-   Mặc định SL cách xa nhất mà lệnh vẫn trong mức rủi ro tối đa (🛡️ Bảo vệ tài khoản, không bật thì theo ô Rủi ro %), TP gấp đôi khoảng SL.
-   Gõ hoặc bấm −/+ ở ô SL / TP là chọn khoảng cách mới; nút &quot;SL tối đa&quot; trở lại khoảng xa nhất. ===== */
+   Luật của bạn: SL mỗi lệnh 20 giá (200 pip), TP gấp đôi; số lô tự tính để chạm SL mất không quá ô Rủi ro % số dư (mặc định 10%)
+   và không quá mức 🛡️ Bảo vệ tài khoản còn cho phép. Gõ hoặc bấm −/+ ở ô SL / TP là chọn khoảng cách khác (lô tính lại theo nó);
+   gõ / bấm −+ ở ô lô là tự chọn lô. Nút &quot;SL 20 giá&quot; trở lại mặc định. ===== */
 const ORD_TP_X = 2;
+const ORD_SL_FIX = 20;              // SL mặc định: 20 giá (200 pip vàng)
 const ORD_MIN_GAP = 1;              // SL gần hơn 1 giá (10 pip) thì không tự điền: dễ bị quét ngay
-let ordGap = { sl: 0, tp: 0, slAuto: true, tpAuto: true };   // khoảng cách tới giá vào (đơn vị giá, 1 giá = 10 pip vàng)
+let ordGap = { sl: 0, tp: 0, slAuto: true, tpAuto: true, volAuto: true };   // khoảng cách tới giá vào (đơn vị giá, 1 giá = 10 pip vàng)
+let ordLot = null;                  // lô tự tính gần nhất: { lot, cap, per, short } (short: lô nhỏ nhất cũng vượt mức rủi ro)
 function ordEntryNow() {
   const q = ordQuote();
   return ordKind() === &#x27;market&#x27; ? (q ? (ordSide === &#x27;BUY&#x27; ? q.ask : q.bid) : null) : ordNum(&#x27;ordPx&#x27;);
@@ -9616,6 +9659,22 @@ function ordRiskCap() {
   if (cap != null) return cap;
   const bal = Number((symSpec &amp;&amp; symSpec.balance) || (acctLast.account &amp;&amp; acctLast.account.balance)) || 0, r = ordNum(&#x27;ordRisk&#x27;);
   return bal &gt; 0 &amp;&amp; r &gt; 0 ? bal * r / 100 : null;
+}
+// Lô tự tính cho khoảng SL gap: rủi ro không quá min(ô Rủi ro % số dư, mức 🛡️ còn cho phép); chừa 2% cho trượt giá
+function ordAutoLot(gap) {
+  const bal = Number((symSpec &amp;&amp; symSpec.balance) || (acctLast.account &amp;&amp; acctLast.account.balance)) || 0, r = ordNum(&#x27;ordRisk&#x27;);
+  const caps = [];
+  if (bal &gt; 0 &amp;&amp; r &gt; 0) caps.push(bal * r / 100);
+  const g = gdCap();
+  if (g != null) caps.push(Math.max(0, g));
+  if (!caps.length || !(gap &gt; 0)) return null;
+  const cap = Math.min(...caps), per = gap * ordPerPrice();
+  const step = (symSpec &amp;&amp; symSpec.volume_step) || 0.01, vmin = (symSpec &amp;&amp; symSpec.volume_min) || 0.01;
+  const vmax = Math.min((symSpec &amp;&amp; symSpec.volume_max) || Infinity, (symSpec &amp;&amp; symSpec.max_lot) || Infinity);
+  let lot = Math.floor(cap * 0.98 / per / step + 1e-9) * step;
+  const short = lot &lt; vmin - 1e-9;
+  lot = Math.min(short ? vmin : lot, vmax);
+  return { lot: Math.round(lot * 100) / 100, cap, per, short, pct: r };
 }
 // Khoảng SL xa nhất (đơn vị giá) với số lô đang nhập; chừa 2% cho trượt giá, làm tròn xuống 0.1 giá (1 pip). null = chưa biết mức rủi ro
 function ordMaxGap() {
@@ -9640,11 +9699,16 @@ function ordPendKind(entry, q) {
 function ordFollow() {
   const e = ordEntryNow();
   if (!(e &gt; 0)) return;
-  if (ordGap.slAuto) { const m = ordMaxGap(); ordGap.sl = m === null ? (ordGap.sl || 10) : m &gt;= ORD_MIN_GAP ? m : 0; }
+  if (ordGap.slAuto) ordGap.sl = ORD_SL_FIX;
   if (ordGap.tpAuto) ordGap.tp = ordGap.sl &gt; 0 ? Math.round(ordGap.sl * ORD_TP_X * 100) / 100 : 0;
   const g = ordSide === &#x27;BUY&#x27; ? 1 : -1;
   let act = null;
   try { act = (XK_HOST &amp;&amp; XK_HOST.activeElement) || document.activeElement; } catch (err) { act = null; }
+  ordLot = ordGap.volAuto &amp;&amp; ordGap.sl &gt; 0 ? ordAutoLot(ordGap.sl) : null;
+  if (ordLot &amp;&amp; $(&#x27;ordVol&#x27;) &amp;&amp; $(&#x27;ordVol&#x27;) !== act) {
+    const v = ordLot.lot.toFixed(2);
+    if ($(&#x27;ordVol&#x27;).value !== v) $(&#x27;ordVol&#x27;).value = v;
+  }
   for (const [id, d, s, auto] of [[&#x27;ordSl&#x27;, ordGap.sl, -1, ordGap.slAuto], [&#x27;ordTp&#x27;, ordGap.tp, 1, ordGap.tpAuto]]) {
     const el = $(id);
     if (!el || el === act) continue;                          // đang gõ ô này thì không ghi đè
@@ -9660,16 +9724,17 @@ function ordGapFrom(which) {
   if (which === &#x27;sl&#x27;) { ordGap.sl = gap; ordGap.slAuto = false; }
   else { ordGap.tp = gap; ordGap.tpAuto = false; }
 }
+// Nút &quot;🛡️ SL 20 giá&quot;: trở lại luật mặc định (SL 20 giá, TP gấp đôi, lô tự tính theo rủi ro)
 function ordSlMax() {
-  ordGap.slAuto = true;
+  ordGap = { sl: 0, tp: 0, slAuto: true, tpAuto: true, volAuto: true };
   ordFollow();
   ordSummary();
-  const m = ordGap.sl, cap = ordRiskCap();
-  if (!(m &gt; 0)) { ordSay($(&#x27;ordFollowTxt&#x27;) ? $(&#x27;ordFollowTxt&#x27;).textContent : &#x27;Không đủ chỗ cho SL trong mức rủi ro tối đa.&#x27;, &#x27;err&#x27;); return; }
-  ordSay(&#x27;SL cách giá vào &#x27; + m.toFixed(1) + &#x27; giá (&#x27; + Math.round(m * 10) + &#x27; pip)&#x27; + (cap &gt; 0 ? &#x27;, xa nhất để lệnh &#x27; + (ordNum(&#x27;ordVol&#x27;) || 0).toFixed(2) + &#x27; lô không quá &#x27; + cap.toFixed(2) + &#x27; &#x27; + ((acctLast.account &amp;&amp; acctLast.account.currency) || &#x27;USD&#x27;) + &#x27; nếu chạm SL&#x27; : &#x27;&#x27;) + &#x27;. SL chạy theo giá cho tới khi bạn gửi lệnh.&#x27;, &#x27;ok&#x27;);
+  const L = ordLot, ccy = (acctLast.account &amp;&amp; acctLast.account.currency) || &#x27;USD&#x27;;
+  ordSay(&#x27;SL cách giá vào &#x27; + ORD_SL_FIX + &#x27; giá (&#x27; + ORD_SL_FIX * 10 + &#x27; pip), TP &#x27; + ORD_SL_FIX * ORD_TP_X + &#x27; giá&#x27; +
+    (L ? &#x27;, lô &#x27; + L.lot.toFixed(2) + &#x27; (chạm SL mất ≈ &#x27; + (L.lot * L.per).toFixed(2) + &#x27; &#x27; + ccy + &#x27;)&#x27; : &#x27;&#x27;) + &#x27;. SL chạy theo giá cho tới khi bạn gửi lệnh.&#x27;, L &amp;&amp; L.short ? &#x27;err&#x27; : &#x27;ok&#x27;);
 }
 function ordGapReset() {
-  ordGap = { sl: 0, tp: 0, slAuto: true, tpAuto: true };
+  ordGap = { sl: 0, tp: 0, slAuto: true, tpAuto: true, volAuto: true };
   ordSummary();
 }
 function ordSummary() {
@@ -9692,12 +9757,16 @@ function ordSummary() {
   if ($(&#x27;ordFollowTxt&#x27;)) {
     const gp = d =&gt; Math.round(d * 10) + &#x27; pip&#x27;;
     const cap = ordRiskCap(), ccy = (acctLast.account &amp;&amp; acctLast.account.currency) || &#x27;USD&#x27;;
-    $(&#x27;ordFollowTxt&#x27;).textContent = ordGap.slAuto &amp;&amp; !(ordGap.sl &gt; 0) &amp;&amp; cap != null &amp;&amp; cap &lt;= 0.005
+    const L = ordLot, gs = gdSt &amp;&amp; gdSt.cfg &amp;&amp; gdSt.cfg.on ? gdSt : null;
+    $(&#x27;ordFollowTxt&#x27;).textContent = gs &amp;&amp; gs.cfg.max_orders &amp;&amp; gs.used &gt;= gs.cfg.max_orders
+      ? &#x27;🛑 Hôm nay đã đủ &#x27; + gs.cfg.max_orders + &#x27; lệnh: VPS không nhận lệnh mới tới &#x27; + gdT(gs.day.end) + &#x27;.&#x27;
+      : cap != null &amp;&amp; cap &lt;= 0.005
       ? &#x27;🛑 Hết mức rủi ro theo 🛡️ Bảo vệ tài khoản: VPS sẽ từ chối lệnh mới (xem ở 💼 Vị thế).&#x27;
-      : ordGap.slAuto &amp;&amp; !(ordGap.sl &gt; 0) &amp;&amp; cap != null
-      ? &#x27;⚠️ Chỉ còn được rủi ro &#x27; + Math.max(0, cap).toFixed(2) + &#x27; &#x27; + ccy + &#x27;: với &#x27; + (vol &gt; 0 ? vol.toFixed(2) : &#x27;—&#x27;) + &#x27; lô SL xa nhất chỉ &#x27; + gp(Math.max(0, ordMaxGap() || 0)) + &#x27;, quá gần. Giảm lô, đặt SL tay, hoặc nghỉ.&#x27;
-      : &#x27;SL / TP chạy theo &#x27; + (kind === &#x27;market&#x27; ? &#x27;giá&#x27; : &#x27;Giá đặt&#x27;) +
-        (ordGap.sl &gt; 0 ? &#x27; · SL cách &#x27; + gp(ordGap.sl) + (ordGap.slAuto ? &#x27; (tối đa)&#x27; : &#x27;&#x27;) : &#x27; · SL không bám&#x27;) + (ordGap.tp &gt; 0 ? &#x27; · TP cách &#x27; + gp(ordGap.tp) : &#x27;&#x27;);
+      : L &amp;&amp; L.short
+      ? &#x27;⚠️ Chỉ được rủi ro &#x27; + L.cap.toFixed(2) + &#x27; &#x27; + ccy + &#x27;: lô nhỏ nhất &#x27; + L.lot.toFixed(2) + &#x27; với SL &#x27; + gp(ordGap.sl) + &#x27; mất &#x27; + (L.lot * L.per).toFixed(2) + &#x27; &#x27; + ccy + &#x27;, vượt mức. Đặt SL gần hơn hoặc nghỉ.&#x27;
+      : &#x27;SL &#x27; + (ordGap.sl &gt; 0 ? gp(ordGap.sl) + (ordGap.slAuto ? &#x27; (20 giá)&#x27; : &#x27;&#x27;) : &#x27;không bám&#x27;) + (ordGap.tp &gt; 0 ? &#x27; · TP &#x27; + gp(ordGap.tp) : &#x27;&#x27;) +
+        (L ? &#x27; · lô &#x27; + L.lot.toFixed(2) + &#x27; tự tính (≤ &#x27; + L.cap.toFixed(2) + &#x27; &#x27; + ccy + &#x27;)&#x27; : ordGap.volAuto ? &#x27;&#x27; : &#x27; · lô tự chọn&#x27;) +
+        (gs &amp;&amp; gs.cfg.max_orders ? &#x27; · hôm nay &#x27; + (gs.used || 0) + &#x27;/&#x27; + gs.cfg.max_orders + &#x27; lệnh&#x27; : &#x27;&#x27;) + &#x27; · chạy theo &#x27; + (kind === &#x27;market&#x27; ? &#x27;giá&#x27; : &#x27;Giá đặt&#x27;);
   }
   // Tiền mất nếu chạm SL: theo thông số mã trên VPS nếu đã có, không thì ước 100 oz mỗi lô (vàng)
   let risk = &#x27;&#x27;, riskMoney = 0, riskPer = 0;
@@ -9930,6 +9999,7 @@ async function ordCalcLot() {
   const dist = Math.abs(entry - sl);
   if (!(dist &gt; 0)) { show(&#x27;SL trùng giá vào lệnh.&#x27;, &#x27;err&#x27;); return; }
   ordGapFrom(&#x27;sl&#x27;);                       // giữ khoảng SL đang nhập, lô tính theo nó
+  ordGap.volAuto = false;                 // lô do nút này tính, không tự đổi nữa
   const c = vpsConn();
   let spec = null, note = &#x27;&#x27;;
   if (c) {
@@ -10952,16 +11022,17 @@ function alExtraRender() {
   if (!alCfg || !$(&#x27;alVd&#x27;)) return;
   const v = alCfg.verdict || {};
   $(&#x27;alVd&#x27;).checked = !!v.on;
-  $(&#x27;alVdTf&#x27;).value = v.tf || &#x27;M15&#x27;;
+  $(&#x27;alVdTf&#x27;).value = v.tf || &#x27;M30&#x27;;
   $(&#x27;alVdNews&#x27;).checked = v.news !== false;
   const vn = alCfg.verdict_now &amp;&amp; Object.values(alCfg.verdict_now)[0];
   const word = x =&gt; (x &gt; 0 ? &#x27;MUA&#x27; : x &lt; 0 ? &#x27;BÁN&#x27; : &#x27;ĐỨNG NGOÀI&#x27;);
-  $(&#x27;alVdStat&#x27;).textContent = !v.on ? &#x27;Đang tắt. Bật để VPS tính Kết quả trên nến vừa đóng (hướng theo MACD, TRIX để xác nhận, Stoch RSI: vượt 80 mua mạnh, rời 80 đang bán, xuống 20 bán mạnh, lên qua 50 đang mua; giống bảng Chỉ báo XIKE) và báo kèm % sức mạnh xu hướng theo cột MACD, gợi ý SL/TP, tỉ lệ thắng.&#x27;
-    : !vn ? &#x27;Đang bật: VPS tính ở lần đóng nến &#x27; + (v.tf || &#x27;M15&#x27;) + &#x27; kế tiếp.&#x27;
+  $(&#x27;alVdStat&#x27;).textContent = !v.on ? &#x27;Đang tắt. Bật để VPS tính Kết quả trên nến vừa đóng (MACD, TRIX và Stoch RSI cả 3 cùng chiều mới MUA / BÁN, EMA 34/80 để xem xu hướng đã rõ chưa; giống bảng Chỉ báo XIKE; nên chọn khung M30) và báo kèm % sức mạnh xu hướng theo cột MACD, gợi ý SL/TP, tỉ lệ thắng.&#x27;
+    : !vn ? &#x27;Đang bật: VPS tính ở lần đóng nến &#x27; + (v.tf || &#x27;M30&#x27;) + &#x27; kế tiếp.&#x27;
       : !(&#x27;trend&#x27; in vn) ? &#x27;Cầu nối VPS còn bản cũ (tính kèm EMA 34/80 và khung lớn): chạy lại cai_dat.ps1 rồi mở lại XIKE Bridge.&#x27;
         : !(&#x27;sst&#x27; in vn) ? &#x27;Cầu nối VPS còn bản cũ (luật Stoch RSI cũ): chạy lại cai_dat.ps1 rồi mở lại XIKE Bridge.&#x27;
-        : &#x27;Nến &#x27; + vn.tf + &#x27; đóng gần nhất (&#x27; + alWhen(vn.bar) + &#x27;): &#x27; + word(vn.final) + (vn.final &amp;&amp; vn.strong ? &#x27; MẠNH&#x27; : &#x27;&#x27;) + &#x27; · xu hướng &#x27; + (vn.trend &gt; 0 ? &#x27;tăng&#x27; : vn.trend &lt; 0 ? &#x27;giảm&#x27; : &#x27;chưa rõ&#x27;)
-          + (Number.isFinite(vn.pct) ? &#x27; &#x27; + vn.pct + &#x27;%&#x27; : &#x27;&#x27;) + &#x27; (MACD)&#x27; + (vn.stand ? &#x27; · đứng ngoài vì &#x27; + vn.stand : &#x27;&#x27;) + &#x27;. Chỉ báo khi đổi sang MUA / BÁN và khi lên MUA MẠNH / BÁN MẠNH.&#x27;;
+        : !(&#x27;al&#x27; in vn) ? &#x27;Cầu nối VPS còn bản cũ (chưa theo quy tắc MACD, TRIX, Stoch RSI cùng chiều): chạy lại cai_dat.ps1 rồi mở lại XIKE Bridge.&#x27;
+        : &#x27;Nến &#x27; + vn.tf + &#x27; đóng gần nhất (&#x27; + alWhen(vn.bar) + &#x27;): &#x27; + word(vn.final) + (vn.final &amp;&amp; vn.strong ? &#x27; MẠNH&#x27; : &#x27;&#x27;) + &#x27; · &#x27; + [&#x27;EMA 34/80 (xu hướng)&#x27;, &#x27;MACD&#x27;, &#x27;TRIX&#x27;, &#x27;Stoch RSI&#x27;].map((n, j) =&gt; n + (vn.al[j] &gt; 0 ? &#x27; ▲&#x27; : vn.al[j] &lt; 0 ? &#x27; ▼&#x27; : &#x27; –&#x27;)).join(&#x27; &#x27;)
+          + (Number.isFinite(vn.pct) ? &#x27; · cột MACD &#x27; + vn.pct + &#x27;%&#x27; : &#x27;&#x27;) + (vn.stand ? &#x27; · đứng ngoài vì &#x27; + vn.stand : &#x27;&#x27;) + &#x27;. Chỉ báo khi đổi sang MUA / BÁN và khi lên MUA MẠNH / BÁN MẠNH.&#x27;;
   const w = alCfg.weekend || {};
   $(&#x27;alWk&#x27;).value = w.mode || &#x27;remind&#x27;;
   $(&#x27;alWkMin&#x27;).value = String(w.close_min || 10);
@@ -11541,7 +11612,7 @@ function ordFillFromAI(plan, now) {
   ordGapFrom(&#x27;tp&#x27;);
   for (const id of [&#x27;ordSl&#x27;, &#x27;ordTp&#x27;, &#x27;ordPx&#x27;]) $(id).dispatchEvent(new Event(&#x27;input&#x27;));
   ordSay(&#x27;Đã điền theo &#x27; + (plan.by || &#x27;AI&#x27;) + &#x27;: &#x27; + (side === &#x27;BUY&#x27; ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + (kind === &#x27;market&#x27; ? &#x27; thị trường&#x27; : &#x27; &#x27; + kind.toUpperCase() + &#x27; &#x27; + entry) + &#x27; · SL &#x27; + sl + &#x27; · TP &#x27; + (tp || &#x27;—&#x27;) +
-    &#x27;. Kiểm tra số lô (🧮 Tính lô theo SL), rồi bấm nút &#x27; + (side === &#x27;BUY&#x27; ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + &#x27; bên dưới để gửi.&#x27;, &#x27;ok&#x27;);
+    &#x27;. Số lô tự tính theo rủi ro &#x27; + (ordNum(&#x27;ordRisk&#x27;) || &#x27;—&#x27;) + &#x27;% số dư, kiểm tra lại rồi bấm nút &#x27; + (side === &#x27;BUY&#x27; ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + &#x27; bên dưới để gửi.&#x27;, &#x27;ok&#x27;);
   try { $(side === &#x27;BUY&#x27; ? &#x27;ordBuy&#x27; : &#x27;ordSell&#x27;).scrollIntoView({ block: &#x27;nearest&#x27; }); } catch (err) { /* bỏ qua */ }
 }
 
@@ -11574,6 +11645,7 @@ function gdCap() {
   const s = gdSt;
   if (!s || !s.cfg || !s.cfg.on) return null;
   if (s.lock || (s.cfg.block &amp;&amp; s.block_now)) return 0;
+  if (s.cfg.max_orders &amp;&amp; s.used &gt;= s.cfg.max_orders) return 0;      // đủ số lệnh trong ngày
   const caps = [];
   if (s.risk_cap != null) caps.push(s.risk_cap);
   if (s.room != null) caps.push(Math.max(0, s.room));
@@ -11586,6 +11658,7 @@ function gdSummary(s) {
   if (s.lock) return &#x27;🛑 đang nghỉ tới &#x27; + gdT(s.day.end);
   const ccy = s.currency || &#x27;USD&#x27;, parts = [];
   if (s.limit != null) parts.push(&#x27;hôm nay &#x27; + (Math.max(0, -s.worst) / s.start_balance * 100).toFixed(1) + &#x27;% / &#x27; + s.cfg.day_pct + &#x27;%&#x27;);
+  if (s.cfg.max_orders &amp;&amp; &#x27;used&#x27; in s) parts.push((s.used || 0) + &#x27;/&#x27; + s.cfg.max_orders + &#x27; lệnh&#x27;);
   const cap = gdCap();
   if (cap != null) parts.push(&#x27;lệnh mới tối đa &#x27; + cap.toFixed(2) + &#x27; &#x27; + ccy);
   return parts.join(&#x27; · &#x27;) || &#x27;đang bật&#x27;;
@@ -11610,10 +11683,13 @@ function gdStatHtml(s) {
     if (cap != null) h.push(&#x27;&lt;p&gt;Lệnh mới được rủi ro tối đa: &lt;b&gt;&#x27; + cap.toFixed(2) + &#x27; &#x27; + ccy + &#x27;&lt;/b&gt;&#x27; +
       (s.risk_cap != null ? &#x27; (mỗi lệnh &#x27; + s.cfg.risk_pct + &#x27;% = &#x27; + s.risk_cap.toFixed(2) + (s.room != null ? &#x27;, hôm nay còn &#x27; + Math.max(0, s.room).toFixed(2) : &#x27;&#x27;) + &#x27;)&#x27; : &#x27;&#x27;) + &#x27;&lt;/p&gt;&#x27;);
   }
+  if (s.cfg.max_orders &amp;&amp; &#x27;used&#x27; in s) h.push((s.used &gt;= s.cfg.max_orders ? &#x27;&lt;div class=&quot;gd-lock&quot;&gt;🛑 &#x27; : &#x27;&lt;p&gt;&#x27;) + &#x27;Lệnh hôm nay: &lt;b&gt;&#x27; + s.used + &#x27; / &#x27; + s.cfg.max_orders + &#x27;&lt;/b&gt; (đã vào &#x27; + s.entered +
+    (s.pending_n ? &#x27;, lệnh chờ &#x27; + s.pending_n : &#x27;&#x27;) + &#x27;)&#x27; + (s.used &gt;= s.cfg.max_orders ? &#x27;: đủ số lệnh, VPS không nhận lệnh mới tới &#x27; + gdT(s.day.end) + &#x27;.&lt;/div&gt;&#x27; : &#x27;&lt;/p&gt;&#x27;));
+  else if (s.cfg.max_orders) h.push(&#x27;&lt;p class=&quot;gd-pend&quot;&gt;⚠️ VPS chưa đếm số lệnh trong ngày: chạy lại cai_dat.ps1 trên VPS rồi mở lại XIKE Bridge.&lt;/p&gt;&#x27;);
   if (s.cfg.streak) h.push(&#x27;&lt;p&gt;Thua liên tiếp hôm nay: &lt;b&gt;&#x27; + s.streak + &#x27; / &#x27; + s.cfg.streak + &#x27;&lt;/b&gt; lệnh (đã đóng &#x27; + s.closed + &#x27; lệnh, thua &#x27; + s.losses + &#x27;)&lt;/p&gt;&#x27;);
   if (s.nosl &amp;&amp; s.nosl.length) h.push(&#x27;&lt;p class=&quot;gd-pend&quot;&gt;⚠️ Lệnh không có SL: #&#x27; + s.nosl.map(esc).join(&#x27;, #&#x27;) + &#x27;. Không tính được lỗ tối đa của lệnh này, nên đặt SL.&lt;/p&gt;&#x27;);
   if (s.pending &amp;&amp; s.pending.cfg) {
-    const nm = { on: v =&gt; (v ? &#x27;bật&#x27; : &#x27;tắt&#x27;) + &#x27; bảo vệ&#x27;, day_pct: v =&gt; &#x27;lỗ ngày &#x27; + (v || &#x27;không giới hạn&#x27;) + (v ? &#x27;%&#x27; : &#x27;&#x27;), risk_pct: v =&gt; &#x27;mỗi lệnh &#x27; + (v || &#x27;không giới hạn&#x27;) + (v ? &#x27;%&#x27; : &#x27;&#x27;), streak: v =&gt; &#x27;thua liên tiếp &#x27; + (v || &#x27;không giới hạn&#x27;), block: v =&gt; (v ? &#x27;chặn&#x27; : &#x27;bỏ chặn&#x27;) + &#x27; lệnh 18h–22h&#x27; };
+    const nm = { on: v =&gt; (v ? &#x27;bật&#x27; : &#x27;tắt&#x27;) + &#x27; bảo vệ&#x27;, day_pct: v =&gt; &#x27;lỗ ngày &#x27; + (v || &#x27;không giới hạn&#x27;) + (v ? &#x27;%&#x27; : &#x27;&#x27;), risk_pct: v =&gt; &#x27;mỗi lệnh &#x27; + (v || &#x27;không giới hạn&#x27;) + (v ? &#x27;%&#x27; : &#x27;&#x27;), streak: v =&gt; &#x27;thua liên tiếp &#x27; + (v || &#x27;không giới hạn&#x27;), max_orders: v =&gt; &#x27;tối đa &#x27; + (v || &#x27;không giới hạn&#x27;) + (v ? &#x27; lệnh / ngày&#x27; : &#x27; lệnh / ngày&#x27;), block: v =&gt; (v ? &#x27;chặn&#x27; : &#x27;bỏ chặn&#x27;) + &#x27; lệnh 18h–22h&#x27; };
     const t = Object.keys(s.pending.cfg).map(k =&gt; (nm[k] ? nm[k](s.pending.cfg[k]) : k)).join(&#x27;, &#x27;);
     h.push(&#x27;&lt;p class=&quot;gd-pend&quot;&gt;⏳ Đã hẹn nới lỏng: &#x27; + esc(t) + &#x27;. Có hiệu lực từ &#x27; + gdT(s.pending.from) + &#x27; (giờ VN).&lt;/p&gt;&#x27;);
   }
@@ -11631,6 +11707,7 @@ function gdRender() {
     $(&#x27;gdDay&#x27;).value = String(want.day_pct);
     $(&#x27;gdRisk&#x27;).value = String(want.risk_pct);
     $(&#x27;gdStreak&#x27;).value = String(want.streak);
+    if ($(&#x27;gdMax&#x27;)) $(&#x27;gdMax&#x27;).value = String(want.max_orders == null ? 5 : want.max_orders);
   }
   ordSummary();
 }
@@ -11643,6 +11720,7 @@ function gdOrdLine(risk, perLot) {
   if (!s || !s.cfg || !s.cfg.on || !vpsConn()) { put(&#x27;&#x27;); return; }
   const ccy = s.currency || &#x27;USD&#x27;;
   if (s.why) { put(&#x27;🛑 &#x27; + s.why, &#x27;err&#x27;); return; }
+  if (s.cfg.max_orders &amp;&amp; s.used &gt;= s.cfg.max_orders) { put(&#x27;🛑 Hôm nay đã vào &#x27; + s.entered + &#x27; lệnh&#x27; + (s.pending_n ? &#x27;, đang đặt &#x27; + s.pending_n + &#x27; lệnh chờ&#x27; : &#x27;&#x27;) + &#x27;: đủ tối đa &#x27; + s.cfg.max_orders + &#x27; lệnh một ngày. VPS không nhận lệnh mới tới &#x27; + gdT(s.day.end) + &#x27;.&#x27;, &#x27;err&#x27;); return; }
   if (s.cfg.block &amp;&amp; s.block_now) { put(&#x27;🛑 VPS còn bật luật cũ chặn lệnh 18h–22h: chạy lại cai_dat.ps1 trên VPS để bỏ.&#x27;, &#x27;err&#x27;); return; }
   const cap = gdCap();
   if (cap == null) { put(&#x27;&#x27;); return; }
@@ -11654,7 +11732,8 @@ function gdOrdLine(risk, perLot) {
       (ml &gt;= vmin - 1e-9 ? &#x27;Lot tối đa với SL này: &#x27; + ml.toFixed(2) + &#x27; (bấm 🧮 Tính lô theo SL).&#x27; : &#x27;Đặt SL gần hơn.&#x27;), &#x27;err&#x27;);
     return;
   }
-  put(&#x27;🛡️ Lệnh mới được rủi ro tối đa &#x27; + cap.toFixed(2) + &#x27; &#x27; + ccy + (risk &gt; 0 ? &#x27; · lệnh này &#x27; + risk.toFixed(2) + &#x27; &#x27; + ccy + &#x27;: trong luật.&#x27; : &#x27;.&#x27;), &#x27;&#x27;);
+  put(&#x27;🛡️ Lệnh mới được rủi ro tối đa &#x27; + cap.toFixed(2) + &#x27; &#x27; + ccy + (risk &gt; 0 ? &#x27; · lệnh này &#x27; + risk.toFixed(2) + &#x27; &#x27; + ccy + &#x27;: trong luật&#x27; : &#x27;&#x27;) +
+    (s.cfg.max_orders &amp;&amp; &#x27;used&#x27; in s ? &#x27; · hôm nay &#x27; + s.used + &#x27;/&#x27; + s.cfg.max_orders + &#x27; lệnh.&#x27; : &#x27;.&#x27;), &#x27;&#x27;);
 }
 async function gdSave() {
   const c = vpsConn();
@@ -11662,7 +11741,8 @@ async function gdSave() {
   if (gdBusy) return;
   const n = id =&gt; Number(String($(id).value || &#x27;&#x27;).trim().replace(&#x27;,&#x27;, &#x27;.&#x27;));
   const body = { on: $(&#x27;gdOn&#x27;).checked, day_pct: n(&#x27;gdDay&#x27;), risk_pct: n(&#x27;gdRisk&#x27;), streak: n(&#x27;gdStreak&#x27;), block: false };
-  for (const k of [&#x27;day_pct&#x27;, &#x27;risk_pct&#x27;, &#x27;streak&#x27;]) if (!Number.isFinite(body[k]) || body[k] &lt; 0) { gdSay(&#x27;Nhập số cho các ô (0 = tắt mức đó).&#x27;, &#x27;err&#x27;); return; }
+  if ($(&#x27;gdMax&#x27;)) body.max_orders = n(&#x27;gdMax&#x27;);
+  for (const k of [&#x27;day_pct&#x27;, &#x27;risk_pct&#x27;, &#x27;streak&#x27;, &#x27;max_orders&#x27;]) if (k in body) if (!Number.isFinite(body[k]) || body[k] &lt; 0) { gdSay(&#x27;Nhập số cho các ô (0 = tắt mức đó).&#x27;, &#x27;err&#x27;); return; }
   gdBusy = true;
   if (!(await secCheck(&#x27;Đổi Bảo vệ tài khoản&#x27;, gdSay))) { gdBusy = false; return; }
   gdSay(&#x27;Đang lưu lên VPS...&#x27;);
@@ -11680,7 +11760,8 @@ async function gdSave() {
 }
 function gdBind() {
   if (!$(&#x27;gdBox&#x27;)) return;
-  for (const id of [&#x27;gdOn&#x27;, &#x27;gdDay&#x27;, &#x27;gdRisk&#x27;, &#x27;gdStreak&#x27;]) {
+  for (const id of [&#x27;gdOn&#x27;, &#x27;gdDay&#x27;, &#x27;gdRisk&#x27;, &#x27;gdStreak&#x27;, &#x27;gdMax&#x27;]) {
+    if (!$(id)) continue;
     $(id).addEventListener(&#x27;input&#x27;, () =&gt; { gdDirty = true; });
     $(id).addEventListener(&#x27;change&#x27;, () =&gt; { gdDirty = true; });
   }
@@ -11953,7 +12034,7 @@ else xkBoot();
     </label>
     <div class="tr-field"><span>Số lượng (lô) <em id="ordVolInfo"></em></span>
       <div class="stepper tr-lot"><button type="button" id="ordLotDn" aria-label="Giảm lot">−</button><input id="ordVol" type="text" inputmode="decimal" value="0.01" aria-label="Khối lượng (lot)"><button type="button" id="ordLotUp" aria-label="Tăng lot">+</button></div>
-      <div class="tr-risk">Rủi ro<input id="ordRisk" type="text" inputmode="decimal" value="1">% số dư<button type="button" id="ordCalc" class="tr-calc">🧮 Tính lô theo SL</button></div>
+      <div class="tr-risk">Rủi ro<input id="ordRisk" type="text" inputmode="decimal" value="10">% số dư<button type="button" id="ordCalc" class="tr-calc">🧮 Tính lô theo SL</button></div>
     </div>
     <p class="note" id="ordCalcMsg" hidden></p>
     <div class="tr-two">
@@ -11964,7 +12045,7 @@ else xkBoot();
         <div class="stepper"><button type="button" id="ordTpDn" aria-label="Giảm TP">−</button><input id="ordTp" type="text" inputmode="decimal" placeholder="tuỳ chọn"><button type="button" id="ordTpUp" aria-label="Tăng TP">+</button></div>
       </label>
     </div>
-    <div class="tr-follow"><span id="ordFollowTxt">SL / TP chạy theo giá</span><button type="button" id="ordSlMax" class="on">🛡️ SL tối đa</button></div>
+    <div class="tr-follow"><span id="ordFollowTxt">SL / TP chạy theo giá</span><button type="button" id="ordSlMax" class="on">🛡️ SL 20 giá</button></div>
     <p class="note warn" id="ordNews" hidden></p>
     <p class="note" id="ordGuard" hidden></p>
     <div class="wr" id="ordWin" hidden></div>
@@ -12033,14 +12114,15 @@ else xkBoot();
       <label class="tr-on"><input type="checkbox" id="gdOn" checked> Bật: VPS từ chối lệnh mới vượt luật (lệnh từ app và AI; lúc nóng đầu cũng không vượt được)</label>
       <div class="tr-row">
         <label class="tr-f">Lỗ tối đa trong ngày (% số dư đầu ngày)<input id="gdDay" type="text" inputmode="decimal" value="10"></label>
-        <label class="tr-f">Rủi ro mỗi lệnh tối đa (% số dư)<input id="gdRisk" type="text" inputmode="decimal" value="5"></label>
+        <label class="tr-f">Rủi ro mỗi lệnh tối đa (% số dư)<input id="gdRisk" type="text" inputmode="decimal" value="10"></label>
       </div>
       <div class="tr-row">
         <label class="tr-f">Thua liên tiếp bao nhiêu lệnh thì nghỉ hết ngày<input id="gdStreak" type="text" inputmode="numeric" value="3"></label>
+        <label class="tr-f">Số lệnh tối đa một ngày<input id="gdMax" type="text" inputmode="numeric" value="5"></label>
       </div>
       <div class="tr-row"><button type="button" id="gdSave" class="tr-calc">💾 Lưu lên VPS</button></div>
       <p class="note" id="gdMsg" hidden></p>
-      <p class="note">Ngày giao dịch tính từ 5h sáng tới 5h sáng hôm sau (giờ VN). Lỗ trong ngày tính cả phần có thể mất: lệnh đã đóng, cộng lệnh đang mở và lệnh chờ nếu chạm SL, cộng lệnh mới nếu chạm SL. Vì vậy dù mọi lệnh cùng chạm SL, tổng lỗ cũng không vượt mức đặt. Lỗ đã đóng chạm mức, hoặc thua đủ số lệnh liên tiếp, thì VPS không nhận lệnh mới tới 5h sáng hôm sau và báo về điện thoại. Nới SL ra xa cũng bị kiểm tra. Siết luật có hiệu lực ngay. Nới luật (tắt, tăng %) chỉ có hiệu lực ngay khi hôm nay chưa thua lệnh nào; nếu không thì phải chờ sang ngày sau. Đặt 0 để tắt từng mức. Lệnh đặt tay trong app MT5 thì VPS không chặn được.</p>
+      <p class="note">Ngày giao dịch tính từ 5h sáng tới 5h sáng hôm sau (giờ VN). Lỗ trong ngày tính cả phần có thể mất: lệnh đã đóng, cộng lệnh đang mở và lệnh chờ nếu chạm SL, cộng lệnh mới nếu chạm SL. Vì vậy dù mọi lệnh cùng chạm SL, tổng lỗ cũng không vượt mức đặt. Lỗ đã đóng chạm mức, hoặc thua đủ số lệnh liên tiếp, thì VPS không nhận lệnh mới tới 5h sáng hôm sau và báo về điện thoại. Số lệnh một ngày tính cả lệnh đã vào hôm nay và lệnh chờ đang đặt; đủ số thì VPS không nhận lệnh mới (huỷ bớt lệnh chờ thì đặt được). Nới SL ra xa cũng bị kiểm tra. Siết luật có hiệu lực ngay. Nới luật (tắt, tăng %) chỉ có hiệu lực ngay khi hôm nay chưa thua lệnh nào; nếu không thì phải chờ sang ngày sau. Đặt 0 để tắt từng mức. Lệnh đặt tay trong app MT5 thì VPS không chặn được.</p>
     </details>
     <details class="tr-more tr-trail pos-trail" id="trBox">
       <summary>🛡️ Tự dời SL <span id="trSum" class="tr-sum">đang tắt</span></summary>
@@ -12354,11 +12436,11 @@ else xkBoot();
       <label class="vchk"><input type="checkbox" id="alVd"> Báo khi Kết quả XIKE (bảng Chỉ báo XIKE) vừa đổi sang MUA hoặc BÁN</label>
       <div class="al-sig">
         <div class="al-news-opt al-watch-opt">
-          <label>Khung nến<select id="alVdTf"><option value="M5">M5</option><option value="M15" selected>M15</option><option value="M30">M30</option><option value="H1">H1</option><option value="H4">H4</option></select></label>
+          <label>Khung nến<select id="alVdTf"><option value="M5">M5</option><option value="M15">M15</option><option value="M30" selected>M30</option><option value="H1">H1</option><option value="H4">H4</option></select></label>
         </div>
         <label class="vchk"><input type="checkbox" id="alVdNews" checked> Không báo khi sắp có tin mạnh (30 phút trước tới 15 phút sau)</label>
       </div>
-      <p class="hint" id="alVdStat">VPS tính trên nến vừa đóng, đúng cách bảng Chỉ báo XIKE trong app (hướng theo MACD, TRIX để xác nhận, Stoch RSI: vượt 80 mua mạnh, rời 80 đang bán, xuống 20 bán mạnh, lên qua 50 đang mua), rồi gửi kèm gợi ý SL 1.5 ATR, TP 1.5 lần SL và tỉ lệ thắng theo thống kê.</p>
+      <p class="hint" id="alVdStat">VPS tính trên nến vừa đóng, đúng cách bảng Chỉ báo XIKE trong app (MACD, TRIX và Stoch RSI cả 3 cùng chiều mới MUA / BÁN, EMA 34/80 để xem xu hướng đã rõ chưa; nên chọn khung M30), rồi gửi kèm gợi ý SL 1.5 ATR, TP 1.5 lần SL và tỉ lệ thắng theo thống kê.</p>
     </div>
     <div class="card al-card" id="alc-wk">
       <h2>⏰ Trước khi thị trường nghỉ cuối tuần</h2>
@@ -12400,7 +12482,7 @@ else xkBoot();
     </div>
     <div class="card al-card" id="alc-ai">
       <h2>🤖 AI trên VPS</h2>
-      <p class="hint">VPS tự chụp biểu đồ XIKE và nhờ Gemini phân tích theo bộ quy tắc XIKE có sẵn (Kết quả, lực MACD, đảo chiều sớm, khung lớn, SL/TP) và quy tắc của bạn khi MACD hoặc TRIX cắt đường tín hiệu, hoặc Stoch RSI / lực MACD đổi trạng thái nếu bạn chọn (trên nến vừa đóng), kể cả khi tắt app. Kết quả hiện trong tab 💬 Phân tích, có ảnh vẽ entry/SL/TP và nút điền lệnh để bạn chốt.</p>
+      <p class="hint">VPS tự chụp biểu đồ XIKE và nhờ Gemini phân tích theo bộ quy tắc XIKE có sẵn (Kết quả MACD, TRIX, Stoch RSI cùng chiều, xu hướng EMA 34/80, lực MACD, khung lớn, SL/TP) và quy tắc của bạn khi MACD hoặc TRIX cắt đường tín hiệu, hoặc Stoch RSI / lực MACD đổi trạng thái nếu bạn chọn (trên nến vừa đóng), kể cả khi tắt app. Kết quả hiện trong tab 💬 Phân tích, có ảnh vẽ entry/SL/TP và nút điền lệnh để bạn chốt.</p>
       <label class="vchk"><input type="checkbox" id="aiOn"> Bật AI tự phân tích trên VPS</label>
       <div class="al-sig">
         <label class="vchk"><input type="checkbox" id="aiMacd" checked> MACD cắt đường tín hiệu</label>
@@ -12795,7 +12877,7 @@ window.__resolve = function (id, raw) {
 const ANALYZE_PROMPT = [
   "Phân tích ảnh biểu đồ XAUUSD này theo đúng các quy tắc tôi đã dạy. Trả lời theo thứ tự:",
   "1. Khung thời gian và giá hiện tại đọc được trên ảnh.",
-  "2. Xu hướng chính theo MACD (MACD trên đường tín hiệu là tăng, dưới là giảm). TRIX để xác nhận: cùng chiều MACD thì mạnh hơn, ngược chiều thì yếu hơn. Sức mạnh xu hướng theo cột MACD (Hist): cột hiện tại cao hơn bao nhiêu % số cột trong 200 nến gần nhất, từ 70% là mạnh, dưới 40% là yếu; cột cao dần là đang mạnh lên, thấp dần là đang yếu đi. Ghi % này. Stoch RSI K: vượt lên 80 là lực mua mạnh, từ trên 80 xuống dưới 80 là đang bán; xuống dưới 20 là lực bán mạnh, từ dưới 20 lên qua 50 là đang mua (chưa qua 50 thì chưa phải mua). Cùng chiều MACD thì theo MACD (ở vùng 80 / 20 là MUA MẠNH / BÁN MẠNH), ngược chiều MACD thì đứng ngoài, trừ khi lực MACD phía đó đang yếu đi (cột MACD nông / thấp hơn cột trước): lực bán MACD yếu đi mà Stoch RSI đang mua / mua mạnh thì MUA, lực mua MACD yếu đi mà Stoch RSI đang bán / bán mạnh thì BÁN (đảo chiều sớm, ngược MACD nên lot nhỏ, SL chặt). Ghi giá trị đọc được, không đoán. Stoch RSI K và D cắt nhau rồi đi ngang sát nhau là giá đi ngang (ĐỨNG NGOÀI); cắt rồi tách rộng là đảo chiều: cắt lên rộng từ vùng 20 mà MACD mua hoặc lực bán MACD yếu đi thì MUA ngay, cắt xuống rộng từ vùng 80 mà MACD bán hoặc lực mua MACD yếu đi thì BÁN ngay. Mẫu nến (nhấn chìm, búa / pin bar, sao băng, sao mai / sao hôm, doji) chỉ để tham khảo thời điểm vào, không đổi Kết quả.",
+  "2. Quy tắc tín hiệu (khung M30): chỉ MUA khi cả 3 chỉ báo cùng Mua: MACD trên đường tín hiệu, TRIX trên đường tín hiệu, Stoch RSI đang mua hoặc mua mạnh; chỉ BÁN khi cả 3 cùng Bán: MACD dưới đường tín hiệu, TRIX dưới đường tín hiệu, Stoch RSI đang bán hoặc bán mạnh. Thiếu 1 chỉ báo là ĐỨNG NGOÀI. EMA 34/80 là xu hướng, chỉ để tham khảo (không đổi Kết quả): EMA 34 trên EMA 80 là xu hướng tăng, dưới là giảm; cùng chiều tín hiệu thì xu hướng đã rõ, ngược chiều thì xu hướng chưa rõ, nên đánh lot nhỏ. Stoch RSI K: vượt lên 80 là lực mua mạnh, từ trên 80 xuống dưới 80 là đang bán; xuống dưới 20 là lực bán mạnh, từ dưới 20 lên qua 50 là đang mua (chưa qua 50 thì chưa có chiều). Cả 3 cùng chiều mà Stoch RSI ở vùng 80 / 20 là MUA MẠNH / BÁN MẠNH. Sức mạnh xu hướng theo cột MACD (Hist): cột hiện tại cao hơn bao nhiêu % số cột trong 200 nến gần nhất, từ 70% là mạnh, dưới 40% là yếu; cột cao dần là đang mạnh lên, thấp dần là đang yếu đi. Ghi % này và chiều của từng chỉ báo. Ghi giá trị đọc được, không đoán. Mẫu nến (nhấn chìm, búa / pin bar, sao băng, sao mai / sao hôm, doji) chỉ để tham khảo thời điểm vào, không đổi Kết quả.",
   "3. Tín hiệu theo quy tắc: đã có hay chưa, thuộc quy tắc nào, còn thiếu điều kiện gì.",
   "4. Kế hoạch: BUY, SELL hoặc ĐỨNG NGOÀI. Nếu vào lệnh thì ghi vùng entry, SL, TP1, TP2, TP3, mỗi mức ghi khoảng cách bằng giá và pip (10 giá = 100 pip).",
   "5. Điều kiện huỷ kế hoạch.",
@@ -12819,7 +12901,7 @@ const LIVE_PROMPT = [
   "Phân tích XAUUSD từ dữ liệu nến, chỉ báo và BẢNG TÍN HIỆU CÁC CHỈ BÁO dưới đây (số đã tính sẵn từ giá thật), theo đúng các quy tắc tôi đã dạy. Trả lời theo thứ tự:",
   "1. Khung thời gian và giá hiện tại.",
   "2. Bảng tín hiệu: ghi KẾT QUẢ XIKE của bảng, khung lớn thuận hay ngược, và lưu ý của bảng nếu có.",
-  "3. Xu hướng chính theo MACD (MACD trên đường tín hiệu là tăng, dưới là giảm). TRIX để xác nhận: cùng chiều MACD thì mạnh hơn, ngược chiều thì yếu hơn. Sức mạnh xu hướng theo cột MACD (Hist): cột hiện tại cao hơn bao nhiêu % số cột trong 200 nến gần nhất, từ 70% là mạnh, dưới 40% là yếu; cột cao dần là đang mạnh lên, thấp dần là đang yếu đi. Ghi % này. Stoch RSI K: vượt lên 80 là lực mua mạnh, từ trên 80 xuống dưới 80 là đang bán; xuống dưới 20 là lực bán mạnh, từ dưới 20 lên qua 50 là đang mua (chưa qua 50 thì chưa phải mua). Cùng chiều MACD thì theo MACD (ở vùng 80 / 20 là MUA MẠNH / BÁN MẠNH), ngược chiều MACD thì đứng ngoài, trừ khi lực MACD phía đó đang yếu đi (cột MACD nông / thấp hơn cột trước): lực bán MACD yếu đi mà Stoch RSI đang mua / mua mạnh thì MUA, lực mua MACD yếu đi mà Stoch RSI đang bán / bán mạnh thì BÁN (đảo chiều sớm, ngược MACD nên lot nhỏ, SL chặt). Ghi giá trị trong dữ liệu. Stoch RSI K và D cắt nhau rồi đi ngang sát nhau là giá đi ngang (ĐỨNG NGOÀI); cắt rồi tách rộng là đảo chiều: cắt lên rộng từ vùng 20 mà MACD mua hoặc lực bán MACD yếu đi thì MUA ngay, cắt xuống rộng từ vùng 80 mà MACD bán hoặc lực mua MACD yếu đi thì BÁN ngay. Mẫu nến (nhấn chìm, búa / pin bar, sao băng, sao mai / sao hôm, doji) chỉ để tham khảo thời điểm vào, không đổi Kết quả.",
+  "3. Quy tắc tín hiệu (khung M30): chỉ MUA khi cả 3 chỉ báo cùng Mua: MACD trên đường tín hiệu, TRIX trên đường tín hiệu, Stoch RSI đang mua hoặc mua mạnh; chỉ BÁN khi cả 3 cùng Bán: MACD dưới đường tín hiệu, TRIX dưới đường tín hiệu, Stoch RSI đang bán hoặc bán mạnh. Thiếu 1 chỉ báo là ĐỨNG NGOÀI. EMA 34/80 là xu hướng, chỉ để tham khảo (không đổi Kết quả): EMA 34 trên EMA 80 là xu hướng tăng, dưới là giảm; cùng chiều tín hiệu thì xu hướng đã rõ, ngược chiều thì xu hướng chưa rõ, nên đánh lot nhỏ. Stoch RSI K: vượt lên 80 là lực mua mạnh, từ trên 80 xuống dưới 80 là đang bán; xuống dưới 20 là lực bán mạnh, từ dưới 20 lên qua 50 là đang mua (chưa qua 50 thì chưa có chiều). Cả 3 cùng chiều mà Stoch RSI ở vùng 80 / 20 là MUA MẠNH / BÁN MẠNH. Sức mạnh xu hướng theo cột MACD (Hist): cột hiện tại cao hơn bao nhiêu % số cột trong 200 nến gần nhất, từ 70% là mạnh, dưới 40% là yếu; cột cao dần là đang mạnh lên, thấp dần là đang yếu đi. Ghi % này và chiều của từng chỉ báo. Ghi giá trị trong dữ liệu. Mẫu nến (nhấn chìm, búa / pin bar, sao băng, sao mai / sao hôm, doji) chỉ để tham khảo thời điểm vào, không đổi Kết quả.",
   "4. Tín hiệu theo quy tắc: đã có hay chưa, thuộc quy tắc nào, còn thiếu điều kiện gì.",
   "5. Kế hoạch: BUY, SELL hoặc ĐỨNG NGOÀI, bám theo KẾT QUẢ XIKE của bảng: bảng ĐỨNG NGOÀI thì không vào lệnh và ghi cần chờ điều kiện gì; bảng MUA thì chỉ xét BUY, bảng BÁN thì chỉ xét SELL. Ngược khung lớn hoặc bảng có lưu ý thì nói rõ nên giảm lot. SL/TP tham khảo Gợi ý của bảng (Gann Fan hoặc ATR). Thấy dữ liệu khác với bảng thì nói rõ chỗ khác. Nếu vào lệnh thì ghi vùng entry, SL, TP1, TP2, TP3, mỗi mức ghi khoảng cách bằng giá và pip (10 giá = 100 pip).",
   "6. Điều kiện huỷ kế hoạch.",
@@ -12832,7 +12914,7 @@ const LIVE_PROMPT = [
   "bias: BUY, SELL hoặc SIDEWAY. resistance, support: tối đa 2 mức chính mỗi loại, lấy từ đỉnh/đáy hoặc EMA trong dữ liệu. entry, sl để null và tp để [] nếu ĐỨNG NGOÀI."
 ].join("\n");
 
-const ANALYZE_QUERY = "phân tích biểu đồ XAUUSD, bảng tín hiệu, kết quả XIKE, khung lớn, xu hướng chính MACD, TRIX xác nhận, Stoch RSI vượt 80 mua mạnh, rời 80 đang bán, xuống 20 bán mạnh, lên qua 50 đang mua, entry, SL, TP";
+const ANALYZE_QUERY = "phân tích biểu đồ XAUUSD khung M30, bảng tín hiệu, kết quả XIKE, khung lớn, MACD, TRIX, Stoch RSI cả 3 cùng chiều mới MUA BÁN, EMA 34 80 xu hướng tham khảo, Stoch RSI vượt 80 mua mạnh, rời 80 đang bán, xuống 20 bán mạnh, lên qua 50 đang mua, entry, SL, TP";
 
 const SQL = `create table if not exists public.rules (
   id text primary key,
@@ -13862,6 +13944,8 @@ function renderSignals() {
   };
   const sub = (t) => { const h = document.createElement("div"); h.className = "sig-sub"; h.textContent = t; body.appendChild(h); };
   if (r.verdict) body.appendChild(verdictCard(r.verdict));
+  else if (r.vdNote) { const p = document.createElement("p"); p.className = "note info"; p.textContent = r.vdNote; body.appendChild(p); }
+  if (r.verdict && r.tf !== r.verdict.tf) sub("Số liệu khung đang xem " + r.tf + " (Kết quả ở trên tính trên khung " + r.verdict.tf + ")");
   for (const x of r.rows) row(x.k, x.v, x.tone, x.note);
   // Chấm điểm tín hiệu khung đang xem (bảng đủ các khung: ƒx Chỉ báo → 🎯 Chấm điểm tín hiệu)
   let sc = null;
@@ -13883,7 +13967,7 @@ function renderSignals() {
     for (const lv of r.gann.levels) row(lv.t, lv.v);
   }
 }
-// Chữ Kết quả: MUA / BÁN (MẠNH) hoặc ĐỨNG NGOÀI (Stoch RSI ngược chiều MACD mà lực MACD chưa yếu đi, sắp có tin mạnh)
+// Chữ Kết quả: MUA / BÁN (MẠNH) hoặc ĐỨNG NGOÀI (MACD, TRIX, Stoch RSI chưa cùng chiều, sắp có tin mạnh)
 function vdWord(v) {
   if (v.final === "BUY" || v.final === "SELL") return (v.final === "BUY" ? "MUA" : "BÁN") + (v.strong ? " MẠNH" : "");
   return "ĐỨNG NGOÀI";
@@ -14008,11 +14092,9 @@ function stochBox(st, trend, el, flip) {
     hb.appendChild(svg);
     box.appendChild(hb);
   }
-  const sd = c > 0 ? 1 : c < 0 ? -1 : 0;
-  const vs = !c ? "" : c === -3 ? (trend > 0 ? " · MACD tăng: đứng ngoài, chờ K lên qua 50." : " · MACD giảm: Kết quả theo MACD (BÁN).")
-    : sd === trend ? " · cùng chiều MACD: " + (sd > 0 ? "MUA" : "BÁN") + (Math.abs(c) === 2 ? " MẠNH." : ".")
-      : flip ? " · ngược chiều MACD nhưng lực " + (trend < 0 ? "bán" : "mua") + " MACD đang yếu đi: " + (flip > 0 ? "MUA" : "BÁN") + " (đảo chiều sớm)."
-        : " · ngược chiều MACD: đứng ngoài" + (c === 1 || c === 2 || c === -1 || c === -2 ? ", lực " + (trend < 0 ? "bán" : "mua") + " MACD yếu đi thì thành " + (sd > 0 ? "MUA" : "BÁN") + " (đảo chiều sớm)." : ".");
+  const sd = c === 1 || c === 2 ? 1 : c === -1 || c === -2 ? -1 : 0;
+  const vs = !c ? "" : sd ? " · tính là " + (sd > 0 ? "Mua" : "Bán") + (Math.abs(c) === 2 ? " (MACD, TRIX cùng chiều thì " + (sd > 0 ? "MUA" : "BÁN") + " MẠNH)." : ".")
+    : " · chưa có chiều: Kết quả đứng ngoài.";
   const next = c === 2 ? " Xuống lại dưới 80 là đang bán." : c === -1 ? " Lại vượt 80 là mua mạnh, xuống dưới 20 là bán mạnh."
     : c === -2 ? " Lên qua 50 là đang mua." : c === -3 ? " Lên qua 50 là đang mua, xuống lại dưới 20 là bán mạnh."
       : c === 1 ? " Vượt 80 là mua mạnh, xuống dưới 20 là bán mạnh." : "";
@@ -14027,13 +14109,24 @@ function verdictCard(v) {
   top.append(el("span", "", "Kết quả " + v.tf), el("small", "", "nến đóng " + v.at));
   card.appendChild(top);
   card.appendChild(el("div", "vd-act", vdWord(v)));
-  // Đảo chiều sớm: lực MACD phía kia đang yếu đi + Stoch RSI đã sang phía này
-  if (v.crossDir && (v.final === "BUY" || v.final === "SELL")) card.appendChild(el("div", "vd-flip", v.flip ? "↺ Stoch RSI K và D cắt rộng · đảo chiều ngược MACD, lot nhỏ, SL chặt" : "↗ Stoch RSI K và D cắt rộng cùng chiều MACD · vào sớm"));
-  else if (v.flip && (v.final === "BUY" || v.final === "SELL")) card.appendChild(el("div", "vd-flip", "↺ Đảo chiều sớm · ngược MACD, lot nhỏ, SL chặt"));
-  else if (v.cross === "tight") card.appendChild(el("div", "vd-flip", "≈ Stoch RSI K và D cắt nhau sát, đi ngang · giá đang đi ngang"));
-  card.appendChild(el("div", "vd-sub", "Xu hướng (MACD): " + (v.trend > 0 ? "tăng" : v.trend < 0 ? "giảm" : "chưa rõ") + (v.power ? " " + v.power.pct + "%" + (v.power.force ? " · " + v.power.force.tag.toLowerCase() : "") : "") + ("trix" in v ? (v.trix === v.trend ? " · TRIX cùng chiều" : " · TRIX ngược chiều") : "") +
+  // Tín hiệu: MACD, TRIX, Stoch RSI (▲ Mua, ▼ Bán, – chưa có chiều), cả 3 cùng chiều mới MUA / BÁN. Xu hướng EMA 34/80: tham khảo
+  if (v.al) {
+    const chip = (name, x) => el("b", x > 0 ? "up" : x < 0 ? "down" : "wait", name + (x > 0 ? " ▲" : x < 0 ? " ▼" : " –"));
+    const d = v.lean === "BUY" ? 1 : v.lean === "SELL" ? -1 : 0, row = el("div", "vd-htf vd-al");
+    row.appendChild(el("span", "lb", "Tín hiệu"));
+    ["MACD", "TRIX", "Stoch RSI"].forEach((n, j) => row.appendChild(chip(n, v.al[j + 1])));
+    row.appendChild(el("em", d ? (d > 0 ? "up" : "down") : "", d ? "cả 3 cùng " + (d > 0 ? "Mua" : "Bán") : "mới " + v.same + "/3 " + (v.near > 0 ? "Mua" : "Bán") + ", chưa đủ"));
+    card.appendChild(row);
+    const tr = el("div", "vd-htf vd-al");
+    tr.appendChild(el("span", "lb", "Xu hướng"));
+    tr.appendChild(chip("EMA 34/80", v.al[0]));
+    tr.appendChild(el("em", d && v.al[0] === d ? (d > 0 ? "up" : "down") : "", !v.al[0] ? "chưa rõ" : d ? (v.al[0] === d ? "cùng chiều: xu hướng đã rõ" : "ngược chiều tín hiệu: xu hướng chưa rõ")
+      : "xu hướng " + (v.al[0] > 0 ? "tăng" : "giảm") + " · tham khảo"));
+    card.appendChild(tr);
+  }
+  card.appendChild(el("div", "vd-sub", (v.power ? "Cột MACD " + (v.power.dir > 0 ? "tăng " : "giảm ") + v.power.pct + "%" + (v.power.force ? " · " + v.power.force.tag.toLowerCase() : "") : "Cột MACD chưa rõ") +
     (v.stoch && v.stoch.c ? " · Stoch RSI " + SR_WORD[v.stoch.c] : "") +
-    (kind === "wait" && v.lean ? " · chỉ báo đã đủ (" + (v.lean === "BUY" ? "MUA" : "BÁN") + (v.strong ? " MẠNH" : "") + ")" + ", đứng ngoài vì sắp có tin mạnh" : "")));
+    (kind === "wait" && v.lean ? " · đủ 3 chỉ báo (" + (v.lean === "BUY" ? "MUA" : "BÁN") + (v.strong ? " MẠNH" : "") + "), đứng ngoài vì sắp có tin mạnh" : "")));
   // Đồng thuận nhiều khung: Kết quả của 2 khung lớn hơn, ✓ cùng hướng, ✗ ngược hướng
   if (v.htf && v.htf.length) {
     const g = v.final === "BUY" || (!v.final || v.final === "WAIT") && v.lean === "BUY" ? 1 : v.final === "SELL" || (!v.final || v.final === "WAIT") && v.lean === "SELL" ? -1 : 0;
@@ -14125,7 +14218,7 @@ async function btRun(tf) {
   btRerender();
   let node;
   try {
-    const r = await fw().xkBacktest();
+    const r = await fw().xkBacktest(tf);
     node = btResult(r);
   } catch (e) {
     node = el("div", "bt");
@@ -14194,7 +14287,7 @@ function btResult(r) {
   box.appendChild(el("b", "bt-sub", "So sánh trên cùng dữ liệu"));
   box.appendChild(tb);
   if (best && !best.cur) box.appendChild(el("small", "bt-range", "★ = tổng lời cao nhất trong bảng (từ 20 lệnh trở lên). Chỉ là quá khứ, có thể do may: thử thêm khung khác trước khi đổi cách làm."));
-  box.appendChild(el("p", "vd-foot", "Cách tính: tính lại Kết quả trên từng nến đã đóng, như bảng trên (hướng theo MACD, Stoch RSI ngược chiều MACD thì đứng ngoài, trừ khi lực MACD phía đó đang yếu đi thì theo Stoch RSI). Kết quả vừa đổi sang MUA/BÁN thì vào lệnh ở giá mở nến sau, " +
+  box.appendChild(el("p", "vd-foot", "Cách tính: tính lại Kết quả trên từng nến đã đóng, như bảng trên (MACD, TRIX và Stoch RSI cả 3 cùng chiều mới MUA / BÁN; EMA 34/80 chỉ tham khảo). Kết quả vừa đổi sang MUA/BÁN thì vào lệnh ở giá mở nến sau, " +
     "SL 1.5 ATR, TP " + r.rr + " lần quãng SL, mỗi lúc một lệnh, giữ tối đa 100 nến. Một nến chạm cả SL lẫn TP thì tính chạm SL. Đã trừ spread; chưa tính tin tức, phí qua đêm và SL / TP theo Gann Fan."));
   return box;
 }
@@ -14337,12 +14430,12 @@ function hmRender() {
       body.appendChild(card);
     }
     const v = r.verdict, word = vdWord(v);
-    const key = r.tf + "|" + word + "|" + v.at;
-    if (key !== HM.last) { hmLog(v.final === "BUY" ? "g" : v.final === "SELL" ? "r" : "a", "Kết quả " + r.tf + ": " + word + " · nến đóng " + v.at); HM.last = key; }
+    const key = v.tf + "|" + word + "|" + v.at;
+    if (key !== HM.last) { hmLog(v.final === "BUY" ? "g" : v.final === "SELL" ? "r" : "a", "Kết quả " + v.tf + ": " + word + " · nến đóng " + v.at); HM.last = key; }
   } else {
     const p = document.createElement("p");
     p.className = "note info";
-    p.textContent = "Chưa tính được Kết quả cho khung " + r.tf + ".";
+    p.textContent = r.vdNote || "Chưa tính được Kết quả cho khung " + (r.vdTf || r.tf) + ".";
     body.appendChild(p);
   }
   if (!r.marks.length) {
