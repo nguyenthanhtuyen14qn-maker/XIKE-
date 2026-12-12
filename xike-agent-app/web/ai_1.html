@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-12T15:12:35Z">
+<meta name="xike-build" content="2026-12-12T15:33:21Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -4611,6 +4611,68 @@ function gannAutoCalc(bars, p) {
   };
 }
 
+/* ----- Gann Fan TRIX bản gốc (theo script XÌ KE + Gann Fan + TRIX Trend + Sq9 Auto, Pine v5), chạy song song Gann Fan vùng + MACD. ----- */
+// Gốc là đáy khi TRIX cắt lên, đỉnh khi TRIX cắt xuống, lấy cực trị từ lần cắt trước đến nay.
+// Như bản Pine, chỉ vẽ fan, TP, SL và vùng entry của gốc gần nhất, tính theo nến cuối cùng.
+function gannTrixCalc(bars, p) {
+  const N = bars.length, none = { lines: [], levels: [], info: &#x27;Chưa có giao cắt TRIX&#x27;, fit: true };
+  if (N &lt; 2) return none;
+  const c = closesOf(bars), h = highsOf(bars), l = lowsOf(bars);
+  const tr = NAN_ARR(N);
+  for (let i = 0; i &lt; N; i++) {
+    tr[i] = i === 0 ? h[0] - l[0] : Math.max(h[i] - l[i], Math.abs(h[i] - c[i - 1]), Math.abs(l[i] - c[i - 1]));
+  }
+  const atr = rma(tr, 14);
+  const tx = trixCalc(c, p.tl, p.ts), T = tx.t, SG = tx.s;
+  let runHigh = NaN, runHighBar = NaN, runLow = NaN, runLowBar = NaN, anchor = NaN, anchorBar = NaN;
+  const gmarks = [];   // điểm gốc mỗi quạt: đáy (BUY) khi TRIX cắt lên, đỉnh (SELL) khi cắt xuống
+  for (let i = 0; i &lt; N; i++) {
+    const t = T[i], s = SG[i], pt = i &gt; 0 ? T[i - 1] : NaN, ps = i &gt; 0 ? SG[i - 1] : NaN;
+    const bull = t &gt; s &amp;&amp; pt &lt;= ps, bear = t &lt; s &amp;&amp; pt &gt;= ps, up = t &gt; s;
+    const hi = h[i], lo = l[i];
+    const hPrev = Number.isNaN(runHigh) ? hi : runHigh, lPrev = Number.isNaN(runLow) ? lo : runLow;
+    const newHigh = Math.max(hPrev, hi), newHighBar = hi &gt;= hPrev ? i : runHighBar;
+    const newLow = Math.min(lPrev, lo), newLowBar = lo &lt;= lPrev ? i : runLowBar;
+    if (bull) { anchor = runLow; anchorBar = runLowBar; if (Number.isFinite(runLowBar)) gmarks.push({ i: runLowBar, at: i, text: &#x27;TRIX BUY&#x27;, up: true }); }
+    else if (bear) { anchor = runHigh; anchorBar = runHighBar; if (Number.isFinite(runHighBar)) gmarks.push({ i: runHighBar, at: i, text: &#x27;TRIX SELL&#x27;, up: false }); }
+    if (bull) { runHigh = hi; runHighBar = i; }
+    else if (up) { runHigh = newHigh; runHighBar = newHighBar; }
+    else { runHigh = NaN; runHighBar = NaN; }
+    if (bear) { runLow = lo; runLowBar = i; }
+    else if (up) { runLow = NaN; runLowBar = NaN; }
+    else { runLow = newLow; runLowBar = newLowBar; }
+  }
+  if (Number.isNaN(anchor)) return none;
+  const k = N - 1, a = atr[k], cl = c[k], t = T[k], s = SG[k];
+  if (!Number.isFinite(a) || !(cl &gt; 0)) return { lines: [], levels: [], info: &#x27;Chưa đủ nến&#x27;, fit: true };
+  const up = t &gt; s, dir = up ? 1 : -1;
+  const inc = p.ai &gt; 0 ? a / cl * p.ai : p.sm / 1000;
+  const unit = a * p.fs;
+  const fan = (slope, color, w, dash) =&gt; {
+    const v = NAN_ARR(N);
+    for (let i = anchorBar; i &lt; N; i++) v[i] = anchor + dir * slope * (i - anchorBar);
+    return { name: &#x27;Fan&#x27;, v, color, w, dash, nofit: true, legend: false };
+  };
+  const sq = Math.sqrt(anchor);
+  const tp = j =&gt; { const x = up ? sq + j * inc : sq - j * inc; return x * x; };
+  const sl = up ? anchor - a * p.sb : anchor + a * p.sb;
+  const edge = up ? anchor + a * p.ez : anchor - a * p.ez;
+  return {
+    marks: gmarks,
+    lines: [fan(unit, PAL.cyan, 2, []), fan(unit * 2, PAL.blue, 1, [5, 4]), fan(unit * 0.5, PAL.violet, 1, [5, 4])],
+    levels: [
+      { v: tp(1), text: &#x27;TRIX TP1&#x27;, color: PAL.orange, right: true },
+      { v: tp(2), text: &#x27;TRIX TP2&#x27;, color: PAL.orange, right: true },
+      { v: tp(3), text: &#x27;TRIX TP3&#x27;, color: PAL.orange, right: true },
+      { v: sl, text: &#x27;TRIX SL&#x27;, color: PAL.red, right: true },
+      { v: anchor, text: &#x27;TRIX Entry&#x27;, color: PAL.gold, right: true },
+      { v: edge, text: &#x27;TRIX Biên entry&#x27;, color: PAL.gold, right: true }
+    ],
+    info: (up ? &#x27;TĂNG · Buy&#x27; : &#x27;GIẢM · Sell&#x27;) + &#x27; · inc &#x27; + inc.toFixed(4),
+    fit: true
+  };
+}
+
 /* ----- Danh mục chỉ báo. Mỗi mục khai báo cách hiển thị, tham số và hàm tính. ----- */
 const IND_ALL = [
   {
@@ -4750,6 +4812,23 @@ const IND_ALL = [
     label: p =&gt; &#x27;Gann Fan vùng + MACD cắt &#x27; + p.mf + &#x27;,&#x27; + p.ms + &#x27;,&#x27; + p.mg,
     // Nhãn BUY / SELL ngay nến có tín hiệu (khi bật nhãn)
     calc: (bars, p) =&gt; { const r = gannAutoCalc(bars, p); return Object.assign({}, r, { marks: sigOn(p) ? (r.marks || []) : [] }); }
+  },
+  {
+    id: &#x27;gann_trix&#x27;, name: &#x27;Gann Fan TRIX (bản gốc)&#x27;, code: &#x27;GANN&#x27;, group: &#x27;trend&#x27;, pane: false, color: PAL.violet, dec: 2,
+    desc: &#x27;Gann Fan bản gốc theo TRIX, giống script Pine, chạy song song với Gann Fan vùng + MACD: TRIX cắt lên lấy đáy làm gốc, cắt xuống lấy đỉnh. Fan 1x1 xanh ngọc, 2x1 xanh dương nét đứt, 1x2 tím nét đứt. TP1–TP3 theo Sq9, SL và vùng entry theo ATR (các mức ghi chữ TRIX để phân biệt). Nhãn TRIX BUY ở đáy gốc quạt, TRIX SELL ở đỉnh gốc quạt (tín hiệu có từ lúc TRIX cắt, thường muộn vài nến).&#x27;,
+    keys: &#x27;gann fan trix ban goc pine sq9 square of nine tp sl entry&#x27;,
+    params: [
+      { k: &#x27;tl&#x27;, label: &#x27;TRIX chu kỳ&#x27;, def: 25, min: 2, max: 300 },
+      { k: &#x27;ts&#x27;, label: &#x27;TRIX tín hiệu&#x27;, def: 15, min: 1, max: 300 },
+      { k: &#x27;ai&#x27;, label: &#x27;Hệ số Auto Sq9 (0 = dùng inc tay)&#x27;, def: 177, min: 0, max: 5000 },
+      { k: &#x27;sm&#x27;, label: &#x27;Inc Sq9 tay (phần nghìn)&#x27;, def: 125, min: 1, max: 5000 },
+      { k: &#x27;fs&#x27;, label: &#x27;Hệ số tốc độ fan (nhỏ = thoải)&#x27;, def: 0.2, min: 0.01, max: 10, float: true },
+      { k: &#x27;sb&#x27;, label: &#x27;Buffer SL (x ATR)&#x27;, def: 2, min: 0, max: 20, float: true },
+      { k: &#x27;ez&#x27;, label: &#x27;Vùng entry (x ATR)&#x27;, def: 1, min: 0, max: 10, float: true },
+      { k: &#x27;sig&#x27;, label: &#x27;Nhãn BUY/SELL (1 = hiện, 0 = ẩn)&#x27;, def: 1, min: 0, max: 1 }
+    ],
+    label: p =&gt; &#x27;Gann Fan TRIX &#x27; + p.tl + &#x27;,&#x27; + p.ts,
+    calc: (bars, p) =&gt; { const r = gannTrixCalc(bars, p); return Object.assign({}, r, { marks: sigOn(p) ? (r.marks || []) : [] }); }
   },
   {
     id: &#x27;volume&#x27;, name: &#x27;Khối lượng&#x27;, code: &#x27;VOL&#x27;, group: &#x27;vol&#x27;, pane: false, volume: true, color: PAL.green, dec: 0,
@@ -4945,7 +5024,7 @@ const IND_ALL = [
 
 // Thư viện chỉ hiện các chỉ báo trong IND_ON, theo đúng thứ tự này. Mã của mọi chỉ báo vẫn nằm trong IND_ALL.
 // Muốn hiện lại một chỉ báo, thêm id của nó vào IND_ON.
-const IND_ON = [&#x27;ema_zone&#x27;, &#x27;trix&#x27;, &#x27;macd&#x27;, &#x27;stoch_rsi&#x27;, &#x27;gann_fan&#x27;];
+const IND_ON = [&#x27;ema_zone&#x27;, &#x27;trix&#x27;, &#x27;macd&#x27;, &#x27;stoch_rsi&#x27;, &#x27;gann_fan&#x27;, &#x27;gann_trix&#x27;];
 const IND_BY_ID = {};
 for (const d of IND_ALL) IND_BY_ID[d.id] = d;
 const IND_LIST = IND_ON.map(id =&gt; IND_BY_ID[id]).filter(Boolean);
@@ -6093,6 +6172,11 @@ function loadInds() {
       try { added = localStorage.getItem(&#x27;xau-chart-srsi-added&#x27;) === &#x27;1&#x27;; } catch (err) { added = true; }
       if (!added &amp;&amp; !v.some(x =&gt; x &amp;&amp; x.id === &#x27;stoch_rsi&#x27;)) v.splice(Math.max(0, v.length - 1), 0, { id: &#x27;stoch_rsi&#x27; });
       try { localStorage.setItem(&#x27;xau-chart-srsi-added&#x27;, &#x27;1&#x27;); } catch (err) { /* bỏ qua */ }
+      // Thêm Gann Fan TRIX bản gốc một lần (chạy song song với Gann Fan vùng + MACD)
+      let gt = false;
+      try { gt = localStorage.getItem(&#x27;xau-chart-gtrix-added&#x27;) === &#x27;1&#x27;; } catch (err) { gt = true; }
+      if (!gt &amp;&amp; !v.some(x =&gt; x &amp;&amp; x.id === &#x27;gann_trix&#x27;)) v.push({ id: &#x27;gann_trix&#x27; });
+      try { localStorage.setItem(&#x27;xau-chart-gtrix-added&#x27;, &#x27;1&#x27;); } catch (err) { /* bỏ qua */ }
       S.inds = sanitizeInds(v);
       return;
     }
@@ -6104,7 +6188,7 @@ function loadInds() {
 const SIG_TOGGLES = {
   ema_zone: [{ k: &#x27;cross&#x27;, name: &#x27;BUY / SELL khi EMA cắt nhau&#x27; }, { k: &#x27;pull&#x27;, name: &#x27;BUY P / SELL P khi giá hồi về EMA&#x27; }],
   trix: [{ k: &#x27;sig&#x27; }], stoch_rsi: [{ k: &#x27;sig&#x27; }], sma: [{ k: &#x27;sig&#x27; }], ema: [{ k: &#x27;sig&#x27; }], bb: [{ k: &#x27;sig&#x27; }],
-  donchian: [{ k: &#x27;sig&#x27; }], gann_fan: [{ k: &#x27;sig&#x27; }], obv: [{ k: &#x27;sig&#x27; }], rsi: [{ k: &#x27;sig&#x27; }], macd: [{ k: &#x27;sig&#x27; }],
+  donchian: [{ k: &#x27;sig&#x27; }], gann_fan: [{ k: &#x27;sig&#x27; }], gann_trix: [{ k: &#x27;sig&#x27; }], obv: [{ k: &#x27;sig&#x27; }], rsi: [{ k: &#x27;sig&#x27; }], macd: [{ k: &#x27;sig&#x27; }],
   stoch: [{ k: &#x27;sig&#x27; }], cci: [{ k: &#x27;sig&#x27; }], willr: [{ k: &#x27;sig&#x27; }], mom: [{ k: &#x27;sig&#x27; }]
 };
 // Nhãn của một chỉ báo đang bật không (EMA 34/80: BUY/SELL hoặc BUY P/SELL P)
@@ -8858,7 +8942,7 @@ function takeShot(fit) {
   S.anchor = N - 1 + Math.round(LAY.plotW * 0.28 / S.barW);
   clampAnchor();
   // Tạm ẩn Gann Fan tự động (có TP/SL riêng) để không lẫn với kế hoạch của AI
-  const hidden = S.inds.filter(x =&gt; x.id === &#x27;gann_fan&#x27; &amp;&amp; x.on);
+  const hidden = S.inds.filter(x =&gt; (x.id === &#x27;gann_fan&#x27; || x.id === &#x27;gann_trix&#x27;) &amp;&amp; x.on);
   hidden.forEach(x =&gt; { x.on = false; });
   indsVer += 1;
   legendKey = &#x27;&#x27;;
