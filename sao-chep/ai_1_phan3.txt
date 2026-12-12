@@ -1,64 +1,3 @@
-function openSheet() {
-  $(&#x27;indSearch&#x27;).value = libQuery;
-  $(&#x27;scrim&#x27;).hidden = false;
-  $(&#x27;sheet&#x27;).hidden = false;
-  showSheetView(&#x27;lib&#x27;);
-}
-
-function closeSheet() {
-  $(&#x27;sheet&#x27;).hidden = true;
-  $(&#x27;scrim&#x27;).hidden = true;
-  editUid = null;
-}
-
-function openEditorSheet(uid) {
-  $(&#x27;indSearch&#x27;).value = libQuery;
-  $(&#x27;scrim&#x27;).hidden = false;
-  $(&#x27;sheet&#x27;).hidden = false;
-  openEditor(uid);
-}
-
-function showSheetView(which, title) {
-  const lib = which === &#x27;lib&#x27;, score = which === &#x27;score&#x27;;
-  if (!score) scSeq++;   // rời bảng chấm điểm: bỏ lượt chấm đang chạy
-  $(&#x27;libView&#x27;).hidden = !lib;
-  $(&#x27;editView&#x27;).hidden = lib || score;
-  $(&#x27;scoreView&#x27;).hidden = !score;
-  $(&#x27;sheetBack&#x27;).hidden = lib;
-  $(&#x27;sheetTitle&#x27;).textContent = lib ? &#x27;Chỉ báo&#x27; : score ? &#x27;Chấm điểm tín hiệu&#x27; : (title || &#x27;Cài đặt chỉ báo&#x27;);
-  if (lib) {
-    editUid = null;
-    renderActive();
-    renderLib();
-  }
-}
-
-function openEditor(uid) {
-  const inst = S.inds.find(x =&gt; x.uid === uid);
-  if (!inst) return;
-  const def = IND_BY_ID[inst.id];
-  editUid = uid;
-  const box = $(&#x27;edFields&#x27;);
-  box.textContent = &#x27;&#x27;;
-  for (const f of def.params) {
-    const lb = document.createElement(&#x27;label&#x27;);
-    lb.textContent = f.label;
-    const inp = document.createElement(&#x27;input&#x27;);
-    inp.type = &#x27;number&#x27;;
-    inp.inputMode = f.float ? &#x27;decimal&#x27; : &#x27;numeric&#x27;;
-    inp.min = String(f.min);
-    inp.max = String(f.max);
-    inp.step = f.float ? &#x27;0.01&#x27; : &#x27;1&#x27;;
-    inp.value = String(inst.p[f.k]);
-    inp.dataset.k = f.k;
-    lb.appendChild(inp);
-    box.appendChild(lb);
-  }
-  $(&#x27;edNote&#x27;).textContent = def.desc + (def.params.length ? &#x27;&#x27; : &#x27; Chỉ báo này không có tham số để chỉnh.&#x27;);
-  $(&#x27;edReset&#x27;).hidden = !def.params.length;
-  showSheetView(&#x27;edit&#x27;, def.label(inst.p));
-}
-
 function saveEditor() {
   const inst = S.inds.find(x =&gt; x.uid === editUid);
   if (!inst) { showSheetView(&#x27;lib&#x27;); return; }
@@ -2497,30 +2436,26 @@ function srCrossDir(cx, k, trend, weak) {
   if (cx.dir &lt; 0 &amp;&amp; k &gt;= 65 &amp;&amp; (trend &lt; 0 || weak)) return -1;
   return 0;
 }
-/* 🕯️ Mẫu nến trên nến vừa đóng (tham khảo, không đổi Kết quả), theo hệ thống đọc mẫu nến (cdlScan).
-   Trả [{ name, dir: 1 tăng / -1 giảm / 0 do dự, key, stat }]; stat: xác suất của mẫu đó trên chính các nến này (cách chấm của 🎯 Chấm điểm). */
-function candlePat(bars, i, A, tf) {
-  const found = cdlScan(bars).filter(x =&gt; x.i === i &amp;&amp; x.key !== &#x27;cd_ibw&#x27;);
-  if (!found.length) return [];
-  let res = null;
-  try {
-    const inst = S.inds.find(x =&gt; x.id === &#x27;cdl&#x27;) || sanitizeInds([{ id: &#x27;cdl&#x27; }])[0];
-    const rows = (SIG_TOGGLES.cdl || []).map(t =&gt; {
-      const p = Object.assign({}, inst.p);
-      for (const x of SIG_TOGGLES.cdl) p[x.k] = x.k === t.k ? 1 : 0;
-      return { key: &#x27;cdl:&#x27; + t.k, id: &#x27;cdl&#x27;, p };
-    });
-    res = scForBars(tf || S.tf, bars, rows);
-  } catch (err) { res = null; }
-  return found.map(x =&gt; {
-    const r = res &amp;&amp; res[&#x27;cdl:&#x27; + x.key];
-    let stat = null;
-    if (r &amp;&amp; x.dir) {
-      const w = x.dir &gt; 0 ? r.bw : r.sw, l = x.dir &gt; 0 ? r.bl : r.sl;
-      if (w + l) stat = { pct: Math.round(w / (w + l) * 100), n: w + l };
-    }
-    return { name: x.name, dir: x.dir, key: x.key, stat };
-  });
+/* 🕯️ Mẫu nến trên nến vừa đóng (tham khảo, không đổi Kết quả). Trả [{ name, dir: 1 tăng / -1 giảm / 0 do dự }]. */
+function candlePat(bars, i, A) {
+  const b = bars[i], p = bars[i - 1], q = bars[i - 2];
+  if (!b || !p || !q) return [];
+  const body = x =&gt; Math.abs(x.c - x.o), rng = x =&gt; x.h - x.l, up = x =&gt; x.c &gt; x.o, dn = x =&gt; x.c &lt; x.o;
+  const R = rng(b);
+  if (!(R &gt; 0)) return [];
+  const B = body(b), upW = b.h - Math.max(b.o, b.c), loW = Math.min(b.o, b.c) - b.l, sized = !(A &gt; 0) || R &gt;= 0.5 * A;
+  const out = [];
+  if (sized &amp;&amp; up(b) &amp;&amp; dn(p) &amp;&amp; b.c &gt;= p.o &amp;&amp; b.o &lt;= p.c &amp;&amp; B &gt; body(p)) out.push({ name: &#x27;Nhấn chìm tăng&#x27;, dir: 1 });
+  if (sized &amp;&amp; dn(b) &amp;&amp; up(p) &amp;&amp; b.o &gt;= p.c &amp;&amp; b.c &lt;= p.o &amp;&amp; B &gt; body(p)) out.push({ name: &#x27;Nhấn chìm giảm&#x27;, dir: -1 });
+  if (sized &amp;&amp; loW &gt;= 2 * B &amp;&amp; loW &gt;= 0.55 * R &amp;&amp; upW &lt;= Math.max(B, 0.15 * R)) out.push({ name: &#x27;Búa / pin bar tăng (râu dưới dài)&#x27;, dir: 1 });
+  if (sized &amp;&amp; upW &gt;= 2 * B &amp;&amp; upW &gt;= 0.55 * R &amp;&amp; loW &lt;= Math.max(B, 0.15 * R)) out.push({ name: &#x27;Sao băng / pin bar giảm (râu trên dài)&#x27;, dir: -1 });
+  const qb = body(q), pb = body(p);
+  if (dn(q) &amp;&amp; qb &gt;= 0.5 * rng(q) &amp;&amp; pb &lt;= 0.35 * rng(p) &amp;&amp; up(b) &amp;&amp; b.c &gt; (q.o + q.c) / 2 &amp;&amp; B &gt;= 0.5 * R) out.push({ name: &#x27;Sao mai (3 nến đảo chiều tăng)&#x27;, dir: 1 });
+  if (up(q) &amp;&amp; qb &gt;= 0.5 * rng(q) &amp;&amp; pb &lt;= 0.35 * rng(p) &amp;&amp; dn(b) &amp;&amp; b.c &lt; (q.o + q.c) / 2 &amp;&amp; B &gt;= 0.5 * R) out.push({ name: &#x27;Sao hôm (3 nến đảo chiều giảm)&#x27;, dir: -1 });
+  if (!out.length &amp;&amp; sized &amp;&amp; B &gt;= 0.8 * R &amp;&amp; A &gt; 0 &amp;&amp; R &gt;= A) out.push({ name: up(b) ? &#x27;Nến tăng thân dài&#x27; : &#x27;Nến giảm thân dài&#x27;, dir: up(b) ? 1 : -1 });
+  if (!out.length &amp;&amp; B &lt;= 0.1 * R) out.push({ name: &#x27;Doji (do dự)&#x27;, dir: 0 });
+  if (!out.length &amp;&amp; b.h &lt;= p.h &amp;&amp; b.l &gt;= p.l) out.push({ name: &#x27;Nến trong (tích luỹ)&#x27;, dir: 0 });
+  return out;
 }
 // Cột MACD (hist) ở nến i nông / thấp hơn cột i − 1 và cùng phía: lực phía đó đang yếu đi
 function histWeak(h, i) {
@@ -2594,9 +2529,8 @@ function xkVerdict(bars, gann, tf) {
   const up = votes.filter(x =&gt; x.v &gt; 0).length, dn = votes.filter(x =&gt; x.v &lt; 0).length;   // 3 chỉ báo quyết định Kết quả
   add(&#x27;EMA 34 / 80 · xu hướng, tham khảo&#x27;, e, &#x27;EMA 34 (&#x27; + f2(e34[i]) + &#x27;) &#x27; + (e &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; EMA 80 (&#x27; + f2(e80[i]) + &#x27;): xu hướng &#x27; + (e &gt; 0 ? &#x27;tăng&#x27; : &#x27;giảm&#x27;) +
     (d ? (e === d ? &#x27;, cùng chiều tín hiệu: xu hướng đã rõ&#x27; : &#x27;, ngược chiều tín hiệu&#x27;) : &#x27;&#x27;) + &#x27; · không đổi Kết quả&#x27;, &#x27;ema_zone&#x27;);
-  const cps = candlePat(bars, i, A, tf), cpd = cps.reduce((s, x) =&gt; s + x.dir, 0), cpDir = cpd &gt; 0 ? 1 : cpd &lt; 0 ? -1 : 0;
-  const cpTxt = x =&gt; x.name + (x.stat ? &#x27; (thống kê &#x27; + tfLabel(tf) + &#x27;: giá đi đúng hướng &#x27; + x.stat.pct + &#x27;% trong &#x27; + x.stat.n + &#x27; lần)&#x27; : &#x27;&#x27;);
-  add(&#x27;Mẫu nến · tham khảo&#x27;, cpDir, cps.length ? cps.map(cpTxt).join(&#x27; · &#x27;) + &#x27; (nến vừa đóng) · không đổi Kết quả&#x27; : &#x27;Nến vừa đóng không có mẫu nến rõ · không đổi Kết quả&#x27;, null,
+  const cps = candlePat(bars, i, A), cpd = cps.reduce((s, x) =&gt; s + x.dir, 0), cpDir = cpd &gt; 0 ? 1 : cpd &lt; 0 ? -1 : 0;
+  add(&#x27;Mẫu nến · tham khảo&#x27;, cpDir, cps.length ? cps.map(x =&gt; x.name).join(&#x27; · &#x27;) + &#x27; (nến vừa đóng) · không đổi Kết quả&#x27; : &#x27;Nến vừa đóng không có mẫu nến rõ · không đổi Kết quả&#x27;, null,
     { text: cps.length ? cps[0].name.split(&#x27; (&#x27;)[0].split(&#x27; / &#x27;)[0] : &#x27;Không rõ&#x27;, cls: cpDir &gt; 0 ? &#x27;up&#x27; : cpDir &lt; 0 ? &#x27;down&#x27; : &#x27;&#x27; });
   const lean = d &gt; 0 ? &#x27;BUY&#x27; : d &lt; 0 ? &#x27;SELL&#x27; : &#x27;&#x27;, strong = r4.strong;
   const stand = [];
