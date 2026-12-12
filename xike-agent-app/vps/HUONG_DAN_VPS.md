@@ -260,6 +260,16 @@ Mỗi khi nến của khung đã chọn đóng mà Kết quả vừa đổi sang
 
 Nếu bật tuỳ chọn tin mạnh thì không báo từ 30 phút trước tới 15 phút sau tin mạnh (Kết quả là ĐỨNG NGOÀI). Không còn luật giờ cấm 18h–22h. Mỗi đợt MACD cùng một phía báo tối đa **hai lần**: một lần khi Kết quả đổi sang MUA / BÁN, một lần khi Stoch RSI vừa vượt 80 / xuống 20 cùng chiều thành **MUA MẠNH / BÁN MẠNH** (nếu hai việc xảy ra cùng nến thì chỉ một tin "Kết quả đổi sang MUA MẠNH"). K ra vào vùng nhiều lần trong cùng đợt thì không báo lại. Trong cùng đợt MACD, Kết quả lỡ về ĐỨNG NGOÀI vì 1 chỉ báo lệch chiều rồi quay lại thì không báo lại (trừ khi lý do là tin mạnh). Kết quả đổi về ĐỨNG NGOÀI thì không báo. Chỉ là gợi ý: tự kiểm tra trước khi vào lệnh.
 
+## 🕯️ Báo khi có mẫu nến mạnh
+VPS đọc mẫu nến giống chỉ báo **🕯️ Mẫu nến** trong app (hai bản giống hệt nhau) mỗi khi nến của khung đã chọn đóng (mặc định **M30**, bật sẵn). Có mẫu mạnh thì báo về điện thoại:
+- nhấn chìm tăng / giảm, sao mai / sao hôm, búa / sao băng (đúng xu hướng trước đó);
+- **phá cụm mẹ bồng con**: nến mẹ dài, từ 3 nến con nằm trong nến mẹ, rồi nến đóng ra ngoài hộp nến con (ghi rõ kiểu râu trên dài trên đỉnh / râu dưới dài dưới đáy);
+- đường xuyên / mây đen, ba chàng lính / ba con quạ.
+
+Tin gửi kèm: giá đóng nến, mẫu nghiêng tăng hay giảm, **xác suất của chính mẫu đó** trên khoảng 1000 nến gần nhất (giá đi đúng hướng 1 ATR trước khi ngược 1 ATR, giống 🎯 Chấm điểm trong app) và Kết quả XIKE lúc đó. Mỗi nến tối đa một tin. Mẹ bồng con 2 nến, đáy / đỉnh nhíp, búa ngược / treo cổ, nến thân dài, doji chỉ hiện trong app, không báo.
+
+Bật / tắt và đổi khung: app → ⚙️ Cài đặt → 🔔 Cảnh báo → 🕯️ **Mẫu nến**. Chỉ để tham khảo: chờ nến sau xác nhận và luôn đặt SL.
+
 ## ⏰ Cuối tuần: nhắc hoặc tự đóng lệnh
 Vàng nghỉ từ khoảng **5h sáng thứ Bảy** tới **6h sáng thứ Hai** (giờ VN; mùa hè ở Mỹ sớm hơn 1 giờ). Chỉnh trong ⚙️ Cài đặt → 🔔 Cảnh báo → ⏰ **cuối tuần**:
 - **Chỉ nhắc** (mặc định): còn lệnh mở thì báo trước 60 phút và 15 phút, kèm danh sách lệnh, lãi/lỗ, SL/TP.

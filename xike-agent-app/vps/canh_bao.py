@@ -498,6 +498,8 @@ def default_config():
         "health": {"on": True},                          # báo khi MT5 mất kết nối, tắt Algo Trading, giá đứng yên...
         # báo khi Kết quả XIKE (giống bảng Chỉ báo XIKE trong app) vừa đổi sang MUA / BÁN trên nến vừa đóng
         "verdict": {"on": False, "tf": "M30", "block": True, "news": True, "rule": 3},
+        # 🕯️ báo khi nến vừa đóng tạo mẫu nến mạnh (nhấn chìm, sao mai / hôm, búa / sao băng, phá cụm mẹ bồng con...)
+        "candles": {"on": True, "tf": "M30"},
         # cuối tuần: off = tắt, remind = nhắc trước 60 và 15 phút, close = nhắc và tự đóng lệnh trước close_min phút
         "weekend": {"mode": "remind", "close_min": 10, "orders": False},
         # 📊 báo cáo tuần (bao_cao.py): day 5 = thứ Bảy, 6 = Chủ nhật; hour = giờ VN
@@ -758,6 +760,183 @@ def vd_wait(d):
     return "mới " + str(same) + "/3 chỉ báo " + w(near) + " (" + ", ".join(XK3[j - 1] + " " + w(al[j]) for j in (1, 2, 3)) + ")"
 
 
+# ===== 🕯️ Đọc mẫu nến: giống hệt cdlScan trong app (giữ 2 bản khớp nhau) =====
+CDL_NAMES = {
+    "cd_engulf": "Nhấn chìm", "cd_star": "Sao mai / Sao hôm", "cd_pin": "Búa / Sao băng", "cd_ib": "Cụm mẹ bồng con · phá hộp",
+    "cd_harami": "Mẹ bồng con 2 nến", "cd_pierce": "Đường xuyên / Mây đen", "cd_tweez": "Đáy nhíp / Đỉnh nhíp",
+    "cd_three": "Ba chàng lính / Ba con quạ", "cd_pin2": "Búa ngược / Người treo cổ", "cd_maru": "Nến thân dài", "cd_doji": "Doji",
+}
+CDL_ALERT = ("cd_engulf", "cd_star", "cd_pin", "cd_ib", "cd_pierce", "cd_three")   # mẫu mạnh: báo về điện thoại
+
+
+def cdl_scan(bars, atr=None):
+    """Mẫu nến trên các nến đã đóng (tới n − 2). bars: [(t, o, h, l, c), ...] cũ → mới.
+    Trả [{i, key, dir: 1 / -1 / 0, name, short, i0, box?}] như cdlScan trong app."""
+    n = len(bars)
+    out = []
+    if n < 12:
+        return out
+    atr = atr if atr is not None else atr14(bars)
+    O = [b[1] for b in bars]
+    Hh = [b[2] for b in bars]
+    Ll = [b[3] for b in bars]
+    C = [b[4] for b in bars]
+
+    def B(j):
+        return abs(C[j] - O[j])
+
+    def R(j):
+        return Hh[j] - Ll[j]
+
+    def UP(j):
+        return C[j] > O[j]
+
+    def DN(j):
+        return C[j] < O[j]
+
+    def uw(j):
+        return Hh[j] - max(O[j], C[j])
+
+    def lw(j):
+        return min(O[j], C[j]) - Ll[j]
+
+    def trend(j):
+        A = atr[j]
+        if not (_fin(A) and A > 0) or j < 7:
+            return 0
+        d = C[j - 1] - C[j - 7]
+        return 1 if d > A else -1 if d < -A else 0
+
+    def add(i, key, d, name, short, i0=None, **kw):
+        x = {"i": i, "key": key, "dir": d, "name": name, "short": short, "i0": i if i0 is None else i0}
+        x.update(kw)
+        out.append(x)
+
+    for i in range(8, n - 1):
+        A = atr[i]
+        Bi, Ri = B(i), R(i)
+        if not (_fin(A) and A > 0) or not (Ri > 0):
+            continue
+        t1, t2, t3 = trend(i), trend(i - 1), trend(i - 2)
+        if Bi <= 0.1 * Ri and Ri >= 0.6 * A:
+            add(i, "cd_doji", 0, "Doji (do dự)", "Doji")
+        pinD = lw(i) >= 2 * Bi and lw(i) >= 0.55 * Ri and uw(i) <= max(Bi, 0.15 * Ri) and Ri >= 0.6 * A
+        pinU = uw(i) >= 2 * Bi and uw(i) >= 0.55 * Ri and lw(i) <= max(Bi, 0.15 * Ri) and Ri >= 0.6 * A
+        if pinD and t1 < 0:
+            add(i, "cd_pin", 1, "Búa (râu dưới dài sau đợt giảm)", "Búa")
+        if pinU and t1 > 0:
+            add(i, "cd_pin", -1, "Sao băng (râu trên dài sau đợt tăng)", "Sao băng")
+        if pinU and t1 < 0:
+            add(i, "cd_pin2", 1, "Búa ngược (râu trên dài sau đợt giảm)", "Búa ngược")
+        if pinD and t1 > 0:
+            add(i, "cd_pin2", -1, "Người treo cổ (râu dưới dài sau đợt tăng)", "Treo cổ")
+        if Bi >= 0.85 * Ri and Ri >= 1.5 * A:
+            add(i, "cd_maru", 1 if UP(i) else -1, "Nến tăng thân dài" if UP(i) else "Nến giảm thân dài", "Thân dài ↑" if UP(i) else "Thân dài ↓")
+        if UP(i) and DN(i - 1) and C[i] >= O[i - 1] and O[i] <= C[i - 1] and Bi > B(i - 1) and Ri >= 0.6 * A and t2 < 0:
+            add(i, "cd_engulf", 1, "Nhấn chìm tăng", "Nhấn chìm ↑", i - 1)
+        if DN(i) and UP(i - 1) and C[i] <= O[i - 1] and O[i] >= C[i - 1] and Bi > B(i - 1) and Ri >= 0.6 * A and t2 > 0:
+            add(i, "cd_engulf", -1, "Nhấn chìm giảm", "Nhấn chìm ↓", i - 1)
+        bigP = B(i - 1) >= 0.6 * R(i - 1) and R(i - 1) >= A
+        if bigP and max(O[i], C[i]) <= max(O[i - 1], C[i - 1]) and min(O[i], C[i]) >= min(O[i - 1], C[i - 1]) and Bi <= 0.5 * B(i - 1):
+            if DN(i - 1) and t2 < 0:
+                add(i, "cd_harami", 1, "Mẹ bồng con tăng (nến nhỏ nằm trong nến giảm lớn)", "Mẹ bồng con ↑", i - 1)
+            if UP(i - 1) and t2 > 0:
+                add(i, "cd_harami", -1, "Mẹ bồng con giảm (nến nhỏ nằm trong nến tăng lớn)", "Mẹ bồng con ↓", i - 1)
+        midP = (O[i - 1] + C[i - 1]) / 2
+        if bigP and DN(i - 1) and UP(i) and O[i] <= C[i - 1] and C[i] > midP and C[i] < O[i - 1] and t2 < 0:
+            add(i, "cd_pierce", 1, "Đường xuyên (nến tăng đóng quá nửa nến giảm)", "Đường xuyên", i - 1)
+        if bigP and UP(i - 1) and DN(i) and O[i] >= C[i - 1] and C[i] < midP and C[i] > O[i - 1] and t2 > 0:
+            add(i, "cd_pierce", -1, "Mây đen che phủ (nến giảm đóng dưới nửa nến tăng)", "Mây đen", i - 1)
+        lo5, hi5 = min(Ll[i - 6:i - 1]), max(Hh[i - 6:i - 1])     # nhíp phải là đáy / đỉnh mới so với 5 nến trước
+        if abs(Ll[i] - Ll[i - 1]) <= 0.1 * A and min(Ll[i], Ll[i - 1]) <= lo5 and DN(i - 1) and UP(i) and t2 < 0:
+            add(i, "cd_tweez", 1, "Đáy nhíp (hai đáy bằng nhau)", "Đáy nhíp", i - 1)
+        if abs(Hh[i] - Hh[i - 1]) <= 0.1 * A and max(Hh[i], Hh[i - 1]) >= hi5 and UP(i - 1) and DN(i) and t2 > 0:
+            add(i, "cd_tweez", -1, "Đỉnh nhíp (hai đỉnh bằng nhau)", "Đỉnh nhíp", i - 1)
+        bigQ = B(i - 2) >= 0.5 * R(i - 2) and R(i - 2) >= A
+        smallP = B(i - 1) <= 0.35 * R(i - 1) or B(i - 1) <= 0.3 * B(i - 2)
+        midQ = (O[i - 2] + C[i - 2]) / 2
+        if bigQ and DN(i - 2) and smallP and UP(i) and C[i] > midQ and Bi >= 0.5 * Ri and t3 < 0:
+            add(i, "cd_star", 1, "Sao mai (3 nến đảo chiều tăng)", "Sao mai", i - 2)
+        if bigQ and UP(i - 2) and smallP and DN(i) and C[i] < midQ and Bi >= 0.5 * Ri and t3 > 0:
+            add(i, "cd_star", -1, "Sao hôm (3 nến đảo chiều giảm)", "Sao hôm", i - 2)
+
+        def solid(j):
+            return B(j) >= 0.5 * R(j) and R(j) >= 0.5 * A
+
+        def in_body(x, j):
+            return min(O[j], C[j]) <= x <= max(O[j], C[j])
+        if (UP(i - 2) and UP(i - 1) and UP(i) and solid(i - 2) and solid(i - 1) and solid(i) and C[i - 1] > C[i - 2] and C[i] > C[i - 1]
+                and in_body(O[i - 1], i - 2) and in_body(O[i], i - 1) and t3 <= 0):
+            add(i, "cd_three", 1, "Ba chàng lính (3 nến tăng liền)", "3 lính", i - 2)
+        if (DN(i - 2) and DN(i - 1) and DN(i) and solid(i - 2) and solid(i - 1) and solid(i) and C[i - 1] < C[i - 2] and C[i] < C[i - 1]
+                and in_body(O[i - 1], i - 2) and in_body(O[i], i - 1) and t3 >= 0):
+            add(i, "cd_three", -1, "Ba con quạ (3 nến giảm liền)", "3 quạ", i - 2)
+    m = 8
+    while m < n - 4:
+        A = atr[m]
+        if not (_fin(A) and A > 0) or R(m) < 1.5 * A:
+            m += 1
+            continue
+        H, L = Hh[m], Ll[m]
+        lo, hi, cnt, j, hit, bad = math.inf, -math.inf, 0, m + 1, 0, False
+        while j <= n - 2:
+            if cnt >= 3 and (C[j] > hi or C[j] < lo):
+                hit = 1 if C[j] > hi else -1
+                break
+            if Hh[j] > H or Ll[j] < L:
+                bad = True
+                break
+            lo, hi, cnt = min(lo, Ll[j]), max(hi, Hh[j]), cnt + 1
+            j += 1
+        if not hit and (bad or cnt < 3):
+            m += 1
+            continue
+        su = sum(uw(k) for k in range(m + 1, j))
+        sl = sum(lw(k) for k in range(m + 1, j))
+        top, bot = UP(m) and su > sl, DN(m) and sl > su
+        box = {"i0": m + 1, "i1": j - 1, "lo": lo, "hi": hi}
+        where = " trên đỉnh, râu trên dài" if top else " dưới đáy, râu dưới dài" if bot else ""
+        if hit:
+            add(j, "cd_ib", hit, "Cụm mẹ bồng con (" + str(cnt) + " nến con" + where + ") · phá " + ("lên" if hit > 0 else "xuống"),
+                "Phá mẹ bồng con " + ("↑" if hit > 0 else "↓"), m, box=box)
+            m = j
+            continue
+        add(n - 2, "cd_ibw", 0, "Cụm mẹ bồng con đang hình thành (" + str(cnt) + " nến con" + where + "): chờ nến đóng ra ngoài hộp "
+            + format(lo, ".2f") + "–" + format(hi, ".2f"), "Mẹ bồng con (chờ phá)", m, box=box, lean=-1 if top else 1 if bot else 0)
+        break
+    out.sort(key=lambda x: (x["i"], x["key"]))
+    return out
+
+
+def cdl_stat(bars, atr, dets, key, d, k=1.0, h=20):
+    """Xác suất của một mẫu (giống 🎯 Chấm điểm trong app): vào ở giá đóng nến có mẫu, đúng nếu giá đi theo hướng mẫu k ATR
+    trước khi ngược k ATR trong h nến. Trả (đúng, sai)."""
+    n, w, l = len(bars), 0, 0
+    for x in dets:
+        if x["key"] != key or x["dir"] != d:
+            continue
+        i = x["i"]
+        A, e = atr[i], bars[i][4]
+        if not (_fin(A) and A > 0):
+            continue
+        tg, st = (e + k * A, e - k * A) if d > 0 else (e - k * A, e + k * A)
+        res = 0
+        for j in range(i + 1, min(n - 1, i + h) + 1):
+            hi_, lo_ = bars[j][2], bars[j][3]
+            if (lo_ <= st) if d > 0 else (hi_ >= st):
+                res = -1
+                break
+            if (hi_ >= tg) if d > 0 else (lo_ <= tg):
+                res = 1
+                break
+        if res > 0:
+            w += 1
+        elif res < 0:
+            l += 1
+    return w, l
+
+
+
 def win_sim(bars, atr, dirs, side, k_sl, k_tp, sp):
     """Tỉ lệ thắng nếu vào lệnh ở mọi nến (giống thẻ Tỉ lệ thắng trong khung Đặt lệnh của app).
     Vào ở giá mở nến kế tiếp, SL = k_sl × ATR, TP = k_tp × ATR; nến là giá Bid, Mua vào ở Ask = Bid + spread.
@@ -841,6 +1020,9 @@ class Alerts:
         self._vd_at = 0.0
         self._vd_bar = {}         # (mã, khung) -> nến đã xét
         self._vd_last = {}        # (mã, khung) -> (kết quả cuối cùng, hướng chỉ báo, lý do đứng ngoài, MẠNH)
+        self._cd_bar = {}                           # (mã, khung) -> nến đã đọc mẫu nến
+        self.cd_now = {}                            # mã -> mẫu nến của nến vừa đóng (app xem)
+        self._cd_at = 0.0
         self._vd_leg = {}                           # (mã, khung) -> [hướng MACD, đã báo MUA/BÁN, đã báo MẠNH trong đợt này]
         self.verdict_now = {}     # mã -> kết quả gần nhất để app hiện
         self._wd = {}             # (mã, khung) -> (nến đã đóng, hướng, chi tiết): Kết quả XIKE cho widget
@@ -923,6 +1105,7 @@ class Alerts:
         out["week_close"] = week_close(now)
         out["week_open"] = week_open(now)
         out["verdict_now"] = dict(self.verdict_now)
+        out["candles_now"] = dict(self.cd_now)
         out.setdefault("report", dict(default_config()["report"]))
         out["report_last"] = self._rp.get("last")
         r = out["report"]
@@ -1002,6 +1185,13 @@ class Alerts:
             hl = body.get("health")
             if isinstance(hl, dict) and "on" in hl:
                 c.setdefault("health", default_config()["health"])["on"] = bool(hl["on"])
+            cd = body.get("candles")
+            if isinstance(cd, dict):
+                cc = c.setdefault("candles", default_config()["candles"])
+                if "on" in cd:
+                    cc["on"] = bool(cd["on"])
+                if cd.get("tf") in TF_SEC and cd["tf"] not in ("M1", "D1"):
+                    cc["tf"] = cd["tf"]
             vd = body.get("verdict")
             if isinstance(vd, dict):
                 v = c.setdefault("verdict", default_config()["verdict"])
@@ -1109,7 +1299,7 @@ class Alerts:
                 errs.append(name + ": " + (str(e) or "không hợp lệ")[:160])
 
         nobid = lambda s: None                                           # noqa: E731
-        for k in ("signals", "positions", "trail", "watch", "news", "health", "verdict", "weekend", "report"):
+        for k in ("signals", "positions", "trail", "watch", "news", "health", "verdict", "candles", "weekend", "report"):
             if k in cfg:
                 part(k, lambda k=k: self.update({k: cfg[k]}, nobid))
         pw = re.sub(r"\s+", "", str(mail_pass or ""))
@@ -1303,6 +1493,9 @@ class Alerts:
         if time.time() - self._vd_at > 10:
             self._vd_at = time.time()
             self._check_verdict()
+        if time.time() - self._cd_at > 10:
+            self._cd_at = time.time()
+            self._check_candles()
         self._check_prices()
         self._check_positions()
         self._check_watch()
@@ -1557,6 +1750,65 @@ class Alerts:
                     continue                             # cùng đợt MACD, chỉ đứng ngoài 1–2 nến (1 chỉ báo nhấp nháy) rồi về lại: không báo lại
                 leg[1] = True
                 self._verdict_push(sym, tf, bars, idx, dirs, d, final, prev, tk, bool(strong))
+
+    # ----- 🕯️ mẫu nến trên nến vừa đóng -----
+    def _check_candles(self):
+        with self.cfg_lock:
+            cfg = dict(self.cfg.get("candles") or {})
+        if not cfg.get("on"):
+            self.cd_now = {}
+            return
+        tf = cfg.get("tf", "M30")
+        if tf not in TF_SEC:
+            return
+        m = self.mt5
+        for sym in self.symbols:
+            key = (sym, tf)
+            with self.lock:
+                head = m.copy_rates_from_pos(sym, getattr(m, "TIMEFRAME_" + tf), 0, 2)
+            if head is None or len(head) < 2:
+                continue
+            closed = int(head[0]["time"])
+            if self._cd_bar.get(key) == closed:
+                continue
+            with self.lock:
+                rates = m.copy_rates_from_pos(sym, getattr(m, "TIMEFRAME_" + tf), 0, 1000)
+            if rates is None or len(rates) < 60:
+                self._cd_bar[key] = closed
+                continue
+            bars = [(int(r["time"]), float(r["open"]), float(r["high"]), float(r["low"]), float(r["close"])) for r in rates]
+            if bars[-2][0] != closed:
+                continue                                 # nến mới vừa mở giữa hai lần đọc: lần sau đọc lại
+            first = key not in self._cd_bar
+            self._cd_bar[key] = closed
+            idx = len(bars) - 2
+            atr = atr14(bars)
+            dets = cdl_scan(bars, atr)
+            now = [x for x in dets if x["i"] == idx and x["key"] != "cd_ibw"]
+            wait = next((x for x in dets if x["key"] == "cd_ibw"), None)
+            self.cd_now[sym] = {"tf": tf, "bar": bars[idx][0], "names": [x["name"] for x in now],
+                                "wait": wait["name"] if wait else "", "t": int(time.time())}
+            strong = [x for x in now if x["key"] in CDL_ALERT and x["dir"]]
+            if first or not strong:
+                continue                                 # lần đầu sau khi mở: chỉ ghi nhận
+            lines = ["Nến " + tf + " đóng " + _fmt(bars[idx][4]) + "."]
+            for x in strong:
+                w, l = cdl_stat(bars, atr, dets, x["key"], x["dir"])
+                lines.append(x["name"] + ": nghiêng " + ("tăng" if x["dir"] > 0 else "giảm") + "."
+                             + (" Thống kê " + str(len(bars)) + " nến " + tf + ": gặp " + str(w + l) + " lần, giá đi đúng hướng 1 ATR trước khi ngược 1 ATR "
+                                + str(round(w / (w + l) * 100)) + "%." if w + l else ""))
+            try:
+                dirs, info = verdict_dirs(bars, detail_from=idx)
+                d = info.get(idx) or {}
+                vd = dirs[idx]
+                lines.append("Kết quả XIKE trên " + tf + ": " + ("MUA" if vd > 0 else "BÁN" if vd < 0 else "ĐỨNG NGOÀI")
+                             + ("" if vd or not d.get("al") else " (" + vd_wait(d) + ")") + ".")
+            except Exception:
+                pass
+            lines.append("Chỉ để tham khảo: chờ nến sau xác nhận và luôn đặt SL.")
+            up = sum(x["dir"] for x in strong) > 0
+            self.push("XIKE 🕯️ " + tf + ": " + ", ".join(x["short"] for x in strong) + " · " + sym, "\n".join(lines), 3,
+                      "chart_with_upwards_trend" if up else "chart_with_downwards_trend")
 
     def htf_dirs(self, sym, tf):
         """Kết quả trên 2 khung lớn hơn tf (nến đã đóng gần nhất, MACD, TRIX, Stoch RSI cùng chiều, chưa tính tin):

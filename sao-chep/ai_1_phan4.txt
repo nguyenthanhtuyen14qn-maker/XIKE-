@@ -1547,6 +1547,15 @@ function alExtraRender() {
         : !(&#x27;al&#x27; in vn) ? &#x27;Cầu nối VPS còn bản cũ (chưa theo quy tắc MACD, TRIX, Stoch RSI cùng chiều): chạy lại cai_dat.ps1 rồi mở lại XIKE Bridge.&#x27;
         : &#x27;Nến &#x27; + vn.tf + &#x27; đóng gần nhất (&#x27; + alWhen(vn.bar) + &#x27;): &#x27; + word(vn.final) + (vn.final &amp;&amp; vn.strong ? &#x27; MẠNH&#x27; : &#x27;&#x27;) + &#x27; · &#x27; + [&#x27;EMA 34/80 (xu hướng)&#x27;, &#x27;MACD&#x27;, &#x27;TRIX&#x27;, &#x27;Stoch RSI&#x27;].map((n, j) =&gt; n + (vn.al[j] &gt; 0 ? &#x27; ▲&#x27; : vn.al[j] &lt; 0 ? &#x27; ▼&#x27; : &#x27; –&#x27;)).join(&#x27; &#x27;)
           + (Number.isFinite(vn.pct) ? &#x27; · cột MACD &#x27; + vn.pct + &#x27;%&#x27; : &#x27;&#x27;) + (vn.stand ? &#x27; · đứng ngoài vì &#x27; + vn.stand : &#x27;&#x27;) + &#x27;. Chỉ báo khi đổi sang MUA / BÁN và khi lên MUA MẠNH / BÁN MẠNH.&#x27;;
+  if ($(&#x27;alCd&#x27;)) {
+    const cd = alCfg.candles || null, cn = alCfg.candles_now &amp;&amp; Object.values(alCfg.candles_now)[0];
+    $(&#x27;alCd&#x27;).checked = !cd || cd.on !== false;
+    $(&#x27;alCdTf&#x27;).value = (cd &amp;&amp; cd.tf) || &#x27;M30&#x27;;
+    $(&#x27;alCdStat&#x27;).textContent = !cd ? &#x27;Cầu nối VPS còn bản cũ (chưa đọc mẫu nến): chạy lại cai_dat.ps1 rồi mở lại XIKE Bridge.&#x27;
+      : !cd.on ? &#x27;Đang tắt. Bật để VPS báo khi nến &#x27; + (cd.tf || &#x27;M30&#x27;) + &#x27; vừa đóng tạo mẫu nến mạnh, kèm xác suất của mẫu đó trên 1000 nến gần nhất.&#x27;
+        : !cn ? &#x27;Đang bật: VPS đọc ở lần đóng nến &#x27; + (cd.tf || &#x27;M30&#x27;) + &#x27; kế tiếp.&#x27;
+          : &#x27;Nến &#x27; + cn.tf + &#x27; đóng gần nhất (&#x27; + alWhen(cn.bar) + &#x27;): &#x27; + (cn.names.length ? cn.names.join(&#x27;, &#x27;) : &#x27;không có mẫu rõ&#x27;) + (cn.wait ? &#x27; · &#x27; + cn.wait : &#x27;&#x27;) + &#x27;. Chỉ báo về điện thoại khi có mẫu mạnh.&#x27;;
+  }
   const w = alCfg.weekend || {};
   $(&#x27;alWk&#x27;).value = w.mode || &#x27;remind&#x27;;
   $(&#x27;alWkMin&#x27;).value = String(w.close_min || 10);
@@ -1637,6 +1646,12 @@ function alExtraBind() {
   const vdBody = () =&gt; ({ verdict: { on: $(&#x27;alVd&#x27;).checked, tf: $(&#x27;alVdTf&#x27;).value, block: false, news: $(&#x27;alVdNews&#x27;).checked } });
   for (const id of [&#x27;alVd&#x27;, &#x27;alVdTf&#x27;, &#x27;alVdNews&#x27;]) {
     $(id).addEventListener(&#x27;change&#x27;, () =&gt; alPost(vdBody(), $(&#x27;alVd&#x27;).checked ? &#x27;Đã lưu: báo khi Kết quả XIKE khung &#x27; + $(&#x27;alVdTf&#x27;).value + &#x27; đổi sang MUA / BÁN.&#x27; : &#x27;Đã tắt báo Kết quả đổi chiều.&#x27;));
+  }
+  if ($(&#x27;alCd&#x27;)) {
+    for (const id of [&#x27;alCd&#x27;, &#x27;alCdTf&#x27;]) {
+      $(id).addEventListener(&#x27;change&#x27;, () =&gt; alPost({ candles: { on: $(&#x27;alCd&#x27;).checked, tf: $(&#x27;alCdTf&#x27;).value } },
+        $(&#x27;alCd&#x27;).checked ? &#x27;Đã lưu: báo khi nến &#x27; + $(&#x27;alCdTf&#x27;).value + &#x27; vừa đóng tạo mẫu nến mạnh.&#x27; : &#x27;Đã tắt báo mẫu nến.&#x27;));
+    }
   }
   for (const id of [&#x27;alWk&#x27;, &#x27;alWkMin&#x27;, &#x27;alWkOrd&#x27;]) {
     $(id).addEventListener(&#x27;change&#x27;, () =&gt; {

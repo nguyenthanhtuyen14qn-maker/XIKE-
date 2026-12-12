@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-12T14:26:24Z">
+<meta name="xike-build" content="2026-12-12T14:52:47Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -4590,8 +4590,124 @@ function gannAutoCalc(bars, p) {
   };
 }
 
+/* ===== 🕯️ Hệ thống đọc mẫu nến. Dùng chung cho chỉ báo &quot;Mẫu nến&quot;, thẻ Kết quả, AI; VPS có bản giống hệt (canh_bao.cdl_scan) =====
+   Chỉ xét nến đã đóng (tới N − 2). Mỗi mẫu: { i: nến cuối của mẫu, key: nhóm (CDL_FAM), dir: 1 tăng / −1 giảm / 0 do dự, name, short,
+   i0: nến đầu, box: hộp nến con (cụm mẹ bồng con) }. Xu hướng trước mẫu: giá đóng nến trước mẫu so với 6 nến trước nữa,
+   lệch hơn 1 ATR là đang tăng / giảm (các mẫu đảo chiều cần đúng xu hướng trước đó). */
+const CDL_FAM = [
+  { k: &#x27;cd_engulf&#x27;, name: &#x27;Nhấn chìm&#x27;, on: 1 },
+  { k: &#x27;cd_star&#x27;, name: &#x27;Sao mai / Sao hôm&#x27;, on: 1 },
+  { k: &#x27;cd_pin&#x27;, name: &#x27;Búa / Sao băng&#x27;, on: 1 },
+  { k: &#x27;cd_ib&#x27;, name: &#x27;Cụm mẹ bồng con · phá hộp&#x27;, on: 1 },
+  { k: &#x27;cd_harami&#x27;, name: &#x27;Mẹ bồng con 2 nến&#x27;, on: 1 },
+  { k: &#x27;cd_pierce&#x27;, name: &#x27;Đường xuyên / Mây đen&#x27;, on: 1 },
+  { k: &#x27;cd_tweez&#x27;, name: &#x27;Đáy nhíp / Đỉnh nhíp&#x27;, on: 0 },
+  { k: &#x27;cd_three&#x27;, name: &#x27;Ba chàng lính / Ba con quạ&#x27;, on: 1 },
+  { k: &#x27;cd_pin2&#x27;, name: &#x27;Búa ngược / Người treo cổ&#x27;, on: 0 },
+  { k: &#x27;cd_maru&#x27;, name: &#x27;Nến thân dài&#x27;, on: 0 },
+  { k: &#x27;cd_doji&#x27;, name: &#x27;Doji (do dự)&#x27;, on: 0 }
+];
+function cdlScan(bars) {
+  const N = bars.length, out = [];
+  if (N &lt; 12) return out;
+  const atr = scAtr(bars);
+  const B = j =&gt; Math.abs(bars[j].c - bars[j].o), R = j =&gt; bars[j].h - bars[j].l;
+  const UP = j =&gt; bars[j].c &gt; bars[j].o, DN = j =&gt; bars[j].c &lt; bars[j].o;
+  const uw = j =&gt; bars[j].h - Math.max(bars[j].o, bars[j].c), lw = j =&gt; Math.min(bars[j].o, bars[j].c) - bars[j].l;
+  const trend = j =&gt; {                                        // xu hướng trước nến j (tính tới nến j − 1)
+    const A = atr[j];
+    if (!(A &gt; 0) || j &lt; 7) return 0;
+    const d = bars[j - 1].c - bars[j - 7].c;
+    return d &gt; A ? 1 : d &lt; -A ? -1 : 0;
+  };
+  const add = (i, key, dir, name, short, extra) =&gt; out.push(Object.assign({ i, key, dir, name, short, i0: i }, extra || {}));
+  for (let i = 8; i &lt;= N - 2; i++) {
+    const A = atr[i], b = bars[i], p = bars[i - 1], q = bars[i - 2], Bi = B(i), Ri = R(i);
+    if (!(A &gt; 0) || !(Ri &gt; 0)) continue;
+    const t1 = trend(i), t2 = trend(i - 1), t3 = trend(i - 2);
+    // 1 nến
+    if (Bi &lt;= 0.1 * Ri &amp;&amp; Ri &gt;= 0.6 * A) add(i, &#x27;cd_doji&#x27;, 0, &#x27;Doji (do dự)&#x27;, &#x27;Doji&#x27;);
+    const pinD = lw(i) &gt;= 2 * Bi &amp;&amp; lw(i) &gt;= 0.55 * Ri &amp;&amp; uw(i) &lt;= Math.max(Bi, 0.15 * Ri) &amp;&amp; Ri &gt;= 0.6 * A;   // râu dưới dài
+    const pinU = uw(i) &gt;= 2 * Bi &amp;&amp; uw(i) &gt;= 0.55 * Ri &amp;&amp; lw(i) &lt;= Math.max(Bi, 0.15 * Ri) &amp;&amp; Ri &gt;= 0.6 * A;   // râu trên dài
+    if (pinD &amp;&amp; t1 &lt; 0) add(i, &#x27;cd_pin&#x27;, 1, &#x27;Búa (râu dưới dài sau đợt giảm)&#x27;, &#x27;Búa&#x27;);
+    if (pinU &amp;&amp; t1 &gt; 0) add(i, &#x27;cd_pin&#x27;, -1, &#x27;Sao băng (râu trên dài sau đợt tăng)&#x27;, &#x27;Sao băng&#x27;);
+    if (pinU &amp;&amp; t1 &lt; 0) add(i, &#x27;cd_pin2&#x27;, 1, &#x27;Búa ngược (râu trên dài sau đợt giảm)&#x27;, &#x27;Búa ngược&#x27;);
+    if (pinD &amp;&amp; t1 &gt; 0) add(i, &#x27;cd_pin2&#x27;, -1, &#x27;Người treo cổ (râu dưới dài sau đợt tăng)&#x27;, &#x27;Treo cổ&#x27;);
+    if (Bi &gt;= 0.85 * Ri &amp;&amp; Ri &gt;= 1.5 * A) add(i, &#x27;cd_maru&#x27;, UP(i) ? 1 : -1, UP(i) ? &#x27;Nến tăng thân dài&#x27; : &#x27;Nến giảm thân dài&#x27;, UP(i) ? &#x27;Thân dài ↑&#x27; : &#x27;Thân dài ↓&#x27;);
+    // 2 nến
+    if (UP(i) &amp;&amp; DN(i - 1) &amp;&amp; b.c &gt;= p.o &amp;&amp; b.o &lt;= p.c &amp;&amp; Bi &gt; B(i - 1) &amp;&amp; Ri &gt;= 0.6 * A &amp;&amp; t2 &lt; 0) add(i, &#x27;cd_engulf&#x27;, 1, &#x27;Nhấn chìm tăng&#x27;, &#x27;Nhấn chìm ↑&#x27;, { i0: i - 1 });
+    if (DN(i) &amp;&amp; UP(i - 1) &amp;&amp; b.c &lt;= p.o &amp;&amp; b.o &gt;= p.c &amp;&amp; Bi &gt; B(i - 1) &amp;&amp; Ri &gt;= 0.6 * A &amp;&amp; t2 &gt; 0) add(i, &#x27;cd_engulf&#x27;, -1, &#x27;Nhấn chìm giảm&#x27;, &#x27;Nhấn chìm ↓&#x27;, { i0: i - 1 });
+    const bigP = B(i - 1) &gt;= 0.6 * R(i - 1) &amp;&amp; R(i - 1) &gt;= A;
+    if (bigP &amp;&amp; Math.max(b.o, b.c) &lt;= Math.max(p.o, p.c) &amp;&amp; Math.min(b.o, b.c) &gt;= Math.min(p.o, p.c) &amp;&amp; Bi &lt;= 0.5 * B(i - 1)) {
+      if (DN(i - 1) &amp;&amp; t2 &lt; 0) add(i, &#x27;cd_harami&#x27;, 1, &#x27;Mẹ bồng con tăng (nến nhỏ nằm trong nến giảm lớn)&#x27;, &#x27;Mẹ bồng con ↑&#x27;, { i0: i - 1 });
+      if (UP(i - 1) &amp;&amp; t2 &gt; 0) add(i, &#x27;cd_harami&#x27;, -1, &#x27;Mẹ bồng con giảm (nến nhỏ nằm trong nến tăng lớn)&#x27;, &#x27;Mẹ bồng con ↓&#x27;, { i0: i - 1 });
+    }
+    const midP = (p.o + p.c) / 2;
+    if (bigP &amp;&amp; DN(i - 1) &amp;&amp; UP(i) &amp;&amp; b.o &lt;= p.c &amp;&amp; b.c &gt; midP &amp;&amp; b.c &lt; p.o &amp;&amp; t2 &lt; 0) add(i, &#x27;cd_pierce&#x27;, 1, &#x27;Đường xuyên (nến tăng đóng quá nửa nến giảm)&#x27;, &#x27;Đường xuyên&#x27;, { i0: i - 1 });
+    if (bigP &amp;&amp; UP(i - 1) &amp;&amp; DN(i) &amp;&amp; b.o &gt;= p.c &amp;&amp; b.c &lt; midP &amp;&amp; b.c &gt; p.o &amp;&amp; t2 &gt; 0) add(i, &#x27;cd_pierce&#x27;, -1, &#x27;Mây đen che phủ (nến giảm đóng dưới nửa nến tăng)&#x27;, &#x27;Mây đen&#x27;, { i0: i - 1 });
+    let lo5 = Infinity, hi5 = -Infinity;                       // đáy / đỉnh 5 nến trước mẫu 2 nến: nhíp phải là đáy / đỉnh mới
+    for (let j = i - 6; j &lt;= i - 2; j++) { lo5 = Math.min(lo5, bars[j].l); hi5 = Math.max(hi5, bars[j].h); }
+    if (Math.abs(b.l - p.l) &lt;= 0.1 * A &amp;&amp; Math.min(b.l, p.l) &lt;= lo5 &amp;&amp; DN(i - 1) &amp;&amp; UP(i) &amp;&amp; t2 &lt; 0) add(i, &#x27;cd_tweez&#x27;, 1, &#x27;Đáy nhíp (hai đáy bằng nhau)&#x27;, &#x27;Đáy nhíp&#x27;, { i0: i - 1 });
+    if (Math.abs(b.h - p.h) &lt;= 0.1 * A &amp;&amp; Math.max(b.h, p.h) &gt;= hi5 &amp;&amp; UP(i - 1) &amp;&amp; DN(i) &amp;&amp; t2 &gt; 0) add(i, &#x27;cd_tweez&#x27;, -1, &#x27;Đỉnh nhíp (hai đỉnh bằng nhau)&#x27;, &#x27;Đỉnh nhíp&#x27;, { i0: i - 1 });
+    // 3 nến
+    const bigQ = B(i - 2) &gt;= 0.5 * R(i - 2) &amp;&amp; R(i - 2) &gt;= A, smallP = B(i - 1) &lt;= 0.35 * R(i - 1) || B(i - 1) &lt;= 0.3 * B(i - 2), midQ = (q.o + q.c) / 2;
+    if (bigQ &amp;&amp; DN(i - 2) &amp;&amp; smallP &amp;&amp; UP(i) &amp;&amp; b.c &gt; midQ &amp;&amp; Bi &gt;= 0.5 * Ri &amp;&amp; t3 &lt; 0) add(i, &#x27;cd_star&#x27;, 1, &#x27;Sao mai (3 nến đảo chiều tăng)&#x27;, &#x27;Sao mai&#x27;, { i0: i - 2 });
+    if (bigQ &amp;&amp; UP(i - 2) &amp;&amp; smallP &amp;&amp; DN(i) &amp;&amp; b.c &lt; midQ &amp;&amp; Bi &gt;= 0.5 * Ri &amp;&amp; t3 &gt; 0) add(i, &#x27;cd_star&#x27;, -1, &#x27;Sao hôm (3 nến đảo chiều giảm)&#x27;, &#x27;Sao hôm&#x27;, { i0: i - 2 });
+    const solid = j =&gt; B(j) &gt;= 0.5 * R(j) &amp;&amp; R(j) &gt;= 0.5 * A, inBody = (x, j) =&gt; x &gt;= Math.min(bars[j].o, bars[j].c) &amp;&amp; x &lt;= Math.max(bars[j].o, bars[j].c);
+    if (UP(i - 2) &amp;&amp; UP(i - 1) &amp;&amp; UP(i) &amp;&amp; solid(i - 2) &amp;&amp; solid(i - 1) &amp;&amp; solid(i) &amp;&amp; p.c &gt; q.c &amp;&amp; b.c &gt; p.c &amp;&amp; inBody(p.o, i - 2) &amp;&amp; inBody(b.o, i - 1) &amp;&amp; t3 &lt;= 0) add(i, &#x27;cd_three&#x27;, 1, &#x27;Ba chàng lính (3 nến tăng liền)&#x27;, &#x27;3 lính&#x27;, { i0: i - 2 });
+    if (DN(i - 2) &amp;&amp; DN(i - 1) &amp;&amp; DN(i) &amp;&amp; solid(i - 2) &amp;&amp; solid(i - 1) &amp;&amp; solid(i) &amp;&amp; p.c &lt; q.c &amp;&amp; b.c &lt; p.c &amp;&amp; inBody(p.o, i - 2) &amp;&amp; inBody(b.o, i - 1) &amp;&amp; t3 &gt;= 0) add(i, &#x27;cd_three&#x27;, -1, &#x27;Ba con quạ (3 nến giảm liền)&#x27;, &#x27;3 quạ&#x27;, { i0: i - 2 });
+  }
+  // Cụm mẹ bồng con: nến mẹ dài ≥ 1.5 ATR, sau đó từ 3 nến con nằm trong nến mẹ; nến đầu tiên đóng ra ngoài hộp nến con là phá hộp.
+  // Râu trên dài trội hơn trong các nến con sau nến mẹ tăng = trên đỉnh (phe bán chặn); râu dưới trội sau nến mẹ giảm = dưới đáy.
+  for (let m = 8; m &lt; N - 4; m++) {
+    const A = atr[m];
+    if (!(A &gt; 0) || R(m) &lt; 1.5 * A) continue;
+    const H = bars[m].h, L = bars[m].l;
+    let lo = Infinity, hi = -Infinity, n = 0, j = m + 1, hit = 0, bad = false;
+    for (; j &lt;= N - 2; j++) {
+      const x = bars[j];
+      if (n &gt;= 3 &amp;&amp; (x.c &gt; hi || x.c &lt; lo)) { hit = x.c &gt; hi ? 1 : -1; break; }
+      if (x.h &gt; H || x.l &lt; L) { bad = true; break; }
+      lo = Math.min(lo, x.l); hi = Math.max(hi, x.h); n++;
+    }
+    if (!hit &amp;&amp; (bad || n &lt; 3)) continue;
+    let su = 0, sl = 0;
+    for (let k = m + 1; k &lt; j; k++) { su += uw(k); sl += lw(k); }
+    const top = UP(m) &amp;&amp; su &gt; sl, bot = DN(m) &amp;&amp; sl &gt; su, box = { i0: m + 1, i1: j - 1, lo, hi };
+    const where = top ? &#x27; trên đỉnh, râu trên dài&#x27; : bot ? &#x27; dưới đáy, râu dưới dài&#x27; : &#x27;&#x27;;
+    if (hit) {
+      add(j, &#x27;cd_ib&#x27;, hit, &#x27;Cụm mẹ bồng con (&#x27; + n + &#x27; nến con&#x27; + where + &#x27;) · phá &#x27; + (hit &gt; 0 ? &#x27;lên&#x27; : &#x27;xuống&#x27;), &#x27;Phá mẹ bồng con &#x27; + (hit &gt; 0 ? &#x27;↑&#x27; : &#x27;↓&#x27;), { i0: m, box });
+      m = j - 1;
+    } else {                                                    // cụm đang hình thành ở cuối biểu đồ: chờ nến đóng ra ngoài hộp
+      add(N - 2, &#x27;cd_ibw&#x27;, 0, &#x27;Cụm mẹ bồng con đang hình thành (&#x27; + n + &#x27; nến con&#x27; + where + &#x27;): chờ nến đóng ra ngoài hộp &#x27; + lo.toFixed(2) + &#x27;–&#x27; + hi.toFixed(2),
+        &#x27;Mẹ bồng con (chờ phá)&#x27;, { i0: m, box, lean: top ? -1 : bot ? 1 : 0 });
+      break;
+    }
+  }
+  out.sort((x, y) =&gt; x.i - y.i || (x.key &lt; y.key ? -1 : x.key &gt; y.key ? 1 : 0));
+  return out;
+}
+// Chỉ báo &quot;🕯️ Mẫu nến&quot;: nhãn tên mẫu trên / dưới nến (xanh nghiêng tăng, đỏ nghiêng giảm, xám do dự), hộp cho cụm mẹ bồng con
+function cdlCalc(bars, p) {
+  const all = cdlScan(bars), on = x =&gt; Number(p[x.key === &#x27;cd_ibw&#x27; ? &#x27;cd_ib&#x27; : x.key]) === 1;
+  const show = all.filter(on), N = bars.length;
+  const marks = show.map(x =&gt; ({ i: x.i, text: x.short, up: x.dir &gt; 0, color: x.dir === 0 ? PAL.slate : undefined, noscore: x.dir === 0 }));
+  const boxes = show.filter(x =&gt; x.box).slice(-12).map(x =&gt; ({ i0: x.box.i0, i1: x.box.i1, lo: x.box.lo, hi: x.box.hi, on: x.key === &#x27;cd_ibw&#x27;, color: &#x27;#8fa3c7&#x27; }));
+  const last = all.filter(x =&gt; x.i === N - 2), wait = all.find(x =&gt; x.key === &#x27;cd_ibw&#x27;);
+  const info = (last.length ? &#x27;Nến vừa đóng: &#x27; + last.map(x =&gt; x.short).join(&#x27;, &#x27;) : &#x27;Nến vừa đóng: không có mẫu rõ&#x27;) + (wait ? &#x27; · &#x27; + wait.short : &#x27;&#x27;);
+  return { lines: [], levels: [], marks, boxes, info, fit: false };
+}
+
 /* ----- Danh mục chỉ báo. Mỗi mục khai báo cách hiển thị, tham số và hàm tính. ----- */
 const IND_ALL = [
+  {
+    id: &#x27;cdl&#x27;, name: &#x27;Mẫu nến (đọc tự động)&#x27;, code: &#x27;NẾN&#x27;, group: &#x27;trend&#x27;, pane: false, color: PAL.slate, dec: 2,
+    desc: &#x27;Tự đọc mẫu nến khi nến đóng: nhấn chìm, sao mai / sao hôm, búa / sao băng, cụm mẹ bồng con (kể cả kiểu nến con râu dài trên đỉnh) và lúc phá hộp, mẹ bồng con 2 nến, đường xuyên / mây đen, đáy / đỉnh nhíp, ba chàng lính / ba con quạ, búa ngược / người treo cổ, nến thân dài, doji. Nhãn xanh = nghiêng tăng, đỏ = nghiêng giảm, xám = do dự. Mẫu đảo chiều chỉ tính khi đúng xu hướng trước đó. Xác suất từng mẫu trên giá thật: ƒx Chỉ báo → 🎯 Chấm điểm tín hiệu. Chỉ để tham khảo, không đổi Kết quả.&#x27;,
+    keys: &#x27;mau nen candlestick pattern doji bua sao bang nhan chim me bong con harami inside bar sao mai sao hom duong xuyen may den nhip ba chang linh con qua than dai&#x27;,
+    params: CDL_FAM.map(f =&gt; ({ k: f.k, label: &#x27;Hiện &#x27; + f.name + &#x27; (1 = hiện, 0 = ẩn)&#x27;, def: f.on, min: 0, max: 1 })),
+    label: () =&gt; &#x27;Mẫu nến&#x27;,
+    calc: (bars, p) =&gt; cdlCalc(bars, p)
+  },
   {
     id: &#x27;ema_zone&#x27;, name: &#x27;EMA 34/80 vùng xu hướng&#x27;, code: &#x27;EMA&#x27;, group: &#x27;trend&#x27;, pane: false, color: PAL.blue, dec: 2,
     desc: &#x27;Hai EMA, vùng tô xanh khi EMA nhanh nằm trên EMA chậm, đỏ khi nằm dưới. Nút BUY/SELL bật / tắt nhãn tín hiệu (hoặc chỉnh riêng ở 2 tham số cuối): BUY / SELL khi EMA cắt nhau (lọc MACD), BUY P / SELL P khi giá hồi về vùng EMA.&#x27;,
@@ -4921,7 +5037,7 @@ const IND_ALL = [
 
 // Thư viện chỉ hiện các chỉ báo trong IND_ON, theo đúng thứ tự này. Mã của mọi chỉ báo vẫn nằm trong IND_ALL.
 // Muốn hiện lại một chỉ báo, thêm id của nó vào IND_ON.
-const IND_ON = [&#x27;ema_zone&#x27;, &#x27;trix&#x27;, &#x27;macd&#x27;, &#x27;stoch_rsi&#x27;, &#x27;gann_fan&#x27;];
+const IND_ON = [&#x27;ema_zone&#x27;, &#x27;trix&#x27;, &#x27;macd&#x27;, &#x27;stoch_rsi&#x27;, &#x27;gann_fan&#x27;, &#x27;cdl&#x27;];
 const IND_BY_ID = {};
 for (const d of IND_ALL) IND_BY_ID[d.id] = d;
 const IND_LIST = IND_ON.map(id =&gt; IND_BY_ID[id]).filter(Boolean);
@@ -5704,10 +5820,10 @@ function render() {
         const x0 = xOf(bx.i0) - S.barW / 2, x1 = xOf(bx.i1) + S.barW / 2, yT = yOf(bx.hi), yB = yOf(bx.lo);
         cx.save();
         cx.globalAlpha = bx.on ? 0.16 : 0.06;
-        cx.fillStyle = PAL.orange;
+        cx.fillStyle = bx.color || PAL.orange;
         cx.fillRect(x0, yT, x1 - x0, yB - yT);
         cx.globalAlpha = bx.on ? 1 : 0.4;
-        cx.strokeStyle = PAL.orange;
+        cx.strokeStyle = bx.color || PAL.orange;
         cx.lineWidth = bx.on ? 1.5 : 1;
         cx.strokeRect(x0, yT, x1 - x0, yB - yT);
         cx.restore();
@@ -5761,8 +5877,8 @@ function render() {
         const key = mk.i + (mk.up ? &#x27;u&#x27; : &#x27;d&#x27;), k = stacked[key] || 0;
         stacked[key] = k + 1;
         const bc = bars[mk.i], xc = xOf(mk.i);
-        if (mk.up) drawMark(xc, yOf(bc.l) + 6 + k * 16, mk.text, COL.up);
-        else drawMark(xc, yOf(bc.h) - 20 - k * 16, mk.text, COL.down);
+        if (mk.up) drawMark(xc, yOf(bc.l) + 6 + k * 16, mk.text, mk.color || COL.up);
+        else drawMark(xc, yOf(bc.h) - 20 - k * 16, mk.text, mk.color || COL.down);
       }
     }
 
@@ -6069,6 +6185,11 @@ function loadInds() {
       try { added = localStorage.getItem(&#x27;xau-chart-srsi-added&#x27;) === &#x27;1&#x27;; } catch (err) { added = true; }
       if (!added &amp;&amp; !v.some(x =&gt; x &amp;&amp; x.id === &#x27;stoch_rsi&#x27;)) v.splice(Math.max(0, v.length - 1), 0, { id: &#x27;stoch_rsi&#x27; });
       try { localStorage.setItem(&#x27;xau-chart-srsi-added&#x27;, &#x27;1&#x27;); } catch (err) { /* bỏ qua */ }
+      // Thêm 🕯️ Mẫu nến một lần (hệ thống đọc mẫu nến mới)
+      let cd = false;
+      try { cd = localStorage.getItem(&#x27;xau-chart-cdl-added&#x27;) === &#x27;1&#x27;; } catch (err) { cd = true; }
+      if (!cd &amp;&amp; !v.some(x =&gt; x &amp;&amp; x.id === &#x27;cdl&#x27;)) v.push({ id: &#x27;cdl&#x27; });
+      try { localStorage.setItem(&#x27;xau-chart-cdl-added&#x27;, &#x27;1&#x27;); } catch (err) { /* bỏ qua */ }
       S.inds = sanitizeInds(v);
       return;
     }
@@ -6081,7 +6202,8 @@ const SIG_TOGGLES = {
   ema_zone: [{ k: &#x27;cross&#x27;, name: &#x27;BUY / SELL khi EMA cắt nhau&#x27; }, { k: &#x27;pull&#x27;, name: &#x27;BUY P / SELL P khi giá hồi về EMA&#x27; }],
   trix: [{ k: &#x27;sig&#x27; }], stoch_rsi: [{ k: &#x27;sig&#x27; }], sma: [{ k: &#x27;sig&#x27; }], ema: [{ k: &#x27;sig&#x27; }], bb: [{ k: &#x27;sig&#x27; }],
   donchian: [{ k: &#x27;sig&#x27; }], gann_fan: [{ k: &#x27;sig&#x27; }], obv: [{ k: &#x27;sig&#x27; }], rsi: [{ k: &#x27;sig&#x27; }], macd: [{ k: &#x27;sig&#x27; }],
-  stoch: [{ k: &#x27;sig&#x27; }], cci: [{ k: &#x27;sig&#x27; }], willr: [{ k: &#x27;sig&#x27; }], mom: [{ k: &#x27;sig&#x27; }]
+  stoch: [{ k: &#x27;sig&#x27; }], cci: [{ k: &#x27;sig&#x27; }], willr: [{ k: &#x27;sig&#x27; }], mom: [{ k: &#x27;sig&#x27; }],
+  cdl: CDL_FAM.filter(f =&gt; f.k !== &#x27;cd_doji&#x27;).map(f =&gt; ({ k: f.k, name: f.name }))     // mỗi mẫu nến một dòng chấm điểm (doji không có hướng)
 };
 // Nhãn của một chỉ báo đang bật không (EMA 34/80: BUY/SELL hoặc BUY P/SELL P)
 function sigInstOn(inst) {
@@ -6301,7 +6423,7 @@ function scRows() {
       const p = Object.assign({}, inst.p);
       for (const x of tg) p[x.k] = x.k === t.k ? 1 : 0;   // bật đúng loại tín hiệu cần chấm, kể cả khi nhãn đang tắt
       rows.push({ uid: inst.uid, key: inst.uid + &#x27;:&#x27; + t.k, id: inst.id, p, color: def.color,
-        label: def.label(inst.p) + (tg.length &gt; 1 ? (t.k === &#x27;cross&#x27; ? &#x27; · cắt nhau&#x27; : &#x27; · hồi về EMA&#x27;) : &#x27;&#x27;) });
+        label: def.label(inst.p) + (tg.length &gt; 1 ? (inst.id === &#x27;ema_zone&#x27; ? (t.k === &#x27;cross&#x27; ? &#x27; · cắt nhau&#x27; : &#x27; · hồi về EMA&#x27;) : &#x27; · &#x27; + (t.name || t.k)) : &#x27;&#x27;) });
     }
   }
   return rows;
@@ -6334,7 +6456,7 @@ function scForBars(tf, bars, rows) {
   for (const r of rows) {
     out[r.key] = scRemember(bk + &#x27;|&#x27; + SC.k + &#x27;|&#x27; + SC.h + &#x27;|&#x27; + r.id + JSON.stringify(r.p), () =&gt; {
       let marks = [];
-      try { marks = IND_BY_ID[r.id].calc(bars, r.p).marks || []; } catch (err) { marks = []; }
+      try { marks = (IND_BY_ID[r.id].calc(bars, r.p).marks || []).filter(m =&gt; !m.noscore); } catch (err) { marks = []; }
       return scScore(bars, marks, atr, SC.k, SC.h);
     });
   }
@@ -8979,26 +9101,30 @@ function srCrossDir(cx, k, trend, weak) {
   if (cx.dir &lt; 0 &amp;&amp; k &gt;= 65 &amp;&amp; (trend &lt; 0 || weak)) return -1;
   return 0;
 }
-/* 🕯️ Mẫu nến trên nến vừa đóng (tham khảo, không đổi Kết quả). Trả [{ name, dir: 1 tăng / -1 giảm / 0 do dự }]. */
-function candlePat(bars, i, A) {
-  const b = bars[i], p = bars[i - 1], q = bars[i - 2];
-  if (!b || !p || !q) return [];
-  const body = x =&gt; Math.abs(x.c - x.o), rng = x =&gt; x.h - x.l, up = x =&gt; x.c &gt; x.o, dn = x =&gt; x.c &lt; x.o;
-  const R = rng(b);
-  if (!(R &gt; 0)) return [];
-  const B = body(b), upW = b.h - Math.max(b.o, b.c), loW = Math.min(b.o, b.c) - b.l, sized = !(A &gt; 0) || R &gt;= 0.5 * A;
-  const out = [];
-  if (sized &amp;&amp; up(b) &amp;&amp; dn(p) &amp;&amp; b.c &gt;= p.o &amp;&amp; b.o &lt;= p.c &amp;&amp; B &gt; body(p)) out.push({ name: &#x27;Nhấn chìm tăng&#x27;, dir: 1 });
-  if (sized &amp;&amp; dn(b) &amp;&amp; up(p) &amp;&amp; b.o &gt;= p.c &amp;&amp; b.c &lt;= p.o &amp;&amp; B &gt; body(p)) out.push({ name: &#x27;Nhấn chìm giảm&#x27;, dir: -1 });
-  if (sized &amp;&amp; loW &gt;= 2 * B &amp;&amp; loW &gt;= 0.55 * R &amp;&amp; upW &lt;= Math.max(B, 0.15 * R)) out.push({ name: &#x27;Búa / pin bar tăng (râu dưới dài)&#x27;, dir: 1 });
-  if (sized &amp;&amp; upW &gt;= 2 * B &amp;&amp; upW &gt;= 0.55 * R &amp;&amp; loW &lt;= Math.max(B, 0.15 * R)) out.push({ name: &#x27;Sao băng / pin bar giảm (râu trên dài)&#x27;, dir: -1 });
-  const qb = body(q), pb = body(p);
-  if (dn(q) &amp;&amp; qb &gt;= 0.5 * rng(q) &amp;&amp; pb &lt;= 0.35 * rng(p) &amp;&amp; up(b) &amp;&amp; b.c &gt; (q.o + q.c) / 2 &amp;&amp; B &gt;= 0.5 * R) out.push({ name: &#x27;Sao mai (3 nến đảo chiều tăng)&#x27;, dir: 1 });
-  if (up(q) &amp;&amp; qb &gt;= 0.5 * rng(q) &amp;&amp; pb &lt;= 0.35 * rng(p) &amp;&amp; dn(b) &amp;&amp; b.c &lt; (q.o + q.c) / 2 &amp;&amp; B &gt;= 0.5 * R) out.push({ name: &#x27;Sao hôm (3 nến đảo chiều giảm)&#x27;, dir: -1 });
-  if (!out.length &amp;&amp; sized &amp;&amp; B &gt;= 0.8 * R &amp;&amp; A &gt; 0 &amp;&amp; R &gt;= A) out.push({ name: up(b) ? &#x27;Nến tăng thân dài&#x27; : &#x27;Nến giảm thân dài&#x27;, dir: up(b) ? 1 : -1 });
-  if (!out.length &amp;&amp; B &lt;= 0.1 * R) out.push({ name: &#x27;Doji (do dự)&#x27;, dir: 0 });
-  if (!out.length &amp;&amp; b.h &lt;= p.h &amp;&amp; b.l &gt;= p.l) out.push({ name: &#x27;Nến trong (tích luỹ)&#x27;, dir: 0 });
-  return out;
+/* 🕯️ Mẫu nến trên nến vừa đóng (tham khảo, không đổi Kết quả), theo hệ thống đọc mẫu nến (cdlScan).
+   Trả [{ name, dir: 1 tăng / -1 giảm / 0 do dự, key, stat }]; stat: xác suất của mẫu đó trên chính các nến này (cách chấm của 🎯 Chấm điểm). */
+function candlePat(bars, i, A, tf) {
+  const found = cdlScan(bars).filter(x =&gt; x.i === i &amp;&amp; x.key !== &#x27;cd_ibw&#x27;);
+  if (!found.length) return [];
+  let res = null;
+  try {
+    const inst = S.inds.find(x =&gt; x.id === &#x27;cdl&#x27;) || sanitizeInds([{ id: &#x27;cdl&#x27; }])[0];
+    const rows = (SIG_TOGGLES.cdl || []).map(t =&gt; {
+      const p = Object.assign({}, inst.p);
+      for (const x of SIG_TOGGLES.cdl) p[x.k] = x.k === t.k ? 1 : 0;
+      return { key: &#x27;cdl:&#x27; + t.k, id: &#x27;cdl&#x27;, p };
+    });
+    res = scForBars(tf || S.tf, bars, rows);
+  } catch (err) { res = null; }
+  return found.map(x =&gt; {
+    const r = res &amp;&amp; res[&#x27;cdl:&#x27; + x.key];
+    let stat = null;
+    if (r &amp;&amp; x.dir) {
+      const w = x.dir &gt; 0 ? r.bw : r.sw, l = x.dir &gt; 0 ? r.bl : r.sl;
+      if (w + l) stat = { pct: Math.round(w / (w + l) * 100), n: w + l };
+    }
+    return { name: x.name, dir: x.dir, key: x.key, stat };
+  });
 }
 // Cột MACD (hist) ở nến i nông / thấp hơn cột i − 1 và cùng phía: lực phía đó đang yếu đi
 function histWeak(h, i) {
@@ -9072,8 +9198,9 @@ function xkVerdict(bars, gann, tf) {
   const up = votes.filter(x =&gt; x.v &gt; 0).length, dn = votes.filter(x =&gt; x.v &lt; 0).length;   // 3 chỉ báo quyết định Kết quả
   add(&#x27;EMA 34 / 80 · xu hướng, tham khảo&#x27;, e, &#x27;EMA 34 (&#x27; + f2(e34[i]) + &#x27;) &#x27; + (e &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; EMA 80 (&#x27; + f2(e80[i]) + &#x27;): xu hướng &#x27; + (e &gt; 0 ? &#x27;tăng&#x27; : &#x27;giảm&#x27;) +
     (d ? (e === d ? &#x27;, cùng chiều tín hiệu: xu hướng đã rõ&#x27; : &#x27;, ngược chiều tín hiệu&#x27;) : &#x27;&#x27;) + &#x27; · không đổi Kết quả&#x27;, &#x27;ema_zone&#x27;);
-  const cps = candlePat(bars, i, A), cpd = cps.reduce((s, x) =&gt; s + x.dir, 0), cpDir = cpd &gt; 0 ? 1 : cpd &lt; 0 ? -1 : 0;
-  add(&#x27;Mẫu nến · tham khảo&#x27;, cpDir, cps.length ? cps.map(x =&gt; x.name).join(&#x27; · &#x27;) + &#x27; (nến vừa đóng) · không đổi Kết quả&#x27; : &#x27;Nến vừa đóng không có mẫu nến rõ · không đổi Kết quả&#x27;, null,
+  const cps = candlePat(bars, i, A, tf), cpd = cps.reduce((s, x) =&gt; s + x.dir, 0), cpDir = cpd &gt; 0 ? 1 : cpd &lt; 0 ? -1 : 0;
+  const cpTxt = x =&gt; x.name + (x.stat ? &#x27; (thống kê &#x27; + tfLabel(tf) + &#x27;: giá đi đúng hướng &#x27; + x.stat.pct + &#x27;% trong &#x27; + x.stat.n + &#x27; lần)&#x27; : &#x27;&#x27;);
+  add(&#x27;Mẫu nến · tham khảo&#x27;, cpDir, cps.length ? cps.map(cpTxt).join(&#x27; · &#x27;) + &#x27; (nến vừa đóng) · không đổi Kết quả&#x27; : &#x27;Nến vừa đóng không có mẫu nến rõ · không đổi Kết quả&#x27;, null,
     { text: cps.length ? cps[0].name.split(&#x27; (&#x27;)[0].split(&#x27; / &#x27;)[0] : &#x27;Không rõ&#x27;, cls: cpDir &gt; 0 ? &#x27;up&#x27; : cpDir &lt; 0 ? &#x27;down&#x27; : &#x27;&#x27; });
   const lean = d &gt; 0 ? &#x27;BUY&#x27; : d &lt; 0 ? &#x27;SELL&#x27; : &#x27;&#x27;, strong = r4.strong;
   const stand = [];
@@ -11093,6 +11220,15 @@ function alExtraRender() {
         : !(&#x27;al&#x27; in vn) ? &#x27;Cầu nối VPS còn bản cũ (chưa theo quy tắc MACD, TRIX, Stoch RSI cùng chiều): chạy lại cai_dat.ps1 rồi mở lại XIKE Bridge.&#x27;
         : &#x27;Nến &#x27; + vn.tf + &#x27; đóng gần nhất (&#x27; + alWhen(vn.bar) + &#x27;): &#x27; + word(vn.final) + (vn.final &amp;&amp; vn.strong ? &#x27; MẠNH&#x27; : &#x27;&#x27;) + &#x27; · &#x27; + [&#x27;EMA 34/80 (xu hướng)&#x27;, &#x27;MACD&#x27;, &#x27;TRIX&#x27;, &#x27;Stoch RSI&#x27;].map((n, j) =&gt; n + (vn.al[j] &gt; 0 ? &#x27; ▲&#x27; : vn.al[j] &lt; 0 ? &#x27; ▼&#x27; : &#x27; –&#x27;)).join(&#x27; &#x27;)
           + (Number.isFinite(vn.pct) ? &#x27; · cột MACD &#x27; + vn.pct + &#x27;%&#x27; : &#x27;&#x27;) + (vn.stand ? &#x27; · đứng ngoài vì &#x27; + vn.stand : &#x27;&#x27;) + &#x27;. Chỉ báo khi đổi sang MUA / BÁN và khi lên MUA MẠNH / BÁN MẠNH.&#x27;;
+  if ($(&#x27;alCd&#x27;)) {
+    const cd = alCfg.candles || null, cn = alCfg.candles_now &amp;&amp; Object.values(alCfg.candles_now)[0];
+    $(&#x27;alCd&#x27;).checked = !cd || cd.on !== false;
+    $(&#x27;alCdTf&#x27;).value = (cd &amp;&amp; cd.tf) || &#x27;M30&#x27;;
+    $(&#x27;alCdStat&#x27;).textContent = !cd ? &#x27;Cầu nối VPS còn bản cũ (chưa đọc mẫu nến): chạy lại cai_dat.ps1 rồi mở lại XIKE Bridge.&#x27;
+      : !cd.on ? &#x27;Đang tắt. Bật để VPS báo khi nến &#x27; + (cd.tf || &#x27;M30&#x27;) + &#x27; vừa đóng tạo mẫu nến mạnh, kèm xác suất của mẫu đó trên 1000 nến gần nhất.&#x27;
+        : !cn ? &#x27;Đang bật: VPS đọc ở lần đóng nến &#x27; + (cd.tf || &#x27;M30&#x27;) + &#x27; kế tiếp.&#x27;
+          : &#x27;Nến &#x27; + cn.tf + &#x27; đóng gần nhất (&#x27; + alWhen(cn.bar) + &#x27;): &#x27; + (cn.names.length ? cn.names.join(&#x27;, &#x27;) : &#x27;không có mẫu rõ&#x27;) + (cn.wait ? &#x27; · &#x27; + cn.wait : &#x27;&#x27;) + &#x27;. Chỉ báo về điện thoại khi có mẫu mạnh.&#x27;;
+  }
   const w = alCfg.weekend || {};
   $(&#x27;alWk&#x27;).value = w.mode || &#x27;remind&#x27;;
   $(&#x27;alWkMin&#x27;).value = String(w.close_min || 10);
@@ -11183,6 +11319,12 @@ function alExtraBind() {
   const vdBody = () =&gt; ({ verdict: { on: $(&#x27;alVd&#x27;).checked, tf: $(&#x27;alVdTf&#x27;).value, block: false, news: $(&#x27;alVdNews&#x27;).checked } });
   for (const id of [&#x27;alVd&#x27;, &#x27;alVdTf&#x27;, &#x27;alVdNews&#x27;]) {
     $(id).addEventListener(&#x27;change&#x27;, () =&gt; alPost(vdBody(), $(&#x27;alVd&#x27;).checked ? &#x27;Đã lưu: báo khi Kết quả XIKE khung &#x27; + $(&#x27;alVdTf&#x27;).value + &#x27; đổi sang MUA / BÁN.&#x27; : &#x27;Đã tắt báo Kết quả đổi chiều.&#x27;));
+  }
+  if ($(&#x27;alCd&#x27;)) {
+    for (const id of [&#x27;alCd&#x27;, &#x27;alCdTf&#x27;]) {
+      $(id).addEventListener(&#x27;change&#x27;, () =&gt; alPost({ candles: { on: $(&#x27;alCd&#x27;).checked, tf: $(&#x27;alCdTf&#x27;).value } },
+        $(&#x27;alCd&#x27;).checked ? &#x27;Đã lưu: báo khi nến &#x27; + $(&#x27;alCdTf&#x27;).value + &#x27; vừa đóng tạo mẫu nến mạnh.&#x27; : &#x27;Đã tắt báo mẫu nến.&#x27;));
+    }
   }
   for (const id of [&#x27;alWk&#x27;, &#x27;alWkMin&#x27;, &#x27;alWkOrd&#x27;]) {
     $(id).addEventListener(&#x27;change&#x27;, () =&gt; {
@@ -12432,7 +12574,7 @@ else xkBoot();
     </div>
 
     <div class="set-pane" data-pane="alert" hidden>
-    <div class="al-nav" role="navigation" aria-label="Các mục cảnh báo"><button type="button" data-card="alertsCard">🔔 Kênh</button><button type="button" data-card="alc-gmail">📧 Gmail</button><button type="button" data-card="alc-sig">📈 Tín hiệu</button><button type="button" data-card="alc-watch">🛰️ Lệnh chạy</button><button type="button" data-card="alc-vd">🧭 Kết quả</button><button type="button" data-card="alc-wk">⏰ Cuối tuần</button><button type="button" data-card="alc-rp">📊 Báo cáo</button><button type="button" data-card="alc-shot">📸 Ảnh lệnh</button><button type="button" data-card="alc-health">🩺 Sự cố</button><button type="button" data-card="alc-ai">🤖 AI VPS</button><button type="button" data-card="alc-price">🎯 Giá</button></div>
+    <div class="al-nav" role="navigation" aria-label="Các mục cảnh báo"><button type="button" data-card="alertsCard">🔔 Kênh</button><button type="button" data-card="alc-gmail">📧 Gmail</button><button type="button" data-card="alc-sig">📈 Tín hiệu</button><button type="button" data-card="alc-watch">🛰️ Lệnh chạy</button><button type="button" data-card="alc-vd">🧭 Kết quả</button><button type="button" data-card="alc-cdl">🕯️ Mẫu nến</button><button type="button" data-card="alc-wk">⏰ Cuối tuần</button><button type="button" data-card="alc-rp">📊 Báo cáo</button><button type="button" data-card="alc-shot">📸 Ảnh lệnh</button><button type="button" data-card="alc-health">🩺 Sự cố</button><button type="button" data-card="alc-ai">🤖 AI VPS</button><button type="button" data-card="alc-price">🎯 Giá</button></div>
     <div class="card al-card" id="alertsCard">
       <h2>🔔 Cảnh báo về điện thoại</h2>
       <p class="hint">VPS tự theo dõi và gửi thông báo qua app <b>ntfy</b> (miễn phí trên CH Play), kể cả khi app XIKE đang tắt. Cài ntfy → bấm <b>+</b> → nhập đúng <b>tên kênh</b> dưới đây → Subscribe. Giữ kín tên kênh như mật khẩu.</p>
@@ -12501,6 +12643,16 @@ else xkBoot();
         <label class="vchk"><input type="checkbox" id="alVdNews" checked> Không báo khi sắp có tin mạnh (30 phút trước tới 15 phút sau)</label>
       </div>
       <p class="hint" id="alVdStat">VPS tính trên nến vừa đóng, đúng cách bảng Chỉ báo XIKE trong app (MACD, TRIX và Stoch RSI cả 3 cùng chiều mới MUA / BÁN, EMA 34/80 để xem xu hướng đã rõ chưa; nên chọn khung M30), rồi gửi kèm gợi ý SL 1.5 ATR, TP 1.5 lần SL và tỉ lệ thắng theo thống kê.</p>
+    </div>
+    <div class="card al-card" id="alc-cdl">
+      <h2>🕯️ Mẫu nến</h2>
+      <label class="vchk"><input type="checkbox" id="alCd" checked> Báo khi nến vừa đóng tạo mẫu nến mạnh: nhấn chìm, sao mai / sao hôm, búa / sao băng, phá cụm mẹ bồng con, đường xuyên / mây đen, ba chàng lính / ba con quạ</label>
+      <div class="al-sig">
+        <div class="al-news-opt al-watch-opt">
+          <label>Khung nến<select id="alCdTf"><option value="M5">M5</option><option value="M15">M15</option><option value="M30" selected>M30</option><option value="H1">H1</option><option value="H4">H4</option></select></label>
+        </div>
+      </div>
+      <p class="hint" id="alCdStat">VPS đọc mẫu nến giống chỉ báo 🕯️ Mẫu nến trong app, gửi kèm xác suất của mẫu đó trên khoảng 1000 nến gần nhất và Kết quả XIKE lúc đó. Chỉ để tham khảo.</p>
     </div>
     <div class="card al-card" id="alc-wk">
       <h2>⏰ Trước khi thị trường nghỉ cuối tuần</h2>
