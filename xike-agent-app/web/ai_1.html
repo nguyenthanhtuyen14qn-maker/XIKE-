@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-12T14:03:57Z">
+<meta name="xike-build" content="2026-12-12T14:10:52Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -4484,14 +4484,10 @@ function series(tf) {
   return cache[tf];
 }
 
-/* ----- Gann Fan + Sq9 tự động, theo script XÌ KE + Gann Fan + TRIX Trend + Sq9 Auto (Pine v5). ----- */
-// Hai cách tìm gốc quạt (p.md), đường dùng là MACD (p.src = 1, mặc định) hoặc TRIX (p.src = 0):
-//  1 (mặc định): vùng nến đi ngang + MACD chuẩn bị cắt (gannZoneSignals). Gốc quạt ở đáy / đỉnh vùng, Entry = đáy (BUY) / đỉnh (SELL)
-//    vùng, Biên entry = cạnh còn lại của vùng. Nhãn BUY / SELL đặt ngay nến có tín hiệu.
-//  0: như bản trước: gốc là đáy / đỉnh giữa hai lần MACD (hoặc TRIX) cắt đường tín hiệu, nhãn ▲ / ▼ ở nến cắt.
+/* ----- Gann Fan + Sq9 tự động (dựa trên script XÌ KE + Gann Fan + Sq9 Auto, Pine v5). ----- */
+// Gốc quạt theo vùng nến đi ngang + MACD chuẩn bị cắt (gannZoneSignals). Gốc quạt ở đáy / đỉnh vùng, Entry = đáy (BUY) / đỉnh (SELL)
+// vùng, Biên entry = cạnh còn lại của vùng. Nhãn BUY / SELL đặt ngay nến có tín hiệu.
 // Như bản Pine, chỉ vẽ fan, TP, SL và vùng entry của gốc gần nhất, tính theo nến cuối cùng.
-const gannSrc = p =&gt; (Number(p &amp;&amp; p.src) !== 0 ? &#x27;MACD&#x27; : &#x27;TRIX&#x27;);
-const gannZone = p =&gt; Number(p &amp;&amp; p.md) !== 0;
 const GANN_PRE = 20, GANN_ZMAX = 40;
 /* Vùng đi ngang + MACD chuẩn bị cắt, xét từng nến đã đóng j (chỉ dùng nến tới j):
    - vùng: từ p.zb nến cuối trở lên, biên max(cao) − min(thấp) ≤ p.zr × ATR[j] (nới lùi về trước khi còn trong biên, tối đa 40 nến);
@@ -4540,8 +4536,8 @@ function gannZoneSignals(h, l, c, atr, hist, p) {
   return out;
 }
 function gannAutoCalc(bars, p) {
-  const src = gannSrc(p), zoneMode = gannZone(p), f2 = x =&gt; x.toFixed(2);
-  const N = bars.length, none = { lines: [], levels: [], info: zoneMode ? &#x27;Chưa có vùng đi ngang + &#x27; + src + &#x27; chuẩn bị cắt&#x27; : &#x27;Chưa có giao cắt &#x27; + src, fit: true };
+  const f2 = x =&gt; x.toFixed(2);
+  const N = bars.length, none = { lines: [], levels: [], info: &#x27;Chưa có vùng đi ngang + MACD chuẩn bị cắt&#x27;, fit: true };
   if (N &lt; 2) return none;
   const c = closesOf(bars), h = highsOf(bars), l = lowsOf(bars);
   const tr = NAN_ARR(N);
@@ -4549,52 +4545,17 @@ function gannAutoCalc(bars, p) {
     tr[i] = i === 0 ? h[0] - l[0] : Math.max(h[i] - l[i], Math.abs(h[i] - c[i - 1]), Math.abs(l[i] - c[i - 1]));
   }
   const atr = rma(tr, 14);
-  let T, SG;
-  if (src === &#x27;MACD&#x27;) { T = macdLineArr(c, p.mf || 12, p.ms || 26); SG = ema(T, p.mg || 9); }
-  else { const tx = trixCalc(c, p.tl, p.ts); T = tx.t; SG = tx.s; }
-  let anchor = NaN, anchorBar = NaN, dir = 0, edge = NaN, how = src;
-  const gmarks = [], boxes = [];
-  if (zoneMode) {
-    const hist = NAN_ARR(N);
-    for (let i = 0; i &lt; N; i++) hist[i] = T[i] - SG[i];
-    const sigs = gannZoneSignals(h, l, c, atr, hist, p), last = sigs[sigs.length - 1];
-    for (const z of sigs) gmarks.push({ i: z.j, text: z.d &gt; 0 ? &#x27;BUY&#x27; : &#x27;SELL&#x27;, up: z.d &gt; 0, kind: &#x27;x&#x27; });
-    if (!last) return none;
-    for (const z of sigs.slice(-9)) boxes.push({ i0: z.s, i1: z.j, lo: z.lo, hi: z.hi, on: z === last });
-    dir = last.d; anchor = dir &gt; 0 ? last.lo : last.hi; anchorBar = last.ab; edge = dir &gt; 0 ? last.hi : last.lo;
-    how = &#x27;vùng &#x27; + f2(last.lo) + &#x27;–&#x27; + f2(last.hi) + &#x27;, &#x27; + src + &#x27; sắp cắt &#x27; + (dir &gt; 0 ? &#x27;lên&#x27; : &#x27;xuống&#x27;);
-  } else {
-    let runHigh = NaN, runHighBar = NaN, runLow = NaN, runLowBar = NaN;
-    for (let i = 0; i &lt; N; i++) {
-      const t = T[i], s = SG[i], pt = i &gt; 0 ? T[i - 1] : NaN, ps = i &gt; 0 ? SG[i - 1] : NaN;
-      const bull = t &gt; s &amp;&amp; pt &lt;= ps, bear = t &lt; s &amp;&amp; pt &gt;= ps, up = t &gt; s;
-      const hi = h[i], lo = l[i];
-      const hPrev = Number.isNaN(runHigh) ? hi : runHigh, lPrev = Number.isNaN(runLow) ? lo : runLow;
-      const newHigh = Math.max(hPrev, hi), newHighBar = hi &gt;= hPrev ? i : runHighBar;
-      const newLow = Math.min(lPrev, lo), newLowBar = lo &lt;= lPrev ? i : runLowBar;
-      // Nhãn chỉ tính trên nến đã đóng (i ≤ N − 2). BUY / SELL ở đáy / đỉnh gốc quạt (kind &#x27;a&#x27;, không chấm điểm);
-      // mũi tên ▲ / ▼ đúng nến cắt, lúc tín hiệu thật sự có (kind &#x27;x&#x27;, dùng để chấm điểm).
-      if (bull) {
-        anchor = runLow; anchorBar = runLowBar;
-        if (Number.isFinite(runLowBar) &amp;&amp; i &lt;= N - 2) gmarks.push({ i: runLowBar, at: i, text: &#x27;BUY&#x27;, up: true, kind: &#x27;a&#x27;, noscore: true }, { i, text: src + &#x27; ↑&#x27;, up: true, kind: &#x27;x&#x27;, arrow: true });
-      } else if (bear) {
-        anchor = runHigh; anchorBar = runHighBar;
-        if (Number.isFinite(runHighBar) &amp;&amp; i &lt;= N - 2) gmarks.push({ i: runHighBar, at: i, text: &#x27;SELL&#x27;, up: false, kind: &#x27;a&#x27;, noscore: true }, { i, text: src + &#x27; ↓&#x27;, up: false, kind: &#x27;x&#x27;, arrow: true });
-      }
-      if (bull) { runHigh = hi; runHighBar = i; }
-      else if (up) { runHigh = newHigh; runHighBar = newHighBar; }
-      else { runHigh = NaN; runHighBar = NaN; }
-      if (bear) { runLow = lo; runLowBar = i; }
-      else if (up) { runLow = NaN; runLowBar = NaN; }
-      else { runLow = newLow; runLowBar = newLowBar; }
-    }
-    if (Number.isNaN(anchor)) return none;
-    dir = T[N - 1] &gt; SG[N - 1] ? 1 : -1;
-  }
+  const mac = macdLineArr(c, p.mf || 12, p.ms || 26), msg = ema(mac, p.mg || 9), hist = NAN_ARR(N);
+  for (let i = 0; i &lt; N; i++) hist[i] = mac[i] - msg[i];
+  const sigs = gannZoneSignals(h, l, c, atr, hist, p), last = sigs[sigs.length - 1];
+  const gmarks = sigs.map(z =&gt; ({ i: z.j, text: z.d &gt; 0 ? &#x27;BUY&#x27; : &#x27;SELL&#x27;, up: z.d &gt; 0 }));
+  if (!last) return none;
+  const boxes = sigs.slice(-9).map(z =&gt; ({ i0: z.s, i1: z.j, lo: z.lo, hi: z.hi, on: z === last }));
+  const dir = last.d, anchor = dir &gt; 0 ? last.lo : last.hi, anchorBar = last.ab, edge = dir &gt; 0 ? last.hi : last.lo;
+  const how = &#x27;vùng &#x27; + f2(last.lo) + &#x27;–&#x27; + f2(last.hi) + &#x27;, MACD sắp cắt &#x27; + (dir &gt; 0 ? &#x27;lên&#x27; : &#x27;xuống&#x27;);
   const k = N - 1, a = atr[k], cl = c[k];
   if (!Number.isFinite(a) || !(cl &gt; 0)) return { lines: [], levels: [], info: &#x27;Chưa đủ nến&#x27;, fit: true };
   const up = dir &gt; 0;
-  if (!zoneMode) edge = up ? anchor + a : anchor - a;               // cách cũ: vùng entry 1 ATR
   const inc = p.ai &gt; 0 ? a / cl * p.ai : p.sm / 1000;
   const unit = a * p.fs;
   const fan = (slope, color, w, dash) =&gt; {
@@ -4747,35 +4708,26 @@ const IND_ALL = [
     }
   },
   {
-    id: &#x27;gann_fan&#x27;, name: &#x27;Gann Fan + Sq9 tự động (MACD / TRIX)&#x27;, code: &#x27;GANN&#x27;, group: &#x27;trend&#x27;, pane: false, color: PAL.cyan, dec: 2,
-    desc: &#x27;Gann Fan tự tìm vùng nến đi ngang (hộp cam) sau một đợt giảm / tăng, rồi báo khi MACD chuẩn bị cắt đảo chiều trong vùng (cột MACD co dần về 0): BUY ở vùng đáy, SELL ở vùng đỉnh, nhãn đặt ngay nến có tín hiệu. Mỗi đợt MACD chỉ báo 1 lần nên bớt tín hiệu rác. Gốc quạt ở đáy / đỉnh vùng; Entry = đáy (BUY) / đỉnh (SELL) vùng, Biên entry = cạnh còn lại; SL theo ATR, TP1–TP3 theo Sq9. Chỉnh độ nhạy: số nến vùng, biên vùng, đợt giảm / tăng trước vùng, số nến cột co dần. Cách tìm = 0: như bản trước (gốc là đáy / đỉnh giữa hai lần MACD hoặc TRIX cắt, mũi tên ▲ / ▼ ở nến cắt). 🎯 Chấm điểm tín hiệu có dòng so hai cách. Dòng chú thích ghi giá còn trong vùng entry hay đã qua.&#x27;,
-    keys: &#x27;gann fan sq9 square of nine auto tu dong macd trix cat tp sl entry vung xu huong&#x27;,
+    id: &#x27;gann_fan&#x27;, name: &#x27;Gann Fan + Sq9 tự động (vùng đi ngang + MACD)&#x27;, code: &#x27;GANN&#x27;, group: &#x27;trend&#x27;, pane: false, color: PAL.cyan, dec: 2,
+    desc: &#x27;Gann Fan tự tìm vùng nến đi ngang (hộp cam) sau một đợt giảm / tăng, rồi báo khi MACD chuẩn bị cắt đảo chiều trong vùng (cột MACD co dần về 0): BUY ở vùng đáy, SELL ở vùng đỉnh, nhãn đặt ngay nến có tín hiệu. Mỗi đợt MACD chỉ báo 1 lần nên bớt tín hiệu rác. Gốc quạt ở đáy / đỉnh vùng; Entry = đáy (BUY) / đỉnh (SELL) vùng, Biên entry = cạnh còn lại; SL theo ATR, TP1–TP3 theo Sq9. Chỉnh độ nhạy: số nến vùng, biên vùng, đợt giảm / tăng trước vùng, số nến cột co dần. Dòng chú thích ghi giá còn trong vùng entry hay đã qua.&#x27;,
+    keys: &#x27;gann fan sq9 square of nine auto tu dong macd vung di ngang tich luy tp sl entry&#x27;,
     params: [
-      { k: &#x27;md&#x27;, label: &#x27;Cách tìm: 1 = vùng đi ngang + MACD chuẩn bị cắt, 0 = MACD cắt như trước&#x27;, def: 1, min: 0, max: 1 },
       { k: &#x27;zb&#x27;, label: &#x27;Số nến tối thiểu của vùng đi ngang&#x27;, def: 6, min: 3, max: 30 },
       { k: &#x27;zr&#x27;, label: &#x27;Biên vùng tối đa (x ATR)&#x27;, def: 1.5, min: 0.3, max: 5, float: true },
       { k: &#x27;zd&#x27;, label: &#x27;Đợt giảm / tăng trước vùng tối thiểu (x ATR)&#x27;, def: 2, min: 0, max: 10, float: true },
       { k: &#x27;mk&#x27;, label: &#x27;Số nến cột MACD co dần (sắp cắt)&#x27;, def: 3, min: 2, max: 8 },
-      { k: &#x27;src&#x27;, label: &#x27;Đường dùng: 1 = MACD, 0 = TRIX&#x27;, def: 1, min: 0, max: 1 },
       { k: &#x27;mf&#x27;, label: &#x27;MACD nhanh&#x27;, def: 12, min: 2, max: 500 },
       { k: &#x27;ms&#x27;, label: &#x27;MACD chậm&#x27;, def: 26, min: 2, max: 500 },
       { k: &#x27;mg&#x27;, label: &#x27;MACD tín hiệu&#x27;, def: 9, min: 1, max: 300 },
-      { k: &#x27;tl&#x27;, label: &#x27;TRIX chu kỳ (khi theo TRIX)&#x27;, def: 25, min: 2, max: 300 },
-      { k: &#x27;ts&#x27;, label: &#x27;TRIX tín hiệu (khi theo TRIX)&#x27;, def: 15, min: 1, max: 300 },
       { k: &#x27;ai&#x27;, label: &#x27;Hệ số Auto Sq9 (0 = dùng inc tay)&#x27;, def: 177, min: 0, max: 5000 },
       { k: &#x27;sm&#x27;, label: &#x27;Inc Sq9 tay (phần nghìn)&#x27;, def: 125, min: 1, max: 5000 },
       { k: &#x27;fs&#x27;, label: &#x27;Hệ số tốc độ fan (nhỏ = thoải)&#x27;, def: 0.2, min: 0.01, max: 10, float: true },
       { k: &#x27;sb&#x27;, label: &#x27;Buffer SL (x ATR)&#x27;, def: 2, min: 0, max: 20, float: true },
       { k: &#x27;sig&#x27;, label: &#x27;Nhãn BUY/SELL (1 = hiện, 0 = ẩn)&#x27;, def: 0, min: 0, max: 1 }
     ],
-    label: p =&gt; &#x27;Gann Fan &#x27; + (gannZone(p) ? &#x27;vùng + &#x27; : &#x27;&#x27;) + (gannSrc(p) === &#x27;MACD&#x27; ? &#x27;MACD &#x27; + p.mf + &#x27;,&#x27; + p.ms + &#x27;,&#x27; + p.mg : &#x27;TRIX &#x27; + p.tl + &#x27;,&#x27; + p.ts),
-    // Nhãn: BUY / SELL ở gốc quạt + &quot;MACD ↑ / ↓&quot; (hoặc TRIX) ở nến cắt (khi bật nhãn).
-    // p.only (chỉ dùng khi chấm điểm): &#x27;x&#x27; = chỉ nhãn ở nến cắt.
-    calc: (bars, p) =&gt; {
-      const r = gannAutoCalc(bars, p);
-      const keep = m =&gt; (p.only ? m.kind === p.only : true);
-      return Object.assign({}, r, { marks: sigOn(p) ? (r.marks || []).filter(keep) : [] });
-    }
+    label: p =&gt; &#x27;Gann Fan vùng + MACD &#x27; + p.mf + &#x27;,&#x27; + p.ms + &#x27;,&#x27; + p.mg,
+    // Nhãn BUY / SELL ngay nến có tín hiệu (khi bật nhãn)
+    calc: (bars, p) =&gt; { const r = gannAutoCalc(bars, p); return Object.assign({}, r, { marks: sigOn(p) ? (r.marks || []) : [] }); }
   },
   {
     id: &#x27;volume&#x27;, name: &#x27;Khối lượng&#x27;, code: &#x27;VOL&#x27;, group: &#x27;vol&#x27;, pane: false, volume: true, color: PAL.green, dec: 0,
@@ -5804,23 +5756,12 @@ function render() {
     }
 
     // Nhãn tín hiệu trên giá: BUY và BUY P nằm dưới nến, SELL và SELL P nằm trên nến; nhãn cùng nến được xếp chồng
-    // Nhãn dạng mũi tên (vd Gann Fan: nến MACD / TRIX cắt) vẽ ▲ sát dưới nến / ▼ sát trên nến, nhãn chữ cùng nến xếp ra ngoài
     const stacked = {};
     for (const o of ovs) {
       for (const mk of o.r.marks || []) {
-        if (!mk.arrow || mk.i &lt; iL || mk.i &gt; iR) continue;
-        const bc = bars[mk.i], xc = xOf(mk.i), key = mk.i + (mk.up ? &#x27;u&#x27; : &#x27;d&#x27;);
-        if (stacked[key + &#x27;a&#x27;]) continue;
-        stacked[key + &#x27;a&#x27;] = 1;
-        if (mk.up) drawArrow(xc, yOf(bc.l) + 12, true, COL.up);
-        else drawArrow(xc, yOf(bc.h) - 12, false, COL.down);
-      }
-    }
-    for (const o of ovs) {
-      for (const mk of o.r.marks || []) {
-        if (mk.arrow || mk.i &lt; iL || mk.i &gt; iR) continue;
-        const key = mk.i + (mk.up ? &#x27;u&#x27; : &#x27;d&#x27;), k = (stacked[key] || 0) + (stacked[key + &#x27;a&#x27;] ? 0.8 : 0);
-        stacked[key] = (stacked[key] || 0) + 1;
+        if (mk.i &lt; iL || mk.i &gt; iR) continue;
+        const key = mk.i + (mk.up ? &#x27;u&#x27; : &#x27;d&#x27;), k = stacked[key] || 0;
+        stacked[key] = k + 1;
         const bc = bars[mk.i], xc = xOf(mk.i);
         if (mk.up) drawMark(xc, yOf(bc.l) + 6 + k * 16, mk.text, COL.up);
         else drawMark(xc, yOf(bc.h) - 20 - k * 16, mk.text, COL.down);
@@ -6352,32 +6293,17 @@ function scAtr(bars) {
   }
   return rma(tr, 14);
 }
-// Dòng chấm thêm cho chỉ báo có nhiều loại tín hiệu không nằm ở nút BUY/SELL (theo tham số đang dùng):
-// Gann Fan: điểm cắt theo nguồn còn lại (MACD ↔ TRIX) để so
-const SC_EXTRA = {
-  gann_fan: p =&gt; [
-    gannZone(p) ? { only: &#x27;x&#x27;, set: { md: 0 }, name: gannSrc(p) + &#x27; cắt (bản trước)&#x27; }
-      : { only: &#x27;x&#x27;, set: { md: 1 }, name: &#x27;vùng đi ngang + &#x27; + gannSrc(p) + &#x27; sắp cắt&#x27; }
-  ]
-};
-// Các dòng cần chấm: mỗi chỉ báo có nút BUY/SELL; EMA 34/80 tách 2 loại tín hiệu (cắt nhau, hồi về EMA); Gann Fan thêm dòng so MACD / TRIX
+// Các dòng cần chấm: mỗi chỉ báo có nút BUY/SELL; EMA 34/80 tách 2 loại tín hiệu (cắt nhau, hồi về EMA)
 function scRows() {
   const rows = [];
   for (const inst of S.inds) {
-    const tg = SIG_TOGGLES[inst.id], def = IND_BY_ID[inst.id], ex = SC_EXTRA[inst.id] &amp;&amp; inst.p ? SC_EXTRA[inst.id](inst.p) : null;
+    const tg = SIG_TOGGLES[inst.id], def = IND_BY_ID[inst.id];
     if (!tg || !inst.p || !def) continue;
     for (const t of tg) {
       const p = Object.assign({}, inst.p);
       for (const x of tg) p[x.k] = x.k === t.k ? 1 : 0;   // bật đúng loại tín hiệu cần chấm, kể cả khi nhãn đang tắt
-      if (ex) p.only = &#x27;x&#x27;;                                // Gann: dòng chính chỉ chấm nhãn ở nến cắt (MACD hoặc TRIX)
       rows.push({ uid: inst.uid, key: inst.uid + &#x27;:&#x27; + t.k, id: inst.id, p, color: def.color,
-        label: def.label(inst.p) + (tg.length &gt; 1 ? (t.k === &#x27;cross&#x27; ? &#x27; · cắt nhau&#x27; : &#x27; · hồi về EMA&#x27;) : ex ? &#x27; · &#x27; + (gannZone(inst.p) ? &#x27;vùng đi ngang + &#x27; + gannSrc(inst.p) + &#x27; sắp cắt&#x27; : gannSrc(inst.p) + &#x27; cắt&#x27;) : &#x27;&#x27;) });
-    }
-    for (const e of ex || []) {
-      const p = Object.assign({}, inst.p, e.set || {}, { only: e.only });
-      for (const x of tg) p[x.k] = 1;
-      rows.push({ uid: inst.uid, key: inst.uid + &#x27;:&#x27; + e.only + (e.set ? &#x27;:&#x27; + JSON.stringify(e.set) : &#x27;&#x27;), id: inst.id, p, color: def.color,
-        label: (e.set ? &#x27;Gann Fan&#x27; : def.label(inst.p)) + &#x27; · &#x27; + e.name });
+        label: def.label(inst.p) + (tg.length &gt; 1 ? (t.k === &#x27;cross&#x27; ? &#x27; · cắt nhau&#x27; : &#x27; · hồi về EMA&#x27;) : &#x27;&#x27;) });
     }
   }
   return rows;
@@ -6385,7 +6311,7 @@ function scRows() {
 function scScore(bars, marks, atr, k, H) {
   const N = bars.length, r = { n: 0, w: 0, l: 0, x: 0, wait: 0, bw: 0, bl: 0, sw: 0, sl: 0 };
   for (const m of marks) {
-    const i = Number.isFinite(m.at) ? m.at : m.i;   // Gann: tính từ nến cắt (lúc tín hiệu mới có), không từ đáy / đỉnh
+    const i = Number.isFinite(m.at) ? m.at : m.i;
     if (!(i &gt;= 0 &amp;&amp; i &lt; N)) continue;
     const a = atr[i], e = bars[i].c;
     if (!(a &gt; 0) || !Number.isFinite(e)) continue;
@@ -6410,7 +6336,7 @@ function scForBars(tf, bars, rows) {
   for (const r of rows) {
     out[r.key] = scRemember(bk + &#x27;|&#x27; + SC.k + &#x27;|&#x27; + SC.h + &#x27;|&#x27; + r.id + JSON.stringify(r.p), () =&gt; {
       let marks = [];
-      try { marks = (IND_BY_ID[r.id].calc(bars, r.p).marks || []).filter(m =&gt; !m.noscore); } catch (err) { marks = []; }
+      try { marks = IND_BY_ID[r.id].calc(bars, r.p).marks || []; } catch (err) { marks = []; }
       return scScore(bars, marks, atr, SC.k, SC.h);
     });
   }
@@ -6539,7 +6465,7 @@ async function scRender() {
           (x.x ? &#x27;, &#x27; + x.x + &#x27; quá &#x27; + SC.h + &#x27; nến chưa chạm mốc nào&#x27; : &#x27;&#x27;) + (x.wait ? &#x27;, &#x27; + x.wait + &#x27; tín hiệu mới chưa đủ nến&#x27; : &#x27;&#x27;) +
           &#x27;. BUY đúng &#x27; + bp + &#x27; · SELL đúng &#x27; + sp + &#x27;. Nến từ &#x27; + from + &#x27; đến &#x27; + to + &#x27; (&#x27; + bars.length + &#x27; nến).&#x27; +
           (scDone(x) &lt; SC_MIN_SIG ? &#x27; Dưới &#x27; + SC_MIN_SIG + &#x27; tín hiệu: chưa đủ để tin.&#x27; : &#x27;&#x27;) +
-          (r.id === &#x27;gann_fan&#x27; ? &#x27; Gann Fan được chấm từ nến có tín hiệu (vùng đi ngang + MACD sắp cắt, hoặc nến MACD / TRIX cắt ở cách cũ), không từ đáy / đỉnh vẽ trên biểu đồ.&#x27; : &#x27;&#x27;);
+          (r.id === &#x27;gann_fan&#x27; ? &#x27; Gann Fan được chấm từ nến có tín hiệu (giá trong vùng đi ngang, MACD sắp cắt).&#x27; : &#x27;&#x27;);
       });
       if (scSel === r.key + &#x27;@&#x27; + id) c.click();
     }
