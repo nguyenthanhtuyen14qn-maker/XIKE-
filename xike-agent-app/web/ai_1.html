@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-12T15:01:40Z">
+<meta name="xike-build" content="2026-12-12T15:12:35Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -4509,7 +4509,7 @@ function gannFlatEnding(h, l, atr, e, zb, zr) {
      SELL chỉ ở vùng đỉnh (ngược lại). MACD cắt lên mà không có vùng đáy sau một đợt giảm thì bỏ;
    - không phá ngược vùng: BUY cần giá đóng nến j ≥ đáy vùng và không quá đỉnh vùng + 1.5 ATR; SELL ngược lại.
    Trả [{ j, d: 1 BUY / −1 SELL, s, e: nến đầu / cuối vùng, lo, hi, ab: nến thấp / cao nhất trong vùng }]. */
-function gannZoneSignals(h, l, c, atr, hist, p) {
+function gannZoneSignals(h, l, c, atr, hist, p, rs) {
   const N = c.length, out = [];
   const zb = Math.max(3, Math.round(p.zb || 6)), zr = p.zr &gt; 0 ? p.zr : 1.5, zd = Number.isFinite(p.zd) ? p.zd : 2;
   for (let j = 1; j &lt;= N - 2; j++) {
@@ -4526,9 +4526,13 @@ function gannZoneSignals(h, l, c, atr, hist, p) {
       const okDir = d &gt; 0 ? ph - z.hi &gt;= zd * A &amp;&amp; z.lo &lt;= pl + 0.5 * A : z.lo - pl &gt;= zd * A &amp;&amp; z.hi &gt;= ph - 0.5 * A;
       const okPx = d &gt; 0 ? c[j] &gt;= z.lo &amp;&amp; c[j] &lt;= z.hi + 1.5 * A : c[j] &lt;= z.hi &amp;&amp; c[j] &gt;= z.lo - 1.5 * A;
       if (!okDir || !okPx) continue;
+      // RSI 14 xác nhận: SELL cần RSI đã lên tới vùng quá mua (≥ p.ob) trong đợt tăng vào vùng hoặc trong vùng; BUY cần đã xuống tới quá bán (≤ p.os)
+      let rx = -Infinity, rn = Infinity;
+      for (let q = z.s - GANN_PRE; q &lt;= j; q++) if (rs &amp;&amp; Number.isFinite(rs[q])) { rx = Math.max(rx, rs[q]); rn = Math.min(rn, rs[q]); }
+      if (Number(p.rsi) !== 0 &amp;&amp; (d &lt; 0 ? !(rx &gt;= (p.ob || 70)) : !(rn &lt;= (p.os || 30)))) continue;
       let ab = z.s;
       for (let q = z.s; q &lt;= z.e; q++) if (d &gt; 0 ? l[q] &lt; l[ab] : h[q] &gt; h[ab]) ab = q;
-      out.push({ j, d, s: z.s, e: z.e, lo: z.lo, hi: z.hi, ab });
+      out.push({ j, d, s: z.s, e: z.e, lo: z.lo, hi: z.hi, ab, rsi: d &lt; 0 ? rx : rn });
       break;
     }
   }
@@ -4546,12 +4550,29 @@ function gannAutoCalc(bars, p) {
   const atr = rma(tr, 14);
   const mac = macdLineArr(c, p.mf || 12, p.ms || 26), msg = ema(mac, p.mg || 9), hist = NAN_ARR(N);
   for (let i = 0; i &lt; N; i++) hist[i] = mac[i] - msg[i];
-  const sigs = gannZoneSignals(h, l, c, atr, hist, p), last = sigs[sigs.length - 1];
+  const rs = rsiArr(c, 14), sigs = gannZoneSignals(h, l, c, atr, hist, p, rs), last = sigs[sigs.length - 1];
   const gmarks = sigs.map(z =&gt; ({ i: z.j, text: z.d &gt; 0 ? &#x27;BUY&#x27; : &#x27;SELL&#x27;, up: z.d &gt; 0 }));
   if (!last) return none;
   const boxes = sigs.slice(-9).map(z =&gt; ({ i0: z.s, i1: z.e, lo: z.lo, hi: z.hi, on: z === last }));
   const dir = last.d, anchor = dir &gt; 0 ? last.lo : last.hi, anchorBar = last.ab, edge = dir &gt; 0 ? last.hi : last.lo;
-  const how = &#x27;vùng &#x27; + f2(last.lo) + &#x27;–&#x27; + f2(last.hi) + &#x27;, MACD cắt &#x27; + (dir &gt; 0 ? &#x27;lên&#x27; : &#x27;xuống&#x27;);
+  // Xác suất: các tín hiệu cùng chiều đã có (trừ tín hiệu đang chạy), giá đi đúng hướng k ATR trước khi ngược k ATR trong h nến
+  // (cùng cách 🎯 Chấm điểm tín hiệu, k / h theo bảng đó)
+  const sk = typeof SC !== &#x27;undefined&#x27; ? SC.k : 1, sh = typeof SC !== &#x27;undefined&#x27; ? SC.h : 20;
+  let win = 0, lose = 0;
+  for (const z of sigs) {
+    if (z === last || z.d !== last.d) continue;
+    const i0 = z.j, A0 = atr[i0], e0 = c[i0];
+    if (!(A0 &gt; 0)) continue;
+    const tg = e0 + z.d * sk * A0, st = e0 - z.d * sk * A0;
+    for (let q = i0 + 1; q &lt;= Math.min(N - 1, i0 + sh); q++) {
+      if (z.d &gt; 0 ? l[q] &lt;= st : h[q] &gt;= st) { lose++; break; }
+      if (z.d &gt; 0 ? h[q] &gt;= tg : l[q] &lt;= tg) { win++; break; }
+    }
+  }
+  const odds = win + lose ? &#x27; · lịch sử &#x27; + (last.d &gt; 0 ? &#x27;BUY&#x27; : &#x27;SELL&#x27;) + &#x27;: giá đi đúng hướng &#x27; + Math.round(win / (win + lose) * 100) + &#x27;% (&#x27; + (win + lose) + &#x27; lần)&#x27;
+    : &#x27; · lịch sử: chưa có tín hiệu &#x27; + (last.d &gt; 0 ? &#x27;BUY&#x27; : &#x27;SELL&#x27;) + &#x27; nào khác để tính xác suất&#x27;;
+  const how = &#x27;vùng &#x27; + f2(last.lo) + &#x27;–&#x27; + f2(last.hi) + &#x27;, MACD cắt &#x27; + (dir &gt; 0 ? &#x27;lên&#x27; : &#x27;xuống&#x27;) +
+    (Number(p.rsi) !== 0 &amp;&amp; Number.isFinite(last.rsi) ? &#x27;, RSI &#x27; + (dir &gt; 0 ? &#x27;quá bán &#x27; : &#x27;quá mua &#x27;) + Math.round(last.rsi) : &#x27;&#x27;);
   const k = N - 1, a = atr[k], cl = c[k];
   if (!Number.isFinite(a) || !(cl &gt; 0)) return { lines: [], levels: [], info: &#x27;Chưa đủ nến&#x27;, fit: true };
   const up = dir &gt; 0;
@@ -4585,8 +4606,8 @@ function gannAutoCalc(bars, p) {
       { v: anchor, text: &#x27;Entry&#x27;, color: PAL.gold, right: true },
       { v: edge, text: &#x27;Biên entry&#x27; + (past(edge) ? &#x27; · đã qua&#x27; : &#x27;&#x27;), color: PAL.gold, right: true }
     ],
-    info: (up ? &#x27;TĂNG · Buy&#x27; : &#x27;GIẢM · Sell&#x27;) + &#x27; (&#x27; + how + &#x27;) · &#x27; + where + &#x27; · inc &#x27; + inc.toFixed(4),
-    where, fit: true
+    info: (up ? &#x27;TĂNG · Buy&#x27; : &#x27;GIẢM · Sell&#x27;) + &#x27; (&#x27; + how + &#x27;) · &#x27; + where + odds + &#x27; · inc &#x27; + inc.toFixed(4),
+    where, odds: { win, lose }, fit: true
   };
 }
 
@@ -4708,12 +4729,15 @@ const IND_ALL = [
   },
   {
     id: &#x27;gann_fan&#x27;, name: &#x27;Gann Fan + Sq9 tự động (vùng đi ngang + MACD)&#x27;, code: &#x27;GANN&#x27;, group: &#x27;trend&#x27;, pane: false, color: PAL.cyan, dec: 2,
-    desc: &#x27;Gann Fan tự tìm vùng nến đi ngang (hộp cam) sau một đợt giảm / tăng, rồi báo khi MACD cắt đường tín hiệu trong vùng hoặc vừa ra khỏi vùng tối đa 2 nến: MACD cắt lên ở vùng đáy là BUY, cắt xuống ở vùng đỉnh là SELL, nhãn đặt đúng nến MACD cắt. MACD cắt mà không có vùng đúng hướng thì bỏ qua, nên bớt tín hiệu sai hướng. Gốc quạt ở đáy / đỉnh vùng; Entry = đáy (BUY) / đỉnh (SELL) vùng, Biên entry = cạnh còn lại; SL theo ATR, TP1–TP3 theo Sq9. Chỉnh độ nhạy: số nến vùng, biên vùng, đợt giảm / tăng trước vùng. Dòng chú thích ghi giá còn trong vùng entry hay đã qua.&#x27;,
+    desc: &#x27;Gann Fan tự tìm vùng nến đi ngang (hộp cam) sau một đợt giảm / tăng, rồi báo khi MACD cắt đường tín hiệu trong vùng hoặc vừa ra khỏi vùng tối đa 2 nến: MACD cắt lên ở vùng đáy là BUY, cắt xuống ở vùng đỉnh là SELL, nhãn đặt đúng nến MACD cắt. RSI 14 xác nhận: SELL cần RSI đã lên tới vùng quá mua (70) trong đợt tăng vào vùng hoặc trong vùng, BUY cần RSI đã xuống tới quá bán (30); tắt được hoặc đổi ngưỡng. MACD cắt mà không có vùng đúng hướng thì bỏ qua. Gốc quạt ở đáy / đỉnh vùng; Entry = đáy (BUY) / đỉnh (SELL) vùng, Biên entry = cạnh còn lại; SL theo ATR, TP1–TP3 theo Sq9. Dòng chú thích ghi giá còn trong vùng entry hay đã qua, và xác suất: các tín hiệu cùng chiều trước đó giá đi đúng hướng bao nhiêu % (cùng cách 🎯 Chấm điểm).&#x27;,
     keys: &#x27;gann fan sq9 square of nine auto tu dong macd vung di ngang tich luy tp sl entry&#x27;,
     params: [
       { k: &#x27;zb&#x27;, label: &#x27;Số nến tối thiểu của vùng đi ngang&#x27;, def: 6, min: 3, max: 30 },
       { k: &#x27;zr&#x27;, label: &#x27;Biên vùng tối đa (x ATR)&#x27;, def: 1.5, min: 0.3, max: 5, float: true },
       { k: &#x27;zd&#x27;, label: &#x27;Đợt giảm / tăng trước vùng tối thiểu (x ATR)&#x27;, def: 2, min: 0, max: 10, float: true },
+      { k: &#x27;rsi&#x27;, label: &#x27;RSI 14 quá mua / quá bán xác nhận (1 = bắt buộc, 0 = bỏ)&#x27;, def: 1, min: 0, max: 1 },
+      { k: &#x27;ob&#x27;, label: &#x27;RSI quá mua (SELL cần RSI đã lên tới)&#x27;, def: 70, min: 50, max: 95 },
+      { k: &#x27;os&#x27;, label: &#x27;RSI quá bán (BUY cần RSI đã xuống tới)&#x27;, def: 30, min: 5, max: 50 },
       { k: &#x27;mf&#x27;, label: &#x27;MACD nhanh&#x27;, def: 12, min: 2, max: 500 },
       { k: &#x27;ms&#x27;, label: &#x27;MACD chậm&#x27;, def: 26, min: 2, max: 500 },
       { k: &#x27;mg&#x27;, label: &#x27;MACD tín hiệu&#x27;, def: 9, min: 1, max: 300 },
