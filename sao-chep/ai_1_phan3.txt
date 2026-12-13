@@ -1,3 +1,23 @@
+function openSheet() {
+  $(&#x27;indSearch&#x27;).value = libQuery;
+  $(&#x27;scrim&#x27;).hidden = false;
+  $(&#x27;sheet&#x27;).hidden = false;
+  showSheetView(&#x27;lib&#x27;);
+}
+
+function closeSheet() {
+  $(&#x27;sheet&#x27;).hidden = true;
+  $(&#x27;scrim&#x27;).hidden = true;
+  editUid = null;
+}
+
+function openEditorSheet(uid) {
+  $(&#x27;indSearch&#x27;).value = libQuery;
+  $(&#x27;scrim&#x27;).hidden = false;
+  $(&#x27;sheet&#x27;).hidden = false;
+  openEditor(uid);
+}
+
 function showSheetView(which, title) {
   const lib = which === &#x27;lib&#x27;, score = which === &#x27;score&#x27;;
   if (!score) scSeq++;   // rời bảng chấm điểm: bỏ lượt chấm đang chạy
@@ -2562,16 +2582,13 @@ function xkVerdict(bars, gann, tf) {
   const hArr = NAN_ARR(N);
   for (let j = 0; j &lt;= i; j++) if (Number.isFinite(mac[j]) &amp;&amp; Number.isFinite(sg[j])) hArr[j] = mac[j] - sg[j];
   const pw = macdPower(hArr, i);
-  // past: sức mạnh 8 nến trước ([%, hướng], phần tử 0 là 1 nến trước) để vẽ vết mờ trên thanh đo
-  const past = [];
-  for (let k = 1; k &lt;= 8; k++) { const q = macdPower(hArr, i - k); past.push(q ? [q.pct, q.dir] : null); }
   // pows: sức mạnh + lực mua / bán của từng nến trong 40 cột (để chạm / vuốt trên các cột xem nến trước)
   const pows = [];
   for (let j = Math.max(0, i - 39); j &lt;= i; j++) {
     const q = macdPower(hArr, j);
     pows.push(q ? Object.assign({ force: macdForce(q), t: bars[j].t, at: fmtTs(bars[j].t, &#x27;dhm&#x27;) }, q) : null);
   }
-  const power = pw ? Object.assign({ hist: Array.from(hArr.slice(Math.max(0, i - 39), i + 1)), force: macdForce(pw), past, pows }, pw) : null;
+  const power = pw ? Object.assign({ hist: Array.from(hArr.slice(Math.max(0, i - 39), i + 1)), force: macdForce(pw), pows }, pw) : null;
   add(&#x27;MACD&#x27;, m, &#x27;MACD &#x27; + (m &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; đường tín hiệu (hist &#x27; + hist.toFixed(2) + &#x27;)&#x27; + (pw ? &#x27; · cột MACD &#x27; + powText(pw) : &#x27;&#x27;), &#x27;macd&#x27;);
   add(&#x27;TRIX&#x27;, t, &#x27;TRIX &#x27; + (t &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; đường tín hiệu&#x27;, &#x27;trix&#x27;);
   const k = sr.k[i], kTxt = Number.isFinite(k) ? String(Math.round(k) || 0) : &#x27;—&#x27;, sk = r4.sst, srun = srRun(X.st, i);
@@ -2622,7 +2639,7 @@ function xkVerdict(bars, gann, tf) {
     const sl = buy ? px - slD : px + slD, tp = buy ? px + tpD : px - tpD;
     plan = { bias: lean, entry: r2(px), sl: r2(sl), tp: r2(tp), rr: (tpD / slD).toFixed(1), src: &#x27;XIKE&#x27;, srcTxt: &#x27;SL &#x27; + slD + &#x27; giá, TP &#x27; + tpD + &#x27; giá&#x27; };
   }
-  const stoch = Number.isFinite(k) ? { k, c: sk, run: srun, ks: Array.from(sr.k.slice(Math.max(0, i - 39), i + 1)), cs: Array.from(X.st.slice(Math.max(0, i - 39), i + 1)) } : null;
+  const stoch = Number.isFinite(k) ? { k, c: sk, run: srun, ks: Array.from(sr.k.slice(Math.max(0, i - 39), i + 1)) } : null;
   return { tf, at: fmtTs(bars[i].t, &#x27;dhm&#x27;), final, lean, strong, trend, flip: 0, cross: &#x27;&#x27;, crossDir: 0, al: r4.al, near, same, clear: r4.trend, candles: cps, trix: t, ema: e, k, power, stoch,
     up, dn, n: 3, votes, stand, notes, plan };
 }
