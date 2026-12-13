@@ -135,9 +135,6 @@ Mỗi thông báo giao dịch (Kết quả đổi MUA / BÁN, tín hiệu chỉ 
 gửi kèm **📋 Bảng tín hiệu** của nến vừa đóng, giống bảng hiện khi chạm vào nến trong app: Kết quả, MACD (cột %, lực mua / bán),
 TRIX, Stoch RSI (trạng thái, K), EMA 34/80 và mẫu nến (tham khảo). Khung theo khung Kết quả (mặc định M30), riêng thông báo
 tín hiệu / quay đầu theo khung của thông báo đó. Giờ nến ghi theo giờ VN.
-Dòng **Lịch sử**: trong 2000 nến trước, các nến có cùng Kết quả (vd MUA MẠNH, hoặc ĐỨNG NGOÀI 2/3 Mua), nếu vào lệnh ở nến sau
-theo hướng đó với SL 20 giá / TP 40 giá thì TP chạm trước bao nhiêu % (hoà vốn cần 33%). Là số quá khứ, chưa tính spread,
-không bảo đảm lần tới; dưới 20 lệnh ghi "chưa đủ mẫu". App hiện cùng con số khi chạm vào nến.
 
 Cài app **ntfy** (CH Play), bấm **+**, nhập đúng **tên kênh** hiện trong app XIKE → ⚙️ Cài đặt → 🔔 Cảnh báo, rồi bấm **Gửi thử**.
 Tên kênh lưu trong `C:\xike\vps\canh_bao.json`. Ai biết tên kênh thì đọc được thông báo, nên giữ kín như mật khẩu.

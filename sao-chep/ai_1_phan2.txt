@@ -263,16 +263,16 @@ body.drawing #legend [data-uid] { pointer-events: none; cursor: default; }
 .pos-cf button.ok { background: var(--accent); border-color: var(--accent); color: #111; }
 .pos-cf button:disabled { opacity: .6; }
 /* Chạm vào một nến: bảng tín hiệu các chỉ báo ở nến đó */
-.sig-pop { position: absolute; left: 6px; right: 70px; z-index: 6; max-height: calc(50% - 30px); overflow-y: auto; background: rgba(16, 18, 24, .96); border: 1px solid #2a2e39; border-radius: 12px; padding: 7px 10px 8px; font: 13px/1.4 var(--f-ui); color: #d1d4dc; box-shadow: 0 8px 28px rgba(0, 0, 0, .55); }
+.sig-pop { position: absolute; left: 6px; right: 70px; z-index: 6; max-height: calc(50% - 34px); overflow-y: auto; background: rgba(16, 18, 24, .96); border: 1px solid #2a2e39; border-radius: 12px; padding: 7px 10px 8px; font: 13px/1.4 var(--f-ui); color: #d1d4dc; box-shadow: 0 8px 28px rgba(0, 0, 0, .55); }
 .sig-pop.t { top: 30px; }
 .sig-pop.b { bottom: 30px; }
 .sig-pop .sp-h { display: flex; align-items: center; gap: 8px; }
 .sig-pop .sp-h b { font-size: 13.5px; font-weight: 700; }
 .sig-pop .sp-live { color: #ffb020; font-size: 11.5px; font-weight: 600; }
-.sig-pop .sp-x { flex: none; margin-left: auto; width: 26px; height: 26px; border: 0; border-radius: 8px; background: #1f222b; color: #d1d4dc; font-size: 13px; line-height: 26px; padding: 0; }
+.sig-pop .sp-x { flex: none; margin-left: auto; width: 28px; height: 28px; border: 0; border-radius: 8px; background: #1f222b; color: #d1d4dc; font-size: 13px; line-height: 28px; padding: 0; }
 .sig-pop .sp-ohlc { color: #787b86; font-size: 11.5px; font-variant-numeric: tabular-nums; }
-.sig-pop .sp-res { margin: 4px 0 2px; padding: 2px 8px; border: 1px solid; border-radius: 8px; font-size: 13.5px; font-weight: 800; }
-.sig-pop .sp-row { display: flex; align-items: baseline; gap: 6px; padding: 2px 0; border-top: 1px solid #1c1f27; }
+.sig-pop .sp-res { margin: 5px 0 3px; padding: 3px 8px; border: 1px solid; border-radius: 8px; font-size: 13.5px; font-weight: 800; }
+.sig-pop .sp-row { display: flex; align-items: baseline; gap: 6px; padding: 3px 0; border-top: 1px solid #1c1f27; }
 .sig-pop .sp-row .n { flex: none; width: 66px; color: #9598a1; font-size: 12px; }
 .sig-pop .sp-row b { flex: none; font-size: 12.5px; font-weight: 700; }
 .sig-pop .sp-row small { flex: 1; min-width: 0; color: #787b86; font-size: 11.5px; line-height: 1.35; }
@@ -3018,44 +3018,5 @@ function showSheetView(which, title) {
     renderActive();
     renderLib();
   }
-}
-
-function openEditor(uid) {
-  const inst = S.inds.find(x =&gt; x.uid === uid);
-  if (!inst) return;
-  const def = IND_BY_ID[inst.id];
-  editUid = uid;
-  const box = $(&#x27;edFields&#x27;);
-  box.textContent = &#x27;&#x27;;
-  for (const f of def.params) {
-    const lb = document.createElement(&#x27;label&#x27;);
-    lb.textContent = f.label;
-    const inp = document.createElement(&#x27;input&#x27;);
-    inp.type = &#x27;number&#x27;;
-    inp.inputMode = f.float ? &#x27;decimal&#x27; : &#x27;numeric&#x27;;
-    inp.min = String(f.min);
-    inp.max = String(f.max);
-    inp.step = f.float ? &#x27;0.01&#x27; : &#x27;1&#x27;;
-    inp.value = String(inst.p[f.k]);
-    inp.dataset.k = f.k;
-    lb.appendChild(inp);
-    box.appendChild(lb);
-  }
-  $(&#x27;edNote&#x27;).textContent = def.desc + (def.params.length ? &#x27;&#x27; : &#x27; Chỉ báo này không có tham số để chỉnh.&#x27;);
-  $(&#x27;edReset&#x27;).hidden = !def.params.length;
-  showSheetView(&#x27;edit&#x27;, def.label(inst.p));
-}
-
-function saveEditor() {
-  const inst = S.inds.find(x =&gt; x.uid === editUid);
-  if (!inst) { showSheetView(&#x27;lib&#x27;); return; }
-  const def = IND_BY_ID[inst.id];
-  for (const inp of Array.from($(&#x27;edFields&#x27;).querySelectorAll(&#x27;input&#x27;))) {
-    const f = def.params.find(x =&gt; x.k === inp.dataset.k);
-    if (f) inst.p[f.k] = cleanParam(f, inp.value);
-  }
-  touchInds();
-  say(&#x27;Đã áp dụng cài đặt &#x27; + def.label(inst.p) + &#x27;.&#x27;);
-  showSheetView(&#x27;lib&#x27;);
 }
 
