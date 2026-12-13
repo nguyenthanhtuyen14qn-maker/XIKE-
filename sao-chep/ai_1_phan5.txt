@@ -1905,22 +1905,21 @@ function powerBox(w, el) {
   bar.setAttribute("aria-valuemax", "100");
   bar.setAttribute("aria-valuenow", String(w.pct));
   bar.setAttribute("aria-label", "Sức mạnh xu hướng " + (up ? "tăng " : "giảm ") + w.pct + "%");
+  // Bóng mờ: sức mạnh 3 nến trước, vẽ liền khối nằm sau thanh hiện tại (chỉ lộ phần nến trước mạnh hơn bây giờ), càng cũ càng nhạt
+  const past = (w.past || []).slice(0, 3);
+  for (let k = past.length - 1; k >= 0; k--) {
+    const g = past[k];
+    if (!g) continue;
+    const gh = el("span", "gh " + (g[1] > 0 ? "up" : "down"));
+    gh.style.width = Math.max(2, Math.min(100, g[0])) + "%";
+    gh.style.opacity = String([0.3, 0.19, 0.11][k]);
+    bar.appendChild(gh);
+  }
+  if (past.some(Boolean)) bar.title = "3 nến trước: " + past.map(g => (g ? (g[1] > 0 ? "tăng " : "giảm ") + g[0] + "%" : "—")).reverse().join(", ");
   const fill = el("span", up ? "up" : "down");
   fill.style.width = Math.max(2, Math.min(100, w.pct)) + "%";
   bar.appendChild(fill);
   for (const x of [40, 70]) { const tk = el("em"); tk.style.left = "calc(" + x + "% - 1px)"; bar.appendChild(tk); }
-  // Vết mờ: sức mạnh 8 nến trước (nến cũ vẽ trước, càng cũ càng mờ); vạch nằm trong phần tô cùng màu thì vẽ màu sáng cho dễ thấy
-  const past = w.past || [];
-  for (let k = past.length - 1; k >= 0; k--) {
-    const g = past[k];
-    if (!g) continue;
-    const gu = g[1] > 0, inside = gu === up && g[0] <= w.pct;
-    const gh = el("i", "gh " + (inside ? "in" : gu ? "up" : "down"));
-    gh.style.left = "calc(" + Math.max(1, Math.min(100, g[0])) + "% - 1.5px)";
-    gh.style.opacity = (0.7 - k * 0.075).toFixed(2);
-    bar.appendChild(gh);
-  }
-  if (past.some(Boolean)) bar.title = "8 nến trước: " + past.map(g => (g ? (g[1] > 0 ? "tăng " : "giảm ") + g[0] + "%" : "—")).reverse().join(", ");
   box.appendChild(bar);
   const sc = el("div", "vd-scale");
   sc.append(el("span", w.pct < 40 ? "on" : "", "Yếu"), el("span", w.pct >= 40 && w.pct < 70 ? "on" : "", "Vừa"), el("span", w.pct >= 70 ? "on" : "", "Mạnh"));
@@ -1954,7 +1953,7 @@ function powerBox(w, el) {
   const how = w.grow ? (w.run > 1 ? "cột " + (w.grow > 0 ? "cao" : "thấp") + " dần " + w.run + " nến liền" : "cột " + (w.grow > 0 ? "cao" : "thấp") + " hơn cột trước") +
     (w.grow > 0 ? ", xu hướng đang mạnh lên" : ", xu hướng đang yếu đi") : w.age === 1 ? "MACD vừa cắt đường tín hiệu" : "cột bằng cột trước";
   box.appendChild(el("small", "", "Cột MACD vừa đóng cao hơn " + w.pct + "% số cột trong 200 nến gần nhất · " + (f ? "" : how + " · ") + "MACD ở " + (up ? "trên" : "dưới") + " đường tín hiệu " + w.age + " nến." +
-    (past.some(Boolean) ? " Vạch mờ trên thanh: sức mạnh 8 nến trước (càng mờ càng cũ)." : "")));
+    (past.some(Boolean) ? " Phần mờ trên thanh: sức mạnh 3 nến trước." : "")));
   return box;
 }
 // Trạng thái Stoch RSI (giống srState trong biểu đồ): 2 mua mạnh, 1 đang mua, −1 đang bán, −2 bán mạnh, −3 chưa qua 50, 0 chưa rõ
@@ -1985,15 +1984,15 @@ function stochBox(st, trend, el, flip) {
   bar.setAttribute("aria-valuenow", String(Math.round(st.k)));
   bar.setAttribute("aria-label", "Stoch RSI K " + Math.round(st.k) + ", " + SR_WORD[c]);
   bar.append(el("span", "lo"), el("span", "mid"), el("span", "hi"), el("b", "half"));
-  // Vết mờ: K của 8 nến trước, màu theo trạng thái lúc đó (càng cũ càng mờ), nằm dưới vạch hiện tại
-  const ks0 = st.ks || [], cs0 = st.cs || [];
+  // Vạch mờ: K của 3 nến trước, một màu, càng cũ càng nhạt, nằm dưới vạch hiện tại
+  const ks0 = st.ks || [];
   let ghosts = 0;
-  for (let k = Math.min(8, ks0.length - 1); k >= 1; k--) {
-    const x = ks0[ks0.length - 1 - k], s = cs0.length === ks0.length ? cs0[cs0.length - 1 - k] : 0;
+  for (let k = Math.min(3, ks0.length - 1); k >= 1; k--) {
+    const x = ks0[ks0.length - 1 - k];
     if (!Number.isFinite(x)) continue;
-    const gh = el("i", "gh" + (s > 0 ? " up" : s === -1 || s === -2 ? " down" : ""));
+    const gh = el("i", "gh");
     gh.style.left = "calc(" + Math.max(0, Math.min(100, x)).toFixed(1) + "% - 2px)";
-    gh.style.opacity = (0.6 - (k - 1) * 0.065).toFixed(2);
+    gh.style.opacity = String([0.4, 0.25, 0.14][k - 1]);
     bar.appendChild(gh);
     ghosts++;
   }
