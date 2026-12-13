@@ -1,38 +1,3 @@
-function openSheet() {
-  $(&#x27;indSearch&#x27;).value = libQuery;
-  $(&#x27;scrim&#x27;).hidden = false;
-  $(&#x27;sheet&#x27;).hidden = false;
-  showSheetView(&#x27;lib&#x27;);
-}
-
-function closeSheet() {
-  $(&#x27;sheet&#x27;).hidden = true;
-  $(&#x27;scrim&#x27;).hidden = true;
-  editUid = null;
-}
-
-function openEditorSheet(uid) {
-  $(&#x27;indSearch&#x27;).value = libQuery;
-  $(&#x27;scrim&#x27;).hidden = false;
-  $(&#x27;sheet&#x27;).hidden = false;
-  openEditor(uid);
-}
-
-function showSheetView(which, title) {
-  const lib = which === &#x27;lib&#x27;, score = which === &#x27;score&#x27;;
-  if (!score) scSeq++;   // rời bảng chấm điểm: bỏ lượt chấm đang chạy
-  $(&#x27;libView&#x27;).hidden = !lib;
-  $(&#x27;editView&#x27;).hidden = lib || score;
-  $(&#x27;scoreView&#x27;).hidden = !score;
-  $(&#x27;sheetBack&#x27;).hidden = lib;
-  $(&#x27;sheetTitle&#x27;).textContent = lib ? &#x27;Chỉ báo&#x27; : score ? &#x27;Chấm điểm tín hiệu&#x27; : (title || &#x27;Cài đặt chỉ báo&#x27;);
-  if (lib) {
-    editUid = null;
-    renderActive();
-    renderLib();
-  }
-}
-
 function openEditor(uid) {
   const inst = S.inds.find(x =&gt; x.uid === uid);
   if (!inst) return;
@@ -547,16 +512,18 @@ function panTap(bars, px, py) {
   const r = delTagRect(bars);
   if (r &amp;&amp; px &gt;= r.x - 8 &amp;&amp; px &lt;= r.x + r.w + 8 &amp;&amp; py &gt;= r.y - 8 &amp;&amp; py &lt;= r.y + r.h + 8) {
     deleteAt(S.drawings.indexOf(selDraw));
-    return;
+    return true;
   }
   const k = drawingAt(bars, px, py);
   if (k &gt;= 0) {
     selDraw = S.drawings[k];
     selAt = { t: bars[clamp(Math.round(idxAtX(px)), 0, bars.length - 1)].t, p: r2(priceAtY(py)) };
     say(&#x27;Đã chọn &#x27; + drawingName(selDraw) + &#x27;. Chạm Xóa để xóa.&#x27;);
-    return;
+    return true;
   }
+  const had = selValid();          // đang chọn hình vẽ: lần chạm này chỉ để bỏ chọn
   selDraw = null;
+  return had;
 }
 function undoDelete() {
   if (!lastDel) { hideUndo(); return; }
@@ -568,9 +535,15 @@ function undoDelete() {
   schedule();
 }
 function onTap(x, y) {
-  if (x &gt; LAY.plotW || y &lt; 0 || y &gt; LAY.candleBottom) return;
+  if (x &gt; LAY.plotW || y &lt; 0) return;
   const bars = series(S.tf).bars;
-  if (S.mode === &#x27;pan&#x27;) { panTap(bars, x, y); schedule(); return; }
+  if (S.mode === &#x27;pan&#x27;) {
+    // Chạm một nến (vùng giá hoặc ô chỉ báo): hiện bảng tín hiệu các chỉ báo ở nến đó (trừ khi chạm vào hình vẽ)
+    if (y &lt;= LAY.totalH &amp;&amp; (y &gt; LAY.candleBottom || !panTap(bars, x, y))) sigTap(bars, clamp(Math.round(idxAtX(x)), 0, bars.length - 1), x, y);
+    schedule();
+    return;
+  }
+  if (y &gt; LAY.candleBottom) return;
   const i = clamp(Math.round(idxAtX(x)), 0, bars.length - 1);
   const p = r2(priceAtY(y));
   if (S.mode === &#x27;hline&#x27;) {
@@ -606,6 +579,7 @@ function dblTap(q) {
   const hit = ok &amp;&amp; !!lastTap &amp;&amp; now - lastTap.t &lt; 400 &amp;&amp; Math.hypot(q.x - lastTap.x, q.y - lastTap.y) &lt; 40;
   lastTap = ok &amp;&amp; !hit ? { t: now, x: q.x, y: q.y } : null;
   if (!hit) return false;
+  if (SIGP) sigClose();                   // lần chạm đầu đã mở bảng tín hiệu: chạm 2 lần là phóng to, đóng bảng
   if (MAXP) { setMax(null); return true; }
   if (!LAY.panes.length) return false;   // chỉ có vùng giá: đã đầy biểu đồ
   let id = &#x27;main&#x27;;
@@ -615,6 +589,96 @@ function dblTap(q) {
   }
   setMax(id);
   return true;
+}
+/* ===== Chạm vào một nến: bảng tín hiệu các chỉ báo ở nến đó, theo luật Kết quả XIKE =====
+   MACD, TRIX, Stoch RSI cùng chiều là MUA / BÁN (Stoch RSI ở vùng 80 / 20 là MẠNH); EMA 34/80 và mẫu nến chỉ tham khảo.
+   Tính trên khung đang xem. Chạm nến khác để xem nến đó, chạm lại nến đang xem hoặc ✕ để đóng. Nến đang chạy thì số còn đổi. */
+let SIGP = null, SIG_X = null;
+function sigArrays(bars) {
+  const n = bars.length, key = n + &#x27;:&#x27; + bars[n - 1].t + &#x27;:&#x27; + bars[n - 1].c;
+  if (SIG_X &amp;&amp; SIG_X.bars === bars &amp;&amp; SIG_X.key === key) return SIG_X;
+  const c = closesOf(bars), X = xk4Arrays(c), hArr = NAN_ARR(n);
+  for (let j = 0; j &lt; n; j++) if (Number.isFinite(X.mac[j]) &amp;&amp; Number.isFinite(X.sg[j])) hArr[j] = X.mac[j] - X.sg[j];
+  SIG_X = { bars, key, X, hArr, atr: scAtr(bars) };
+  return SIG_X;
+}
+function sigAt(bars, i) {
+  const A = sigArrays(bars), X = A.X, r4 = xk4At(X, i);
+  if (!r4) return null;
+  const pw = macdPower(A.hArr, i);
+  let cps = [];
+  try { cps = candlePat(bars, i, A.atr[i]) || []; } catch (err) { cps = []; }
+  return { r4, al: r4.al, d: r4.d, sk: r4.sst, pw, f: pw ? macdForce(pw) : null, k: X.sr.k[i], cps, cpDir: sgn0(cps.reduce((s, x) =&gt; s + x.dir, 0)) };
+}
+function sigTap(bars, i, x, y) {
+  if (SIGP &amp;&amp; SIGP.tf === S.tf &amp;&amp; SIGP.t === bars[i].t) { sigClose(); return; }
+  // Bảng trải ngang ở nửa không chạm: chạm nửa trên thì bảng ở dưới, chạm nửa dưới thì bảng ở trên (không che nến vừa chạm)
+  SIGP = { t: bars[i].t, tf: S.tf, side: y &lt; LAY.totalH / 2 ? &#x27;b&#x27; : &#x27;t&#x27;, key: &#x27;&#x27; };
+  sigRefresh(bars);
+}
+function sigClose() {
+  SIGP = null;
+  const el = $(&#x27;sigPop&#x27;);
+  if (el) { el.hidden = true; el.textContent = &#x27;&#x27;; }
+  schedule();
+}
+// Gọi mỗi lần vẽ: nến đang chạy đổi giá thì cập nhật bảng; đổi khung / mất nến thì đóng
+function sigRefresh(bars) {
+  const el = $(&#x27;sigPop&#x27;);
+  if (!el || !SIGP) return;
+  if (SIGP.tf !== S.tf || !bars.length) { sigClose(); return; }
+  const i = nearestIndex(bars, SIGP.t);
+  if (i &lt; 0 || bars[i].t !== SIGP.t) { sigClose(); return; }
+  const live = i === bars.length - 1, key = bars.length + &#x27;:&#x27; + bars[bars.length - 1].t + &#x27;:&#x27; + (live || i &gt;= bars.length - 3 ? bars[bars.length - 1].c : &#x27;&#x27;) + &#x27;:&#x27; + COL.up;
+  if (key === SIGP.key &amp;&amp; !el.hidden) return;
+  SIGP.key = key;
+  const mk = (tag, cls, text) =&gt; { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  const col = v =&gt; (v &gt; 0 ? COL.up : v &lt; 0 ? COL.down : COL.muted);
+  const b = bars[i], s = sigAt(bars, i);
+  el.textContent = &#x27;&#x27;;
+  el.className = &#x27;sig-pop &#x27; + SIGP.side;
+  const h = mk(&#x27;div&#x27;, &#x27;sp-h&#x27;);
+  h.appendChild(mk(&#x27;b&#x27;, &#x27;&#x27;, fmtTs(b.t, &#x27;dhm&#x27;) + &#x27; · &#x27; + tfLabel(S.tf)));
+  if (live) h.appendChild(mk(&#x27;span&#x27;, &#x27;sp-live&#x27;, &#x27;nến đang chạy&#x27;));
+  const x = mk(&#x27;button&#x27;, &#x27;sp-x&#x27;, &#x27;✕&#x27;);
+  x.type = &#x27;button&#x27;;
+  x.setAttribute(&#x27;aria-label&#x27;, &#x27;Đóng bảng tín hiệu&#x27;);
+  x.addEventListener(&#x27;click&#x27;, sigClose);
+  h.appendChild(x);
+  el.appendChild(h);
+  el.appendChild(mk(&#x27;div&#x27;, &#x27;sp-ohlc&#x27;, &#x27;O &#x27; + b.o.toFixed(2) + &#x27;  H &#x27; + b.h.toFixed(2) + &#x27;  L &#x27; + b.l.toFixed(2) + &#x27;  C &#x27; + b.c.toFixed(2)));
+  if (!s) {
+    el.appendChild(mk(&#x27;div&#x27;, &#x27;sp-foot&#x27;, &#x27;Chưa đủ nến trước đó để tính chỉ báo ở nến này.&#x27;));
+    el.hidden = false;
+    return;
+  }
+  let word;
+  if (s.d) word = (s.d &gt; 0 ? &#x27;MUA&#x27; : &#x27;BÁN&#x27;) + (s.r4.strong ? &#x27; MẠNH&#x27; : &#x27;&#x27;);
+  else {
+    const near = xk4Near(s.al), same = [1, 2, 3].filter(j =&gt; s.al[j] === near).length;
+    word = &#x27;ĐỨNG NGOÀI · &#x27; + same + &#x27;/3 &#x27; + (near &gt; 0 ? &#x27;Mua&#x27; : &#x27;Bán&#x27;);
+  }
+  const res = mk(&#x27;div&#x27;, &#x27;sp-res&#x27;, &#x27;Kết quả: &#x27; + word);
+  res.style.color = col(s.d);
+  res.style.borderColor = col(s.d);
+  el.appendChild(res);
+  const row = (name, v, tag, sub) =&gt; {
+    const r = mk(&#x27;div&#x27;, &#x27;sp-row&#x27;), tg = mk(&#x27;b&#x27;, &#x27;&#x27;, tag);
+    tg.style.color = col(v);
+    r.append(mk(&#x27;span&#x27;, &#x27;n&#x27;, name), tg);
+    if (sub) r.appendChild(mk(&#x27;small&#x27;, &#x27;&#x27;, sub));
+    el.appendChild(r);
+  };
+  const [e, m, t, sd] = s.al;
+  row(&#x27;MACD&#x27;, m, m &gt; 0 ? &#x27;Mua&#x27; : &#x27;Bán&#x27;, (s.pw ? &#x27;cột &#x27; + (s.pw.dir &gt; 0 ? &#x27;tăng &#x27; : &#x27;giảm &#x27;) + s.pw.pct + &#x27;% · &#x27; : &#x27;&#x27;) +
+    (s.f ? s.f.tag.charAt(0).toLowerCase() + s.f.tag.slice(1) : (m &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; đường tín hiệu&#x27;));
+  row(&#x27;TRIX&#x27;, t, t &gt; 0 ? &#x27;Mua&#x27; : &#x27;Bán&#x27;, (t &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; đường tín hiệu&#x27;);
+  row(&#x27;Stoch RSI&#x27;, sd, SR_TAG[s.sk], &#x27;K &#x27; + (Number.isFinite(s.k) ? Math.round(s.k) : &#x27;—&#x27;) + (sd ? &#x27;&#x27; : &#x27; · chưa tính là Mua hay Bán&#x27;));
+  row(&#x27;EMA 34/80&#x27;, e, e &gt; 0 ? &#x27;Tăng&#x27; : &#x27;Giảm&#x27;, &#x27;xu hướng, tham khảo&#x27;);
+  row(&#x27;Mẫu nến&#x27;, s.cpDir, s.cps.length ? s.cps[0].name.split(&#x27; (&#x27;)[0].split(&#x27; / &#x27;)[0] : &#x27;Không rõ&#x27;, &#x27;tham khảo&#x27;);
+  el.appendChild(mk(&#x27;div&#x27;, &#x27;sp-foot&#x27;, &#x27;Luật Kết quả XIKE, khung &#x27; + tfLabel(S.tf) + (S.tf !== VD_TF ? &#x27; (Kết quả chính dùng &#x27; + tfLabel(VD_TF) + &#x27;)&#x27; : &#x27;&#x27;) +
+    (live ? &#x27; · nến chưa đóng, số còn đổi&#x27; : &#x27;&#x27;) + &#x27;. Chạm nến khác để xem, chạm lại để đóng.&#x27;));
+  el.hidden = false;
 }
 function setMax(id) {
   MAXP = id === null ? null : { id, sig: paneInsts().map(x =&gt; x.uid).join(&#x27;,&#x27;) };

@@ -262,6 +262,21 @@ body.drawing #legend [data-uid] { pointer-events: none; cursor: default; }
 .pos-cf button { flex: 1; min-height: 40px; border-radius: 10px; border: 1px solid #2a2a31; background: #1f1f25; color: #fff; font: 700 14px var(--f-ui); }
 .pos-cf button.ok { background: var(--accent); border-color: var(--accent); color: #111; }
 .pos-cf button:disabled { opacity: .6; }
+/* Chạm vào một nến: bảng tín hiệu các chỉ báo ở nến đó */
+.sig-pop { position: absolute; left: 6px; right: 70px; z-index: 6; max-height: calc(50% - 34px); overflow-y: auto; background: rgba(16, 18, 24, .96); border: 1px solid #2a2e39; border-radius: 12px; padding: 7px 10px 8px; font: 13px/1.4 var(--f-ui); color: #d1d4dc; box-shadow: 0 8px 28px rgba(0, 0, 0, .55); }
+.sig-pop.t { top: 30px; }
+.sig-pop.b { bottom: 30px; }
+.sig-pop .sp-h { display: flex; align-items: center; gap: 8px; }
+.sig-pop .sp-h b { font-size: 13.5px; font-weight: 700; }
+.sig-pop .sp-live { color: #ffb020; font-size: 11.5px; font-weight: 600; }
+.sig-pop .sp-x { flex: none; margin-left: auto; width: 32px; height: 32px; border: 0; border-radius: 8px; background: #1f222b; color: #d1d4dc; font-size: 14px; }
+.sig-pop .sp-ohlc { color: #787b86; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.sig-pop .sp-res { margin: 5px 0 3px; padding: 3px 8px; border: 1px solid; border-radius: 8px; font-size: 13.5px; font-weight: 800; }
+.sig-pop .sp-row { display: flex; align-items: baseline; gap: 6px; padding: 3px 0; border-top: 1px solid #1c1f27; }
+.sig-pop .sp-row .n { flex: none; width: 66px; color: #9598a1; font-size: 12px; }
+.sig-pop .sp-row b { flex: none; font-size: 12.5px; font-weight: 700; }
+.sig-pop .sp-row small { flex: 1; min-width: 0; color: #787b86; font-size: 11.5px; line-height: 1.35; }
+.sig-pop .sp-foot { margin-top: 5px; color: #5d606b; font-size: 11px; line-height: 1.35; }
 /* ===== ✨ Giao diện Viễn tưởng (HUD), theo Cài đặt → Dữ liệu → Giao diện của app ===== */
 html.scifi { --bg: #02070e; --panel: #02070e; --line: #11303f; --text: #d6f4ff; --muted: #6f95a8; --accent: #2ee6ff; --hud: rgba(46, 230, 255, .75); }
 html.scifi .topbar { background: linear-gradient(180deg, rgba(46, 230, 255, .08), rgba(46, 230, 255, 0)) var(--panel) !important; border-bottom-color: rgba(46, 230, 255, .3); }
@@ -328,6 +343,7 @@ html.scifi #plot::after { content: &quot;&quot;; position: absolute; inset: 2px;
       &lt;canvas id=&quot;cv&quot; role=&quot;img&quot; aria-label=&quot;Biểu đồ nến XAUUSD&quot;&gt;&lt;/canvas&gt;
       &lt;div id=&quot;legend&quot;&gt;&lt;/div&gt;
       &lt;div id=&quot;posCf&quot; class=&quot;pos-cf&quot; hidden&gt;&lt;/div&gt;
+      &lt;div id=&quot;sigPop&quot; class=&quot;sig-pop&quot; role=&quot;dialog&quot; aria-label=&quot;Bảng tín hiệu các chỉ báo ở nến đã chạm&quot; hidden&gt;&lt;/div&gt;
     &lt;/div&gt;
   &lt;/div&gt;
   &lt;div id=&quot;settings&quot; hidden&gt;
@@ -2399,6 +2415,21 @@ function render() {
     cx.restore();
   }
 
+  // Nến đang xem bảng tín hiệu: dải sáng nhẹ suốt chiều cao
+  if (SIGP &amp;&amp; SIGP.tf === S.tf) {
+    const pi = nearestIndex(bars, SIGP.t);
+    if (pi &gt;= 0 &amp;&amp; bars[pi].t === SIGP.t) {
+      const xs = xOf(pi), bw = Math.max(3, S.barW * 0.9);
+      if (xs &gt; -bw &amp;&amp; xs &lt; L.plotW + bw) {
+        cx.save();
+        cx.beginPath(); cx.rect(0, 0, L.plotW, L.totalH); cx.clip();
+        cx.fillStyle = &#x27;rgba(41, 98, 255, 0.18)&#x27;;
+        cx.fillRect(xs - bw / 2, 0, bw, L.totalH);
+        cx.restore();
+      }
+    }
+  }
+
   // Viền cột giá và trục thời gian
   cx.strokeStyle = COL.border; cx.lineWidth = hair();
   cx.beginPath();
@@ -2450,6 +2481,7 @@ function render() {
   const cur = bars[li], prv = bars[li &gt; 0 ? li - 1 : li];
   updateReadout(cur, prv);
   updateLegend(li);
+  sigRefresh(bars);
 }
 
 // Chú thích trên góc trái: nến đang trỏ tới và giá trị của từng chỉ báo. Chạm một dòng để chỉnh chỉ báo đó.
@@ -2952,4 +2984,39 @@ function scBind() {
   $(&#x27;bScore&#x27;).addEventListener(&#x27;click&#x27;, scOpen);
 }
 function scSave() { try { localStorage.setItem(SC_KEY, JSON.stringify(SC)); } catch (err) { /* bỏ qua */ } }
+
+function openSheet() {
+  $(&#x27;indSearch&#x27;).value = libQuery;
+  $(&#x27;scrim&#x27;).hidden = false;
+  $(&#x27;sheet&#x27;).hidden = false;
+  showSheetView(&#x27;lib&#x27;);
+}
+
+function closeSheet() {
+  $(&#x27;sheet&#x27;).hidden = true;
+  $(&#x27;scrim&#x27;).hidden = true;
+  editUid = null;
+}
+
+function openEditorSheet(uid) {
+  $(&#x27;indSearch&#x27;).value = libQuery;
+  $(&#x27;scrim&#x27;).hidden = false;
+  $(&#x27;sheet&#x27;).hidden = false;
+  openEditor(uid);
+}
+
+function showSheetView(which, title) {
+  const lib = which === &#x27;lib&#x27;, score = which === &#x27;score&#x27;;
+  if (!score) scSeq++;   // rời bảng chấm điểm: bỏ lượt chấm đang chạy
+  $(&#x27;libView&#x27;).hidden = !lib;
+  $(&#x27;editView&#x27;).hidden = lib || score;
+  $(&#x27;scoreView&#x27;).hidden = !score;
+  $(&#x27;sheetBack&#x27;).hidden = lib;
+  $(&#x27;sheetTitle&#x27;).textContent = lib ? &#x27;Chỉ báo&#x27; : score ? &#x27;Chấm điểm tín hiệu&#x27; : (title || &#x27;Cài đặt chỉ báo&#x27;);
+  if (lib) {
+    editUid = null;
+    renderActive();
+    renderLib();
+  }
+}
 
