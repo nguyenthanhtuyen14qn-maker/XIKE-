@@ -1,23 +1,3 @@
-function openSheet() {
-  $(&#x27;indSearch&#x27;).value = libQuery;
-  $(&#x27;scrim&#x27;).hidden = false;
-  $(&#x27;sheet&#x27;).hidden = false;
-  showSheetView(&#x27;lib&#x27;);
-}
-
-function closeSheet() {
-  $(&#x27;sheet&#x27;).hidden = true;
-  $(&#x27;scrim&#x27;).hidden = true;
-  editUid = null;
-}
-
-function openEditorSheet(uid) {
-  $(&#x27;indSearch&#x27;).value = libQuery;
-  $(&#x27;scrim&#x27;).hidden = false;
-  $(&#x27;sheet&#x27;).hidden = false;
-  openEditor(uid);
-}
-
 function showSheetView(which, title) {
   const lib = which === &#x27;lib&#x27;, score = which === &#x27;score&#x27;;
   if (!score) scSeq++;   // rời bảng chấm điểm: bỏ lượt chấm đang chạy
@@ -2585,7 +2565,13 @@ function xkVerdict(bars, gann, tf) {
   // past: sức mạnh 8 nến trước ([%, hướng], phần tử 0 là 1 nến trước) để vẽ vết mờ trên thanh đo
   const past = [];
   for (let k = 1; k &lt;= 8; k++) { const q = macdPower(hArr, i - k); past.push(q ? [q.pct, q.dir] : null); }
-  const power = pw ? Object.assign({ hist: Array.from(hArr.slice(Math.max(0, i - 39), i + 1)), force: macdForce(pw), past }, pw) : null;
+  // pows: sức mạnh + lực mua / bán của từng nến trong 40 cột (để chạm / vuốt trên các cột xem nến trước)
+  const pows = [];
+  for (let j = Math.max(0, i - 39); j &lt;= i; j++) {
+    const q = macdPower(hArr, j);
+    pows.push(q ? Object.assign({ force: macdForce(q), t: bars[j].t, at: fmtTs(bars[j].t, &#x27;dhm&#x27;) }, q) : null);
+  }
+  const power = pw ? Object.assign({ hist: Array.from(hArr.slice(Math.max(0, i - 39), i + 1)), force: macdForce(pw), past, pows }, pw) : null;
   add(&#x27;MACD&#x27;, m, &#x27;MACD &#x27; + (m &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; đường tín hiệu (hist &#x27; + hist.toFixed(2) + &#x27;)&#x27; + (pw ? &#x27; · cột MACD &#x27; + powText(pw) : &#x27;&#x27;), &#x27;macd&#x27;);
   add(&#x27;TRIX&#x27;, t, &#x27;TRIX &#x27; + (t &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; đường tín hiệu&#x27;, &#x27;trix&#x27;);
   const k = sr.k[i], kTxt = Number.isFinite(k) ? String(Math.round(k) || 0) : &#x27;—&#x27;, sk = r4.sst, srun = srRun(X.st, i);

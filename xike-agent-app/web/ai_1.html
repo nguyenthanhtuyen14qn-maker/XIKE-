@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-13T12:17:13Z">
+<meta name="xike-build" content="2026-12-13T12:36:07Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -427,6 +427,12 @@ html.scifi .vd-htf b { border-radius: 3px; font-family: var(--hud-font); }
 .vd-hist rect.up { fill: var(--buy); opacity: .45; }
 .vd-hist rect.down { fill: var(--sell); opacity: .45; }
 .vd-hist rect.now { opacity: 1; }
+/* Chạm / vuốt trên các cột MACD để xem lực mua bán nến trước */
+.vd-hist.pick { touch-action: pan-y; cursor: pointer; -webkit-tap-highlight-color: transparent; user-select: none; }
+.vd-hist .vd-cur { fill: var(--text); opacity: .1; }
+.vd-pow.past { box-shadow: inset 0 0 0 1px rgba(255, 176, 32, .55); }
+.vd-when { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; color: #ffb020; font-size: 12.5px; font-weight: 600; }
+.vd-back { flex: none; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--text); font: inherit; font-size: 12px; }
 /* Lực mua / bán so với các cột MACD trước */
 .vd-flip { display: inline-block; margin: 2px 0 4px; padding: 3px 8px; border: 1px solid var(--amber, #ffb020); border-radius: 4px; color: var(--amber, #ffb020); font-size: 12.5px; font-weight: 700; }
 .vd-force { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--line); border-left-width: 3px; border-radius: 8px; background: rgba(255, 255, 255, .03); }
@@ -9183,7 +9189,13 @@ function xkVerdict(bars, gann, tf) {
   // past: sức mạnh 8 nến trước ([%, hướng], phần tử 0 là 1 nến trước) để vẽ vết mờ trên thanh đo
   const past = [];
   for (let k = 1; k &lt;= 8; k++) { const q = macdPower(hArr, i - k); past.push(q ? [q.pct, q.dir] : null); }
-  const power = pw ? Object.assign({ hist: Array.from(hArr.slice(Math.max(0, i - 39), i + 1)), force: macdForce(pw), past }, pw) : null;
+  // pows: sức mạnh + lực mua / bán của từng nến trong 40 cột (để chạm / vuốt trên các cột xem nến trước)
+  const pows = [];
+  for (let j = Math.max(0, i - 39); j &lt;= i; j++) {
+    const q = macdPower(hArr, j);
+    pows.push(q ? Object.assign({ force: macdForce(q), t: bars[j].t, at: fmtTs(bars[j].t, &#x27;dhm&#x27;) }, q) : null);
+  }
+  const power = pw ? Object.assign({ hist: Array.from(hArr.slice(Math.max(0, i - 39), i + 1)), force: macdForce(pw), past, pows }, pw) : null;
   add(&#x27;MACD&#x27;, m, &#x27;MACD &#x27; + (m &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; đường tín hiệu (hist &#x27; + hist.toFixed(2) + &#x27;)&#x27; + (pw ? &#x27; · cột MACD &#x27; + powText(pw) : &#x27;&#x27;), &#x27;macd&#x27;);
   add(&#x27;TRIX&#x27;, t, &#x27;TRIX &#x27; + (t &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; đường tín hiệu&#x27;, &#x27;trix&#x27;);
   const k = sr.k[i], kTxt = Number.isFinite(k) ? String(Math.round(k) || 0) : &#x27;—&#x27;, sk = r4.sst, srun = srRun(X.st, i);
@@ -14213,51 +14225,37 @@ function vdWord(v) {
 }
 // Phần KẾT QUẢ ở đầu bảng Chỉ báo XIKE: MUA / BÁN / ĐỨNG NGOÀI, lý do từng chỉ báo, gợi ý SL / TP
 // Sức mạnh xu hướng theo cột MACD: số %, thanh đo (vạch ở 40% và 70%) và 40 cột MACD gần nhất, cột vừa đóng tô đậm
+// Chạm / vuốt ngang trên các cột MACD: phần lực mua / bán, %, thanh đo chuyển sang nến được chạm (thả tay vẫn giữ).
+// Chạm cột cuối hoặc nút "Về nến vừa đóng" để quay lại. Nhớ nến đang xem theo thời điểm nến khi ô được vẽ lại.
+let PW_SEL_T = 0;
 function powerBox(w, el) {
-  const up = w.dir > 0, box = el("div", "vd-pow");
+  const box = el("div", "vd-pow");
   const head = el("div", "vd-pow-h");
   head.appendChild(el("span", "", "Sức mạnh xu hướng · cột MACD"));
   const num = el("b", "vd-pow-n");
-  num.append(el("i", up ? "up" : "down", up ? "Tăng" : "Giảm"), document.createTextNode(w.pct + "%"));
   head.appendChild(num);
   box.appendChild(head);
-  // Lực mua / bán so với các cột trước: mạnh lên, yếu đi hay vừa bắt đầu
-  const f = w.force;
-  if (f) {
-    const fr = el("div", "vd-force " + f.state + (up ? " buy" : " sell"));
-    fr.append(el("b", "", f.tag), el("span", "", f.text.charAt(0).toUpperCase() + f.text.slice(1) + "."));
-    box.appendChild(fr);
-  }
+  const when = el("div", "vd-when");      // "Đang xem nến …": đặt dưới hàng cột để chạm không làm hàng cột xê dịch
+  when.hidden = true;
+  const fr = el("div", "vd-force");
+  box.appendChild(fr);
   const bar = el("div", "vd-meter");
   bar.setAttribute("role", "meter");
   bar.setAttribute("aria-valuemin", "0");
   bar.setAttribute("aria-valuemax", "100");
-  bar.setAttribute("aria-valuenow", String(w.pct));
-  bar.setAttribute("aria-label", "Sức mạnh xu hướng " + (up ? "tăng " : "giảm ") + w.pct + "%");
-  // Bóng mờ: sức mạnh 3 nến trước, vẽ liền khối nằm sau thanh hiện tại (chỉ lộ phần nến trước mạnh hơn bây giờ), càng cũ càng nhạt
-  const past = (w.past || []).slice(0, 3);
-  for (let k = past.length - 1; k >= 0; k--) {
-    const g = past[k];
-    if (!g) continue;
-    const gh = el("span", "gh " + (g[1] > 0 ? "up" : "down"));
-    gh.style.width = Math.max(2, Math.min(100, g[0])) + "%";
-    gh.style.opacity = String([0.3, 0.19, 0.11][k]);
-    bar.appendChild(gh);
-  }
-  if (past.some(Boolean)) bar.title = "3 nến trước: " + past.map(g => (g ? (g[1] > 0 ? "tăng " : "giảm ") + g[0] + "%" : "—")).reverse().join(", ");
-  const fill = el("span", up ? "up" : "down");
-  fill.style.width = Math.max(2, Math.min(100, w.pct)) + "%";
-  bar.appendChild(fill);
-  for (const x of [40, 70]) { const tk = el("em"); tk.style.left = "calc(" + x + "% - 1px)"; bar.appendChild(tk); }
   box.appendChild(bar);
   const sc = el("div", "vd-scale");
-  sc.append(el("span", w.pct < 40 ? "on" : "", "Yếu"), el("span", w.pct >= 40 && w.pct < 70 ? "on" : "", "Vừa"), el("span", w.pct >= 70 ? "on" : "", "Mạnh"));
   box.appendChild(sc);
+  const n = (w.hist || []).length;
+  const pows = Array.isArray(w.pows) && w.pows.length === n ? w.pows : null;
+  const dat = j => (j === n - 1 || !pows ? w : pows[j]);        // dữ liệu nến thứ j trong 40 cột (cột cuối = nến vừa đóng)
+  const NS = "http://www.w3.org/2000/svg", rects = [];
+  let svg = null, cur = null;
   const hs = (w.hist || []).filter(Number.isFinite);
   if (hs.length >= 5) {
-    const NS = "http://www.w3.org/2000/svg", n = w.hist.length, W = 200, H = 36, mid = H / 2, bw = W / n;
+    const W = 200, H = 36, mid = H / 2, bw = W / n;
     const top = Math.max(...hs.map(Math.abs)) || 1;
-    const svg = document.createElementNS(NS, "svg");
+    svg = document.createElementNS(NS, "svg");
     svg.setAttribute("viewBox", "0 0 " + W + " " + H);
     svg.setAttribute("preserveAspectRatio", "none");
     svg.setAttribute("aria-hidden", "true");
@@ -14265,6 +14263,10 @@ function powerBox(w, el) {
     base.setAttribute("x1", "0"); base.setAttribute("x2", String(W)); base.setAttribute("y1", String(mid)); base.setAttribute("y2", String(mid));
     base.setAttribute("class", "vd-base");
     svg.appendChild(base);
+    cur = document.createElementNS(NS, "rect");              // nền sáng nhẹ sau cột đang xem
+    cur.setAttribute("y", "0"); cur.setAttribute("height", String(H)); cur.setAttribute("width", bw.toFixed(2));
+    cur.setAttribute("class", "vd-cur");
+    svg.appendChild(cur);
     w.hist.forEach((h, j) => {
       if (!Number.isFinite(h) || h === 0) return;
       const r = document.createElementNS(NS, "rect"), ht = Math.max(0.8, Math.abs(h) / top * (mid - 1));
@@ -14272,17 +14274,92 @@ function powerBox(w, el) {
       r.setAttribute("width", (bw * 0.7).toFixed(2));
       r.setAttribute("y", (h > 0 ? mid - ht : mid).toFixed(2));
       r.setAttribute("height", ht.toFixed(2));
-      r.setAttribute("class", (h > 0 ? "up" : "down") + (j === n - 1 ? " now" : ""));
+      r.setAttribute("class", h > 0 ? "up" : "down");
+      rects[j] = r;
       svg.appendChild(r);
     });
-    const hb = el("div", "vd-hist");
+    const hb = el("div", "vd-hist" + (pows ? " pick" : ""));
     hb.appendChild(svg);
     box.appendChild(hb);
+    if (pows) {
+      // vuốt dọc vẫn cuộn trang (touch-action: pan-y), vuốt ngang / chạm thì chọn cột.
+      // Trong lúc vuốt, ô lực mua / bán chỉ được cao thêm, không thấp lại, để hàng cột không nhảy lên xuống dưới ngón tay.
+      let drag = false;
+      const hold = () => { fr.style.minHeight = Math.max(parseFloat(fr.style.minHeight) || 0, fr.offsetHeight) + "px"; };
+      const pick = e => {
+        const r = svg.getBoundingClientRect();
+        let j = Math.max(0, Math.min(n - 1, Math.floor((e.clientX - r.left) / r.width * n)));
+        for (let d = 0; d < n && !dat(j); d++) j = Math.min(n - 1, j + 1);   // cột thiếu dữ liệu: lấy cột sau gần nhất
+        if (dat(j)) { choose(j); hold(); }
+      };
+      hb.addEventListener("pointerdown", e => { drag = true; hold(); try { hb.setPointerCapture(e.pointerId); } catch (err) { /* bỏ qua */ } pick(e); });
+      hb.addEventListener("pointermove", e => { if (drag) pick(e); });
+      for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) hb.addEventListener(ev, () => { drag = false; fr.style.minHeight = ""; });
+    }
   }
-  const how = w.grow ? (w.run > 1 ? "cột " + (w.grow > 0 ? "cao" : "thấp") + " dần " + w.run + " nến liền" : "cột " + (w.grow > 0 ? "cao" : "thấp") + " hơn cột trước") +
-    (w.grow > 0 ? ", xu hướng đang mạnh lên" : ", xu hướng đang yếu đi") : w.age === 1 ? "MACD vừa cắt đường tín hiệu" : "cột bằng cột trước";
-  box.appendChild(el("small", "", "Cột MACD vừa đóng cao hơn " + w.pct + "% số cột trong 200 nến gần nhất · " + (f ? "" : how + " · ") + "MACD ở " + (up ? "trên" : "dưới") + " đường tín hiệu " + w.age + " nến." +
-    (past.some(Boolean) ? " Phần mờ trên thanh: sức mạnh 3 nến trước." : "")));
+  box.appendChild(when);
+  const small = el("small", "");
+  box.appendChild(small);
+  function paint(j) {
+    const p = dat(j), now = j === n - 1, up = p.dir > 0, f = p.force;
+    box.classList.toggle("past", !now);
+    num.textContent = "";
+    num.append(el("i", up ? "up" : "down", up ? "Tăng" : "Giảm"), document.createTextNode(p.pct + "%"));
+    // Lực mua / bán so với các cột trước: mạnh lên, yếu đi hay vừa bắt đầu
+    fr.hidden = !f;
+    if (f) {
+      fr.className = "vd-force " + f.state + (up ? " buy" : " sell");
+      fr.textContent = "";
+      fr.append(el("b", "", f.tag), el("span", "", f.text.charAt(0).toUpperCase() + f.text.slice(1) + "."));
+    }
+    // Thanh đo + bóng mờ 3 nến trước nến đang xem (liền khối, nằm sau thanh, càng cũ càng nhạt)
+    bar.textContent = "";
+    bar.setAttribute("aria-valuenow", String(p.pct));
+    bar.setAttribute("aria-label", "Sức mạnh xu hướng " + (up ? "tăng " : "giảm ") + p.pct + "%");
+    const past = pows ? [1, 2, 3].map(k => { const q = j - k >= 0 ? pows[j - k] : null; return q ? [q.pct, q.dir] : null; })
+      : (w.past || []).slice(0, 3);
+    for (let k = past.length - 1; k >= 0; k--) {
+      const g = past[k];
+      if (!g) continue;
+      const gh = el("span", "gh " + (g[1] > 0 ? "up" : "down"));
+      gh.style.width = Math.max(2, Math.min(100, g[0])) + "%";
+      gh.style.opacity = String([0.3, 0.19, 0.11][k]);
+      bar.appendChild(gh);
+    }
+    bar.title = past.some(Boolean) ? "3 nến trước: " + past.map(g => (g ? (g[1] > 0 ? "tăng " : "giảm ") + g[0] + "%" : "—")).reverse().join(", ") : "";
+    const fill = el("span", up ? "up" : "down");
+    fill.style.width = Math.max(2, Math.min(100, p.pct)) + "%";
+    bar.appendChild(fill);
+    for (const x of [40, 70]) { const tk = el("em"); tk.style.left = "calc(" + x + "% - 1px)"; bar.appendChild(tk); }
+    sc.textContent = "";
+    sc.append(el("span", p.pct < 40 ? "on" : "", "Yếu"), el("span", p.pct >= 40 && p.pct < 70 ? "on" : "", "Vừa"), el("span", p.pct >= 70 ? "on" : "", "Mạnh"));
+    // Cột đang xem tô đậm, có nền sáng nhẹ
+    rects.forEach((r, k) => { if (r) r.classList.toggle("now", k === j); });
+    if (cur) { cur.setAttribute("x", (j * 200 / n).toFixed(2)); cur.style.display = now ? "none" : ""; }
+    when.hidden = now;
+    if (!now) {
+      when.textContent = "";
+      const back = el("button", "vd-back", "Về nến vừa đóng");
+      back.type = "button";
+      back.addEventListener("click", () => choose(n - 1));
+      when.append(el("span", "", "Đang xem nến " + (p.at || "") + " · " + (n - 1 - j) + " nến trước"), back);
+    }
+    const how = p.grow ? (p.run > 1 ? "cột " + (p.grow > 0 ? "cao" : "thấp") + " dần " + p.run + " nến liền" : "cột " + (p.grow > 0 ? "cao" : "thấp") + " hơn cột trước") +
+      (p.grow > 0 ? ", xu hướng đang mạnh lên" : ", xu hướng đang yếu đi") : p.age === 1 ? "MACD vừa cắt đường tín hiệu" : "cột bằng cột trước";
+    small.textContent = "Cột MACD " + (now ? "vừa đóng" : "nến " + (p.at || "đó")) + " cao hơn " + p.pct + "% số cột trong 200 nến " + (now ? "gần nhất" : "trước đó") + " · " +
+      (f ? "" : how + " · ") + "MACD ở " + (up ? "trên" : "dưới") + " đường tín hiệu " + p.age + " nến." +
+      (past.some(Boolean) ? " Phần mờ trên thanh: sức mạnh 3 nến trước." : "") + (pows && now ? " Chạm / vuốt trên các cột để xem lực mua bán các nến trước." : "");
+  }
+  function choose(j) {
+    PW_SEL_T = j === n - 1 ? 0 : (pows[j] && pows[j].t) || 0;
+    paint(j);
+  }
+  let start = n - 1;
+  if (PW_SEL_T && pows) {
+    const k = pows.findIndex(q => q && q.t === PW_SEL_T);
+    if (k >= 0 && k < n - 1) start = k; else PW_SEL_T = 0;
+  }
+  paint(start);
   return box;
 }
 // Trạng thái Stoch RSI (giống srState trong biểu đồ): 2 mua mạnh, 1 đang mua, −1 đang bán, −2 bán mạnh, −3 chưa qua 50, 0 chưa rõ
