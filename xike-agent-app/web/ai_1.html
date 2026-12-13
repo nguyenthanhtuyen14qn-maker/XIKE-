@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-13T13:31:55Z">
+<meta name="xike-build" content="2026-12-13T13:43:54Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -3915,7 +3915,7 @@ body.drawing #legend [data-uid] { pointer-events: none; cursor: default; }
 .sig-pop .sp-h { display: flex; align-items: center; gap: 8px; }
 .sig-pop .sp-h b { font-size: 13.5px; font-weight: 700; }
 .sig-pop .sp-live { color: #ffb020; font-size: 11.5px; font-weight: 600; }
-.sig-pop .sp-x { flex: none; margin-left: auto; width: 32px; height: 32px; border: 0; border-radius: 8px; background: #1f222b; color: #d1d4dc; font-size: 14px; }
+.sig-pop .sp-x { flex: none; margin-left: auto; width: 28px; height: 28px; border: 0; border-radius: 8px; background: #1f222b; color: #d1d4dc; font-size: 13px; line-height: 28px; padding: 0; }
 .sig-pop .sp-ohlc { color: #787b86; font-size: 11.5px; font-variant-numeric: tabular-nums; }
 .sig-pop .sp-res { margin: 5px 0 3px; padding: 3px 8px; border: 1px solid; border-radius: 8px; font-size: 13.5px; font-weight: 800; }
 .sig-pop .sp-row { display: flex; align-items: baseline; gap: 6px; padding: 3px 0; border-top: 1px solid #1c1f27; }
@@ -7281,7 +7281,7 @@ function sigAt(bars, i) {
 function sigTap(bars, i, x, y) {
   if (SIGP &amp;&amp; SIGP.tf === S.tf &amp;&amp; SIGP.t === bars[i].t) { sigClose(); return; }
   // Bảng trải ngang ở nửa không chạm: chạm nửa trên thì bảng ở dưới, chạm nửa dưới thì bảng ở trên (không che nến vừa chạm)
-  SIGP = { t: bars[i].t, tf: S.tf, side: y &lt; LAY.totalH / 2 ? &#x27;b&#x27; : &#x27;t&#x27;, key: &#x27;&#x27; };
+  SIGP = { t: bars[i].t, tf: S.tf, side: y &lt; LAY.totalH / 2 ? &#x27;b&#x27; : &#x27;t&#x27;, key: &#x27;&#x27;, top: true };
   sigRefresh(bars);
 }
 function sigClose() {
@@ -7338,15 +7338,16 @@ function sigRefresh(bars) {
     el.appendChild(r);
   };
   const [e, m, t, sd] = s.al;
-  row(&#x27;MACD&#x27;, m, m &gt; 0 ? &#x27;Mua&#x27; : &#x27;Bán&#x27;, (s.pw ? &#x27;cột &#x27; + (s.pw.dir &gt; 0 ? &#x27;tăng &#x27; : &#x27;giảm &#x27;) + s.pw.pct + &#x27;% · &#x27; : &#x27;&#x27;) +
-    (s.f ? s.f.tag.charAt(0).toLowerCase() + s.f.tag.slice(1) : (m &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; đường tín hiệu&#x27;));
+  row(&#x27;MACD&#x27;, m, m &gt; 0 ? &#x27;Mua&#x27; : &#x27;Bán&#x27;, (s.pw ? &#x27;cột &#x27; + s.pw.pct + &#x27;% · &#x27; : &#x27;&#x27;) +
+    (s.f ? s.f.tag.replace(&#x27; đang &#x27;, &#x27; &#x27;).toLowerCase() : (m &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; đường tín hiệu&#x27;));
   row(&#x27;TRIX&#x27;, t, t &gt; 0 ? &#x27;Mua&#x27; : &#x27;Bán&#x27;, (t &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; đường tín hiệu&#x27;);
   row(&#x27;Stoch RSI&#x27;, sd, SR_TAG[s.sk], &#x27;K &#x27; + (Number.isFinite(s.k) ? Math.round(s.k) : &#x27;—&#x27;) + (sd ? &#x27;&#x27; : &#x27; · chưa tính là Mua hay Bán&#x27;));
   row(&#x27;EMA 34/80&#x27;, e, e &gt; 0 ? &#x27;Tăng&#x27; : &#x27;Giảm&#x27;, &#x27;xu hướng, tham khảo&#x27;);
   row(&#x27;Mẫu nến&#x27;, s.cpDir, s.cps.length ? s.cps[0].name.split(&#x27; (&#x27;)[0].split(&#x27; / &#x27;)[0] : &#x27;Không rõ&#x27;, &#x27;tham khảo&#x27;);
-  el.appendChild(mk(&#x27;div&#x27;, &#x27;sp-foot&#x27;, &#x27;Luật Kết quả XIKE, khung &#x27; + tfLabel(S.tf) + (S.tf !== VD_TF ? &#x27; (Kết quả chính dùng &#x27; + tfLabel(VD_TF) + &#x27;)&#x27; : &#x27;&#x27;) +
-    (live ? &#x27; · nến chưa đóng, số còn đổi&#x27; : &#x27;&#x27;) + &#x27;. Chạm nến khác để xem, chạm lại để đóng.&#x27;));
+  el.appendChild(mk(&#x27;div&#x27;, &#x27;sp-foot&#x27;, &#x27;Khung &#x27; + tfLabel(S.tf) + (S.tf !== VD_TF ? &#x27; (Kết quả chính dùng &#x27; + tfLabel(VD_TF) + &#x27;)&#x27; : &#x27;&#x27;) +
+    (live ? &#x27; · nến chưa đóng, số còn đổi&#x27; : &#x27;&#x27;) + &#x27; · chạm lại nến để đóng&#x27;));
   el.hidden = false;
+  if (SIGP.top) { el.scrollTop = 0; SIGP.top = false; }
 }
 function setMax(id) {
   MAXP = id === null ? null : { id, sig: paneInsts().map(x =&gt; x.uid).join(&#x27;,&#x27;) };
