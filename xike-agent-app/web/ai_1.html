@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-13T11:00:04Z">
+<meta name="xike-build" content="2026-12-13T12:05:30Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -415,6 +415,12 @@ html.scifi .vd-htf b { border-radius: 3px; font-family: var(--hud-font); }
 .vd-meter span { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; background: var(--buy); }
 .vd-meter span.down { background: var(--sell); }
 .vd-meter em { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--raised); }
+/* Vết mờ quá khứ (8 nến trước) trên thanh sức mạnh MACD và thanh Stoch RSI */
+.vd-meter i.gh, .vd-zone i.gh { position: absolute; pointer-events: none; border-radius: 2px; background: var(--text); }
+.vd-meter i.gh { top: 0; bottom: 0; width: 3px; }
+.vd-meter i.gh.up, .vd-zone i.gh.up { background: var(--buy); }
+.vd-meter i.gh.down, .vd-zone i.gh.down { background: var(--sell); }
+.vd-zone i.gh { top: -1px; width: 4px; height: 12px; }
 .vd-scale { display: grid; grid-template-columns: 40fr 30fr 30fr; margin-top: 3px; color: var(--muted); font-size: 11px; }
 .vd-scale span:nth-child(2) { text-align: center; }
 .vd-scale span:nth-child(3) { text-align: right; }
@@ -9177,7 +9183,10 @@ function xkVerdict(bars, gann, tf) {
   const hArr = NAN_ARR(N);
   for (let j = 0; j &lt;= i; j++) if (Number.isFinite(mac[j]) &amp;&amp; Number.isFinite(sg[j])) hArr[j] = mac[j] - sg[j];
   const pw = macdPower(hArr, i);
-  const power = pw ? Object.assign({ hist: Array.from(hArr.slice(Math.max(0, i - 39), i + 1)), force: macdForce(pw) }, pw) : null;
+  // past: sức mạnh 8 nến trước ([%, hướng], phần tử 0 là 1 nến trước) để vẽ vết mờ trên thanh đo
+  const past = [];
+  for (let k = 1; k &lt;= 8; k++) { const q = macdPower(hArr, i - k); past.push(q ? [q.pct, q.dir] : null); }
+  const power = pw ? Object.assign({ hist: Array.from(hArr.slice(Math.max(0, i - 39), i + 1)), force: macdForce(pw), past }, pw) : null;
   add(&#x27;MACD&#x27;, m, &#x27;MACD &#x27; + (m &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; đường tín hiệu (hist &#x27; + hist.toFixed(2) + &#x27;)&#x27; + (pw ? &#x27; · cột MACD &#x27; + powText(pw) : &#x27;&#x27;), &#x27;macd&#x27;);
   add(&#x27;TRIX&#x27;, t, &#x27;TRIX &#x27; + (t &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; đường tín hiệu&#x27;, &#x27;trix&#x27;);
   const k = sr.k[i], kTxt = Number.isFinite(k) ? String(Math.round(k) || 0) : &#x27;—&#x27;, sk = r4.sst, srun = srRun(X.st, i);
@@ -9228,7 +9237,7 @@ function xkVerdict(bars, gann, tf) {
     const sl = buy ? px - slD : px + slD, tp = buy ? px + tpD : px - tpD;
     plan = { bias: lean, entry: r2(px), sl: r2(sl), tp: r2(tp), rr: (tpD / slD).toFixed(1), src: &#x27;XIKE&#x27;, srcTxt: &#x27;SL &#x27; + slD + &#x27; giá, TP &#x27; + tpD + &#x27; giá&#x27; };
   }
-  const stoch = Number.isFinite(k) ? { k, c: sk, run: srun, ks: Array.from(sr.k.slice(Math.max(0, i - 39), i + 1)) } : null;
+  const stoch = Number.isFinite(k) ? { k, c: sk, run: srun, ks: Array.from(sr.k.slice(Math.max(0, i - 39), i + 1)), cs: Array.from(X.st.slice(Math.max(0, i - 39), i + 1)) } : null;
   return { tf, at: fmtTs(bars[i].t, &#x27;dhm&#x27;), final, lean, strong, trend, flip: 0, cross: &#x27;&#x27;, crossDir: 0, al: r4.al, near, same, clear: r4.trend, candles: cps, trix: t, ema: e, k, power, stoch,
     up, dn, n: 3, votes, stand, notes, plan };
 }
@@ -14232,6 +14241,18 @@ function powerBox(w, el) {
   fill.style.width = Math.max(2, Math.min(100, w.pct)) + "%";
   bar.appendChild(fill);
   for (const x of [40, 70]) { const tk = el("em"); tk.style.left = "calc(" + x + "% - 1px)"; bar.appendChild(tk); }
+  // Vết mờ: sức mạnh 8 nến trước (nến cũ vẽ trước, càng cũ càng mờ); vạch nằm trong phần tô cùng màu thì vẽ màu sáng cho dễ thấy
+  const past = w.past || [];
+  for (let k = past.length - 1; k >= 0; k--) {
+    const g = past[k];
+    if (!g) continue;
+    const gu = g[1] > 0, inside = gu === up && g[0] <= w.pct;
+    const gh = el("i", "gh " + (inside ? "in" : gu ? "up" : "down"));
+    gh.style.left = "calc(" + Math.max(1, Math.min(100, g[0])) + "% - 1.5px)";
+    gh.style.opacity = (0.7 - k * 0.075).toFixed(2);
+    bar.appendChild(gh);
+  }
+  if (past.some(Boolean)) bar.title = "8 nến trước: " + past.map(g => (g ? (g[1] > 0 ? "tăng " : "giảm ") + g[0] + "%" : "—")).reverse().join(", ");
   box.appendChild(bar);
   const sc = el("div", "vd-scale");
   sc.append(el("span", w.pct < 40 ? "on" : "", "Yếu"), el("span", w.pct >= 40 && w.pct < 70 ? "on" : "", "Vừa"), el("span", w.pct >= 70 ? "on" : "", "Mạnh"));
@@ -14264,7 +14285,8 @@ function powerBox(w, el) {
   }
   const how = w.grow ? (w.run > 1 ? "cột " + (w.grow > 0 ? "cao" : "thấp") + " dần " + w.run + " nến liền" : "cột " + (w.grow > 0 ? "cao" : "thấp") + " hơn cột trước") +
     (w.grow > 0 ? ", xu hướng đang mạnh lên" : ", xu hướng đang yếu đi") : w.age === 1 ? "MACD vừa cắt đường tín hiệu" : "cột bằng cột trước";
-  box.appendChild(el("small", "", "Cột MACD vừa đóng cao hơn " + w.pct + "% số cột trong 200 nến gần nhất · " + (f ? "" : how + " · ") + "MACD ở " + (up ? "trên" : "dưới") + " đường tín hiệu " + w.age + " nến."));
+  box.appendChild(el("small", "", "Cột MACD vừa đóng cao hơn " + w.pct + "% số cột trong 200 nến gần nhất · " + (f ? "" : how + " · ") + "MACD ở " + (up ? "trên" : "dưới") + " đường tín hiệu " + w.age + " nến." +
+    (past.some(Boolean) ? " Vạch mờ trên thanh: sức mạnh 8 nến trước (càng mờ càng cũ)." : "")));
   return box;
 }
 // Trạng thái Stoch RSI (giống srState trong biểu đồ): 2 mua mạnh, 1 đang mua, −1 đang bán, −2 bán mạnh, −3 chưa qua 50, 0 chưa rõ
@@ -14295,6 +14317,18 @@ function stochBox(st, trend, el, flip) {
   bar.setAttribute("aria-valuenow", String(Math.round(st.k)));
   bar.setAttribute("aria-label", "Stoch RSI K " + Math.round(st.k) + ", " + SR_WORD[c]);
   bar.append(el("span", "lo"), el("span", "mid"), el("span", "hi"), el("b", "half"));
+  // Vết mờ: K của 8 nến trước, màu theo trạng thái lúc đó (càng cũ càng mờ), nằm dưới vạch hiện tại
+  const ks0 = st.ks || [], cs0 = st.cs || [];
+  let ghosts = 0;
+  for (let k = Math.min(8, ks0.length - 1); k >= 1; k--) {
+    const x = ks0[ks0.length - 1 - k], s = cs0.length === ks0.length ? cs0[cs0.length - 1 - k] : 0;
+    if (!Number.isFinite(x)) continue;
+    const gh = el("i", "gh" + (s > 0 ? " up" : s === -1 || s === -2 ? " down" : ""));
+    gh.style.left = "calc(" + Math.max(0, Math.min(100, x)).toFixed(1) + "% - 2px)";
+    gh.style.opacity = (0.6 - (k - 1) * 0.065).toFixed(2);
+    bar.appendChild(gh);
+    ghosts++;
+  }
   const pin = el("em", pos ? "up" : neg ? "down" : "");
   pin.style.left = "calc(" + Math.max(0, Math.min(100, st.k)).toFixed(1) + "% - 3px)";
   bar.appendChild(pin);
@@ -14331,7 +14365,7 @@ function stochBox(st, trend, el, flip) {
   const next = c === 2 ? " Xuống lại dưới 80 là đang bán." : c === -1 ? " Lại vượt 80 là mua mạnh, xuống dưới 20 là bán mạnh."
     : c === -2 ? " Lên qua 50 là đang mua." : c === -3 ? " Lên qua 50 là đang mua, xuống lại dưới 20 là bán mạnh."
       : c === 1 ? " Vượt 80 là mua mạnh, xuống dưới 20 là bán mạnh." : "";
-  box.appendChild(el("small", "", srTextO(c, st.run) + vs + next));
+  box.appendChild(el("small", "", srTextO(c, st.run) + vs + next + (ghosts ? " Vạch mờ: K của " + ghosts + " nến trước." : "")));
   return box;
 }
 function verdictCard(v) {
