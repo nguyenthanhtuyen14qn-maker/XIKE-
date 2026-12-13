@@ -985,6 +985,75 @@ def vd_wait(d):
     return "mới " + str(same) + "/3 chỉ báo " + w(near) + " (" + ", ".join(XK3[j - 1] + " " + w(al[j]) for j in (1, 2, 3)) + ")"
 
 
+def candle_pat(bars, i, A):
+    """Mẫu nến ở nến i (giống candlePat trong app), A = ATR 14 ở nến i. bars: [(t, o, h, l, c), ...]. Trả [(tên, hướng)]."""
+    if i < 2 or i >= len(bars):
+        return []
+    _, bo, bh, bl, bc = bars[i]
+    _, po, ph, pl, pc = bars[i - 1]
+    _, qo, qh, ql, qc = bars[i - 2]
+    R = bh - bl
+    if not (R > 0):
+        return []
+    B, upw, low = abs(bc - bo), bh - max(bo, bc), min(bo, bc) - bl
+    sized = not (A > 0) or R >= 0.5 * A
+    pb, qb = abs(pc - po), abs(qc - qo)
+    out = []
+    if sized and bc > bo and pc < po and bc >= po and bo <= pc and B > pb:
+        out.append(("Nhấn chìm tăng", 1))
+    if sized and bc < bo and pc > po and bo >= pc and bc <= po and B > pb:
+        out.append(("Nhấn chìm giảm", -1))
+    if sized and low >= 2 * B and low >= 0.55 * R and upw <= max(B, 0.15 * R):
+        out.append(("Búa / pin bar tăng (râu dưới dài)", 1))
+    if sized and upw >= 2 * B and upw >= 0.55 * R and low <= max(B, 0.15 * R):
+        out.append(("Sao băng / pin bar giảm (râu trên dài)", -1))
+    if qc < qo and qb >= 0.5 * (qh - ql) and pb <= 0.35 * (ph - pl) and bc > bo and bc > (qo + qc) / 2 and B >= 0.5 * R:
+        out.append(("Sao mai (3 nến đảo chiều tăng)", 1))
+    if qc > qo and qb >= 0.5 * (qh - ql) and pb <= 0.35 * (ph - pl) and bc < bo and bc < (qo + qc) / 2 and B >= 0.5 * R:
+        out.append(("Sao hôm (3 nến đảo chiều giảm)", -1))
+    if not out and sized and B >= 0.8 * R and A > 0 and R >= A:
+        out.append(("Nến tăng thân dài", 1) if bc > bo else ("Nến giảm thân dài", -1))
+    if not out and B <= 0.1 * R:
+        out.append(("Doji (do dự)", 0))
+    if not out and bh <= ph and bl >= pl:
+        out.append(("Nến trong (tích luỹ)", 0))
+    return out
+
+
+SR_TAG = {2: "Mua mạnh", 1: "Đang mua", 0: "Chưa rõ", -1: "Đang bán", -2: "Bán mạnh", -3: "Chưa qua 50"}
+
+
+def sig_table(bars, idx, tf, when="", info=None):
+    """Bảng tín hiệu các chỉ báo ở nến idx, giống bảng hiện khi chạm vào nến trong app: Kết quả (MACD, TRIX, Stoch RSI
+    cùng chiều; chưa tính tin mạnh), MACD (cột %, lực), TRIX, Stoch RSI (trạng thái, K), EMA 34/80 và mẫu nến (tham khảo).
+    info: chi tiết verdict_dirs ở nến idx nếu đã có. Trả chuỗi nhiều dòng, rỗng nếu chưa đủ nến."""
+    if info is None:
+        info = verdict_dirs(bars, detail_from=idx)[1].get(idx)
+    if not info:
+        return ""
+    e, m, t, sd = info.get("al") or [0, 0, 0, 0]
+    d = m if m and t == m and sd == m else 0
+    if d:
+        res = ("MUA" if d > 0 else "BÁN") + (" MẠNH" if info.get("strong") else "")
+    else:
+        sm = m + t + sd
+        near = 1 if sm > 0 else -1 if sm < 0 else m
+        res = "ĐỨNG NGOÀI · " + str(sum(1 for x in (m, t, sd) if x == near)) + "/3 " + ("Mua" if near > 0 else "Bán")
+    pw = info.get("pow")
+    f = macd_force(pw)
+    k = info.get("k", NAN)
+    cps = candle_pat(bars, idx, atr14(bars)[idx])
+    return "\n".join([
+        "📋 Bảng tín hiệu " + tf + (" · " + when if when else "") + ":",
+        "Kết quả: " + res,
+        "• MACD: " + ("Mua" if m > 0 else "Bán") + (" · cột " + str(pw["pct"]) + "%" if pw else "")
+        + (" · " + f["tag"].replace(" đang ", " ").lower() if f else ""),
+        "• TRIX: " + ("Mua" if t > 0 else "Bán") + " · " + ("trên" if t > 0 else "dưới") + " đường tín hiệu",
+        "• Stoch RSI: " + SR_TAG.get(info.get("sst", 0), "Chưa rõ") + (" · K " + str(round(k)) if _fin(k) else ""),
+        "• EMA 34/80: " + ("Tăng" if e > 0 else "Giảm") + " · xu hướng, tham khảo",
+        "• Mẫu nến: " + (cps[0][0].split(" (")[0].split(" / ")[0] if cps else "Không rõ") + " · tham khảo"])
+
+
 def win_sim(bars, atr, dirs, side, k_sl, k_tp, sp):
     """Tỉ lệ thắng nếu vào lệnh ở mọi nến (giống thẻ Tỉ lệ thắng trong khung Đặt lệnh của app).
     Vào ở giá mở nến kế tiếp, SL = k_sl × ATR, TP = k_tp × ATR; nến là giá Bid, Mua vào ở Ask = Bid + spread.
@@ -1036,6 +1105,7 @@ class Alerts:
         self.sent = 0
         self._pos = None          # ticket -> dict, None = chưa đọc lần đầu
         self._sig_bar = {}        # (symbol, tf) -> thời điểm nến đã xét
+        self._sigtab = {}         # (symbol, tf) -> (nến đã đóng, bảng tín hiệu) gửi kèm thông báo
         self._sig_at = 0.0
         self._watch_at = 0.0
         self._watch_bar = {}      # (symbol, tf) -> thời điểm nến đã phân tích
@@ -1678,6 +1748,42 @@ class Alerts:
             self._sig_at = time.time()
             self._check_signals()
 
+    def _when(self, t):
+        """'nến 20:30 13/12 (giờ VN)' từ giờ server MT5 của nến. Gọi khi KHÔNG giữ lock."""
+        off = 0
+        try:
+            with self.lock:
+                off = int(self.offset() or 0) if self.offset else 0
+        except Exception:
+            off = 0
+        return "nến " + datetime.fromtimestamp(t - off, VN).strftime("%H:%M %d/%m") + " (giờ VN)"
+
+    def _sig_block(self, sym, tf=None):
+        """Bảng tín hiệu nến vừa đóng để gửi kèm thông báo (khung Kết quả XIKE, mặc định M30): "\n\n" + bảng, lỗi thì "".
+        Gọi khi KHÔNG giữ lock."""
+        try:
+            if tf is None:
+                with self.cfg_lock:
+                    tf = (self.cfg.get("verdict") or {}).get("tf", "M30")
+            if tf not in TF_SEC:
+                tf = "M30"
+            m = self.mt5
+            with self.lock:
+                rates = m.copy_rates_from_pos(sym, getattr(m, "TIMEFRAME_" + tf), 0, 400)
+            if rates is None or len(rates) < 120:
+                return ""
+            bars = [(int(r["time"]), float(r["open"]), float(r["high"]), float(r["low"]), float(r["close"])) for r in rates]
+            idx = len(bars) - 2
+            hit = self._sigtab.get((sym, tf))
+            if hit and hit[0] == bars[idx][0]:
+                return hit[1]
+            txt = sig_table(bars, idx, tf, self._when(bars[idx][0]))
+            txt = "\n\n" + txt if txt else ""
+            self._sigtab[(sym, tf)] = (bars[idx][0], txt)
+            return txt
+        except Exception:
+            return ""
+
     def _check_prices(self):
         with self.cfg_lock:
             alerts = list(self.cfg["price"])
@@ -1692,7 +1798,7 @@ class Alerts:
                 arrow = "▲ lên" if p["dir"] == "up" else "▼ xuống"
                 note = (" · " + p["note"]) if p.get("note") else ""
                 if self.push("XIKE: " + p["symbol"] + " chạm " + _fmt(p["level"]),
-                             "Giá " + arrow + " tới " + _fmt(bid) + note, 4, "bell"):
+                             "Giá " + arrow + " tới " + _fmt(bid) + note + self._sig_block(p["symbol"]), 4, "bell"):
                     fired.append(p["id"])
         if fired:
             with self.cfg_lock:
@@ -1714,7 +1820,8 @@ class Alerts:
             if t not in self._pos:
                 if on:
                     self.push("XIKE: mở lệnh " + p["side"] + " " + p["symbol"],
-                              f"{p['volume']} lot giá {_fmt(p['price'])} · SL {_fmt(p['sl']) or '—'} · TP {_fmt(p['tp']) or '—'} · #{t}",
+                              f"{p['volume']} lot giá {_fmt(p['price'])} · SL {_fmt(p['sl']) or '—'} · TP {_fmt(p['tp']) or '—'} · #{t}"
+                              + self._sig_block(p["symbol"]),
                               3, "chart_with_upwards_trend" if p["side"] == "BUY" else "chart_with_downwards_trend")
                 if self.on_open:
                     self._hook(self.on_open, t, p)
@@ -1762,7 +1869,7 @@ class Alerts:
         if not notify:
             return
         self.push("XIKE: " + p["side"] + " " + p["symbol"] + " " + reason + " · " + sign + f"{net:.2f}",
-                  f"{p['volume']} lot vào {_fmt(p['price'])}{price} · #{ticket}",
+                  f"{p['volume']} lot vào {_fmt(p['price'])}{price} · #{ticket}" + self._sig_block(p["symbol"]),
                   4 if reason in ("chạm SL", "bị cắt (stop out)") else 3,
                   "moneybag" if net >= 0 else "small_red_triangle_down")
 
@@ -2028,10 +2135,11 @@ class Alerts:
             htf = ""
         al = d.get("al") or [0, 0, 0, 0]
         kk = d.get("k", math.nan)
-        lines = ["Nến " + tf + " đóng " + _fmt(bars[idx][4]) + ".",
-                 "Cả 3 chỉ báo cùng " + ("Mua" if buy else "Bán") + ": MACD " + ("trên" if buy else "dưới") + " đường tín hiệu"
-                 + (" (" + ", ".join(why) + ")" if why else "") + ", TRIX " + ("trên" if buy else "dưới") + " đường tín hiệu, Stoch RSI"
-                 + (" K " + str(round(kk)) if _fin(kk) else "") + " " + sr_text(d.get("sst", 0), d.get("srun", 1)) + ".",
+        tab = sig_table(bars, idx, tf, self._when(bars[idx][0]), info=d)
+        lines = ["Nến " + tf + " đóng " + _fmt(bars[idx][4]) + "."] + ([tab, ""] if tab else []) + [
+                 "Cả 3 chỉ báo cùng " + ("Mua" if buy else "Bán") + ": Stoch RSI"
+                 + (" K " + str(round(kk)) if _fin(kk) else "") + " " + sr_text(d.get("sst", 0), d.get("srun", 1))
+                 + (" · cột MACD " + ", ".join(why) if why else "") + ".",
                  ("EMA 34/80 cùng chiều (EMA 34 " + ("trên" if buy else "dưới") + " EMA 80): xu hướng đã rõ.") if al[0] == side else
                  ("EMA 34/80 còn ngược chiều (xu hướng " + ("giảm" if buy else "tăng") + "): xu hướng chưa rõ, nên đánh lot nhỏ.")]
         if htf:
@@ -2353,7 +2461,7 @@ class Alerts:
                           f"Đã đi {pct:.0f}% tới TP {_fmt(p.tp)} (còn {_gap_text(p.symbol, p.tp - p.price_current)}). "
                           f"Giá {_fmt(p.price_current)} · lãi {p.profit:+.2f}. "
                           + ("Gợi ý: dời SL lên khoá lãi hoặc chốt một phần nếu giá chững lại." if not _sl_locked(side, p) else
-                             "SL đã khoá lãi: có thể để lệnh chạy tới TP.") + f" · #{p.ticket}",
+                             "SL đã khoá lãi: có thể để lệnh chạy tới TP.") + f" · #{p.ticket}" + self._sig_block(p.symbol),
                           4, "dart")
             elif pct < goal - 30 and w.get("tp_sent") == p.tp:
                 w["tp_sent"] = None                      # giá lùi xa: lần sau chạm lại thì báo lại
@@ -2409,7 +2517,8 @@ class Alerts:
                     tip = f"Lệnh đang lỗ: giữ đúng SL {_fmt(p.sl) or '—'}, không dời SL xa thêm; cân nhắc đóng sớm nếu nến sau xác nhận."
                 self.push("XIKE ⚠️ " + side + " " + sym + " có thể quay đầu (" + tf + ", " + level + ")",
                           "Dấu hiệu: " + "; ".join(why) + f". Giá {_fmt(bars[idx][4])} · lãi {p.profit:+.2f}. " + tip
-                          + " Mở app bấm 🤖 AI để phân tích kỹ. · #" + str(p.ticket),
+                          + " Mở app bấm 🤖 AI để phân tích kỹ. · #" + str(p.ticket)
+                          + "\n\n" + sig_table(bars, idx, tf, self._when(bars[idx][0])),
                           5 if score >= REV_STRONG else 4, "warning")
 
     def _check_signals(self):
@@ -2436,10 +2545,14 @@ class Alerts:
             if bars[idx][0] == self._sig_bar[key]:
                 continue
             self._sig_bar[key] = bars[idx][0]
+            tab = ""
             for txt in signals_at(bars, idx, want):
                 up = "BUY" in txt.upper()
+                if not tab:
+                    tab = sig_table(bars, idx, tf, self._when(bars[idx][0]))
                 self.push("XIKE " + tf + ": " + txt + " · " + sym,
-                          "Nến " + tf + " vừa đóng giá " + _fmt(bars[idx][4]) + ". Chỉ là tín hiệu chỉ báo, tự kiểm tra trước khi vào lệnh.",
+                          "Nến " + tf + " vừa đóng giá " + _fmt(bars[idx][4]) + ". Chỉ là tín hiệu chỉ báo, tự kiểm tra trước khi vào lệnh."
+                          + ("\n\n" + tab if tab else ""),
                           4, "green_circle" if up else "red_circle")
 
 

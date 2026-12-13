@@ -131,6 +131,11 @@ Cầu nối (chế độ MT5) tự theo dõi trên VPS, kể cả khi app XIKE �
   chỉ đường dẫn file lịch MT5 khác bằng `XIKE_MT5_CAL`.
   Gợi ý vàng chỉ là phản ứng thường gặp (tin USD), không phải chắc chắn: vài phút đầu giá hay giật cả hai chiều.
 
+Mỗi thông báo giao dịch (Kết quả đổi MUA / BÁN, tín hiệu chỉ báo, chạm giá, mở / đóng lệnh, sắp chạm TP, lệnh có thể quay đầu)
+gửi kèm **📋 Bảng tín hiệu** của nến vừa đóng, giống bảng hiện khi chạm vào nến trong app: Kết quả, MACD (cột %, lực mua / bán),
+TRIX, Stoch RSI (trạng thái, K), EMA 34/80 và mẫu nến (tham khảo). Khung theo khung Kết quả (mặc định M30), riêng thông báo
+tín hiệu / quay đầu theo khung của thông báo đó. Giờ nến ghi theo giờ VN.
+
 Cài app **ntfy** (CH Play), bấm **+**, nhập đúng **tên kênh** hiện trong app XIKE → ⚙️ Cài đặt → 🔔 Cảnh báo, rồi bấm **Gửi thử**.
 Tên kênh lưu trong `C:\xike\vps\canh_bao.json`. Ai biết tên kênh thì đọc được thông báo, nên giữ kín như mật khẩu.
 
