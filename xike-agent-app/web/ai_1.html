@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-13T09:33:07Z">
+<meta name="xike-build" content="2026-12-13T11:00:04Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -11317,6 +11317,13 @@ function alRemember() {
 /* ===== 📰 Tin kinh tế mạnh: danh sách trong thẻ Cảnh báo và dòng cảnh báo ở khung Đặt lệnh ===== */
 function newsName(e) { return (e.vi ? e.vi + &#x27; (&#x27; + e.title + &#x27;)&#x27; : e.title); }
 // Số liệu thực tế khi tin ra (VPS lấy từ lịch TradingView): &quot;cao hơn dự báo → thường làm USD mạnh lên, vàng dễ giảm&quot;. VPS: canh_bao.act_note
+// Nguồn số thực tế + số giây từ giờ ra tin tới lúc VPS có số: &quot;lịch MT5, có số sau 4 giây&quot;. VPS: canh_bao.src_note
+function newsSrc(e) {
+  const name = ({ MT5: &#x27;lịch MT5&#x27;, TV: &#x27;lịch TradingView&#x27; })[e &amp;&amp; e.src];
+  if (!name) return &#x27;&#x27;;
+  const d = (e.act_at || 0) - e.t;
+  return name + (d &gt; -60 &amp;&amp; d &lt; 900 ? &#x27;, có số sau &#x27; + Math.max(0, Math.round(d)) + &#x27; giây&#x27; : &#x27;&#x27;);
+}
 function newsActNote(e) {
   if (!e || !e.act_vs) return &#x27;&#x27;;
   const ref = e.forecast ? &#x27;dự báo&#x27; : &#x27;kỳ trước&#x27;;
@@ -11355,7 +11362,8 @@ function newsRender() {
       mk(&#x27;nn-name&#x27;, newsName(nx));
       if (nx.actual) {
         mk(&#x27;nn-act &#x27; + (nx.gold &lt; 0 ? &#x27;down&#x27; : nx.gold &gt; 0 ? &#x27;up&#x27; : &#x27;&#x27;), &#x27;Thực tế &#x27; + nx.actual + (newsActNote(nx) ? &#x27;: &#x27; + newsActNote(nx) : &#x27;&#x27;));
-        mk(&#x27;nn-sub&#x27;, (nx.forecast ? &#x27;Dự báo &#x27; + nx.forecast : &#x27;Chưa có dự báo&#x27;) + (nx.previous ? &#x27; · kỳ trước &#x27; + nx.previous : &#x27;&#x27;) + &#x27;. Vài phút đầu giá có thể giật mạnh hai chiều: chờ nến đóng rồi hãy tính.&#x27;);
+        mk(&#x27;nn-sub&#x27;, (nx.forecast ? &#x27;Dự báo &#x27; + nx.forecast : &#x27;Chưa có dự báo&#x27;) + (nx.previous ? &#x27; · kỳ trước &#x27; + nx.previous : &#x27;&#x27;) +
+          (newsSrc(nx) ? &#x27; · &#x27; + newsSrc(nx) : &#x27;&#x27;) + &#x27;. Vài phút đầu giá có thể giật mạnh hai chiều: chờ nến đóng rồi hãy tính.&#x27;);
       } else {
         mk(&#x27;nn-sub&#x27;, (nx.forecast ? &#x27;Dự báo &#x27; + nx.forecast : &#x27;Chưa có dự báo&#x27;) + (nx.previous ? &#x27; · kỳ trước &#x27; + nx.previous : &#x27;&#x27;) +
           (nx.t &lt;= now &amp;&amp; (nx.forecast || nx.previous) ? &#x27; · đang chờ số thực tế...&#x27; : &#x27;&#x27;) + &#x27;. Giá vàng có thể nhảy mạnh: cân nhắc không vào lệnh mới quanh giờ này.&#x27;);
@@ -11385,17 +11393,28 @@ function newsRender() {
       act.textContent = &#x27;Thực tế &#x27; + e.actual + (newsActNote(e) ? &#x27; · &#x27; + newsActNote(e) : &#x27;&#x27;);
       r.classList.add(&#x27;has-act&#x27;);
     }
-    r.querySelector(&#x27;.ni-sub&#x27;).textContent = e.country + (e.impact === &#x27;High&#x27; ? &#x27; · tin mạnh&#x27; : &#x27; · tin vừa&#x27;) + (e.forecast ? &#x27; · dự báo &#x27; + e.forecast : &#x27;&#x27;) + (e.previous ? &#x27; · kỳ trước &#x27; + e.previous : &#x27;&#x27;);
+    r.querySelector(&#x27;.ni-sub&#x27;).textContent = e.country + (e.impact === &#x27;High&#x27; ? &#x27; · tin mạnh&#x27; : &#x27; · tin vừa&#x27;) + (e.forecast ? &#x27; · dự báo &#x27; + e.forecast : &#x27;&#x27;) + (e.previous ? &#x27; · kỳ trước &#x27; + e.previous : &#x27;&#x27;) +
+      (newsSrc(e) ? &#x27; · &#x27; + newsSrc(e) : &#x27;&#x27;);
     r.querySelector(&#x27;.ni-when&#x27;).textContent = left(e.t) + (!e.actual &amp;&amp; e.t &lt;= now &amp;&amp; e.t &gt; now - 6 * 3600 &amp;&amp; (e.forecast || e.previous) ? &#x27; · đang chờ số thực tế&#x27; : &#x27;&#x27;);
     box.appendChild(r);
   }
   if (!list.length) { const p = document.createElement(&#x27;p&#x27;); p.className = &#x27;note&#x27;; p.textContent = alCfg.news_err ? &#x27;&#x27; : &#x27;Không có tin nào khớp trong 7 ngày tới.&#x27;; if (p.textContent) box.appendChild(p); }
   $(&#x27;alNewsStat&#x27;).textContent = (alCfg.news_err ? alCfg.news_err + &#x27; (VPS sẽ tự thử lại sau 15 phút)&#x27;
     : alCfg.news_at ? &#x27;Lịch tin ForexFactory, cập nhật lúc &#x27; + fmtTs(alCfg.news_at, &#x27;dhm&#x27;) + &#x27; (giờ trên biểu đồ).&#x27; : &#x27;Lịch tin: VPS đang tải...&#x27;) +
-    (alCfg.news_act_err ? &#x27; &#x27; + alCfg.news_act_err + &#x27; (VPS sẽ thử lại).&#x27;
-      : alCfg.news_act_at ? &#x27; Số thực tế lấy từ lịch TradingView lúc &#x27; + fmtTs(alCfg.news_act_at, &#x27;hm&#x27;) + &#x27;.&#x27;
-      : (&#x27;news_act_at&#x27; in alCfg ? &#x27;&#x27; : &#x27; Cập nhật VPS để có số thực tế khi tin ra.&#x27;));
+    newsSrcStat();
   newsBanner();
+}
+// Nguồn số thực tế: lịch MT5 (dịch vụ XikeLich trên VPS, nhanh, thường vài giây) hoặc dự phòng TradingView (chậm hơn)
+function newsSrcStat() {
+  const c = alCfg || {};
+  const tv = c.news_act_err ? &#x27; &#x27; + c.news_act_err + &#x27; (VPS sẽ thử lại).&#x27;
+    : c.news_act_at ? &#x27; Dự phòng TradingView hỏi lần cuối lúc &#x27; + fmtTs(c.news_act_at, &#x27;hm&#x27;) + &#x27;.&#x27; : &#x27;&#x27;;
+  if (!(&#x27;news_act_at&#x27; in c)) return &#x27; Cập nhật VPS để có số thực tế khi tin ra.&#x27;;
+  if (!(&#x27;news_cal_at&#x27; in c)) return tv.replace(&#x27; Dự phòng TradingView hỏi&#x27;, &#x27; Số thực tế: TradingView, hỏi&#x27;) + &#x27; Cập nhật VPS để lấy số nhanh hơn từ lịch MT5.&#x27;;
+  if (c.news_cal_live) return &#x27; Số thực tế: lịch MT5 (XikeLich đang chạy, &#x27; + c.news_cal_n + &#x27; tin, ghi lúc &#x27; + fmtTs(c.news_cal_at, &#x27;hm&#x27;) + &#x27;)&#x27; +
+    (c.news_cal_shift ? &#x27;, đã tự chỉnh lệch giờ &#x27; + (c.news_cal_shift / 3600).toFixed(2).replace(/\.?0+$/, &#x27;&#x27;) + &#x27; giờ&#x27; : &#x27;&#x27;) + &#x27;.&#x27;;
+  return (c.news_cal_at ? &#x27; ⚠️ XikeLich trong MT5 không chạy từ &#x27; + fmtTs(c.news_cal_at, &#x27;dhm&#x27;) + (c.news_cal_err ? &#x27; (lỗi lịch MT5 &#x27; + c.news_cal_err + &#x27;)&#x27; : &#x27;&#x27;)
+    : &#x27; ⚠️ Chưa bật XikeLich trong MT5&#x27;) + &#x27;: đang dùng TradingView (chậm hơn). Bật: MT5 → Ctrl+N → Dịch vụ → chuột phải XikeLich → Add Service.&#x27; + tv;
 }
 // Dòng cảnh báo trong khung Đặt lệnh: có tin mạnh trong 60 phút tới, hoặc vừa ra trong 15 phút
 function newsWarn() {
@@ -11483,7 +11502,15 @@ function alBind() {
     });
   }
   setInterval(newsBanner, 30000);
-  setInterval(() =&gt; { if (newsViewOn() &amp;&amp; !document.hidden) { alLoad(false); if (alCfg) newsRender(); } }, 30000);
+  // Tab Tin tức đang mở: làm mới 30 giây / lần; lúc tin sắp ra (≤ 1 phút) hoặc vừa ra chưa có số (≤ 10 phút): 5 giây / lần
+  let newsLoadAt = 0;
+  setInterval(() =&gt; {
+    if (!newsViewOn() || document.hidden) return;
+    const now = Date.now() / 1000, hot = ((alCfg &amp;&amp; alCfg.news_list) || []).some(e =&gt; !e.actual &amp;&amp; (e.forecast || e.previous) &amp;&amp; e.t &gt;= now - 600 &amp;&amp; e.t &lt;= now + 60);
+    if (now - newsLoadAt &lt; (hot ? 5 : 30)) return;
+    newsLoadAt = now;
+    alLoad(false); if (alCfg) newsRender();
+  }, 5000);
   if ($(&#x27;alApp&#x27;)) {
     alAppSync(false);
     $(&#x27;alApp&#x27;).addEventListener(&#x27;change&#x27;, () =&gt; {

@@ -118,9 +118,17 @@ Cầu nối (chế độ MT5) tự theo dõi trên VPS, kể cả khi app XIKE �
 - tin kinh tế mạnh sắp ra (Non-Farm, CPI, FOMC...): báo trước 15/30/60 phút và nhắc lại trước 5 phút.
   Lịch lấy từ ForexFactory (`https://nfs.faireconomy.media/ff_calendar_thisweek.json`), tải lại mỗi giờ, lưu ở `canh_bao_tin.json`.
 - số liệu thực tế khi tin ra (ví dụ "CPI lõi: thực tế 0.4%, dự báo 0.3%, cao hơn dự báo → thường làm USD mạnh lên, vàng dễ giảm").
-  Lịch ForexFactory miễn phí không có số thực tế, nên VPS hỏi thêm lịch kinh tế TradingView
-  (`https://economic-calendar.tradingview.com/events`): 45 giây / lần trong 30 phút đầu sau giờ ra tin, sau đó thưa dần.
-  Tắt được ở tab 📰 Tin tức → "Báo số liệu thực tế ngay khi tin ra". Đổi nguồn bằng biến môi trường `XIKE_ACTUAL_URL`.
+  Lịch ForexFactory miễn phí không có số thực tế, nên VPS lấy số từ:
+  1. **Lịch kinh tế có sẵn trong MT5** (nhanh nhất, thường vài giây sau giờ ra tin): dịch vụ MT5 **XikeLich**
+     (`mt5\XikeLich.mq5`) đọc lịch mỗi giây và ghi `%APPDATA%\MetaQuotes\Terminal\Common\Files\xike_lich.json`.
+     Lúc tin sắp / vừa ra, cầu nối đọc file này mỗi giây. Lệnh cài đặt tự chép và biên dịch XikeLich vào MT5;
+     **lần đầu bạn bật một lần**: MT5 → **Ctrl+N** (Bộ điều hướng) → **Dịch vụ (Services)** → chuột phải **XikeLich**
+     → **Add Service (Thêm dịch vụ)** → OK. Từ đó MT5 mở lên là XikeLich tự chạy. Cập nhật bản mới: chuột phải dịch vụ đang chạy → Stop rồi Start.
+  2. **Dự phòng lịch TradingView** (`https://economic-calendar.tradingview.com/events`, chậm hơn, khoảng 1 phút):
+     dùng khi chưa bật XikeLich, hoặc tin đã ra 2,5 phút mà lịch MT5 chưa có số.
+  Tab 📰 Tin tức ghi nguồn và số giây từ giờ ra tin tới lúc có số ("lịch MT5, có số sau 4 giây").
+  Tắt báo được ở tab 📰 Tin tức → "Báo số liệu thực tế ngay khi tin ra". Đổi nguồn dự phòng bằng biến môi trường `XIKE_ACTUAL_URL`,
+  chỉ đường dẫn file lịch MT5 khác bằng `XIKE_MT5_CAL`.
   Gợi ý vàng chỉ là phản ứng thường gặp (tin USD), không phải chắc chắn: vài phút đầu giá hay giật cả hai chiều.
 
 Cài app **ntfy** (CH Play), bấm **+**, nhập đúng **tên kênh** hiện trong app XIKE → ⚙️ Cài đặt → 🔔 Cảnh báo, rồi bấm **Gửi thử**.

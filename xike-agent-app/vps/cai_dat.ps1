@@ -80,6 +80,30 @@ if (-not (Test-Path 'C:\Program Files\MetaTrader 5\terminal64.exe')) {
   Start-Process "$dir\mt5setup.exe"
 } else { Write-Host '[4/4] Da co MT5.' -ForegroundColor Green }
 
+# Lich kinh te MT5: chep dich vu XikeLich vao MT5 va bien dich (so lieu tin ra nhanh hon TradingView, thuong vai giay)
+try {
+  $mq = "$vps\mt5\XikeLich.mq5"
+  $ok = 0
+  foreach ($d in @(Get-ChildItem "$env:APPDATA\MetaQuotes\Terminal" -Directory -ErrorAction SilentlyContinue)) {
+    $org = Join-Path $d.FullName 'origin.txt'
+    if (-not (Test-Path $org) -or -not (Test-Path (Join-Path $d.FullName 'MQL5'))) { continue }
+    $inst = ((Get-Content $org -Raw) -replace "`0", '').Trim()
+    $me = Join-Path $inst 'metaeditor64.exe'
+    if (-not (Test-Path $me)) { continue }
+    $sv = Join-Path $d.FullName 'MQL5\Services'
+    New-Item -ItemType Directory -Force $sv | Out-Null
+    Copy-Item $mq $sv -Force
+    Remove-Item "$sv\XikeLich.ex5" -Force -ErrorAction SilentlyContinue
+    Start-Process $me -ArgumentList "/compile:`"$sv\XikeLich.mq5`"", "/log:`"$sv\XikeLich.log`"" -Wait -WindowStyle Hidden
+    if (Test-Path "$sv\XikeLich.ex5") { $ok++; Write-Host "      Da cai dich vu lich kinh te XikeLich cho MT5: $inst" -ForegroundColor Green }
+    else { Write-Host "      Bien dich XikeLich loi ($inst). Xem $sv\XikeLich.log" -ForegroundColor Yellow }
+  }
+  if ($ok) {
+    Write-Host '      Lan dau: trong MT5 bam Ctrl+N > Dich vu (Services) > chuot phai XikeLich > Add Service (Them dich vu) > OK.' -ForegroundColor Cyan
+    Write-Host '      Da bat roi thi khi cap nhat: chuot phai dich vu XikeLich dang chay > Stop roi Start de chay ban moi.' -ForegroundColor Cyan
+  } else { Write-Host '      Chua cai duoc XikeLich: mo MT5 dang nhap mot lan roi chay lai lenh cai dat.' -ForegroundColor Yellow }
+} catch { Write-Host ('      Khong cai duoc XikeLich: ' + $_.Exception.Message) -ForegroundColor Yellow }
+
 Write-Host ''
 Write-Host 'XONG. Token da luu o C:\xike\TOKEN.txt (nhap vao app, KHONG gui cho ai).' -ForegroundColor Green
 Write-Host "Ma vang: $sym. Tren Desktop co loi tat 'XIKE Bridge': bam dup de chay cau noi." -ForegroundColor Green

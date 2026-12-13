@@ -15,6 +15,7 @@ mà app XIKE hiện trong Cài đặt → Cảnh báo. Tên kênh dài, ngẫu n
 
 Công thức chỉ báo chép từ biểu đồ XIKE (ai.html) để tín hiệu trùng với nhãn trên biểu đồ.
 """
+import glob
 import json
 import math
 import os
@@ -581,7 +582,7 @@ def parse_news(raw):
 ACT_URL = os.environ.get("XIKE_ACTUAL_URL", "https://economic-calendar.tradingview.com/events")
 CUR_CC = {"USD": "US", "EUR": "EU", "GBP": "GB", "JPY": "JP", "AUD": "AU", "NZD": "NZ", "CAD": "CA", "CHF": "CH", "CNY": "CN"}
 _MULT = {"K": 1e3, "M": 1e6, "B": 1e9, "T": 1e12}
-_TOK_ALIAS = {"m/m": "mom", "y/y": "yoy", "q/q": "qoq", "cpi": "inflation", "nonfarm": "payrolls", "non-farm": "payrolls",
+_TOK_ALIAS = {"m/m": "mom", "y/y": "yoy", "q/q": "qoq", "mm": "mom", "yy": "yoy", "qq": "qoq", "cpi": "inflation", "nonfarm": "payrolls", "non-farm": "payrolls",
               "employment": "payrolls", "jobless": "unemployment", "fomc": "fed", "federal": "fed"}
 _TOK_SKIP = {"the", "of", "s", "a", "us", "and", "change", "index", "final", "prelim", "flash", "sa", "nsa", "adv", "advance",
              "rate", "growth", "decision", "funds", "initial"}
@@ -688,9 +689,26 @@ def act_line(e):
     return s + (": " + note if note else "") + "."
 
 
-def merge_actuals(events, tv_list):
-    """Ghép số thực tế TradingView vào tin ForexFactory: cùng giờ (±2 phút), cùng đồng tiền, giống tên / dự báo / kỳ trước.
-    Sửa trực tiếp events, trả danh sách tin vừa có số thực tế."""
+def _variants(tv):
+    """Một tin lịch có thể có 2 cách hiểu đơn vị (lịch MT5: số đã nhân K/M/B hay chưa): thử cả hai."""
+    yield tv, 0.0
+    if tv.get("alt"):
+        yield dict(tv, **tv["alt"]), 0.1           # cách hiểu phụ: trừ nhẹ để hoà thì lấy cách chính
+
+
+def src_note(e):
+    """' (Nguồn: lịch MT5, có số sau 4 giây.)' cho thông báo."""
+    name = {"MT5": "lịch MT5", "TV": "lịch TradingView"}.get(e.get("src", ""), "")
+    if not name:
+        return ""
+    d = int(e.get("act_at", 0)) - int(e["t"])
+    return " (Nguồn: " + name + (", có số sau " + str(max(0, d)) + " giây" if 0 <= d < 900 or -60 < d < 0 else "") + ".)"
+
+
+def merge_actuals(events, tv_list, src="TV", now=None):
+    """Ghép số thực tế (lịch MT5 hoặc TradingView) vào tin ForexFactory: cùng giờ (±2 phút), cùng đồng tiền,
+    giống tên / dự báo / kỳ trước. Sửa trực tiếp events, trả danh sách tin vừa có số thực tế."""
+    now = time.time() if now is None else now
     used, got = set(), []
     for e in events:
         if e.get("actual") or not (e.get("forecast") or e.get("previous")):
@@ -698,26 +716,91 @@ def merge_actuals(events, tv_list):
         toks, ef, ep = _news_toks(e["title"]), num_of(e.get("forecast")), num_of(e.get("previous"))
         per = toks & _PERIODS
         best, bs = None, 0.0
-        for i, tv in enumerate(tv_list):
-            if i in used or abs(tv["t"] - e["t"]) > 120 or tv["cur"] != e.get("country"):
+        for i, tv0 in enumerate(tv_list):
+            if tv0.get("v") is None or tv0.get("key", i) in used or abs(tv0["t"] - e["t"]) > 120 or tv0["cur"] != e.get("country"):
                 continue
-            tt = _news_toks(tv["title"])
+            tt = _news_toks(tv0["title"])
             tper = tt & _PERIODS
             if per and tper and not (per & tper):
                 continue                       # tháng / năm / quý khác nhau: không phải cùng một tin
-            sc = 3.0 * _same(ep, tv["p"]) + 2.0 * _same(ef, tv["f"])
             a, b = toks - _PERIODS, tt - _PERIODS
-            sc += 2.0 * len(a & b) / max(1, len(a)) - 0.5 * len(b - a) / max(1, len(b))   # tên giống; chữ thừa bị trừ nhẹ
-            if sc > bs:
-                best, bs = i, sc
+            name = 2.0 * len(a & b) / max(1, len(a)) - 0.5 * len(b - a) / max(1, len(b))   # tên giống; chữ thừa bị trừ nhẹ
+            for tv, pen in _variants(tv0):
+                sc = 3.0 * (_same(ep, tv["p"]) or _same(ep, tv.get("p2"))) + 2.0 * _same(ef, tv["f"]) + name - pen
+                if sc > bs:
+                    best, bs = (i, tv), sc
         if best is None or bs < 2.0:
             continue
-        used.add(best)
-        tv = tv_list[best]
+        i, tv = best
+        used.add(tv.get("key", i))
         e["actual"] = _fmt_like(tv["raw"], e.get("forecast") or e.get("previous"), tv)
         e["act_vs"], e["gold"] = gold_hint(e["title"], e["actual"], e.get("forecast"), e.get("previous"), e.get("country", ""))
+        e["src"], e["act_at"] = src, int(now)
         got.append(e)
     return got
+
+
+# ===== Lịch kinh tế có sẵn trong MT5 (dịch vụ XikeLich ghi file xike_lich.json mỗi khi có số mới, thường vài giây sau giờ ra tin) =====
+MT5_MULT = {"CALENDAR_MULTIPLIER_THOUSANDS": "K", "CALENDAR_MULTIPLIER_MILLIONS": "M",
+            "CALENDAR_MULTIPLIER_BILLIONS": "B", "CALENDAR_MULTIPLIER_TRILLIONS": "T"}
+
+
+def find_cal_file():
+    """File chung của MT5: %APPDATA%\\MetaQuotes\\Terminal\\Common\\Files\\xike_lich.json (lấy file mới nhất nếu có nhiều)."""
+    p = os.environ.get("XIKE_MT5_CAL", "")
+    if p:
+        return p if os.path.exists(p) else None
+    c = []
+    if os.environ.get("APPDATA"):
+        c.append(os.path.join(os.environ["APPDATA"], "MetaQuotes", "Terminal", "Common", "Files", "xike_lich.json"))
+    c += glob.glob(r"C:\Users\*\AppData\Roaming\MetaQuotes\Terminal\Common\Files\xike_lich.json")
+    c = [x for x in c if os.path.exists(x)]
+    return max(c, key=os.path.getmtime) if c else None
+
+
+def parse_mt5_cal(raw):
+    """JSON của XikeLich -> [{t, cur, title, v, raw, scale, unit, f, p, p2, key, alt}] (v = None nếu chưa có số thực tế).
+    Không rõ lịch MT5 lưu 256 (đơn vị K) hay 256000, nên có thêm cách hiểu phụ 'alt' (không nhân đơn vị)."""
+    out = []
+    for e in (raw.get("events") if isinstance(raw, dict) else None) or []:
+        try:
+            t = int(e["t"])
+            a, f, p, rp = (None if e.get(k) is None else float(e[k]) for k in ("a", "f", "p", "rp"))
+        except (KeyError, ValueError, TypeError):
+            continue
+        scale = MT5_MULT.get(str(e.get("mult", "")), "")
+        unit = "%" if str(e.get("unit", "")).endswith("PERCENT") else ""
+        code = str(e.get("code") or "")
+        out.append({"t": t, "cur": str(e.get("cur", "")).upper(), "title": code.replace("-", " ") if code else str(e.get("name", "")),
+                    "v": a, "raw": num_of(a, scale), "scale": scale, "unit": unit,
+                    "f": num_of(f, scale), "p": num_of(p, scale), "p2": num_of(rp, scale), "key": e.get("id", len(out)),
+                    "alt": {"raw": a, "scale": "", "f": f, "p": p, "p2": rp} if scale else None})
+    return out
+
+
+def cal_shift(cal, news):
+    """Lịch MT5 ghi theo giờ máy chủ sàn; XikeLich đã đổi về UTC. Phòng khi đổi sai: thử lệch 0, ±15 phút ... ±14 giờ,
+    đếm số tin có cùng đồng tiền + cùng số kỳ trước, lệch nào khớp nhiều hơn hẳn lệch 0 thì dùng lệch đó."""
+    ff = {}
+    for e in news:
+        pv = num_of(e.get("previous"))
+        if pv is not None:
+            ff.setdefault(e.get("country"), []).append((e["t"], pv))
+    cnt = {}
+    for c in cal:
+        ps = [x for x in (c.get("p"), c.get("p2"), (c.get("alt") or {}).get("p"), (c.get("alt") or {}).get("p2")) if x is not None]
+        seen = set()
+        for t, pv in ff.get(c["cur"], ()):
+            d = t - c["t"]
+            r = int(round(d / 900.0)) * 900
+            if abs(r) > 14 * 3600 or abs(d - r) > 120 or r in seen or not any(_same(pv, x) for x in ps):
+                continue
+            seen.add(r)
+            cnt[r] = cnt.get(r, 0) + 1
+    if not cnt:
+        return 0
+    r, n = max(cnt.items(), key=lambda kv: (kv[1], -abs(kv[0])))
+    return r if r and n >= 3 and n >= 2 * cnt.get(0, 0) + 1 else 0
 
 
 # ===== Giờ thị trường vàng (giờ New York, tự tính giờ mùa hè Mỹ; chưa tính ngày lễ) =====
@@ -973,8 +1056,16 @@ class Alerts:
         self.act_try = 0.0        # lần hỏi số liệu thực tế gần nhất
         self.act_at = 0.0         # lần hỏi thành công gần nhất
         self.act_err = ""
+        self._cal_file, self._cal_find = None, 0.0   # file lịch MT5 (dịch vụ XikeLich ghi)
+        self._cal_mtime = self._cal_used = None
+        self._cal_list = []
+        self.cal_at = 0.0         # lần XikeLich ghi file gần nhất (giờ UTC của VPS)
+        self.cal_n = 0            # số tin trong file
+        self.cal_err = 0          # mã lỗi lịch MT5 (0 = không lỗi)
+        self.cal_shift = 0        # lệch giờ tự dò (giây), thường 0
         self._news_sent = set()   # (thời điểm, giai đoạn) đã báo
         self._news_chk = 0.0
+        self._hot = False         # đang có tin sắp / vừa ra chưa có số: vòng lặp chạy 1 giây / lần
         self.reconnect = None     # server.py gán: mở lại kết nối MT5 (gọi khi đang giữ lock)
         self.closer = None        # server.py gán: đóng lệnh theo ticket -> (thành công, chữ)
         self.canceller = None     # server.py gán: huỷ lệnh chờ theo ticket -> (thành công, chữ)
@@ -1066,6 +1157,11 @@ class Alerts:
         out["news_err"] = self.news_err
         out["news_act_at"] = int(self.act_at)
         out["news_act_err"] = self.act_err
+        out["news_cal_at"] = int(self.cal_at)          # lịch MT5 (XikeLich): 0 = chưa thấy file
+        out["news_cal_n"] = self.cal_n
+        out["news_cal_err"] = self.cal_err
+        out["news_cal_shift"] = self.cal_shift
+        out["news_cal_live"] = self._cal_live(now)
         out["health_now"] = [{"code": k, "title": h["title"], "detail": h.get("detail", ""), "since": int(h["since"]),
                               "sent": bool(h["sent"])} for k, h in list(self._hp.items())]
         out["health_checked"] = int(self._health_at)
@@ -1388,7 +1484,7 @@ class Alerts:
             for e in events:                   # giữ số thực tế đã lấy được trước đó
                 o = old.get((e["t"], e["title"], e.get("country")))
                 if o:
-                    e.update({k: o[k] for k in ("actual", "act_vs", "gold") if k in o})
+                    e.update({k: o[k] for k in ("actual", "act_vs", "gold", "src", "act_at") if k in o})
             self.news, self.news_at, self.news_err = events, now, ""
             self._save_news()
         except Exception as e:
@@ -1403,15 +1499,68 @@ class Alerts:
         except OSError:
             pass
 
-    def _fetch_actuals(self, n):
-        """Hỏi số liệu thực tế cho tin đã ra mà chưa có số: 45 giây / lần trong 30 phút đầu sau giờ ra tin
-        (tin bạn theo dõi), 5 phút / lần tới 6 giờ, sau đó 1 giờ / lần (tới 7 ngày). Trả các tin vừa có số."""
+    def _read_cal(self):
+        """Đọc file lịch MT5 khi file đổi. Trả danh sách tin (có thể rỗng)."""
         now = time.time()
-        pend = [e for e in self.news if not e.get("actual") and e.get("impact") in ("High", "Medium")
-                and (e.get("forecast") or e.get("previous")) and now - 7 * 86400 <= e["t"] <= now - 15
-                and e.get("country") in CUR_CC]
-        if not pend:
+        if not self._cal_file or now - self._cal_find > 60:
+            self._cal_file, self._cal_find = find_cal_file(), now
+        if not self._cal_file:
             return []
+        try:
+            mt = os.stat(self._cal_file).st_mtime
+            if mt == self._cal_mtime:
+                return self._cal_list
+            with open(self._cal_file, encoding="utf-8-sig") as f:
+                raw = json.load(f)
+        except (OSError, ValueError):            # XikeLich đang ghi dở / file vừa bị xoá: lần sau đọc lại
+            self._cal_find = 0.0 if not os.path.exists(self._cal_file) else self._cal_find
+            return self._cal_list
+        self._cal_mtime = mt
+        self.cal_at = float(raw.get("at", 0) or 0)
+        self.cal_err = int(raw.get("err", 0) or 0)
+        self._cal_list = parse_mt5_cal(raw)
+        self.cal_n = len(self._cal_list)
+        return self._cal_list
+
+    def _cal_live(self, now=None):
+        """XikeLich đang chạy: file được ghi trong 2 phút gần đây (nó ghi lại mỗi 30 giây) và có tin."""
+        now = time.time() if now is None else now
+        return bool(self.cal_n) and now - self.cal_at <= 120
+
+    def _pending(self, now):
+        return [e for e in self.news if not e.get("actual") and e.get("impact") in ("High", "Medium")
+                and (e.get("forecast") or e.get("previous")) and now - 7 * 86400 <= e["t"] <= now - 1
+                and e.get("country") in CUR_CC]
+
+    def _news_hot(self):
+        """Tin bạn theo dõi sắp ra (≤ 1 phút) hoặc vừa ra (≤ 10 phút) mà chưa có số: đọc lịch MT5 mỗi giây."""
+        with self.cfg_lock:
+            n = dict(self.cfg.get("news") or {})
+        now = time.time()
+        return any(not e.get("actual") and (e.get("forecast") or e.get("previous")) and now - 600 <= e["t"] <= now + 60
+                   for e in self._news_wanted(n))
+
+    def _fetch_actuals(self, n):
+        """Số liệu thực tế cho tin đã ra mà chưa có số.
+        1) Lịch MT5 (dịch vụ XikeLich): đọc file mỗi khi file đổi, lúc ra tin thì 1 giây / lần, thường có số sau vài giây.
+        2) Dự phòng TradingView: khi chưa bật XikeLich, hoặc tin đã ra 2,5 phút mà lịch MT5 vẫn chưa có số:
+           45 giây / lần trong 30 phút đầu (tin bạn theo dõi), 5 phút / lần tới 6 giờ, sau đó 1 giờ / lần (tới 7 ngày)."""
+        now = time.time()
+        got = []
+        cal = self._read_cal()
+        live = self._cal_live(now)
+        if live and self._cal_used != (self._cal_mtime, self.news_at) and self._pending(now):
+            self._cal_used = (self._cal_mtime, self.news_at)
+            self.cal_shift = cal_shift(cal, self.news)
+            lst = [dict(c, t=c["t"] + self.cal_shift) for c in cal] if self.cal_shift else cal
+            news = [dict(e) for e in self.news]     # sửa trên bản sao rồi thay cả danh sách (app đang đọc danh sách cũ)
+            got = merge_actuals(news, lst, "MT5", now)
+            if got:
+                self.news = news
+                self._save_news()
+        pend = [e for e in self._pending(now) if now - e["t"] >= (150 if live else 20)]
+        if not pend:
+            return got
         want = {id(e) for e in self._news_wanted(n)}
         if any(id(e) in want and now - e["t"] <= 1800 for e in pend):
             gap = 45
@@ -1422,7 +1571,7 @@ class Alerts:
         if self.act_err:
             gap = max(gap, 120)
         if now - self.act_try < gap:
-            return []
+            return got
         self.act_try = now
         iso = lambda t: datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
         q = urllib.parse.urlencode({"from": iso(min(e["t"] for e in pend) - 600), "to": iso(max(e["t"] for e in pend) + 600),
@@ -1436,13 +1585,13 @@ class Alerts:
             self.act_at, self.act_err = now, ""
         except Exception as e:
             self.act_err = "Không lấy được số liệu thực tế: " + str(e)[:150]
-            return []
-        news = [dict(e) for e in self.news]     # sửa trên bản sao rồi thay cả danh sách (app đang đọc danh sách cũ)
-        got = merge_actuals(news, tv)
-        if got:
+            return got
+        news = [dict(e) for e in self.news]
+        g2 = merge_actuals(news, tv, "TV", now)
+        if g2:
             self.news = news
             self._save_news()
-        return got
+        return got + g2
 
     def _check_news(self):
         with self.cfg_lock:
@@ -1462,7 +1611,8 @@ class Alerts:
             if fresh:
                 head = fresh[0]["vi"] or fresh[0]["title"]
                 self.push("XIKE 📰 Tin vừa ra: " + head + (" +" + str(len(fresh) - 1) + " tin" if len(fresh) > 1 else ""),
-                          " ".join(act_line(e) for e in fresh) + " Vài phút đầu giá có thể giật mạnh hai chiều: chờ nến đóng rồi hãy tính.",
+                          " ".join(act_line(e) for e in fresh) + " Vài phút đầu giá có thể giật mạnh hai chiều: chờ nến đóng rồi hãy tính." +
+                          src_note(fresh[0]),
                           4, "newspaper")
         groups = {}
         for e in self._news_wanted(n):
@@ -1492,7 +1642,7 @@ class Alerts:
                 self.tick()
             except Exception as e:
                 self.last_error = "lỗi luồng cảnh báo: " + str(e)[:160]
-            time.sleep(2)
+            time.sleep(1 if self._hot else 2)
 
     def _ready(self):
         m = self.mt5
@@ -1501,7 +1651,8 @@ class Alerts:
         return bool(a and a.login and t and t.connected)
 
     def tick(self):
-        if time.time() - self._news_chk > 20:      # lịch tin không cần MT5
+        self._hot = self._news_hot()
+        if time.time() - self._news_chk > (0.9 if self._hot else 20):      # lịch tin không cần MT5; lúc ra tin: mỗi giây
             self._news_chk = time.time()
             self._check_news()
         if time.time() - self._health_at > 15:
