@@ -941,7 +941,7 @@ def _sgn(x):
     return 1 if x > 0 else -1 if x < 0 else 0
 
 
-def verdict_dirs(bars, detail_from=None):
+def verdict_dirs(bars, detail_from=None, cats=None):
     """Hướng Kết quả trên từng nến đã đóng: 1 Mua, -1 Bán, 0 đứng ngoài (chưa tính tin mạnh). Giống bảng Chỉ báo XIKE (xk4At trong app).
     Quy tắc của bạn: MACD (trên / dưới đường tín hiệu), TRIX (trên / dưới đường tín hiệu) và Stoch RSI theo sr_state
     (đang mua, mua mạnh = Mua; đang bán, bán mạnh = Bán; chưa qua 50, chưa rõ = chưa có chiều) cả 3 cùng chiều mới MUA / BÁN.
@@ -966,6 +966,13 @@ def verdict_dirs(bars, detail_from=None):
         al = [_sgn(ev), _sgn(hist), _sgn(tv), 1 if sc in (1, 2) else -1 if sc in (-1, -2) else 0]
         d = al[1] if al[1] and al[2] == al[1] and al[3] == al[1] else 0
         dirs[i] = d
+        if cats is not None:                         # nhóm Kết quả cho thống kê lịch sử (giống sigCat trong app)
+            if d:
+                cats[i] = d * (2 if sc == 2 * d else 1)
+            else:
+                sm = al[1] + al[2] + al[3]
+                near = 1 if sm > 0 else -1 if sm < 0 else al[1]
+                cats[i] = near * (10 + sum(1 for j in (1, 2, 3) if al[j] == near)) if near else 0
         if detail_from is not None and i >= detail_from:
             info[i] = {"hist": hist, "macd": al[1], "trix": al[2], "ema": al[0], "al": al, "trend": al[1], "k": k[i], "sst": sc,
                        "srun": sr_run(st, i), "strong": bool(d and sc == 2 * d), "clear": bool(d and al[0] == d),
@@ -1021,28 +1028,82 @@ def candle_pat(bars, i, A):
 
 
 SR_TAG = {2: "Mua mạnh", 1: "Đang mua", 0: "Chưa rõ", -1: "Đang bán", -2: "Bán mạnh", -3: "Chưa qua 50"}
+HIST_W, HIST_H, HIST_MIN, HIST_BARS = 2000, 500, 20, 2600   # cửa sổ thống kê, số nến chờ SL/TP tối đa, mẫu tối thiểu, số nến tải
 
 
-def sig_table(bars, idx, tf, when="", info=None):
+def hist_out(bars, j, d):
+    """Vào ở giá mở nến j + 1 theo hướng d, SL 20 giá, TP 40 giá: (1 thắng / 0 thua, nến đóng lệnh) hoặc None (chưa chạm)."""
+    j0 = j + 1
+    if j0 >= len(bars):
+        return None
+    e = bars[j0][1]
+    sl = e - SL_FIX if d > 0 else e + SL_FIX
+    tp = e + SL_FIX * TP_X if d > 0 else e - SL_FIX * TP_X
+    for k in range(j0, min(len(bars), j0 + HIST_H)):
+        _, _o, h, lo, _c = bars[k]
+        if (lo <= sl) if d > 0 else (h >= sl):
+            return 0, k
+        if (h >= tp) if d > 0 else (lo <= tp):
+            return 1, k
+    return None
+
+
+def hist_stat(bars, i, cats):
+    """Xác suất lịch sử ở nến i (giống sigHist trong app): các nến cùng nhóm Kết quả trong HIST_W nến trước,
+    vào theo hướng nhóm với SL 20 / TP 40, chỉ tính lệnh đã xong trước nến i. Trả {c, dir, n, w, pct, win} hoặc None."""
+    c = cats[i] if 0 <= i < len(cats) else 0
+    if not c:
+        return None
+    d, frm = (1 if c > 0 else -1), max(BT_WARM, i - HIST_W)
+    n = w = 0
+    for j in range(frm, i):
+        if cats[j] != c:
+            continue
+        o = hist_out(bars, j, d)
+        if not o or o[1] >= i:
+            continue
+        n += 1
+        w += o[0]
+    return {"c": c, "dir": d, "n": n, "w": w, "pct": int(math.floor(w / n * 100 + 0.5)) if n else 0, "win": i - frm}
+
+
+def hist_line(st, word):
+    """'• Lịch sử: 58% · MUA MẠNH: TP 40 trước SL 20 · 120 lệnh / 2000 nến trước · hoà vốn 33%' (rỗng nếu không có)."""
+    if not st:
+        return ""
+    be = int(math.floor(100 / (1 + TP_X) + 0.5))
+    grp = (str(abs(st["c"]) - 10) + "/3 " + ("Mua" if st["dir"] > 0 else "Bán")) if abs(st["c"]) > 2 else word
+    if st["n"] < HIST_MIN:
+        return "• Lịch sử: chưa đủ mẫu · " + str(st["n"]) + " lệnh " + grp + " trong " + str(st["win"]) + " nến trước"
+    return ("• Lịch sử: " + str(st["pct"]) + "% · " + ("nếu " + ("Mua" if st["dir"] > 0 else "Bán") + " lúc " + grp if abs(st["c"]) > 2 else grp)
+            + ": TP " + format(SL_FIX * TP_X, "g") + " trước SL " + format(SL_FIX, "g") + " · " + str(st["n"]) + " lệnh / "
+            + str(st["win"]) + " nến · hoà vốn " + str(be) + "%")
+
+
+def sig_table(bars, idx, tf, when="", info=None, hist=True):
     """Bảng tín hiệu các chỉ báo ở nến idx, giống bảng hiện khi chạm vào nến trong app: Kết quả (MACD, TRIX, Stoch RSI
     cùng chiều; chưa tính tin mạnh), MACD (cột %, lực), TRIX, Stoch RSI (trạng thái, K), EMA 34/80 và mẫu nến (tham khảo).
     info: chi tiết verdict_dirs ở nến idx nếu đã có. Trả chuỗi nhiều dòng, rỗng nếu chưa đủ nến."""
+    cats = [0] * len(bars)
+    inf = verdict_dirs(bars, detail_from=idx, cats=cats)[1]
     if info is None:
-        info = verdict_dirs(bars, detail_from=idx)[1].get(idx)
+        info = inf.get(idx)
     if not info:
         return ""
     e, m, t, sd = info.get("al") or [0, 0, 0, 0]
     d = m if m and t == m and sd == m else 0
     if d:
-        res = ("MUA" if d > 0 else "BÁN") + (" MẠNH" if info.get("strong") else "")
+        res = word = ("MUA" if d > 0 else "BÁN") + (" MẠNH" if info.get("strong") else "")
     else:
         sm = m + t + sd
         near = 1 if sm > 0 else -1 if sm < 0 else m
         res = "ĐỨNG NGOÀI · " + str(sum(1 for x in (m, t, sd) if x == near)) + "/3 " + ("Mua" if near > 0 else "Bán")
+        word = res
     pw = info.get("pow")
     f = macd_force(pw)
     k = info.get("k", NAN)
     cps = candle_pat(bars, idx, atr14(bars)[idx])
+    hl = hist_line(hist_stat(bars, idx, cats), word) if hist else ""
     return "\n".join([
         "📋 Bảng tín hiệu " + tf + (" · " + when if when else "") + ":",
         "Kết quả: " + res,
@@ -1051,7 +1112,7 @@ def sig_table(bars, idx, tf, when="", info=None):
         "• TRIX: " + ("Mua" if t > 0 else "Bán") + " · " + ("trên" if t > 0 else "dưới") + " đường tín hiệu",
         "• Stoch RSI: " + SR_TAG.get(info.get("sst", 0), "Chưa rõ") + (" · K " + str(round(k)) if _fin(k) else ""),
         "• EMA 34/80: " + ("Tăng" if e > 0 else "Giảm") + " · xu hướng, tham khảo",
-        "• Mẫu nến: " + (cps[0][0].split(" (")[0].split(" / ")[0] if cps else "Không rõ") + " · tham khảo"])
+        "• Mẫu nến: " + (cps[0][0].split(" (")[0].split(" / ")[0] if cps else "Không rõ") + " · tham khảo"] + ([hl] if hl else []))
 
 
 def win_sim(bars, atr, dirs, side, k_sl, k_tp, sp):
@@ -1772,7 +1833,7 @@ class Alerts:
                 tf = "M30"
             m = self.mt5
             with self.lock:
-                rates = m.copy_rates_from_pos(sym, getattr(m, "TIMEFRAME_" + tf), 0, 400)
+                rates = m.copy_rates_from_pos(sym, getattr(m, "TIMEFRAME_" + tf), 0, HIST_BARS)
             if rates is None or len(rates) < 120:
                 return ""
             bars = [(int(r["time"]), float(r["open"]), float(r["high"]), float(r["low"]), float(r["close"])) for r in rates]
@@ -2138,7 +2199,7 @@ class Alerts:
             htf = ""
         al = d.get("al") or [0, 0, 0, 0]
         kk = d.get("k", math.nan)
-        tab = sig_table(bars, idx, tf, self._when(bars[idx][0]), info=d)
+        tab = self._sig_block(sym, tf).strip()
         lines = ["Nến " + tf + " đóng " + _fmt(bars[idx][4]) + "."] + ([tab, ""] if tab else []) + [
                  "Cả 3 chỉ báo cùng " + ("Mua" if buy else "Bán") + ": Stoch RSI"
                  + (" K " + str(round(kk)) if _fin(kk) else "") + " " + sr_text(d.get("sst", 0), d.get("srun", 1))
@@ -2163,14 +2224,6 @@ class Alerts:
             tp = px + SL_FIX * TP_X if buy else px - SL_FIX * TP_X
             lines.append("Gợi ý: vào ~" + _fmt(round(px, 2)) + " · SL " + _fmt(round(sl, 2)) + " · TP " + _fmt(round(tp, 2))
                          + " (SL " + format(SL_FIX, "g") + " giá, TP " + format(SL_FIX * TP_X, "g") + " giá).")
-            try:
-                st = win_sim(bars[:-1], [1.0] * (len(bars) - 1), dirs[:-1], side, SL_FIX, SL_FIX * TP_X, sp)[1]
-                if st["n"] >= 30:
-                    lines.append("Thống kê " + str(len(bars) - 1) + " nến " + tf + ": vào " + ("Mua" if buy else "Bán")
-                                 + " lúc XIKE cùng hướng, SL/TP như trên thắng " + str(round(st["p"] * 100)) + "% ("
-                                 + str(st["n"]) + " lần), hoà vốn cần " + str(round(100 / (1 + TP_X))) + "%.")
-            except Exception:
-                pass
         lines.append("Chỉ là gợi ý: mở app xem biểu đồ trước khi vào lệnh.")
         head = (word + " (Stoch RSI " + ("vượt 80" if buy else "xuống 20") + ")") if strong and prev[0] == side else "Kết quả đổi sang " + word
         self.push("XIKE " + ("🟢" if buy else "🔴") + " " + tf + ": " + head + " · " + sym,
@@ -2520,8 +2573,7 @@ class Alerts:
                     tip = f"Lệnh đang lỗ: giữ đúng SL {_fmt(p.sl) or '—'}, không dời SL xa thêm; cân nhắc đóng sớm nếu nến sau xác nhận."
                 self.push("XIKE ⚠️ " + side + " " + sym + " có thể quay đầu (" + tf + ", " + level + ")",
                           "Dấu hiệu: " + "; ".join(why) + f". Giá {_fmt(bars[idx][4])} · lãi {p.profit:+.2f}. " + tip
-                          + " Mở app bấm 🤖 AI để phân tích kỹ. · #" + str(p.ticket)
-                          + "\n\n" + sig_table(bars, idx, tf, self._when(bars[idx][0])),
+                          + " Mở app bấm 🤖 AI để phân tích kỹ. · #" + str(p.ticket) + self._sig_block(sym, tf),
                           5 if score >= REV_STRONG else 4, "warning")
 
     def _check_signals(self):
@@ -2552,10 +2604,9 @@ class Alerts:
             for txt in signals_at(bars, idx, want):
                 up = "BUY" in txt.upper()
                 if not tab:
-                    tab = sig_table(bars, idx, tf, self._when(bars[idx][0]))
+                    tab = self._sig_block(sym, tf)
                 self.push("XIKE " + tf + ": " + txt + " · " + sym,
-                          "Nến " + tf + " vừa đóng giá " + _fmt(bars[idx][4]) + ". Chỉ là tín hiệu chỉ báo, tự kiểm tra trước khi vào lệnh."
-                          + ("\n\n" + tab if tab else ""),
+                          "Nến " + tf + " vừa đóng giá " + _fmt(bars[idx][4]) + ". Chỉ là tín hiệu chỉ báo, tự kiểm tra trước khi vào lệnh." + tab,
                           4, "green_circle" if up else "red_circle")
 
 

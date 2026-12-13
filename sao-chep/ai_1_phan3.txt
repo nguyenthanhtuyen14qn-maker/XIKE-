@@ -1,42 +1,3 @@
-function openEditor(uid) {
-  const inst = S.inds.find(x =&gt; x.uid === uid);
-  if (!inst) return;
-  const def = IND_BY_ID[inst.id];
-  editUid = uid;
-  const box = $(&#x27;edFields&#x27;);
-  box.textContent = &#x27;&#x27;;
-  for (const f of def.params) {
-    const lb = document.createElement(&#x27;label&#x27;);
-    lb.textContent = f.label;
-    const inp = document.createElement(&#x27;input&#x27;);
-    inp.type = &#x27;number&#x27;;
-    inp.inputMode = f.float ? &#x27;decimal&#x27; : &#x27;numeric&#x27;;
-    inp.min = String(f.min);
-    inp.max = String(f.max);
-    inp.step = f.float ? &#x27;0.01&#x27; : &#x27;1&#x27;;
-    inp.value = String(inst.p[f.k]);
-    inp.dataset.k = f.k;
-    lb.appendChild(inp);
-    box.appendChild(lb);
-  }
-  $(&#x27;edNote&#x27;).textContent = def.desc + (def.params.length ? &#x27;&#x27; : &#x27; Chỉ báo này không có tham số để chỉnh.&#x27;);
-  $(&#x27;edReset&#x27;).hidden = !def.params.length;
-  showSheetView(&#x27;edit&#x27;, def.label(inst.p));
-}
-
-function saveEditor() {
-  const inst = S.inds.find(x =&gt; x.uid === editUid);
-  if (!inst) { showSheetView(&#x27;lib&#x27;); return; }
-  const def = IND_BY_ID[inst.id];
-  for (const inp of Array.from($(&#x27;edFields&#x27;).querySelectorAll(&#x27;input&#x27;))) {
-    const f = def.params.find(x =&gt; x.k === inp.dataset.k);
-    if (f) inst.p[f.k] = cleanParam(f, inp.value);
-  }
-  touchInds();
-  say(&#x27;Đã áp dụng cài đặt &#x27; + def.label(inst.p) + &#x27;.&#x27;);
-  showSheetView(&#x27;lib&#x27;);
-}
-
 function resetEditor() {
   const inst = S.inds.find(x =&gt; x.uid === editUid);
   if (!inst) return;
@@ -602,6 +563,49 @@ function sigArrays(bars) {
   SIG_X = { bars, key, X, hArr, atr: scAtr(bars) };
   return SIG_X;
 }
+/* Xác suất lịch sử cho bảng tín hiệu (VPS tính giống: canh_bao.hist_line).
+   Nhóm Kết quả ở mỗi nến: ±1 MUA / BÁN, ±2 MUA MẠNH / BÁN MẠNH, ±11 / ±12 ĐỨNG NGOÀI nghiêng Mua / Bán 1/3 hoặc 2/3.
+   Với các nến cùng nhóm trong HIST_W nến trước nến đang xem: vào ở giá mở nến sau theo hướng nhóm, SL 20 giá, TP 40 giá
+   (luật đặt lệnh), xem TP hay SL chạm trước (cùng một nến chạm cả hai tính thua, chưa tính spread). Chỉ tính lệnh đã xong
+   trước nến đang xem (không nhìn trước tương lai); chờ quá HIST_H nến chưa chạm thì bỏ. */
+const HIST_W = 2000, HIST_H = 500, HIST_MIN = 20;
+function sigCat(X, i) {
+  const r = xk4At(X, i);
+  if (!r) return 0;
+  if (r.d) return r.d * (r.strong ? 2 : 1);
+  const near = xk4Near(r.al);
+  if (!near) return 0;
+  return near * (10 + [1, 2, 3].filter(j =&gt; r.al[j] === near).length);
+}
+function histOut(bars, j, dir) {
+  const j0 = j + 1;
+  if (j0 &gt;= bars.length) return null;
+  const e = bars[j0].o, sl = dir &gt; 0 ? e - ORD_SL_FIX : e + ORD_SL_FIX, tp = dir &gt; 0 ? e + ORD_SL_FIX * ORD_TP_X : e - ORD_SL_FIX * ORD_TP_X;
+  for (let k = j0; k &lt; Math.min(bars.length, j0 + HIST_H); k++) {
+    const b = bars[k];
+    if (dir &gt; 0 ? b.l &lt;= sl : b.h &gt;= sl) return { w: 0, x: k };
+    if (dir &gt; 0 ? b.h &gt;= tp : b.l &lt;= tp) return { w: 1, x: k };
+  }
+  return null;
+}
+function sigHist(bars, i) {
+  const A = sigArrays(bars);
+  if (!A.cat) { A.cat = new Int8Array(bars.length); for (let j = BT_WARM; j &lt; bars.length; j++) A.cat[j] = sigCat(A.X, j); A.out = new Map(); }
+  const c = A.cat[i];
+  if (!c) return null;
+  const dir = c &gt; 0 ? 1 : -1, from = Math.max(BT_WARM, i - HIST_W);
+  let n = 0, w = 0;
+  for (let j = from; j &lt; i; j++) {
+    if (A.cat[j] !== c) continue;
+    const key = j * 2 + (dir &gt; 0 ? 1 : 0);
+    let o = A.out.get(key);
+    if (o === undefined) { o = histOut(bars, j, dir); A.out.set(key, o); }
+    if (!o || o.x &gt;= i) continue;              // chưa xong trước nến đang xem
+    n++;
+    w += o.w;
+  }
+  return { c, dir, n, w, pct: n ? Math.round(w / n * 100) : 0, win: i - from };
+}
 function sigAt(bars, i) {
   const A = sigArrays(bars), X = A.X, r4 = xk4At(X, i);
   if (!r4) return null;
@@ -676,8 +680,15 @@ function sigRefresh(bars) {
   row(&#x27;Stoch RSI&#x27;, sd, SR_TAG[s.sk], &#x27;K &#x27; + (Number.isFinite(s.k) ? Math.round(s.k) : &#x27;—&#x27;) + (sd ? &#x27;&#x27; : &#x27; · chưa tính là Mua hay Bán&#x27;));
   row(&#x27;EMA 34/80&#x27;, e, e &gt; 0 ? &#x27;Tăng&#x27; : &#x27;Giảm&#x27;, &#x27;xu hướng, tham khảo&#x27;);
   row(&#x27;Mẫu nến&#x27;, s.cpDir, s.cps.length ? s.cps[0].name.split(&#x27; (&#x27;)[0].split(&#x27; / &#x27;)[0] : &#x27;Không rõ&#x27;, &#x27;tham khảo&#x27;);
-  el.appendChild(mk(&#x27;div&#x27;, &#x27;sp-foot&#x27;, &#x27;Khung &#x27; + tfLabel(S.tf) + (S.tf !== VD_TF ? &#x27; (Kết quả chính dùng &#x27; + tfLabel(VD_TF) + &#x27;)&#x27; : &#x27;&#x27;) +
-    (live ? &#x27; · nến chưa đóng, số còn đổi&#x27; : &#x27;&#x27;) + &#x27; · chạm lại nến để đóng&#x27;));
+  const hs = sigHist(bars, i);
+  if (hs) {
+    const be = Math.round(100 / (1 + ORD_TP_X)), grp = Math.abs(hs.c) &gt; 2 ? Math.abs(hs.c) - 10 + &#x27;/3 &#x27; + (hs.dir &gt; 0 ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) : word;
+    if (hs.n &lt; HIST_MIN) row(&#x27;Lịch sử&#x27;, 0, &#x27;chưa đủ mẫu&#x27;, hs.n + &#x27; lệnh &#x27; + grp + &#x27; trong &#x27; + hs.win + &#x27; nến trước&#x27;);
+    else row(&#x27;Lịch sử&#x27;, hs.pct &gt;= be + 7 ? 1 : hs.pct &lt;= be - 5 ? -1 : 0, hs.pct + &#x27;%&#x27;,
+      (Math.abs(hs.c) &gt; 2 ? &#x27;nếu &#x27; + (hs.dir &gt; 0 ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + &#x27; lúc &#x27; + grp : grp) + &#x27;: TP &#x27; + ORD_SL_FIX * ORD_TP_X + &#x27; trước SL &#x27; + ORD_SL_FIX +
+      &#x27; · &#x27; + hs.n + &#x27; lệnh / &#x27; + hs.win + &#x27; nến · hoà vốn &#x27; + be + &#x27;%&#x27;);
+  }
+  if (S.tf !== VD_TF) el.appendChild(mk(&#x27;div&#x27;, &#x27;sp-foot&#x27;, &#x27;Đang xem khung &#x27; + tfLabel(S.tf) + &#x27;, Kết quả chính dùng &#x27; + tfLabel(VD_TF) + &#x27;.&#x27;));
   el.hidden = false;
   if (SIGP.top) { el.scrollTop = 0; SIGP.top = false; }
 }

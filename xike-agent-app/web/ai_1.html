@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-13T13:43:54Z">
+<meta name="xike-build" content="2026-12-13T14:33:59Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -3909,16 +3909,16 @@ body.drawing #legend [data-uid] { pointer-events: none; cursor: default; }
 .pos-cf button.ok { background: var(--accent); border-color: var(--accent); color: #111; }
 .pos-cf button:disabled { opacity: .6; }
 /* Chạm vào một nến: bảng tín hiệu các chỉ báo ở nến đó */
-.sig-pop { position: absolute; left: 6px; right: 70px; z-index: 6; max-height: calc(50% - 34px); overflow-y: auto; background: rgba(16, 18, 24, .96); border: 1px solid #2a2e39; border-radius: 12px; padding: 7px 10px 8px; font: 13px/1.4 var(--f-ui); color: #d1d4dc; box-shadow: 0 8px 28px rgba(0, 0, 0, .55); }
+.sig-pop { position: absolute; left: 6px; right: 70px; z-index: 6; max-height: calc(50% - 30px); overflow-y: auto; background: rgba(16, 18, 24, .96); border: 1px solid #2a2e39; border-radius: 12px; padding: 7px 10px 8px; font: 13px/1.4 var(--f-ui); color: #d1d4dc; box-shadow: 0 8px 28px rgba(0, 0, 0, .55); }
 .sig-pop.t { top: 30px; }
 .sig-pop.b { bottom: 30px; }
 .sig-pop .sp-h { display: flex; align-items: center; gap: 8px; }
 .sig-pop .sp-h b { font-size: 13.5px; font-weight: 700; }
 .sig-pop .sp-live { color: #ffb020; font-size: 11.5px; font-weight: 600; }
-.sig-pop .sp-x { flex: none; margin-left: auto; width: 28px; height: 28px; border: 0; border-radius: 8px; background: #1f222b; color: #d1d4dc; font-size: 13px; line-height: 28px; padding: 0; }
+.sig-pop .sp-x { flex: none; margin-left: auto; width: 26px; height: 26px; border: 0; border-radius: 8px; background: #1f222b; color: #d1d4dc; font-size: 13px; line-height: 26px; padding: 0; }
 .sig-pop .sp-ohlc { color: #787b86; font-size: 11.5px; font-variant-numeric: tabular-nums; }
-.sig-pop .sp-res { margin: 5px 0 3px; padding: 3px 8px; border: 1px solid; border-radius: 8px; font-size: 13.5px; font-weight: 800; }
-.sig-pop .sp-row { display: flex; align-items: baseline; gap: 6px; padding: 3px 0; border-top: 1px solid #1c1f27; }
+.sig-pop .sp-res { margin: 4px 0 2px; padding: 2px 8px; border: 1px solid; border-radius: 8px; font-size: 13.5px; font-weight: 800; }
+.sig-pop .sp-row { display: flex; align-items: baseline; gap: 6px; padding: 2px 0; border-top: 1px solid #1c1f27; }
 .sig-pop .sp-row .n { flex: none; width: 66px; color: #9598a1; font-size: 12px; }
 .sig-pop .sp-row b { flex: none; font-size: 12.5px; font-weight: 700; }
 .sig-pop .sp-row small { flex: 1; min-width: 0; color: #787b86; font-size: 11.5px; line-height: 1.35; }
@@ -7270,6 +7270,49 @@ function sigArrays(bars) {
   SIG_X = { bars, key, X, hArr, atr: scAtr(bars) };
   return SIG_X;
 }
+/* Xác suất lịch sử cho bảng tín hiệu (VPS tính giống: canh_bao.hist_line).
+   Nhóm Kết quả ở mỗi nến: ±1 MUA / BÁN, ±2 MUA MẠNH / BÁN MẠNH, ±11 / ±12 ĐỨNG NGOÀI nghiêng Mua / Bán 1/3 hoặc 2/3.
+   Với các nến cùng nhóm trong HIST_W nến trước nến đang xem: vào ở giá mở nến sau theo hướng nhóm, SL 20 giá, TP 40 giá
+   (luật đặt lệnh), xem TP hay SL chạm trước (cùng một nến chạm cả hai tính thua, chưa tính spread). Chỉ tính lệnh đã xong
+   trước nến đang xem (không nhìn trước tương lai); chờ quá HIST_H nến chưa chạm thì bỏ. */
+const HIST_W = 2000, HIST_H = 500, HIST_MIN = 20;
+function sigCat(X, i) {
+  const r = xk4At(X, i);
+  if (!r) return 0;
+  if (r.d) return r.d * (r.strong ? 2 : 1);
+  const near = xk4Near(r.al);
+  if (!near) return 0;
+  return near * (10 + [1, 2, 3].filter(j =&gt; r.al[j] === near).length);
+}
+function histOut(bars, j, dir) {
+  const j0 = j + 1;
+  if (j0 &gt;= bars.length) return null;
+  const e = bars[j0].o, sl = dir &gt; 0 ? e - ORD_SL_FIX : e + ORD_SL_FIX, tp = dir &gt; 0 ? e + ORD_SL_FIX * ORD_TP_X : e - ORD_SL_FIX * ORD_TP_X;
+  for (let k = j0; k &lt; Math.min(bars.length, j0 + HIST_H); k++) {
+    const b = bars[k];
+    if (dir &gt; 0 ? b.l &lt;= sl : b.h &gt;= sl) return { w: 0, x: k };
+    if (dir &gt; 0 ? b.h &gt;= tp : b.l &lt;= tp) return { w: 1, x: k };
+  }
+  return null;
+}
+function sigHist(bars, i) {
+  const A = sigArrays(bars);
+  if (!A.cat) { A.cat = new Int8Array(bars.length); for (let j = BT_WARM; j &lt; bars.length; j++) A.cat[j] = sigCat(A.X, j); A.out = new Map(); }
+  const c = A.cat[i];
+  if (!c) return null;
+  const dir = c &gt; 0 ? 1 : -1, from = Math.max(BT_WARM, i - HIST_W);
+  let n = 0, w = 0;
+  for (let j = from; j &lt; i; j++) {
+    if (A.cat[j] !== c) continue;
+    const key = j * 2 + (dir &gt; 0 ? 1 : 0);
+    let o = A.out.get(key);
+    if (o === undefined) { o = histOut(bars, j, dir); A.out.set(key, o); }
+    if (!o || o.x &gt;= i) continue;              // chưa xong trước nến đang xem
+    n++;
+    w += o.w;
+  }
+  return { c, dir, n, w, pct: n ? Math.round(w / n * 100) : 0, win: i - from };
+}
 function sigAt(bars, i) {
   const A = sigArrays(bars), X = A.X, r4 = xk4At(X, i);
   if (!r4) return null;
@@ -7344,8 +7387,15 @@ function sigRefresh(bars) {
   row(&#x27;Stoch RSI&#x27;, sd, SR_TAG[s.sk], &#x27;K &#x27; + (Number.isFinite(s.k) ? Math.round(s.k) : &#x27;—&#x27;) + (sd ? &#x27;&#x27; : &#x27; · chưa tính là Mua hay Bán&#x27;));
   row(&#x27;EMA 34/80&#x27;, e, e &gt; 0 ? &#x27;Tăng&#x27; : &#x27;Giảm&#x27;, &#x27;xu hướng, tham khảo&#x27;);
   row(&#x27;Mẫu nến&#x27;, s.cpDir, s.cps.length ? s.cps[0].name.split(&#x27; (&#x27;)[0].split(&#x27; / &#x27;)[0] : &#x27;Không rõ&#x27;, &#x27;tham khảo&#x27;);
-  el.appendChild(mk(&#x27;div&#x27;, &#x27;sp-foot&#x27;, &#x27;Khung &#x27; + tfLabel(S.tf) + (S.tf !== VD_TF ? &#x27; (Kết quả chính dùng &#x27; + tfLabel(VD_TF) + &#x27;)&#x27; : &#x27;&#x27;) +
-    (live ? &#x27; · nến chưa đóng, số còn đổi&#x27; : &#x27;&#x27;) + &#x27; · chạm lại nến để đóng&#x27;));
+  const hs = sigHist(bars, i);
+  if (hs) {
+    const be = Math.round(100 / (1 + ORD_TP_X)), grp = Math.abs(hs.c) &gt; 2 ? Math.abs(hs.c) - 10 + &#x27;/3 &#x27; + (hs.dir &gt; 0 ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) : word;
+    if (hs.n &lt; HIST_MIN) row(&#x27;Lịch sử&#x27;, 0, &#x27;chưa đủ mẫu&#x27;, hs.n + &#x27; lệnh &#x27; + grp + &#x27; trong &#x27; + hs.win + &#x27; nến trước&#x27;);
+    else row(&#x27;Lịch sử&#x27;, hs.pct &gt;= be + 7 ? 1 : hs.pct &lt;= be - 5 ? -1 : 0, hs.pct + &#x27;%&#x27;,
+      (Math.abs(hs.c) &gt; 2 ? &#x27;nếu &#x27; + (hs.dir &gt; 0 ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + &#x27; lúc &#x27; + grp : grp) + &#x27;: TP &#x27; + ORD_SL_FIX * ORD_TP_X + &#x27; trước SL &#x27; + ORD_SL_FIX +
+      &#x27; · &#x27; + hs.n + &#x27; lệnh / &#x27; + hs.win + &#x27; nến · hoà vốn &#x27; + be + &#x27;%&#x27;);
+  }
+  if (S.tf !== VD_TF) el.appendChild(mk(&#x27;div&#x27;, &#x27;sp-foot&#x27;, &#x27;Đang xem khung &#x27; + tfLabel(S.tf) + &#x27;, Kết quả chính dùng &#x27; + tfLabel(VD_TF) + &#x27;.&#x27;));
   el.hidden = false;
   if (SIGP.top) { el.scrollTop = 0; SIGP.top = false; }
 }
