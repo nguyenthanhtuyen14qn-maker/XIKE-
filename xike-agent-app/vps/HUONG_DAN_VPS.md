@@ -117,6 +117,11 @@ Cầu nối (chế độ MT5) tự theo dõi trên VPS, kể cả khi app XIKE �
 - lệnh mở, lệnh đóng (chạm SL, chạm TP, đóng tay) kèm lãi/lỗ.
 - tin kinh tế mạnh sắp ra (Non-Farm, CPI, FOMC...): báo trước 15/30/60 phút và nhắc lại trước 5 phút.
   Lịch lấy từ ForexFactory (`https://nfs.faireconomy.media/ff_calendar_thisweek.json`), tải lại mỗi giờ, lưu ở `canh_bao_tin.json`.
+- số liệu thực tế khi tin ra (ví dụ "CPI lõi: thực tế 0.4%, dự báo 0.3%, cao hơn dự báo → thường làm USD mạnh lên, vàng dễ giảm").
+  Lịch ForexFactory miễn phí không có số thực tế, nên VPS hỏi thêm lịch kinh tế TradingView
+  (`https://economic-calendar.tradingview.com/events`): 45 giây / lần trong 30 phút đầu sau giờ ra tin, sau đó thưa dần.
+  Tắt được ở tab 📰 Tin tức → "Báo số liệu thực tế ngay khi tin ra". Đổi nguồn bằng biến môi trường `XIKE_ACTUAL_URL`.
+  Gợi ý vàng chỉ là phản ứng thường gặp (tin USD), không phải chắc chắn: vài phút đầu giá hay giật cả hai chiều.
 
 Cài app **ntfy** (CH Play), bấm **+**, nhập đúng **tên kênh** hiện trong app XIKE → ⚙️ Cài đặt → 🔔 Cảnh báo, rồi bấm **Gửi thử**.
 Tên kênh lưu trong `C:\xike\vps\canh_bao.json`. Ai biết tên kênh thì đọc được thông báo, nên giữ kín như mật khẩu.

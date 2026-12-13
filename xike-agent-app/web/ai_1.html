@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-12T15:33:21Z">
+<meta name="xike-build" content="2026-12-13T09:33:07Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -724,6 +724,9 @@ input, textarea, select { background: var(--raised); border-color: var(--line); 
 .news-next .nn-count { margin: 2px 0 4px; color: #ffb020; font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .news-next .nn-name { font-size: 15px; font-weight: 700; line-height: 1.4; }
 .news-next .nn-sub { margin-top: 3px; color: var(--muted); font-size: 12.5px; }
+.news-next .nn-act { margin-top: 4px; font-size: 14px; font-weight: 700; }
+.news-next .nn-act.up, .news-item .ni-act.up { color: var(--up); }
+.news-next .nn-act.down, .news-item .ni-act.down { color: var(--down); }
 .news-list { display: grid; gap: 8px; margin-bottom: 14px; }
 .news-day { margin: 8px 2px 0; color: var(--muted); font-size: 13px; font-weight: 700; }
 .news-item { display: grid; grid-template-columns: 54px 1fr; gap: 10px; padding: 12px; border-radius: 12px; background: var(--card); }
@@ -733,7 +736,9 @@ input, textarea, select { background: var(--raised); border-color: var(--line); 
 .news-item .ni-name { font-size: 14px; font-weight: 600; line-height: 1.4; }
 .news-item .ni-sub { margin-top: 2px; color: var(--muted); font-size: 12.5px; }
 .news-item .ni-when { margin-top: 3px; color: #ffb020; font-size: 12.5px; font-weight: 600; }
+.news-item .ni-act { margin-top: 3px; font-size: 13px; font-weight: 700; line-height: 1.4; }
 .news-item.past { opacity: .5; }
+.news-item.past.has-act { opacity: .85; }
 .news-item.past .ni-when { color: var(--muted); }
 #view-news .vchk { display: flex; align-items: center; gap: 10px; color: var(--text); font-size: 14px; }
 #view-news .vchk input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--accent); }
@@ -9047,7 +9052,8 @@ function xkNewsHard() {
   const e = list.filter(x =&gt; x.impact === &#x27;High&#x27; &amp;&amp; x.t &gt;= now - 900 &amp;&amp; x.t &lt;= now + 1800).sort((a, b) =&gt; a.t - b.t)[0];
   if (!e) return &#x27;&#x27;;
   const m = Math.round(Math.abs(e.t - now) / 60);
-  return (e.t &gt; now ? &#x27;Tin mạnh sau &#x27; + m + &#x27; phút&#x27; : &#x27;Tin mạnh vừa ra &#x27; + m + &#x27; phút trước&#x27;) + &#x27;: &#x27; + newsName(e) + &#x27; (&#x27; + fmtTs(e.t, &#x27;hm&#x27;) + &#x27;).&#x27;;
+  return (e.t &gt; now ? &#x27;Tin mạnh sau &#x27; + m + &#x27; phút&#x27; : &#x27;Tin mạnh vừa ra &#x27; + m + &#x27; phút trước&#x27;) + &#x27;: &#x27; + newsName(e) + &#x27; (&#x27; + fmtTs(e.t, &#x27;hm&#x27;) + &#x27;)&#x27; +
+    (e.actual ? &#x27;, thực tế &#x27; + e.actual + (e.forecast ? &#x27; / dự báo &#x27; + e.forecast : &#x27;&#x27;) : &#x27;&#x27;) + &#x27;.&#x27;;
 }
 /* Đảo chiều sớm (quy tắc của bạn): lực MACD phía này đang yếu đi (cột vừa đóng nông / thấp hơn cột trước, cùng phía)
    mà Stoch RSI đã sang phía kia: lực bán MACD yếu đi + Stoch RSI đang mua / mua mạnh → MUA; lực mua MACD yếu đi +
@@ -11310,6 +11316,15 @@ function alRemember() {
 }
 /* ===== 📰 Tin kinh tế mạnh: danh sách trong thẻ Cảnh báo và dòng cảnh báo ở khung Đặt lệnh ===== */
 function newsName(e) { return (e.vi ? e.vi + &#x27; (&#x27; + e.title + &#x27;)&#x27; : e.title); }
+// Số liệu thực tế khi tin ra (VPS lấy từ lịch TradingView): &quot;cao hơn dự báo → thường làm USD mạnh lên, vàng dễ giảm&quot;. VPS: canh_bao.act_note
+function newsActNote(e) {
+  if (!e || !e.act_vs) return &#x27;&#x27;;
+  const ref = e.forecast ? &#x27;dự báo&#x27; : &#x27;kỳ trước&#x27;;
+  let s = ({ hi: &#x27;cao hơn &#x27;, lo: &#x27;thấp hơn &#x27;, eq: &#x27;đúng &#x27; })[e.act_vs] + ref;
+  if (e.gold &lt; 0) s += &#x27; → thường làm USD mạnh lên, vàng dễ giảm&#x27;;
+  else if (e.gold &gt; 0) s += &#x27; → thường làm USD yếu đi, vàng dễ tăng&#x27;;
+  return s;
+}
 function newsRender() {
   if (!alCfg || !$(&#x27;alNews&#x27;)) return;
   const n = alCfg.news || {};
@@ -11317,6 +11332,7 @@ function newsRender() {
   $(&#x27;alNewsBefore&#x27;).value = String(n.before || 30);
   $(&#x27;alNewsImpact&#x27;).value = n.impact === &#x27;Medium&#x27; ? &#x27;Medium&#x27; : &#x27;High&#x27;;
   $(&#x27;alNewsCur&#x27;).value = n.currency === &#x27;ALL&#x27; ? &#x27;ALL&#x27; : &#x27;USD&#x27;;
+  if ($(&#x27;alNewsAct&#x27;)) $(&#x27;alNewsAct&#x27;).checked = n.actual !== false;
   const list = alCfg.news_list || [], box = $(&#x27;alNewsList&#x27;), now = Date.now() / 1000;
   box.textContent = &#x27;&#x27;;
   const left = (t) =&gt; {
@@ -11337,11 +11353,17 @@ function newsRender() {
       mk(&#x27;nn-in&#x27;, &#x27;Tin mạnh tiếp theo · &#x27; + fmtTs(nx.t, &#x27;dhm&#x27;) + &#x27; · &#x27; + nx.country);
       mk(&#x27;nn-count&#x27;, left(nx.t));
       mk(&#x27;nn-name&#x27;, newsName(nx));
-      mk(&#x27;nn-sub&#x27;, (nx.forecast ? &#x27;Dự báo &#x27; + nx.forecast : &#x27;Chưa có dự báo&#x27;) + (nx.previous ? &#x27; · kỳ trước &#x27; + nx.previous : &#x27;&#x27;) + &#x27;. Giá vàng có thể nhảy mạnh: cân nhắc không vào lệnh mới quanh giờ này.&#x27;);
+      if (nx.actual) {
+        mk(&#x27;nn-act &#x27; + (nx.gold &lt; 0 ? &#x27;down&#x27; : nx.gold &gt; 0 ? &#x27;up&#x27; : &#x27;&#x27;), &#x27;Thực tế &#x27; + nx.actual + (newsActNote(nx) ? &#x27;: &#x27; + newsActNote(nx) : &#x27;&#x27;));
+        mk(&#x27;nn-sub&#x27;, (nx.forecast ? &#x27;Dự báo &#x27; + nx.forecast : &#x27;Chưa có dự báo&#x27;) + (nx.previous ? &#x27; · kỳ trước &#x27; + nx.previous : &#x27;&#x27;) + &#x27;. Vài phút đầu giá có thể giật mạnh hai chiều: chờ nến đóng rồi hãy tính.&#x27;);
+      } else {
+        mk(&#x27;nn-sub&#x27;, (nx.forecast ? &#x27;Dự báo &#x27; + nx.forecast : &#x27;Chưa có dự báo&#x27;) + (nx.previous ? &#x27; · kỳ trước &#x27; + nx.previous : &#x27;&#x27;) +
+          (nx.t &lt;= now &amp;&amp; (nx.forecast || nx.previous) ? &#x27; · đang chờ số thực tế...&#x27; : &#x27;&#x27;) + &#x27;. Giá vàng có thể nhảy mạnh: cân nhắc không vào lệnh mới quanh giờ này.&#x27;);
+      }
     }
   }
   let day = &#x27;&#x27;;
-  for (const e of list.slice(0, 30)) {
+  for (const e of list.slice(0, 45)) {
     const d = fmtTs(e.t, &#x27;dm&#x27;);
     if (d !== day) {
       day = d;
@@ -11353,16 +11375,26 @@ function newsRender() {
     }
     const r = document.createElement(&#x27;div&#x27;);
     r.className = &#x27;news-item &#x27; + (e.impact === &#x27;High&#x27; ? &#x27;high&#x27; : &#x27;medium&#x27;) + (e.t &lt; now - 1800 ? &#x27; past&#x27; : &#x27;&#x27;);
-    r.innerHTML = &#x27;&lt;div&gt;&lt;div class=&quot;ni-time&quot;&gt;&lt;/div&gt;&lt;span class=&quot;ni-dot&quot;&gt;&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;div class=&quot;ni-name&quot;&gt;&lt;/div&gt;&lt;div class=&quot;ni-sub&quot;&gt;&lt;/div&gt;&lt;div class=&quot;ni-when&quot;&gt;&lt;/div&gt;&lt;/div&gt;&#x27;;
+    r.innerHTML = &#x27;&lt;div&gt;&lt;div class=&quot;ni-time&quot;&gt;&lt;/div&gt;&lt;span class=&quot;ni-dot&quot;&gt;&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;div class=&quot;ni-name&quot;&gt;&lt;/div&gt;&lt;div class=&quot;ni-act&quot; hidden&gt;&lt;/div&gt;&lt;div class=&quot;ni-sub&quot;&gt;&lt;/div&gt;&lt;div class=&quot;ni-when&quot;&gt;&lt;/div&gt;&lt;/div&gt;&#x27;;
     r.querySelector(&#x27;.ni-time&#x27;).textContent = fmtTs(e.t, &#x27;hm&#x27;);
     r.querySelector(&#x27;.ni-name&#x27;).textContent = newsName(e);
+    const act = r.querySelector(&#x27;.ni-act&#x27;);
+    if (e.actual) {
+      act.hidden = false;
+      act.className = &#x27;ni-act&#x27; + (e.gold &lt; 0 ? &#x27; down&#x27; : e.gold &gt; 0 ? &#x27; up&#x27; : &#x27;&#x27;);
+      act.textContent = &#x27;Thực tế &#x27; + e.actual + (newsActNote(e) ? &#x27; · &#x27; + newsActNote(e) : &#x27;&#x27;);
+      r.classList.add(&#x27;has-act&#x27;);
+    }
     r.querySelector(&#x27;.ni-sub&#x27;).textContent = e.country + (e.impact === &#x27;High&#x27; ? &#x27; · tin mạnh&#x27; : &#x27; · tin vừa&#x27;) + (e.forecast ? &#x27; · dự báo &#x27; + e.forecast : &#x27;&#x27;) + (e.previous ? &#x27; · kỳ trước &#x27; + e.previous : &#x27;&#x27;);
-    r.querySelector(&#x27;.ni-when&#x27;).textContent = left(e.t);
+    r.querySelector(&#x27;.ni-when&#x27;).textContent = left(e.t) + (!e.actual &amp;&amp; e.t &lt;= now &amp;&amp; e.t &gt; now - 6 * 3600 &amp;&amp; (e.forecast || e.previous) ? &#x27; · đang chờ số thực tế&#x27; : &#x27;&#x27;);
     box.appendChild(r);
   }
   if (!list.length) { const p = document.createElement(&#x27;p&#x27;); p.className = &#x27;note&#x27;; p.textContent = alCfg.news_err ? &#x27;&#x27; : &#x27;Không có tin nào khớp trong 7 ngày tới.&#x27;; if (p.textContent) box.appendChild(p); }
-  $(&#x27;alNewsStat&#x27;).textContent = alCfg.news_err ? alCfg.news_err + &#x27; (VPS sẽ tự thử lại sau 15 phút)&#x27;
-    : alCfg.news_at ? &#x27;Lịch tin ForexFactory, cập nhật lúc &#x27; + fmtTs(alCfg.news_at, &#x27;dhm&#x27;) + &#x27; (giờ trên biểu đồ).&#x27; : &#x27;Lịch tin: VPS đang tải...&#x27;;
+  $(&#x27;alNewsStat&#x27;).textContent = (alCfg.news_err ? alCfg.news_err + &#x27; (VPS sẽ tự thử lại sau 15 phút)&#x27;
+    : alCfg.news_at ? &#x27;Lịch tin ForexFactory, cập nhật lúc &#x27; + fmtTs(alCfg.news_at, &#x27;dhm&#x27;) + &#x27; (giờ trên biểu đồ).&#x27; : &#x27;Lịch tin: VPS đang tải...&#x27;) +
+    (alCfg.news_act_err ? &#x27; &#x27; + alCfg.news_act_err + &#x27; (VPS sẽ thử lại).&#x27;
+      : alCfg.news_act_at ? &#x27; Số thực tế lấy từ lịch TradingView lúc &#x27; + fmtTs(alCfg.news_act_at, &#x27;hm&#x27;) + &#x27;.&#x27;
+      : (&#x27;news_act_at&#x27; in alCfg ? &#x27;&#x27; : &#x27; Cập nhật VPS để có số thực tế khi tin ra.&#x27;));
   newsBanner();
 }
 // Dòng cảnh báo trong khung Đặt lệnh: có tin mạnh trong 60 phút tới, hoặc vừa ra trong 15 phút
@@ -11372,7 +11404,8 @@ function newsWarn() {
   if (!e) return &#x27;&#x27;;
   const m = Math.round(Math.abs(e.t - now) / 60);
   return e.t &gt; now ? &#x27;⚠️ Tin mạnh sau &#x27; + m + &#x27; phút (&#x27; + fmtTs(e.t, &#x27;hm&#x27;) + &#x27;): &#x27; + newsName(e) + &#x27; · &#x27; + e.country + &#x27;. Giá có thể nhảy mạnh.&#x27;
-    : &#x27;⚠️ Tin mạnh vừa ra &#x27; + m + &#x27; phút trước: &#x27; + newsName(e) + &#x27; · &#x27; + e.country + &#x27;. Giá đang biến động mạnh.&#x27;;
+    : &#x27;⚠️ Tin mạnh vừa ra &#x27; + m + &#x27; phút trước: &#x27; + newsName(e) + &#x27; · &#x27; + e.country +
+      (e.actual ? &#x27;. Thực tế &#x27; + e.actual + (e.forecast ? &#x27; (dự báo &#x27; + e.forecast + &#x27;)&#x27; : &#x27;&#x27;) + (newsActNote(e) ? &#x27;: &#x27; + newsActNote(e) : &#x27;&#x27;) : &#x27;&#x27;) + &#x27;. Giá đang biến động mạnh.&#x27;;
 }
 function newsBanner() {
   const el = $(&#x27;ordNews&#x27;);
@@ -11440,10 +11473,14 @@ function alBind() {
     try { await navigator.clipboard.writeText(t); alSay(&#x27;Đã chép tên kênh. Dán vào app ntfy (nút +).&#x27;, &#x27;ok&#x27;); }
     catch (err) { alSay(&#x27;Chạm giữ tên kênh để chép.&#x27;, &#x27;warn&#x27;); }
   });
-  for (const id of [&#x27;alNews&#x27;, &#x27;alNewsBefore&#x27;, &#x27;alNewsImpact&#x27;, &#x27;alNewsCur&#x27;]) {
+  for (const id of [&#x27;alNews&#x27;, &#x27;alNewsBefore&#x27;, &#x27;alNewsImpact&#x27;, &#x27;alNewsCur&#x27;, &#x27;alNewsAct&#x27;]) {
     if (!$(id)) continue;
-    $(id).addEventListener(&#x27;change&#x27;, () =&gt; alPost({ news: { on: $(&#x27;alNews&#x27;).checked, before: Number($(&#x27;alNewsBefore&#x27;).value), impact: $(&#x27;alNewsImpact&#x27;).value, currency: $(&#x27;alNewsCur&#x27;).value } },
-      $(&#x27;alNews&#x27;).checked ? &#x27;Sẽ báo trước &#x27; + $(&#x27;alNewsBefore&#x27;).value + &#x27; phút khi có tin mạnh.&#x27; : &#x27;Đã tắt báo tin kinh tế.&#x27;));
+    $(id).addEventListener(&#x27;change&#x27;, () =&gt; {
+      const act = $(&#x27;alNewsAct&#x27;) ? $(&#x27;alNewsAct&#x27;).checked : true;
+      alPost({ news: { on: $(&#x27;alNews&#x27;).checked, before: Number($(&#x27;alNewsBefore&#x27;).value), impact: $(&#x27;alNewsImpact&#x27;).value, currency: $(&#x27;alNewsCur&#x27;).value, actual: act } },
+        !$(&#x27;alNews&#x27;).checked ? &#x27;Đã tắt báo tin kinh tế.&#x27; : id === &#x27;alNewsAct&#x27; ? (act ? &#x27;Sẽ báo số liệu thực tế ngay khi tin ra.&#x27; : &#x27;Đã tắt báo số liệu khi tin ra (vẫn báo trước khi tin ra).&#x27;)
+          : &#x27;Sẽ báo trước &#x27; + $(&#x27;alNewsBefore&#x27;).value + &#x27; phút khi có tin mạnh&#x27; + (act ? &#x27; và báo số liệu khi tin ra.&#x27; : &#x27;.&#x27;));
+    });
   }
   setInterval(newsBanner, 30000);
   setInterval(() =&gt; { if (newsViewOn() &amp;&amp; !document.hidden) { alLoad(false); if (alCfg) newsRender(); } }, 30000);
@@ -12340,6 +12377,7 @@ else xkBoot();
     <div class="card news-set">
       <h3 class="acct-sub">🔔 Báo trước khi tin ra</h3>
       <label class="vchk"><input type="checkbox" id="alNews"> Báo trước khi tin mạnh ra (và nhắc lại trước 5 phút)</label>
+      <label class="vchk"><input type="checkbox" id="alNewsAct" checked> Báo số liệu thực tế ngay khi tin ra (so với dự báo)</label>
       <div class="al-news-opt">
         <label>Báo trước<select id="alNewsBefore"><option value="15">15 phút</option><option value="30" selected>30 phút</option><option value="60">60 phút</option></select></label>
         <label>Mức tin<select id="alNewsImpact"><option value="High">Chỉ tin mạnh (đỏ)</option><option value="Medium">Mạnh + vừa (cam)</option></select></label>

@@ -25,6 +25,7 @@ import smtplib
 import ssl
 import threading
 import time
+import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
@@ -494,7 +495,7 @@ def default_config():
         "watch": {"on": True, "tp": True, "tp_pct": 80, "rev": True, "tf": "M15"},
         # tự dời SL (VPS sửa SL thật trên tài khoản): mặc định tắt, bật trong app (khung Đặt lệnh)
         "trail": {"on": False, "s1": {"on": True, "at": 50, "sl": 50}, "s2": {"on": True, "at": 66.7, "lock": 33.3}},
-        "news": {"on": True, "before": 30, "impact": "High", "currency": "USD"},   # tin kinh tế mạnh
+        "news": {"on": True, "before": 30, "impact": "High", "currency": "USD", "actual": True},   # tin kinh tế mạnh; actual: báo số liệu khi tin ra
         "health": {"on": True},                          # báo khi MT5 mất kết nối, tắt Algo Trading, giá đứng yên...
         # báo khi Kết quả XIKE (giống bảng Chỉ báo XIKE trong app) vừa đổi sang MUA / BÁN trên nến vừa đóng
         "verdict": {"on": False, "tf": "M30", "block": True, "news": True, "rule": 3},
@@ -574,6 +575,149 @@ def parse_news(raw):
                     "previous": str(e.get("previous", "") or "")})
     out.sort(key=lambda x: x["t"])
     return out
+
+
+# ===== Số liệu thực tế khi tin ra (lịch ForexFactory miễn phí không có, lấy từ lịch kinh tế TradingView) =====
+ACT_URL = os.environ.get("XIKE_ACTUAL_URL", "https://economic-calendar.tradingview.com/events")
+CUR_CC = {"USD": "US", "EUR": "EU", "GBP": "GB", "JPY": "JP", "AUD": "AU", "NZD": "NZ", "CAD": "CA", "CHF": "CH", "CNY": "CN"}
+_MULT = {"K": 1e3, "M": 1e6, "B": 1e9, "T": 1e12}
+_TOK_ALIAS = {"m/m": "mom", "y/y": "yoy", "q/q": "qoq", "cpi": "inflation", "nonfarm": "payrolls", "non-farm": "payrolls",
+              "employment": "payrolls", "jobless": "unemployment", "fomc": "fed", "federal": "fed"}
+_TOK_SKIP = {"the", "of", "s", "a", "us", "and", "change", "index", "final", "prelim", "flash", "sa", "nsa", "adv", "advance",
+             "rate", "growth", "decision", "funds", "initial"}
+_PERIODS = {"mom", "yoy", "qoq"}
+
+
+def num_of(v, scale=""):
+    """'0.3%' / '180K' / '-1.2B' / 0.3 -> số đã nhân đơn vị K, M, B (None nếu không có số)."""
+    if v is None or v == "":
+        return None
+    if isinstance(v, (int, float)):
+        x = float(v)
+        return x * _MULT.get(str(scale or "").upper()[:1], 1.0) if math.isfinite(x) else None
+    m = re.search(r"-?\d+(?:\.\d+)?", str(v).replace(",", ""))
+    if not m:
+        return None
+    suf = str(v)[m.end():].strip().upper()[:1]
+    return float(m.group(0)) * _MULT.get(suf, 1.0)
+
+
+def _news_toks(title):
+    out = set()
+    for w in re.findall(r"[a-z]+(?:[/-][a-z]+)?", title.lower()):
+        w = _TOK_ALIAS.get(w, w)
+        if w not in _TOK_SKIP:
+            out.add(w)
+    return out
+
+
+def _fmt_like(raw, sample, tv):
+    """Viết số thực tế theo kiểu của ForexFactory (cùng đơn vị %, K, B và số chữ số lẻ với dự báo / kỳ trước)."""
+    m = re.search(r"-?\d+(?:\.(\d+))?\s*([%KMBT]?)", sample or "")
+    if m:
+        dec, suf = len(m.group(1) or ""), m.group(2)
+        val = tv["v"] if suf == "%" or not suf else raw / _MULT[suf]
+        if suf == "" and tv["unit"] == "%":
+            suf = "%"
+        return ("%." + str(dec) + "f") % val + suf
+    s = ("%.3f" % tv["v"]).rstrip("0").rstrip(".")
+    return s + (tv["scale"] if tv["scale"] in _MULT else "") + ("%" if tv["unit"] == "%" else "")
+
+
+def parse_tv_cal(raw):
+    """JSON lịch TradingView -> [{t, cur, title, v, raw, scale, unit, f, p}] chỉ các tin đã có số thực tế."""
+    res = raw.get("result") if isinstance(raw, dict) else raw
+    out = []
+    for e in res if isinstance(res, list) else []:
+        try:
+            if e.get("actual") is None or e.get("actual") == "":
+                continue
+            t = int(datetime.fromisoformat(str(e["date"]).replace("Z", "+00:00")).timestamp())
+            v = float(e["actual"])
+        except (KeyError, ValueError, TypeError, AttributeError):
+            continue
+        scale = str(e.get("scale") or "")
+        out.append({"t": t, "cur": str(e.get("currency") or "").upper(), "title": str(e.get("title") or e.get("indicator") or ""),
+                    "v": v, "raw": num_of(v, scale), "scale": scale, "unit": str(e.get("unit") or ""),
+                    "f": num_of(e.get("forecast"), scale), "p": num_of(e.get("previous"), scale)})
+    return out
+
+
+def _same(a, b):
+    return a is not None and b is not None and abs(a - b) <= max(1e-9, 0.006 * max(abs(a), abs(b)))
+
+
+def gold_hint(title, actual, forecast, previous, cur):
+    """So số thực tế với dự báo (không có thì với kỳ trước). Trả (so, vàng): so = 'hi' / 'lo' / 'eq' / '';
+    vàng = -1 (thường bất lợi cho vàng), 1 (thường có lợi), 0 (không rõ). Chỉ đoán cho tin USD:
+    số cao hơn thường làm USD mạnh lên → vàng giảm; riêng thất nghiệp / đơn trợ cấp thì ngược lại."""
+    a = num_of(actual)
+    base = num_of(forecast)
+    if base is None:
+        base = num_of(previous)
+    if a is None or base is None:
+        return "", 0
+    cmp_ = "eq" if _same(a, base) else ("hi" if a > base else "lo")
+    if cmp_ == "eq" or cur != "USD":
+        return cmp_, 0
+    inverse = any(k in title.lower() for k in ("unemployment", "jobless", "claims"))
+    usd_up = (cmp_ == "hi") != inverse
+    return cmp_, (-1 if usd_up else 1)
+
+
+def act_note(e):
+    """'cao hơn dự báo → thường làm USD mạnh lên, vàng dễ giảm' (rỗng nếu không so được)."""
+    vs = e.get("act_vs") or ""
+    if not vs:
+        return ""
+    ref = "dự báo" if e.get("forecast") else "kỳ trước"
+    s = {"hi": "cao hơn ", "lo": "thấp hơn ", "eq": "đúng "}[vs] + ref
+    g = e.get("gold", 0)
+    if g < 0:
+        s += " → thường làm USD mạnh lên, vàng dễ giảm"
+    elif g > 0:
+        s += " → thường làm USD yếu đi, vàng dễ tăng"
+    return s
+
+
+def act_line(e):
+    """Một câu cho thông báo: 'Core CPI m/m: thực tế 0.4% (dự báo 0.3%, kỳ trước 0.3%): cao hơn dự báo → ...'."""
+    s = e["title"] + " · " + e.get("country", "") + ": thực tế " + e.get("actual", "—") + " (dự báo " + (e.get("forecast") or "—") + \
+        ", kỳ trước " + (e.get("previous") or "—") + ")"
+    note = act_note(e)
+    return s + (": " + note if note else "") + "."
+
+
+def merge_actuals(events, tv_list):
+    """Ghép số thực tế TradingView vào tin ForexFactory: cùng giờ (±2 phút), cùng đồng tiền, giống tên / dự báo / kỳ trước.
+    Sửa trực tiếp events, trả danh sách tin vừa có số thực tế."""
+    used, got = set(), []
+    for e in events:
+        if e.get("actual") or not (e.get("forecast") or e.get("previous")):
+            continue
+        toks, ef, ep = _news_toks(e["title"]), num_of(e.get("forecast")), num_of(e.get("previous"))
+        per = toks & _PERIODS
+        best, bs = None, 0.0
+        for i, tv in enumerate(tv_list):
+            if i in used or abs(tv["t"] - e["t"]) > 120 or tv["cur"] != e.get("country"):
+                continue
+            tt = _news_toks(tv["title"])
+            tper = tt & _PERIODS
+            if per and tper and not (per & tper):
+                continue                       # tháng / năm / quý khác nhau: không phải cùng một tin
+            sc = 3.0 * _same(ep, tv["p"]) + 2.0 * _same(ef, tv["f"])
+            a, b = toks - _PERIODS, tt - _PERIODS
+            sc += 2.0 * len(a & b) / max(1, len(a)) - 0.5 * len(b - a) / max(1, len(b))   # tên giống; chữ thừa bị trừ nhẹ
+            if sc > bs:
+                best, bs = i, sc
+        if best is None or bs < 2.0:
+            continue
+        used.add(best)
+        tv = tv_list[best]
+        e["actual"] = _fmt_like(tv["raw"], e.get("forecast") or e.get("previous"), tv)
+        e["act_vs"], e["gold"] = gold_hint(e["title"], e["actual"], e.get("forecast"), e.get("previous"), e.get("country", ""))
+        got.append(e)
+    return got
 
 
 # ===== Giờ thị trường vàng (giờ New York, tự tính giờ mùa hè Mỹ; chưa tính ngày lễ) =====
@@ -826,6 +970,9 @@ class Alerts:
         self.news_at = 0.0        # lần tải lịch gần nhất (thành công)
         self.news_try = 0.0       # lần thử tải gần nhất
         self.news_err = ""
+        self.act_try = 0.0        # lần hỏi số liệu thực tế gần nhất
+        self.act_at = 0.0         # lần hỏi thành công gần nhất
+        self.act_err = ""
         self._news_sent = set()   # (thời điểm, giai đoạn) đã báo
         self._news_chk = 0.0
         self.reconnect = None     # server.py gán: mở lại kết nối MT5 (gọi khi đang giữ lock)
@@ -913,9 +1060,12 @@ class Alerts:
         out["sent"] = self.sent
         out["last_error"] = self.last_error
         now = time.time()
-        out["news_list"] = [e for e in self._news_wanted(out.get("news") or {}) if now - 3600 <= e["t"] <= now + 7 * 86400][:40]
+        lst = [e for e in self._news_wanted(out.get("news") or {}) if now - 86400 <= e["t"] <= now + 7 * 86400]
+        out["news_list"] = [e for e in lst if e["t"] < now][-15:] + [e for e in lst if e["t"] >= now][:30]   # tin đã ra 24 giờ qua (có số thực tế) + tin sắp ra
         out["news_at"] = int(self.news_at)
         out["news_err"] = self.news_err
+        out["news_act_at"] = int(self.act_at)
+        out["news_act_err"] = self.act_err
         out["health_now"] = [{"code": k, "title": h["title"], "detail": h.get("detail", ""), "since": int(h["since"]),
                               "sent": bool(h["sent"])} for k, h in list(self._hp.items())]
         out["health_checked"] = int(self._health_at)
@@ -999,6 +1149,8 @@ class Alerts:
                     n["impact"] = nw["impact"]
                 if nw.get("currency") in ("USD", "ALL"):
                     n["currency"] = nw["currency"]
+                if "actual" in nw:
+                    n["actual"] = bool(nw["actual"])
             hl = body.get("health")
             if isinstance(hl, dict) and "on" in hl:
                 c.setdefault("health", default_config()["health"])["on"] = bool(hl["on"])
@@ -1232,22 +1384,86 @@ class Alerts:
                 events = parse_news(json.loads(r.read().decode("utf-8")))
             if not events:
                 raise ValueError("lịch tin rỗng")
+            old = {(e["t"], e["title"], e.get("country")): e for e in self.news if e.get("actual")}
+            for e in events:                   # giữ số thực tế đã lấy được trước đó
+                o = old.get((e["t"], e["title"], e.get("country")))
+                if o:
+                    e.update({k: o[k] for k in ("actual", "act_vs", "gold") if k in o})
             self.news, self.news_at, self.news_err = events, now, ""
-            tmp = self.news_path + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump({"at": now, "events": events}, f, ensure_ascii=False)
-            os.replace(tmp, self.news_path)
+            self._save_news()
         except Exception as e:
             self.news_err = "Không tải được lịch tin: " + str(e)[:150]
+
+    def _save_news(self):
+        try:
+            tmp = self.news_path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump({"at": self.news_at, "events": self.news}, f, ensure_ascii=False)
+            os.replace(tmp, self.news_path)
+        except OSError:
+            pass
+
+    def _fetch_actuals(self, n):
+        """Hỏi số liệu thực tế cho tin đã ra mà chưa có số: 45 giây / lần trong 30 phút đầu sau giờ ra tin
+        (tin bạn theo dõi), 5 phút / lần tới 6 giờ, sau đó 1 giờ / lần (tới 7 ngày). Trả các tin vừa có số."""
+        now = time.time()
+        pend = [e for e in self.news if not e.get("actual") and e.get("impact") in ("High", "Medium")
+                and (e.get("forecast") or e.get("previous")) and now - 7 * 86400 <= e["t"] <= now - 15
+                and e.get("country") in CUR_CC]
+        if not pend:
+            return []
+        want = {id(e) for e in self._news_wanted(n)}
+        if any(id(e) in want and now - e["t"] <= 1800 for e in pend):
+            gap = 45
+        elif any(now - e["t"] <= 6 * 3600 for e in pend):
+            gap = 300
+        else:
+            gap = 3600
+        if self.act_err:
+            gap = max(gap, 120)
+        if now - self.act_try < gap:
+            return []
+        self.act_try = now
+        iso = lambda t: datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        q = urllib.parse.urlencode({"from": iso(min(e["t"] for e in pend) - 600), "to": iso(max(e["t"] for e in pend) + 600),
+                                    "countries": ",".join(sorted({CUR_CC[e["country"]] for e in pend}))})
+        try:
+            req = urllib.request.Request(ACT_URL + ("&" if "?" in ACT_URL else "?") + q, headers={
+                "User-Agent": "Mozilla/5.0 (XIKE Bridge)", "Origin": "https://www.tradingview.com",
+                "Referer": "https://www.tradingview.com/", "Accept": "application/json"})
+            with urllib.request.urlopen(req, timeout=20) as r:
+                tv = parse_tv_cal(json.loads(r.read().decode("utf-8")))
+            self.act_at, self.act_err = now, ""
+        except Exception as e:
+            self.act_err = "Không lấy được số liệu thực tế: " + str(e)[:150]
+            return []
+        news = [dict(e) for e in self.news]     # sửa trên bản sao rồi thay cả danh sách (app đang đọc danh sách cũ)
+        got = merge_actuals(news, tv)
+        if got:
+            self.news = news
+            self._save_news()
+        return got
 
     def _check_news(self):
         with self.cfg_lock:
             n = dict(self.cfg.get("news") or {})
         self._fetch_news()
+        got = self._fetch_actuals(n)
         if not n.get("on"):
             return
         before = int(n.get("before", 30))
         now = time.time()
+        if got and n.get("actual", True):
+            want = {(e["t"], e["title"], e.get("country")) for e in self._news_wanted(n)}
+            fresh = [e for e in got if (e["t"], e["title"], e.get("country")) in want and now - e["t"] <= 1800
+                     and (e["t"], "act", e["title"]) not in self._news_sent]
+            for e in fresh:
+                self._news_sent.add((e["t"], "act", e["title"]))
+            if fresh:
+                head = fresh[0]["vi"] or fresh[0]["title"]
+                self.push("XIKE 📰 Tin vừa ra: " + head + (" +" + str(len(fresh) - 1) + " tin" if len(fresh) > 1 else ""),
+                          " ".join(act_line(e) for e in fresh) + " Vài phút đầu giá có thể giật mạnh hai chiều: chờ nến đóng rồi hãy tính.",
+                          4, "newspaper")
         groups = {}
         for e in self._news_wanted(n):
             if 0 < e["t"] - now <= before * 60 + 30:
