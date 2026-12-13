@@ -1,6 +1,6 @@
 """📊 Báo cáo tuần XIKE: tổng kết các lệnh đã đóng trong tuần (lịch sử MT5 thật) và chỉ ra lỗi hay mắc.
 
-canh_bao.py gọi: mặc định gửi 9:00 sáng Chủ nhật giờ VN (chỉnh trong app: Cài đặt → Cảnh báo → 📊 Báo cáo tuần)
+canh_bao.py gọi: mặc định gửi 6:00 sáng thứ Bảy giờ VN (chỉnh trong app: Cài đặt → Cảnh báo → 📊 Báo cáo tuần)
 qua ntfy, và qua Gmail nếu đã bật. Tuần tính từ 00:00 thứ Hai giờ VN. Không cần mở app.
 
 Lỗi hay mắc tìm trong chính các lệnh: vào lệnh không có SL, vào lại ngay sau lệnh thua,

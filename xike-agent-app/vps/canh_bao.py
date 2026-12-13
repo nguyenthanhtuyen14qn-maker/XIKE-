@@ -503,7 +503,7 @@ def default_config():
         # cuối tuần: off = tắt, remind = nhắc trước 60 và 15 phút, close = nhắc và tự đóng lệnh trước close_min phút
         "weekend": {"mode": "remind", "close_min": 10, "orders": False},
         # 📊 báo cáo tuần (bao_cao.py): day 5 = thứ Bảy, 6 = Chủ nhật; hour = giờ VN
-        "report": {"on": True, "day": 6, "hour": 9},
+        "report": {"on": True, "day": 5, "hour": 6, "rv": 2},   # mặc định 6:00 sáng thứ Bảy (sau khi thị trường đóng cửa tuần)
         # gửi thêm qua Gmail: level all = mọi thông báo, high = chỉ tin quan trọng (mức 4, 5). Mật khẩu ứng dụng lưu riêng.
         "email": {"on": False, "from": "", "to": "", "level": "all"},
     }
@@ -1204,6 +1204,9 @@ class Alerts:
         vd = cfg.get("verdict")
         if isinstance(vd, dict) and vd.get("rule") != 3:     # quy tắc mới (MACD, TRIX, Stoch RSI cùng chiều): tính trên khung M30
             vd["tf"], vd["rule"] = "M30", 3
+        rp = cfg.get("report")
+        if isinstance(rp, dict) and rp.get("rv") != 2:       # bạn yêu cầu: báo cáo tuần gửi 6:00 sáng thứ Bảy (đổi 1 lần, sau đó chỉnh trong app vẫn giữ)
+            rp["day"], rp["hour"], rp["rv"] = 5, 6, 2
         self._save(cfg)
         return cfg
 
@@ -1243,9 +1246,9 @@ class Alerts:
         out["report_last"] = self._rp.get("last")
         r = out["report"]
         ws = bao_cao.week_start(now)
-        due = bao_cao.due_at(ws, r.get("day", 6), r.get("hour", 9))
+        due = bao_cao.due_at(ws, r.get("day", 5), r.get("hour", 6))
         if self._rp.get("sent_week") == ws or now >= ws + 7 * 86400:
-            due = bao_cao.due_at(ws + 7 * 86400, r.get("day", 6), r.get("hour", 9))
+            due = bao_cao.due_at(ws + 7 * 86400, r.get("day", 5), r.get("hour", 6))
         out["report_next"] = due if r.get("on", True) else 0
         out.setdefault("email", dict(default_config()["email"]))
         out["email"]["has_pass"] = bool(self._mail_pass)          # mật khẩu không bao giờ trả về app
@@ -2236,7 +2239,7 @@ class Alerts:
             return
         now = time.time()
         ws = bao_cao.week_start(now)
-        if self._rp.get("sent_week") == ws or now < bao_cao.due_at(ws, r.get("day", 6), r.get("hour", 9)):
+        if self._rp.get("sent_week") == ws or now < bao_cao.due_at(ws, r.get("day", 5), r.get("hour", 6)):
             return
         try:                                             # VPS tắt đúng giờ gửi: gửi khi chạy lại, miễn còn trong tuần
             self.report_send()

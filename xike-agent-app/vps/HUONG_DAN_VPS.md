@@ -299,7 +299,7 @@ Xem ảnh ở đâu:
 Ảnh lưu trong `C:\xike\vps\anh_lenh`, giữ 45 ngày.
 
 ## 📊 Báo cáo tuần
-Mặc định VPS gửi lúc **9:00 sáng Chủ nhật** (giờ VN) về điện thoại qua kênh cảnh báo, và qua Gmail nếu đã bật Gmail. Chỉnh ngày (thứ Bảy / Chủ nhật), giờ, bật/tắt trong ⚙️ Cài đặt → 🔔 Cảnh báo → 📊 **Báo cáo tuần**. Có nút **Gửi báo cáo ngay** và **Xem bản gần nhất**.
+Mặc định VPS gửi lúc **6:00 sáng thứ Bảy** (giờ VN, sau khi thị trường vàng đóng cửa tuần) về điện thoại qua kênh cảnh báo, và qua Gmail nếu đã bật Gmail. Chỉnh ngày (thứ Bảy / Chủ nhật), giờ, bật/tắt trong ⚙️ Cài đặt → 🔔 Cảnh báo → 📊 **Báo cáo tuần**. Có nút **Gửi báo cáo ngay** và **Xem bản gần nhất**.
 
 Báo cáo lấy từ lịch sử lệnh thật trên MT5 (tuần tính từ 0:00 thứ Hai giờ VN), không cần mở app:
 - Lãi/lỗ tuần (và % tài khoản), so với tuần trước, số dư.
