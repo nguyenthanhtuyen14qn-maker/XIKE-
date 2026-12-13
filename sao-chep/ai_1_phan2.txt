@@ -992,226 +992,223 @@ function gannAutoCalc(bars, p) {
   };
 }
 
-/* ===== 🔺 Mô hình giá tự động (theo bảng mô hình: 2 đỉnh / 2 đáy, vai đầu vai, chữ nhật, tam giác, nêm) =====
-   Đỉnh / đáy (pivot): nến có giá cao / thấp nhất trong pw nến mỗi bên; chỉ biết chắc sau pw nến (không nhìn trước).
-   Mô hình chỉ báo khi NẾN ĐÓNG phá đường cổ / cạnh mô hình (nến đang chạy không tính, nhãn không nhảy).
-   Entry = mức phá; SL / TP theo bảng: 2 đỉnh / đáy SL nửa chiều cao, TP 1 chiều cao; vai đầu vai SL ở vai phải, TP = chiều cao đầu;
-   chữ nhật SL cạnh bên kia, TP 1 chiều cao; tam giác và nêm SL ở đáy (BUY) / đỉnh (SELL) cuối, TP = chiều rộng miệng.
-   Phá muộn (giá đã đi quá nửa chiều cao khi đỉnh / đáy cuối mới được xác nhận) thì bỏ. */
-const PAT_NAME = { dt: [&#x27;2 đáy&#x27;, &#x27;2 đỉnh&#x27;], hs: [&#x27;VĐV ngược&#x27;, &#x27;Vai đầu vai&#x27;], rect: [&#x27;Chữ nhật&#x27;, &#x27;Chữ nhật&#x27;],
+/* ===== 🔺 Mô hình giá tự động (vẽ giống bảng mô hình The Good Trader) =====
+   1. Đỉnh / đáy theo ZigZag: giá quay đầu từ đỉnh (đáy) gần nhất ít nhất zz × ATR thì đỉnh (đáy) đó mới được xác nhận
+      (biết tại nến quay đầu đủ, không nhìn trước, đã xác nhận thì không đổi).
+   2. Chỉ tìm mô hình ở VÙNG ĐỈNH / ĐÁY SÂU cuối một ĐỢT TĂNG / GIẢM LỚN: sóng chạy vào mô hình ≥ big × ATR, mô hình nhỏ hơn đợt đó.
+      Đảo chiều: 2 đỉnh / 2 đáy, vai đầu vai (thuận / ngược), nêm. Tiếp diễn: chữ nhật, cờ đuôi nheo, nêm. Hai chiều: tam giác.
+   3. Báo khi NẾN ĐÓNG phá đường cổ / cạnh mô hình thêm 0.1 ATR (nến đang chạy không tính). Phá muộn (giá đã chạy quá 0.6 chiều cao) thì bỏ.
+   4. Entry / stop / target theo bảng: 2 đỉnh / đáy stop nửa chiều cao, target 1 chiều cao; vai đầu vai stop ở vai phải, target = chiều cao đầu;
+      chữ nhật stop cạnh bên kia; tam giác, nêm stop ở đáy / đỉnh cuối, target = độ rộng miệng; cờ đuôi nheo target = nửa cán cờ (ít nhất bằng miệng). */
+const PAT_NAME = { dt: [&#x27;2 đáy&#x27;, &#x27;2 đỉnh&#x27;], hs: [&#x27;Vai đầu vai ngược&#x27;, &#x27;Vai đầu vai&#x27;], rect: [&#x27;Chữ nhật tăng&#x27;, &#x27;Chữ nhật giảm&#x27;],
   tri_a: [&#x27;Tam giác tăng&#x27;, &#x27;Tam giác tăng&#x27;], tri_d: [&#x27;Tam giác giảm&#x27;, &#x27;Tam giác giảm&#x27;], tri_s: [&#x27;Tam giác cân&#x27;, &#x27;Tam giác cân&#x27;],
-  wedge_f: [&#x27;Nêm giảm&#x27;, &#x27;Nêm giảm&#x27;], wedge_r: [&#x27;Nêm tăng&#x27;, &#x27;Nêm tăng&#x27;] };
-const PAT_PRI = { hs: 5, dt: 4, wedge_r: 3, wedge_f: 3, tri_a: 2, tri_d: 2, tri_s: 2, rect: 1 };
-function patPivots(h, l, pw) {
-  const N = h.length, raw = [];
-  for (let i = pw; i &lt; N - pw; i++) {
-    let isH = true, isL = true;
-    for (let k = 1; k &lt;= pw &amp;&amp; (isH || isL); k++) {
-      if (!(h[i] &gt; h[i - k]) || h[i] &lt; h[i + k]) isH = false;
-      if (!(l[i] &lt; l[i - k]) || l[i] &gt; l[i + k]) isL = false;
+  pen: [&#x27;Cờ đuôi nheo tăng&#x27;, &#x27;Cờ đuôi nheo giảm&#x27;], wedge_f: [&#x27;Nêm giảm&#x27;, &#x27;Nêm giảm&#x27;], wedge_r: [&#x27;Nêm tăng&#x27;, &#x27;Nêm tăng&#x27;] };
+const PAT_PRI = { hs: 5, dt: 4, wedge_r: 3, wedge_f: 3, pen: 3, tri_a: 2, tri_d: 2, tri_s: 2, rect: 1 };
+const PAT_COL = { zz: &#x27;#e8e8e8&#x27;, ln: &#x27;#00e5ff&#x27;, up: &#x27;#fdd835&#x27;, dn: &#x27;#ff4dd2&#x27; };
+// ZigZag: [{ i, v, t: 1 đỉnh / −1 đáy, k: nến xác nhận }], xen kẽ đỉnh – đáy
+function patZigzag(h, l, atr, zz) {
+  const N = h.length, P = [];
+  let dir = 0, hiV = h[0], hiI = 0, loV = l[0], loI = 0;
+  for (let i = 1; i &lt; N; i++) {
+    const T = zz * (atr[i] &gt; 0 ? atr[i] : Math.max(h[i] - l[i], 1e-9));
+    if (dir &gt;= 0 &amp;&amp; h[i] &gt; hiV) { hiV = h[i]; hiI = i; }
+    if (dir &lt;= 0 &amp;&amp; l[i] &lt; loV) { loV = l[i]; loI = i; }
+    if (dir &gt;= 0 &amp;&amp; hiV - l[i] &gt;= T &amp;&amp; hiI &lt; i &amp;&amp; (dir === 1 || hiI &gt; loI || dir === 0)) {
+      P.push({ i: hiI, v: hiV, t: 1, k: i }); dir = -1; loV = l[i]; loI = i;
+    } else if (dir &lt;= 0 &amp;&amp; h[i] - loV &gt;= T &amp;&amp; loI &lt; i) {
+      P.push({ i: loI, v: loV, t: -1, k: i }); dir = 1; hiV = h[i]; hiI = i;
     }
-    if (isH) raw.push({ i, v: h[i], t: 1 });
-    if (isL) raw.push({ i, v: l[i], t: -1 });
   }
-  return raw;
-}
-// Tìm nến đóng phá mức lv(j) theo hướng dir (1 lên, −1 xuống), từ j0 tới j1 (chỉ nến đã đóng). bad(j): mô hình hỏng trước khi phá.
-// jk: nến đầu tiên biết chắc đỉnh / đáy cuối; trước đó chỉ xét mô hình hỏng, từ jk mới tính phá (giá phá sớm rồi quay lại
-// vào trong mô hình thì không tính). Trả { st: &#x27;break&#x27; | &#x27;bad&#x27; | &#x27;expire&#x27; | &#x27;wait&#x27;, j }
-function patScan(c, j0, jk, j1, last, lv, dir, bad, both, mg) {
-  mg = mg || 0;                                   // nến đóng phải vượt mức thêm mg (0.1 ATR) mới tính là phá
-  for (let j = j0; j &lt;= Math.min(j1, last); j++) {
-    if (bad &amp;&amp; bad(j)) return { st: &#x27;bad&#x27;, j };
-    if (j &lt; jk) continue;
-    if (both) {
-      const u = both.up(j), d = both.dn(j);
-      if (c[j] &gt; u + mg) return { st: &#x27;break&#x27;, j, dir: 1, lvl: u };
-      if (c[j] &lt; d - mg) return { st: &#x27;break&#x27;, j, dir: -1, lvl: d };
-    } else if (dir &gt; 0 ? c[j] &gt; lv(j) + mg : c[j] &lt; lv(j) - mg) return { st: &#x27;break&#x27;, j, dir, lvl: lv(j) };
-  }
-  return { st: j1 &lt;= last ? &#x27;expire&#x27; : &#x27;wait&#x27;, j: -1 };
+  return P;
 }
 function patFind(bars, p) {
   const N = bars.length, c = closesOf(bars), h = highsOf(bars), l = lowsOf(bars), tr = NAN_ARR(N);
   for (let i = 0; i &lt; N; i++) tr[i] = i === 0 ? h[0] - l[0] : Math.max(h[i] - l[i], Math.abs(h[i] - c[i - 1]), Math.abs(l[i] - c[i - 1]));
-  const atr = rma(tr, 14), pw = p.pw, raw = patPivots(h, l, pw), last = N - 2, out = [], forming = [];
-  // Danh sách đỉnh – đáy xen kẽ, xây dần theo thời gian (2 đỉnh liền nhau giữ đỉnh cao hơn, 2 đáy giữ đáy thấp hơn).
-  // Mỗi lần biết thêm / thay đỉnh – đáy cuối thì xét các mô hình kết thúc ở đó: mô hình đã báo thì giữ, không vẽ lại.
-  const P = [];
-  const mh = p.mh, wait = p.wait;
-  const add = (o, sc, base) =&gt; {                  // sc: kết quả patScan; base: chiều cao dùng cho kiểm tra phá muộn
-    o.lp = P[P.length - 1];
-    if (sc.st === &#x27;wait&#x27;) { forming.push(o); return; }
-    if (sc.st !== &#x27;break&#x27;) return;
-    const sig = sc.j;
-    const lvAt = o.lineAt ? o.lineAt(sig, sc.dir) : sc.lvl;
-    if (sc.dir &gt; 0 ? c[sig] &gt; lvAt + 0.5 * base : c[sig] &lt; lvAt - 0.5 * base) return;      // phá muộn: giá đã chạy xa
-    o.dir = sc.dir; o.sig = sig; o.entry = lvAt;
-    out.push(o);
+  const atr = rma(tr, 14), last = N - 2, out = [], forming = [], Z = patZigzag(h, l, atr, p.zz), P = [];
+  const big = p.big, mh = p.mh, wait = p.wait;
+  const fit = Q =&gt; { const k = Q.length, mx = Q.reduce((a, q) =&gt; a + q.i, 0) / k, my = Q.reduce((a, q) =&gt; a + q.v, 0) / k;
+    let sxx = 0, sxy = 0; for (const q of Q) { sxx += (q.i - mx) ** 2; sxy += (q.i - mx) * (q.v - my); }
+    const b = sxx ? sxy / sxx : 0; return i =&gt; my + b * (i - mx); };
+  const keep = (o, j, d, lvl, base) =&gt; {            // nến j đóng phá mức lvl theo hướng d
+    if (d &gt; 0 ? c[j] &gt; lvl + 0.6 * base : c[j] &lt; lvl - 0.6 * base) return;      // phá muộn: giá đã chạy xa
+    o.dir = d; o.sig = j; o.entry = lvl; out.push(o);
   };
   const checkAt = m =&gt; {
-    const A = atr[P[m].i];
-    if (!(A &gt; 0)) return;
-    // ---- 2 đỉnh (s = 1) / 2 đáy (s = −1): đỉnh 1, đường cổ, đỉnh 2 ----
-    if (Number(p.dt) === 1 &amp;&amp; m &gt;= 3) {
-      const H1 = P[m - 2], NK = P[m - 1], H2 = P[m], s = H2.t, L0 = P[m - 3];
-      const ext = s &gt; 0 ? Math.max(H1.v, H2.v) : Math.min(H1.v, H2.v), ht = s * ((s &gt; 0 ? Math.min(H1.v, H2.v) : Math.max(H1.v, H2.v)) - NK.v);
-      if (Math.abs(H1.v - H2.v) &lt;= p.tol * A &amp;&amp; ht &gt;= mh * A &amp;&amp; ht &lt;= 15 * A &amp;&amp; H2.i - H1.i &gt;= 2 * pw &amp;&amp; H2.i - H1.i &lt;= 150 &amp;&amp; s * (NK.v - L0.v) &gt;= 0.3 * ht) {
-        const o = { k: &#x27;dt&#x27;, s, pts: [H1, NK, H2], neck: NK.v, ht, known: H2.i + pw, t0: H1.i, t1: H2.i, ext,
-          sl: NK.v + s * 0.5 * ht, tp: NK.v - s * ht };
-        add(o, patScan(c, H2.i + 1, H2.i + pw, H2.i + wait, last, () =&gt; NK.v, -s, j =&gt; s * ((s &gt; 0 ? h[j] : l[j]) - ext) &gt; 0.1 * A, null, 0.1 * A), ht);
+    // ---- 2 đỉnh / 2 đáy: sóng lớn vào đỉnh 1, đường cổ (đáy giữa), đỉnh 2 gần bằng đỉnh 1, nến đóng thủng đường cổ ----
+    if (Number(p.dt) === 1 &amp;&amp; m &gt;= 2) {
+      const NK = P[m], H1 = P[m - 1], P0 = P[m - 2], s = H1.t, A = atr[H1.i], pl = s * (H1.v - P0.v), ht0 = s * (H1.v - NK.v);
+      if (A &gt; 0 &amp;&amp; pl &gt;= big * A &amp;&amp; ht0 &gt;= mh * A &amp;&amp; ht0 &lt;= 0.6 * pl) {
+        let ex = s &gt; 0 ? -Infinity : Infinity, exI = -1, done = false;
+        for (let j = NK.i + 1; j &lt;= Math.min(last, NK.i + wait) &amp;&amp; !done; j++) {
+          const hv = s &gt; 0 ? h[j] : l[j];
+          if (s * (hv - ex) &gt; 0) { ex = hv; exI = j; }
+          if (s * (ex - H1.v) &gt; p.tol * A) { done = true; break; }        // vượt đỉnh 1 quá xa: không phải 2 đỉnh
+          if (j &lt; NK.k || exI &gt;= j || exI - NK.i &lt; 2 || s * (ex - H1.v) &lt; -p.tol * A) continue;
+          if (s &gt; 0 ? c[j] &lt; NK.v - 0.1 * A : c[j] &gt; NK.v + 0.1 * A) {
+            const ht = s * ((s &gt; 0 ? Math.min(H1.v, ex) : Math.max(H1.v, ex)) - NK.v);
+            keep({ k: &#x27;dt&#x27;, s, ht, t0: H1.i, t1: exI, pts: [P0, H1, NK, { i: exI, v: ex }], neck: NK.v,
+              sl: NK.v + s * 0.5 * ht, tp: NK.v - s * ht }, j, -s, NK.v, ht);
+            done = true;
+          }
+        }
+        if (!done &amp;&amp; NK.i + wait &gt; last &amp;&amp; exI &gt; NK.i &amp;&amp; s * (ex - H1.v) &gt;= -p.tol * A &amp;&amp; s * (ex - H1.v) &lt;= p.tol * A &amp;&amp;
+          s * (ex - c[last]) &gt;= 0.5 * A &amp;&amp; s * (c[last] - NK.v) &gt; 0) {
+          forming.push({ k: &#x27;dt&#x27;, s, t0: H1.i, t1: exI, pts: [P0, H1, NK, { i: exI, v: ex }], neck: NK.v, ht: ht0, d: -s });
+        }
       }
     }
-    // ---- Vai đầu vai (s = 1) / ngược (s = −1): vai trái, cổ 1, đầu, cổ 2, vai phải ----
-    if (Number(p.hs) === 1 &amp;&amp; m &gt;= 5) {
-      const LS = P[m - 4], N1 = P[m - 3], HD = P[m - 2], N2 = P[m - 1], RS = P[m], s = RS.t, L0 = P[m - 5];
-      const sl0 = (N2.v - N1.v) / (N2.i - N1.i), nl = i =&gt; N1.v + sl0 * (i - N1.i), hh = s * (HD.v - nl(HD.i));
-      const lsh = s * (LS.v - nl(LS.i)), rsh = s * (RS.v - nl(RS.i)), r1 = HD.i - LS.i, r2 = RS.i - HD.i;
-      if (hh &gt;= mh * A &amp;&amp; hh &lt;= 20 * A &amp;&amp; s * (HD.v - LS.v) &gt;= 0.3 * A &amp;&amp; s * (HD.v - RS.v) &gt;= 0.3 * A &amp;&amp; lsh &gt;= 0.3 * hh &amp;&amp; rsh &gt;= 0.3 * hh &amp;&amp;
-        Math.abs(lsh - rsh) &lt;= 0.5 * hh &amp;&amp; Math.abs(N2.v - N1.v) &lt;= 0.6 * hh &amp;&amp; r1 / r2 &gt;= 0.33 &amp;&amp; r1 / r2 &lt;= 3 &amp;&amp; s * (N1.v - L0.v) &gt;= 0.3 * hh) {
-        const o = { k: &#x27;hs&#x27;, s, pts: [LS, N1, HD, N2, RS], nl, ht: hh, known: RS.i + pw, t0: LS.i, t1: RS.i, lineAt: j =&gt; nl(j),
-          slv: RS.v, ext: HD.v };
-        add(o, patScan(c, RS.i + 1, RS.i + pw, RS.i + wait, last, nl, -s, j =&gt; s * ((s &gt; 0 ? h[j] : l[j]) - HD.v) &gt; 0, null, 0.1 * A), hh);
+    // ---- Vai đầu vai: sóng lớn vào vai trái / đầu, cổ 1, đầu, cổ 2, vai phải thấp hơn đầu, nến đóng thủng đường cổ ----
+    if (Number(p.hs) === 1 &amp;&amp; m &gt;= 4) {
+      const N2 = P[m], HD = P[m - 1], N1 = P[m - 2], LS = P[m - 3], P0 = P[m - 4], s = HD.t, A = atr[HD.i];
+      const sl0 = (N2.v - N1.v) / (N2.i - N1.i), nl = i =&gt; N1.v + sl0 * (i - N1.i), hh = s * (HD.v - nl(HD.i)), pl = s * (HD.v - P0.v);
+      const lsh = s * (LS.v - nl(LS.i));
+      if (A &gt; 0 &amp;&amp; pl &gt;= big * A &amp;&amp; hh &gt;= mh * A &amp;&amp; hh &lt;= 0.8 * pl &amp;&amp; s * (HD.v - LS.v) &gt;= 0.3 * A &amp;&amp; lsh &gt;= 0.3 * hh &amp;&amp; Math.abs(N2.v - N1.v) &lt;= 0.6 * hh) {
+        let ex = s &gt; 0 ? -Infinity : Infinity, exI = -1, done = false;
+        const okRS = () =&gt; { const rsh = s * (ex - nl(exI)), r = (exI - HD.i) / Math.max(1, HD.i - LS.i);
+          return rsh &gt;= 0.3 * hh &amp;&amp; Math.abs(rsh - lsh) &lt;= 0.5 * hh &amp;&amp; s * (HD.v - ex) &gt;= 0.3 * A &amp;&amp; r &gt;= 0.33 &amp;&amp; r &lt;= 3; };
+        for (let j = N2.i + 1; j &lt;= Math.min(last, N2.i + wait) &amp;&amp; !done; j++) {
+          const hv = s &gt; 0 ? h[j] : l[j];
+          if (s * (hv - ex) &gt; 0) { ex = hv; exI = j; }
+          if (s * (ex - HD.v) &gt; 0) { done = true; break; }                 // vượt đầu: hỏng
+          if (j &lt; N2.k || exI &gt;= j) continue;
+          if (s &gt; 0 ? c[j] &lt; nl(j) - 0.1 * A : c[j] &gt; nl(j) + 0.1 * A) {
+            if (okRS()) keep({ k: &#x27;hs&#x27;, s, ht: hh, t0: LS.i, t1: exI, pts: [P0, LS, N1, HD, N2, { i: exI, v: ex }], nl, nl0: N1.i,
+              sl: ex, tp: nl(j) - s * hh }, j, -s, nl(j), hh);
+            done = true;
+          }
+        }
+        if (!done &amp;&amp; N2.i + wait &gt; last &amp;&amp; exI &gt; N2.i &amp;&amp; okRS() &amp;&amp; s * (ex - c[last]) &gt;= 0.5 * A &amp;&amp; s * (c[last] - nl(last)) &gt; 0) {
+          forming.push({ k: &#x27;hs&#x27;, s, t0: LS.i, t1: exI, pts: [P0, LS, N1, HD, N2, { i: exI, v: ex }], nl, nl0: N1.i, ht: hh, d: -s });
+        }
       }
     }
-    // ---- Chữ nhật: 4–7 đỉnh / đáy liền nhau, các đỉnh sát cạnh trên, các đáy sát cạnh dưới ----
-    if (Number(p.rect) === 1) {
-      for (let n = Math.min(7, m + 1); n &gt;= 4; n--) {
-        const G = P.slice(m - n + 1, m + 1), hi = G.filter(q =&gt; q.t &gt; 0), lo = G.filter(q =&gt; q.t &lt; 0);
+    // ---- Chữ nhật / tam giác / cờ đuôi nheo / nêm: ngay sau sóng lớn (P[a − 1] → P[a]), 4–7 đỉnh / đáy hội tụ hoặc đi ngang ----
+    if (Number(p.rect) === 1 || Number(p.tri) === 1 || Number(p.wedge) === 1) {
+      for (let a = Math.max(1, m - 6); a &lt;= m - 3; a++) {
+        const A = atr[P[a].i], pl = Math.abs(P[a].v - P[a - 1].v), pd = P[a].v &gt; P[a - 1].v ? 1 : -1;
+        if (!(A &gt; 0) || pl &lt; big * A) continue;
+        const G = P.slice(a, m + 1), hi = G.filter(q =&gt; q.t &gt; 0), lo = G.filter(q =&gt; q.t &lt; 0);
         if (hi.length &lt; 2 || lo.length &lt; 2) continue;
-        const top = Math.max(...hi.map(q =&gt; q.v)), bot = Math.min(...lo.map(q =&gt; q.v)), ht = top - bot, t0 = G[0].i, t1 = G[n - 1].i;
-        if (!(ht &gt;= 0.75 * mh * A &amp;&amp; ht &lt;= 10 * A &amp;&amp; t1 - t0 &gt;= 4 * pw &amp;&amp; t1 - t0 &lt;= 200)) continue;
-        if (hi.some(q =&gt; q.v &lt; top - 0.3 * ht) || lo.some(q =&gt; q.v &gt; bot + 0.3 * ht)) continue;
-        let ok = true;
-        for (let i = t0; i &lt;= t1 &amp;&amp; ok; i++) if (h[i] &gt; top + 0.15 * ht || l[i] &lt; bot - 0.15 * ht) ok = false;
-        if (!ok) continue;
-        const o = { k: &#x27;rect&#x27;, s: 0, top, bot, ht, known: t1 + pw, t0, t1, lineAt: (j, d) =&gt; (d &gt; 0 ? top : bot) };
-        add(o, patScan(c, t1 + 1, t1 + pw, t1 + wait, last, null, 0, null, { up: () =&gt; top, dn: () =&gt; bot }, 0.1 * A), ht);
-        break;
-      }
-    }
-    // ---- Tam giác / nêm: 5–7 đỉnh / đáy liền nhau (ít nhất 3 lần chạm một cạnh), kẻ đường qua các đỉnh và qua các đáy, hai đường hội tụ ----
-    if (Number(p.tri) === 1 || Number(p.wedge) === 1) {
-      for (let n = Math.min(7, m + 1); n &gt;= 5; n--) {
-        const G = P.slice(m - n + 1, m + 1), hi = G.filter(q =&gt; q.t &gt; 0), lo = G.filter(q =&gt; q.t &lt; 0);
-        if (hi.length &lt; 2 || lo.length &lt; 2) continue;
-        const fit = Q =&gt; { const k = Q.length, mx = Q.reduce((a, q) =&gt; a + q.i, 0) / k, my = Q.reduce((a, q) =&gt; a + q.v, 0) / k;
-          let sxx = 0, sxy = 0; for (const q of Q) { sxx += (q.i - mx) ** 2; sxy += (q.i - mx) * (q.v - my); }
-          const b = sxx ? sxy / sxx : 0; return i =&gt; my + b * (i - mx); };
-        const U = fit(hi), D = fit(lo), t0 = G[0].i, t1 = G[n - 1].i, w0 = U(t0) - D(t0), w1 = U(t1) - D(t1);
-        if (!(t1 - t0 &gt;= 4 * pw &amp;&amp; t1 - t0 &lt;= 200 &amp;&amp; w0 &gt;= mh * A &amp;&amp; w1 &gt; 0 &amp;&amp; w1 &lt;= 0.75 * w0)) continue;
-        if (hi.some(q =&gt; Math.abs(q.v - U(q.i)) &gt; 0.25 * w0) || lo.some(q =&gt; Math.abs(q.v - D(q.i)) &gt; 0.25 * w0)) continue;
+        const vmax = Math.max(...G.map(q =&gt; q.v)), vmin = Math.min(...G.map(q =&gt; q.v));
+        if (vmax - vmin &gt; 0.8 * pl) continue;                             // mô hình phải nhỏ hơn đợt chạy trước nó
+        const U = fit(hi), D = fit(lo), t0 = G[0].i, t1 = G[G.length - 1].i, w0 = U(t0) - D(t0), w1 = U(t1) - D(t1);
+        if (!(w0 &gt;= mh * A &amp;&amp; w1 &gt; 0 &amp;&amp; t1 - t0 &gt;= 6)) continue;
+        if (hi.some(q =&gt; Math.abs(q.v - U(q.i)) &gt; 0.3 * w0) || lo.some(q =&gt; Math.abs(q.v - D(q.i)) &gt; 0.3 * w0)) continue;
         const su = (U(t1) - U(t0)) / A, sd = (D(t1) - D(t0)) / A, flat = x =&gt; Math.abs(x) &lt;= 0.6;
         let k = &#x27;&#x27;;
-        if (flat(su) &amp;&amp; sd &gt; 0.6) k = &#x27;tri_a&#x27;;
-        else if (flat(sd) &amp;&amp; su &lt; -0.6) k = &#x27;tri_d&#x27;;
-        else if (su &lt; -0.6 &amp;&amp; sd &gt; 0.6) k = &#x27;tri_s&#x27;;
-        else if (su &gt; 0.6 &amp;&amp; sd &gt; 0.6) k = &#x27;wedge_r&#x27;;
-        else if (su &lt; -0.6 &amp;&amp; sd &lt; -0.6) k = &#x27;wedge_f&#x27;;
-        if (!k || (k[0] === &#x27;t&#x27; ? Number(p.tri) !== 1 : Number(p.wedge) !== 1)) continue;
-        const apex = t0 + w0 / (w0 - w1) * (t1 - t0), want = k === &#x27;wedge_r&#x27; ? -1 : k === &#x27;wedge_f&#x27; ? 1 : 0;
-        const o = { k, s: 0, U, D, w0, ht: w0, known: t1 + pw, t0, t1, lastH: hi[hi.length - 1].v, lastL: lo[lo.length - 1].v,
-          lineAt: (j, d) =&gt; (d &gt; 0 ? U(j) : D(j)) };
-        const sc = patScan(c, t1 + 1, t1 + pw, Math.min(t1 + wait, Math.floor(apex)), last, null, 0, null, { up: U, dn: D }, 0.1 * A);
-        if (sc.st === &#x27;break&#x27; &amp;&amp; want &amp;&amp; sc.dir !== want) break;   // nêm phá ngược hướng thường gặp: bỏ
-        add(o, sc, w0);
-        break;
+        if (flat(su) &amp;&amp; flat(sd) &amp;&amp; w1 &gt;= 0.7 * w0) k = &#x27;rect&#x27;;
+        else if (w1 &lt;= 0.8 * w0) {
+          if (flat(su) &amp;&amp; sd &gt; 0.6) k = &#x27;tri_a&#x27;;
+          else if (flat(sd) &amp;&amp; su &lt; -0.6) k = &#x27;tri_d&#x27;;
+          else if (su &lt; -0.6 &amp;&amp; sd &gt; 0.6) k = w0 &lt;= 0.45 * pl ? &#x27;pen&#x27; : &#x27;tri_s&#x27;;
+          else if (su &gt; 0.6 &amp;&amp; sd &gt; 0.6) k = &#x27;wedge_r&#x27;;
+          else if (su &lt; -0.6 &amp;&amp; sd &lt; -0.6) k = &#x27;wedge_f&#x27;;
+        }
+        if (!k || (k === &#x27;rect&#x27; ? Number(p.rect) !== 1 : k[0] === &#x27;w&#x27; ? Number(p.wedge) !== 1 : Number(p.tri) !== 1)) continue;
+        const want = k === &#x27;wedge_r&#x27; ? -1 : k === &#x27;wedge_f&#x27; ? 1 : k === &#x27;pen&#x27; ? pd : 0;
+        const apex = w1 &lt; w0 ? t0 + w0 / (w0 - w1) * (t1 - t0) : Infinity;
+        const top = k === &#x27;rect&#x27; ? Math.max(...hi.map(q =&gt; q.v)) : 0, bot = k === &#x27;rect&#x27; ? Math.min(...lo.map(q =&gt; q.v)) : 0;
+        const up = k === &#x27;rect&#x27; ? () =&gt; top : U, dn = k === &#x27;rect&#x27; ? () =&gt; bot : D;
+        const o = { k, s: 0, ht: w0, w0, pl, pd, t0, t1, pts: [P[a - 1], ...G], U: up, D: dn, hiI: hi[hi.length - 1].i, loI: lo[lo.length - 1].i };
+        let st = &#x27;wait&#x27;;
+        for (let j = P[m].k; j &lt;= Math.min(last, t1 + wait, Math.floor(apex)); j++) {
+          const d = c[j] &gt; up(j) + 0.1 * A ? 1 : c[j] &lt; dn(j) - 0.1 * A ? -1 : 0;
+          if (!d) continue;
+          st = &#x27;done&#x27;;
+          if (!want || d === want) {
+            const lvl = d &gt; 0 ? up(j) : dn(j);
+            // stop: chữ nhật cạnh bên kia; cờ: cạnh bên kia lúc phá; tam giác / nêm: đáy thấp nhất (BUY) / đỉnh cao nhất (SELL) từ đỉnh / đáy cuối tới nến phá
+            let sw = d &gt; 0 ? Infinity : -Infinity;
+            for (let q = d &gt; 0 ? o.hiI : o.loI; q &lt;= j; q++) sw = d &gt; 0 ? Math.min(sw, l[q]) : Math.max(sw, h[q]);
+            o.sl = k === &#x27;rect&#x27; ? (d &gt; 0 ? bot : top) : k === &#x27;pen&#x27; ? (d &gt; 0 ? dn(j) : up(j)) : sw;
+            o.tp = lvl + d * (k === &#x27;pen&#x27; ? Math.max(w0, 0.5 * pl) : w0);
+            keep(o, j, d, lvl, w0);
+          }
+          break;
+        }
+        if (st === &#x27;wait&#x27; &amp;&amp; t1 + wait &gt; last &amp;&amp; apex &gt; last) forming.push(Object.assign(o, { want }));
+        break;                                                             // mỗi đỉnh / đáy cuối chỉ lấy khung lớn nhất khớp
       }
     }
   };
-  for (const q of raw) {
-    const lp = P[P.length - 1];
-    if (lp &amp;&amp; lp.t === q.t) { if (q.t &gt; 0 ? q.v &gt; lp.v : q.v &lt; lp.v) P[P.length - 1] = q; else continue; }
-    else P.push(q);
-    if (P.length &gt;= 3) checkAt(P.length - 1);
-  }
-  // SL / TP theo bảng mô hình
-  for (const o of out) {
-    const d = o.dir;
-    if (o.k === &#x27;dt&#x27;) { /* đã có sl, tp */ }
-    else if (o.k === &#x27;hs&#x27;) { o.sl = o.slv; o.tp = o.entry + d * o.ht; }
-    else if (o.k === &#x27;rect&#x27;) { o.sl = d &gt; 0 ? o.bot : o.top; o.tp = o.entry + d * o.ht; }
-    else if (o.k === &#x27;wedge_r&#x27; || o.k === &#x27;wedge_f&#x27;) { o.sl = d &gt; 0 ? o.lastL : o.lastH; o.tp = o.entry + d * o.w0; }
-    else { o.sl = d &gt; 0 ? o.lastL : o.lastH; o.tp = o.entry + d * o.w0; }        // tam giác: SL ở đáy / đỉnh cuối (cạnh bên kia gần mũi quá sát)
-    o.name = PAT_NAME[o.k][d &gt; 0 ? 0 : 1];
-  }
-  // Cùng một nến phá chỉ giữ một mô hình (ưu tiên vai đầu vai &gt; 2 đỉnh / đáy &gt; nêm &gt; tam giác &gt; chữ nhật);
-  // nhãn đã hiện thì giữ: mô hình cùng hướng phá trong 2 nến sau đó bỏ qua (không đè nhãn cũ)
+  for (const q of Z) { P.push(q); if (P.length &gt;= 3) checkAt(P.length - 1); }
+  for (const o of out) o.name = PAT_NAME[o.k][o.dir &gt; 0 ? 0 : 1];
+  // Cùng một nến phá chỉ giữ một mô hình (ưu tiên vai đầu vai &gt; 2 đỉnh / đáy &gt; nêm, cờ &gt; tam giác &gt; chữ nhật);
+  // nhãn đã hiện thì giữ: cùng cấu trúc giá nhận lại sau đó (bắt đầu trước lần phá cùng hướng) thì bỏ, trừ mô hình ưu tiên cao hơn
   out.sort((a, b) =&gt; a.sig - b.sig || PAT_PRI[b.k] - PAT_PRI[a.k]);
   const sigs = [];
-  // cùng một cấu trúc giá được nhận lại khi có thêm đỉnh / đáy: mô hình bắt đầu trước lần phá cùng hướng trước đó thì bỏ,
-  // trừ khi là mô hình ưu tiên cao hơn (vd vai đầu vai thủng cổ sau khi tam giác trong cùng vùng đã phá)
   for (const o of out) if (!sigs.some(q =&gt; q.dir === o.dir &amp;&amp; (o.sig - q.sig &lt;= 2 || (o.t0 &lt;= q.sig &amp;&amp; PAT_PRI[o.k] &lt;= PAT_PRI[q.k])))) sigs.push(o);
-  // Mô hình đang hình thành gần nhất (chưa phá, chưa hỏng)
   forming.sort((a, b) =&gt; b.t1 - a.t1 || PAT_PRI[b.k] - PAT_PRI[a.k]);
-  const fm = forming.find(o =&gt; P.includes(o.lp) &amp;&amp; o.known &lt;= last + 1 &amp;&amp; o.t1 &gt; (sigs.length ? sigs[sigs.length - 1].t1 : -1)) || null;
+  const lastSig = sigs.length ? sigs[sigs.length - 1].sig : -1;
+  const fm = forming.find(o =&gt; o.t1 &gt; lastSig) || null;
   return { sigs, fm, atr, c, h, l, N };
 }
 function patCalc(bars, p) {
   const f2 = x =&gt; x.toFixed(2);
   const none = { lines: [], levels: [], info: &#x27;Chưa thấy mô hình&#x27;, fit: true };
   if (bars.length &lt; 60) return none;
-  const R = patFind(bars, p), { sigs, fm, c, h, l, N } = R;
-  const segs = [], texts = [], boxes = [], levels = [];
-  const colOf = d =&gt; (d &gt; 0 ? COL.up : d &lt; 0 ? COL.down : PAL.amber);
+  const R = patFind(bars, p), { sigs, fm, c, h, l, N } = R, segs = [], texts = [], fitv = [];
+  const seg = (i0, v0, i1, v1, color, a, w, dash) =&gt; segs.push({ i0, v0, i1, v1, color, a, w: w || 1.5, dash: dash || [] });
+  const txt = (i, v, text, color, a, align, above) =&gt; texts.push({ i, v, text, color, a, align, above });
+  // vạch ngắn entry / stop / target bên phải nến phá, có đường đứt nối entry → target (như bảng)
+  const ticks = (x, rows, a) =&gt; {
+    for (const r of rows) { seg(x, r.v, x + 5, r.v, r.col, a, 2); txt(x + 5, r.v, r.t + &#x27; &#x27; + f2(r.v), r.col, a, &#x27;left&#x27;); if (a === 1) fitv.push(r.v); }
+    const en = rows.find(r =&gt; r.e), tg = rows.find(r =&gt; r.g &amp;&amp; r.col === (en &amp;&amp; en.col));
+    if (en &amp;&amp; tg) seg(x + 2.5, en.v, x + 2.5, tg.v, en.col, a, 1.2, [4, 3]);
+  };
   const shape = (o, live) =&gt; {
-    const col = colOf(o.dir || -o.s || 0), a = live ? 1 : 0.55, end = o.sig !== undefined ? o.sig : N - 1;
-    const sg = (i0, v0, i1, v1, w, dash) =&gt; segs.push({ i0, v0, i1, v1, color: col, w: w || 1.5, dash: dash || [], a });
-    if (o.k === &#x27;dt&#x27; || o.k === &#x27;hs&#x27;) {
-      for (let k = 1; k &lt; o.pts.length; k++) sg(o.pts[k - 1].i, o.pts[k - 1].v, o.pts[k].i, o.pts[k].v, 1.2);
-      if (o.k === &#x27;dt&#x27;) sg(o.pts[1].i, o.neck, end, o.neck, 1.5, [5, 3]);
-      else sg(o.pts[1].i, o.nl(o.pts[1].i), end, o.nl(end), 1.5, [5, 3]);
-      const top = o.s &gt; 0, ext = o.pts.reduce((x, q) =&gt; (top ? Math.max(x, q.v) : Math.min(x, q.v)), top ? -Infinity : Infinity);
-      texts.push({ i: o.pts[o.k === &#x27;hs&#x27; ? 2 : 1].i, v: ext, text: o.name || PAT_NAME[o.k][top ? 1 : 0], color: col, above: top, a });
-    } else if (o.k === &#x27;rect&#x27;) {
-      boxes.push({ i0: o.t0, i1: end, lo: o.bot, hi: o.top, on: live, color: col });
-      texts.push({ i: Math.round((o.t0 + o.t1) / 2), v: o.top, text: o.name || &#x27;Chữ nhật&#x27;, color: col, above: true, a });
+    let a = live ? 1 : 0.45; const end = o.sig !== undefined ? o.sig : N - 1, ext = end + 2;
+    const fresh = o.sig === undefined || N - 1 - o.sig &lt;= 80;   // mô hình đã phá lâu: không nới thang giá theo nó
+    const pts = o.pts.concat(o.sig !== undefined ? [{ i: o.sig, v: o.entry }] : [{ i: N - 1, v: c[N - 1] }]);
+    for (let k = 1; k &lt; pts.length; k++) seg(pts[k - 1].i, pts[k - 1].v, pts[k].i, pts[k].v, PAT_COL.zz, a, k === 1 ? 2 : 1.4);
+    if (o.k === &#x27;dt&#x27;) seg(o.pts[1].i, o.neck, ext, o.neck, PAT_COL.ln, a, 1.8);
+    else if (o.k === &#x27;hs&#x27;) seg(o.nl0, o.nl(o.nl0), ext, o.nl(ext), PAT_COL.ln, a, 1.8);
+    else { seg(o.t0, o.U(o.t0), ext, o.U(ext), PAT_COL.ln, a, 1.8); seg(o.t0, o.D(o.t0), ext, o.D(ext), PAT_COL.ln, a, 1.8); }
+    const top = o.k === &#x27;dt&#x27; || o.k === &#x27;hs&#x27; ? o.s &gt; 0 : true;
+    const ev = o.pts.slice(1).reduce((x, q) =&gt; (top ? Math.max(x, q.v) : Math.min(x, q.v)), top ? -Infinity : Infinity);
+    txt(Math.round((o.t0 + o.t1) / 2), ev, o.name || PAT_NAME[o.k][o.d &gt; 0 || o.want &gt; 0 ? 0 : 1], PAT_COL.zz, a, &#x27;center&#x27;, top);
+    const x = end + 2;
+    if (!fresh) a = Math.min(a, 0.45);
+    if (o.sig !== undefined) {
+      const col = PAT_COL.up;                     // như bảng: mô hình đã phá vẽ vàng cả hai hướng
+      ticks(x, [{ t: &#x27;target&#x27;, v: o.tp, col, g: 1 }, { t: &#x27;entry&#x27;, v: o.entry, col, e: 1 }, { t: &#x27;stop&#x27;, v: o.sl, col }], a);
+    } else if (o.k === &#x27;dt&#x27; || o.k === &#x27;hs&#x27;) {
+      const lv = o.k === &#x27;dt&#x27; ? o.neck : o.nl(N - 1), col = PAT_COL.up;
+      ticks(x, [{ t: &#x27;chờ phá&#x27;, v: lv, col, e: 1 }, { t: &#x27;target&#x27;, v: lv + o.d * o.ht, col, g: 1 }], a);
     } else {
-      sg(o.t0, o.U(o.t0), end, o.U(end), 1.5);
-      sg(o.t0, o.D(o.t0), end, o.D(end), 1.5);
-      texts.push({ i: o.t0, v: o.U(o.t0), text: o.name || PAT_NAME[o.k][0], color: col, above: true, a });
+      const rows = [];
+      if (o.want &gt;= 0) rows.push({ t: &#x27;entry ↑&#x27;, v: o.U(N - 1), col: PAT_COL.up, e: 1 }, { t: &#x27;target ↑&#x27;, v: o.U(N - 1) + o.w0, col: PAT_COL.up, g: 1 });
+      if (o.want &lt;= 0) rows.push({ t: &#x27;entry ↓&#x27;, v: o.D(N - 1), col: PAT_COL.dn, e: o.want &lt; 0 ? 1 : 0 }, { t: &#x27;target ↓&#x27;, v: o.D(N - 1) - o.w0, col: PAT_COL.dn, g: o.want &lt; 0 ? 1 : 0 });
+      ticks(x, rows, a);
+      if (!o.want) seg(x + 2.5, o.D(N - 1), x + 2.5, o.D(N - 1) - o.w0, PAT_COL.dn, a, 1.2, [4, 3]);
     }
   };
-  const showN = Math.max(0, Number(p.show));
-  const recent = sigs.slice(-Math.max(1, showN));
+  const recent = sigs.slice(-Math.max(1, Number(p.show)));
   recent.forEach((o, k) =&gt; shape(o, k === recent.length - 1 &amp;&amp; !fm));
   if (fm) shape(fm, true);
-  const marks = sigs.map(o =&gt; ({ i: o.sig, text: (o.dir &gt; 0 ? &#x27;BUY &#x27; : &#x27;SELL &#x27;) + o.name, up: o.dir &gt; 0 }));
-  // Mô hình gần nhất: còn chạy (chưa chạm TP / SL, phá trong 80 nến) thì hiện Entry / SL / TP
+  const marks = sigs.map(o =&gt; ({ i: o.sig, text: o.dir &gt; 0 ? &#x27;BUY&#x27; : &#x27;SELL&#x27;, up: o.dir &gt; 0 }));
   const lt = sigs[sigs.length - 1];
-  let info = &#x27;&#x27;, st = &#x27;&#x27;;
+  let info = &#x27;&#x27;;
   if (lt) {
+    let st = &#x27;&#x27;;
     for (let j = lt.sig + 1; j &lt; N &amp;&amp; !st; j++) {
-      if (lt.dir &gt; 0 ? l[j] &lt;= lt.sl : h[j] &gt;= lt.sl) st = &#x27;đã chạm SL&#x27;;
-      else if (lt.dir &gt; 0 ? h[j] &gt;= lt.tp : l[j] &lt;= lt.tp) st = &#x27;đã tới TP&#x27;;
+      if (lt.dir &gt; 0 ? l[j] &lt;= lt.sl : h[j] &gt;= lt.sl) st = &#x27;đã chạm stop&#x27;;
+      else if (lt.dir &gt; 0 ? h[j] &gt;= lt.tp : l[j] &lt;= lt.tp) st = &#x27;đã tới target&#x27;;
     }
     const ago = N - 1 - lt.sig;
     info = lt.name + &#x27; · &#x27; + (lt.dir &gt; 0 ? &#x27;BUY&#x27; : &#x27;SELL&#x27;) + &#x27; khi phá &#x27; + f2(lt.entry) + &#x27; (&#x27; + fmtTs(bars[lt.sig].t, &#x27;dhm&#x27;) + &#x27;, &#x27; + ago + &#x27; nến trước)&#x27; +
-      &#x27; · SL &#x27; + f2(lt.sl) + &#x27; · TP &#x27; + f2(lt.tp) + (st ? &#x27; · &#x27; + st : ago &lt;= 80 ? &#x27; · đang chạy&#x27; : &#x27;&#x27;);
-    if (!st &amp;&amp; ago &lt;= 80) {
-      levels.push({ v: lt.tp, text: &#x27;TP &#x27; + lt.name, color: PAL.orange, right: true });
-      levels.push({ v: lt.sl, text: &#x27;SL &#x27; + lt.name, color: PAL.red, right: true });
-      levels.push({ v: lt.entry, text: &#x27;Entry &#x27; + lt.name, color: PAL.gold, right: true });
-    }
+      &#x27; · stop &#x27; + f2(lt.sl) + &#x27; · target &#x27; + f2(lt.tp) + (st ? &#x27; · &#x27; + st : &#x27; · đang chạy&#x27;);
   }
   if (fm) {
-    const k1 = N - 1;
-    let wtxt;
-    if (fm.k === &#x27;dt&#x27; || fm.k === &#x27;hs&#x27;) {
-      const nk = fm.k === &#x27;dt&#x27; ? fm.neck : fm.nl(k1), d = -fm.s;
-      wtxt = PAT_NAME[fm.k][d &gt; 0 ? 0 : 1] + &#x27; đang hình thành: nến đóng &#x27; + (d &gt; 0 ? &#x27;trên &#x27; : &#x27;dưới &#x27;) + f2(nk) + &#x27; thì &#x27; + (d &gt; 0 ? &#x27;BUY&#x27; : &#x27;SELL&#x27;);
-      levels.push({ v: nk, text: &#x27;Chờ &#x27; + (d &gt; 0 ? &#x27;phá lên&#x27; : &#x27;thủng&#x27;) + &#x27; · &#x27; + PAT_NAME[fm.k][d &gt; 0 ? 0 : 1], color: PAL.gold, right: true });
-    } else {
-      const u = fm.k === &#x27;rect&#x27; ? fm.top : fm.U(k1), d0 = fm.k === &#x27;rect&#x27; ? fm.bot : fm.D(k1), nm = PAT_NAME[fm.k][0];
-      const onlyUp = fm.k === &#x27;wedge_f&#x27;, onlyDn = fm.k === &#x27;wedge_r&#x27;;
-      wtxt = nm + &#x27; đang hình thành:&#x27; + (onlyDn ? &#x27;&#x27; : &#x27; nến đóng trên &#x27; + f2(u) + &#x27; thì BUY&#x27;) + (onlyUp || onlyDn ? &#x27;&#x27; : &#x27;,&#x27;) + (onlyUp ? &#x27;&#x27; : &#x27; dưới &#x27; + f2(d0) + &#x27; thì SELL&#x27;);
-      if (!onlyDn) levels.push({ v: u, text: &#x27;Chờ phá lên · &#x27; + nm, color: PAL.gold, right: true });
-      if (!onlyUp) levels.push({ v: d0, text: &#x27;Chờ thủng · &#x27; + nm, color: PAL.gold, right: true });
-    }
-    info = wtxt + (info ? &#x27; · trước đó: &#x27; + info : &#x27;&#x27;);
+    const nm = PAT_NAME[fm.k][(fm.d || fm.want) &gt; 0 ? 0 : 1];
+    const w = fm.k === &#x27;dt&#x27; || fm.k === &#x27;hs&#x27;
+      ? nm + &#x27; đang hình thành: nến đóng &#x27; + (fm.d &gt; 0 ? &#x27;trên &#x27; : &#x27;dưới &#x27;) + f2(fm.k === &#x27;dt&#x27; ? fm.neck : fm.nl(N - 1)) + &#x27; thì &#x27; + (fm.d &gt; 0 ? &#x27;BUY&#x27; : &#x27;SELL&#x27;)
+      : PAT_NAME[fm.k][fm.want &lt; 0 ? 1 : 0] + &#x27; đang hình thành:&#x27; + (fm.want &lt; 0 ? &#x27;&#x27; : &#x27; nến đóng trên &#x27; + f2(fm.U(N - 1)) + &#x27; thì BUY&#x27;) +
+        (fm.want ? &#x27;&#x27; : &#x27;,&#x27;) + (fm.want &gt; 0 ? &#x27;&#x27; : &#x27; dưới &#x27; + f2(fm.D(N - 1)) + &#x27; thì SELL&#x27;);
+    info = w + (info ? &#x27; · trước đó: &#x27; + info : &#x27;&#x27;);
   }
-  if (!info) info = &#x27;Chưa thấy mô hình nào trong &#x27; + N + &#x27; nến&#x27;;
-  return { lines: [], levels, segs, texts, boxes, marks, info, fit: true, count: sigs.length };
+  if (!info) info = &#x27;Chưa thấy mô hình ở vùng đỉnh / đáy sau đợt tăng / giảm lớn&#x27;;
+  return { lines: [], levels: [], segs, texts, marks, info, fit: true, fitv, count: sigs.length };
 }
 
 /* ----- Gann Fan TRIX bản gốc (theo script XÌ KE + Gann Fan + TRIX Trend + Sq9 Auto, Pine v5), chạy song song Gann Fan vùng + MACD. ----- */
@@ -1434,23 +1431,24 @@ const IND_ALL = [
     calc: (bars, p) =&gt; { const r = gannTrixCalc(bars, p); return Object.assign({}, r, { marks: sigOn(p) ? (r.marks || []) : [] }); }
   },
   {
-    id: &#x27;pattern&#x27;, name: &#x27;Mô hình giá tự động (2 đỉnh / đáy, vai đầu vai, chữ nhật, tam giác, nêm)&#x27;, code: &#x27;MH&#x27;, group: &#x27;trend&#x27;, pane: false, color: PAL.amber, dec: 2,
-    desc: &#x27;Tự tìm mô hình giá theo bảng mô hình: 2 đỉnh / 2 đáy, vai đầu vai (thuận / ngược), chữ nhật, tam giác (tăng / giảm / cân) và nêm (tăng / giảm). Đỉnh / đáy là nến cao / thấp nhất trong N nến mỗi bên, chỉ biết chắc sau N nến. Chỉ báo BUY / SELL khi nến đã đóng phá đường cổ / cạnh mô hình (nêm chỉ tính hướng phá thường gặp: nêm tăng phá xuống, nêm giảm phá lên). Vẽ hình mô hình, đường cổ, hộp chữ nhật; mô hình gần nhất còn chạy có Entry / SL / TP theo bảng (2 đỉnh / đáy: SL nửa chiều cao, TP 1 chiều cao; vai đầu vai: SL ở vai phải, TP = chiều cao đầu; chữ nhật: SL cạnh bên kia; tam giác, nêm: SL ở đáy / đỉnh cuối, TP = chiều rộng miệng). Mô hình đang hình thành có mức &quot;Chờ phá&quot;. Chỉ để tham khảo: vàng hay phá giả quanh tin.&#x27;,
-    keys: &#x27;mo hinh gia pattern double top bottom 2 dinh day vai dau vai head shoulders chu nhat rectangle tam giac triangle nem wedge neckline duong co&#x27;,
+    id: &#x27;pattern&#x27;, name: &#x27;Mô hình giá tự động (vùng đỉnh / đáy sau đợt tăng / giảm lớn)&#x27;, code: &#x27;MH&#x27;, group: &#x27;trend&#x27;, pane: false, color: PAL.amber, dec: 2,
+    desc: &#x27;Tự tìm mô hình giá như bảng mô hình (The Good Trader), chỉ ở vùng đỉnh / đáy sâu cuối một đợt tăng / giảm lớn: 2 đỉnh / 2 đáy, vai đầu vai (thuận / ngược), nêm tăng / giảm, chữ nhật, cờ đuôi nheo, tam giác tăng / giảm / cân. Đỉnh / đáy theo ZigZag (giá quay đầu đủ số ATR mới tính), đợt chạy vào mô hình phải đủ lớn, mô hình nhỏ hơn đợt đó. Báo khi nến đã đóng phá đường cổ / cạnh mô hình. Vẽ như bảng: đường trắng gấp khúc (cả đợt chạy vào), đường cổ / cạnh màu xanh, vạch vàng entry / stop / target bên phải nến phá (hồng khi phá xuống) và đường đứt tới target; mô hình đang hình thành có mức &quot;chờ phá&quot;. Chỉ để tham khảo: vàng hay phá giả quanh tin.&#x27;,
+    keys: &#x27;mo hinh gia pattern double top bottom 2 dinh day vai dau vai head shoulders chu nhat rectangle tam giac triangle nem wedge co duoi nheo pennant neckline duong co zigzag&#x27;,
     params: [
-      { k: &#x27;pw&#x27;, label: &#x27;Số nến mỗi bên để xác định đỉnh / đáy&#x27;, def: 5, min: 2, max: 20 },
-      { k: &#x27;mh&#x27;, label: &#x27;Chiều cao mô hình tối thiểu (x ATR)&#x27;, def: 2, min: 0.5, max: 20, float: true },
-      { k: &#x27;tol&#x27;, label: &#x27;2 đỉnh / 2 đáy lệch nhau tối đa (x ATR)&#x27;, def: 0.8, min: 0.1, max: 5, float: true },
-      { k: &#x27;wait&#x27;, label: &#x27;Số nến tối đa chờ phá sau đỉnh / đáy cuối&#x27;, def: 40, min: 5, max: 300 },
+      { k: &#x27;zz&#x27;, label: &#x27;Đỉnh / đáy: giá quay đầu ít nhất (x ATR)&#x27;, def: 2, min: 0.5, max: 10, float: true },
+      { k: &#x27;big&#x27;, label: &#x27;Đợt tăng / giảm lớn trước mô hình (x ATR)&#x27;, def: 6, min: 2, max: 40, float: true },
+      { k: &#x27;mh&#x27;, label: &#x27;Chiều cao mô hình tối thiểu (x ATR)&#x27;, def: 1.5, min: 0.5, max: 20, float: true },
+      { k: &#x27;tol&#x27;, label: &#x27;2 đỉnh / 2 đáy lệch nhau tối đa (x ATR)&#x27;, def: 1, min: 0.1, max: 5, float: true },
+      { k: &#x27;wait&#x27;, label: &#x27;Số nến tối đa chờ phá&#x27;, def: 40, min: 5, max: 300 },
       { k: &#x27;show&#x27;, label: &#x27;Số mô hình đã phá vẫn vẽ trên biểu đồ&#x27;, def: 3, min: 1, max: 30 },
       { k: &#x27;dt&#x27;, label: &#x27;2 đỉnh / 2 đáy (1 = tìm, 0 = bỏ)&#x27;, def: 1, min: 0, max: 1 },
       { k: &#x27;hs&#x27;, label: &#x27;Vai đầu vai (1 = tìm, 0 = bỏ)&#x27;, def: 1, min: 0, max: 1 },
       { k: &#x27;rect&#x27;, label: &#x27;Chữ nhật (1 = tìm, 0 = bỏ)&#x27;, def: 1, min: 0, max: 1 },
-      { k: &#x27;tri&#x27;, label: &#x27;Tam giác (1 = tìm, 0 = bỏ)&#x27;, def: 1, min: 0, max: 1 },
+      { k: &#x27;tri&#x27;, label: &#x27;Tam giác, cờ đuôi nheo (1 = tìm, 0 = bỏ)&#x27;, def: 1, min: 0, max: 1 },
       { k: &#x27;wedge&#x27;, label: &#x27;Nêm (1 = tìm, 0 = bỏ)&#x27;, def: 1, min: 0, max: 1 },
-      { k: &#x27;sig&#x27;, label: &#x27;Nhãn BUY/SELL (1 = hiện, 0 = ẩn)&#x27;, def: 1, min: 0, max: 1 }
+      { k: &#x27;sig&#x27;, label: &#x27;Nhãn BUY/SELL (1 = hiện, 0 = ẩn)&#x27;, def: 0, min: 0, max: 1 }
     ],
-    label: p =&gt; &#x27;Mô hình giá &#x27; + p.pw,
+    label: p =&gt; &#x27;Mô hình giá &#x27; + p.big + &#x27; ATR&#x27;,
     calc: (bars, p) =&gt; { const r = patCalc(bars, p); return Object.assign({}, r, { marks: sigOn(p) ? (r.marks || []) : [] }); }
   },
   {
@@ -2342,8 +2340,8 @@ function render() {
     if (o.r.fit) {
       // Mức SL/TP chỉ nới thang giá khi ở gần nến (như TradingView: nến luôn đủ lớn để đọc)
       const rg = hi &gt; lo ? hi - lo : 1, fLo = lo - rg * 0.5, fHi = hi + rg * 0.5;
-      for (const lv of o.r.levels || []) {
-        if (Number.isFinite(lv.v) &amp;&amp; lv.v &gt;= fLo &amp;&amp; lv.v &lt;= fHi) {
+      for (const lv of (o.r.levels || []).concat((o.r.fitv || []).map(v =&gt; ({ v, wide: true })))) {
+        if (Number.isFinite(lv.v) &amp;&amp; lv.v &gt;= (lv.wide ? lo - rg * 1.2 : fLo) &amp;&amp; lv.v &lt;= (lv.wide ? hi + rg * 1.2 : fHi)) {
           if (lv.v &lt; lo) lo = lv.v;
           if (lv.v &gt; hi) hi = lv.v;
         }
@@ -2464,8 +2462,9 @@ function render() {
         cx.setLineDash([]);
       }
       // Mô hình giá: đoạn thẳng (hình mô hình, đường cổ, cạnh tam giác / nêm) và tên mô hình
+      const iRx = Math.ceil(idxAtX(L.plotW)) + 1;        // gồm cả vùng trống bên phải nến cuối (vạch entry / stop / target)
       for (const sg of o.r.segs || []) {
-        if (Math.max(sg.i0, sg.i1) &lt; iL - 1 || Math.min(sg.i0, sg.i1) &gt; iR + 1) continue;
+        if (Math.max(sg.i0, sg.i1) &lt; iL - 1 || Math.min(sg.i0, sg.i1) &gt; iRx) continue;
         cx.save();
         cx.globalAlpha = sg.a === undefined ? 1 : sg.a;
         cx.setLineDash(sg.dash || []);
@@ -2474,11 +2473,16 @@ function render() {
         cx.restore();
       }
       for (const tx of o.r.texts || []) {
-        if (tx.i &lt; iL || tx.i &gt; iR) continue;
+        if (tx.i &lt; iL - 1 || tx.i &gt; iRx) continue;
         cx.save();
         cx.globalAlpha = tx.a === undefined ? 1 : tx.a;
-        cx.font = smallFont(); cx.fillStyle = tx.color; cx.textAlign = &#x27;center&#x27;;
-        cx.fillText(tx.text, xOf(tx.i), yOf(tx.v) + (tx.above ? -10 : 14));
+        cx.font = smallFont(); cx.fillStyle = tx.color;
+        if (tx.align === &#x27;left&#x27;) {                         // chữ chạm cột giá: lùi vào trong
+          const tw = cx.measureText(tx.text).width, x0 = Math.min(xOf(tx.i) + 4, L.plotW - 4 - tw);
+          cx.textAlign = &#x27;left&#x27;; cx.fillText(tx.text, x0, yOf(tx.v) - (x0 &lt; xOf(tx.i) + 4 ? 9 : 0));
+        }
+        else { cx.textAlign = &#x27;center&#x27;; cx.fillText(tx.text, xOf(tx.i), yOf(tx.v) + (tx.above ? -10 : 14)); }
+        cx.textAlign = &#x27;left&#x27;;
         cx.restore();
       }
       for (const lv of o.r.levels || []) {
