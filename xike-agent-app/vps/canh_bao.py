@@ -1061,94 +1061,6 @@ def mw_prep(bars, atr_len=14):
             "atr_n": int(atr_len)}
 
 
-def mw_filter_why(d, hi, lo, e34, e80, at, ema_k, zone, trend):
-    """Bộ lọc của Lực MACD yếu cho nến có cao / thấp hi / lo: "ema" (EMA 34/80 sát nhau), "zone" (BUY khi nến nằm trên vùng EMA /
-    SELL khi nằm dưới), "trend" (nến trong vùng mà SELL khi EMA 34 trên 80 / BUY khi EMA 80 trên 34) hoặc "" (qua lọc)."""
-    if not (_fin(e34) and _fin(e80)):
-        return ""
-    gap_atr = abs(e34 - e80) / at if _fin(at) and at > 0 else None
-    if ema_k and gap_atr is not None and gap_atr < ema_k:
-        return "ema"
-    top, bot = max(e34, e80), min(e34, e80)
-    if zone and (lo > top if d < 0 else hi < bot):
-        return "zone"
-    if trend and lo <= top and hi >= bot and ((d > 0 and e34 > e80) or (d < 0 and e80 > e34)):
-        return "trend"
-    return ""
-
-
-def mw_wave_before(P, j, thr):
-    """Đợt MACD tới nến j-1 (đã đóng): {dir, s0 (nến đầu đợt), peak (% cột cao nhất của đợt), decided (đã có nến đóng trong đợt
-    chạm mức: đợt đã báo hoặc đã bị lọc), thr (mức của phía này)} hoặc None. thr: (mức lực mua → SELL, mức lực bán → BUY)."""
-    hs = P["hs"]
-    p1 = macd_power(hs, j - 1)
-    if not p1:
-        return None
-    d = p1["dir"]
-    s0 = j - 1 - p1["age"] + 1
-    lo, hi = mw_side_rng(thr, d)
-    peak, decided = -1, False
-    for k in range(s0, j):
-        p = macd_power(hs, k)
-        if p and p["grow"] < 0 and lo <= p["pct"] <= hi and peak > hi:
-            decided = True
-        if p:
-            peak = max(peak, p["pct"])
-    return {"dir": d, "s0": s0, "peak": peak, "decided": decided, "thr": (lo, hi)}
-
-
-def mw_intra(P, bars, j, x, hi, lo, W, ema_k, zone, trend):
-    """Nến j (đang chạy) nếu giá đóng tạm là x, cao / thấp tạm là hi / lo (theo nến M1 tới phút đó): % cột MACD tính lại đúng như
-    nến đã đóng (EMA đi tiếp từ nến j-1), lực có vừa yếu về mức không, và bộ lọc (giống mwIntra trong app).
-    Trả None nếu chưa đủ số, hoặc {pct, dir, core (đạt điều kiện lực), why (bộ lọc chặn, "" = qua), gap_atr}."""
-    hs, e12, e26, sg, e34, e80, at = P["hs"], P["e12"], P["e26"], P["sg"], P["e34"], P["e80"], P["at"]
-    if j < 1 or not all(_fin(v) for v in (e12[j - 1], e26[j - 1], sg[j - 1], hs[j - 1])):
-        return None
-    a12, a26, a9 = 2 / (12 + 1), 2 / (26 + 1), 2 / (9 + 1)
-    f = e12[j - 1] + a12 * (x - e12[j - 1])
-    sl = e26[j - 1] + a26 * (x - e26[j - 1])
-    mx = f - sl
-    sx = sg[j - 1] + a9 * (mx - sg[j - 1])
-    hx = mx - sx
-    a = abs(hx)
-    tot, le = 1, 1                                     # cột j (giá trị tạm) cũng nằm trong 200 cột
-    for k in range(max(0, j - MACD_PCT_N + 1), j):
-        v = hs[k]
-        if _fin(v):
-            tot += 1
-            if abs(v) <= a:
-                le += 1
-    if tot < 20:
-        return None
-    pct = int(math.floor(100 * le / tot + 0.5))
-    d = 1 if hx > 0 else -1
-    core = bool(W and not W["decided"] and d == W["dir"] and a < abs(hs[j - 1]) and W["thr"][0] <= pct <= W["thr"][1]
-                and W["peak"] > W["thr"][1])
-    e34x = e34[j - 1] + 2 / (34 + 1) * (x - e34[j - 1]) if _fin(e34[j - 1]) else NAN
-    e80x = e80[j - 1] + 2 / (80 + 1) * (x - e80[j - 1]) if _fin(e80[j - 1]) else NAN
-    pc = bars[j - 1][4]
-    tr = max(hi - lo, abs(hi - pc), abs(lo - pc))
-    atx = at[j - 1] + (1 / P["atr_n"]) * (tr - at[j - 1]) if _fin(at[j - 1]) else NAN
-    why = mw_filter_why(d, hi, lo, e34x, e80x, atx, ema_k, zone, trend)
-    gap_atr = abs(e34x - e80x) / atx if _fin(e34x) and _fin(e80x) and _fin(atx) and atx > 0 else None
-    return {"pct": pct, "dir": d, "core": core, "why": why, "gap_atr": gap_atr, "e_up": _fin(e34x) and _fin(e80x) and e34x > e80x}
-
-
-def mw_first_minute(P, bars, j, m1, W, ema_k, zone, trend, upto=None):
-    """Phút đầu tiên (nến M1 đã đóng thuộc nến j) mà lực MACD đạt mức và qua lọc: (giờ nến M1, giá đóng M1, kết quả mw_intra)
-    hoặc None. upto: chỉ xét nến M1 có giờ ≤ upto."""
-    hi = lo = None
-    for (t, o, h, l, c) in m1:
-        if upto is not None and t > upto:
-            break
-        hi = h if hi is None else max(hi, h)
-        lo = l if lo is None else min(lo, l)
-        r = mw_intra(P, bars, j, c, hi, lo, W, ema_k, zone, trend)
-        if r and r["core"] and not r["why"]:
-            return t, c, r
-    return None
-
-
 def vd_wait(d):
     """Vì sao đứng ngoài khi MACD, TRIX, Stoch RSI chưa cùng chiều, vd "mới 2/3 Mua (MACD Mua, TRIX Bán, Stoch RSI Mua)"."""
     al = d.get("al") or [0, 0, 0, 0]
@@ -1335,8 +1247,6 @@ class Alerts:
         self.verdict_now = {}     # mã -> kết quả gần nhất để app hiện
         self._mw_bar = {}         # (mã, khung) -> nến đã xét cho báo lực MACD yếu đi
         self._mw_state = {}       # (mã, khung) -> {"wave": giờ nến đầu đợt MACD, "sent": đã báo trong đợt}
-        self._mw_pend = {}        # (mã, khung) -> tín hiệu đã báo trong nến đang chạy, chờ nến đóng để giữ hoặc huỷ
-        self._mw_m1 = {}          # (mã, khung) -> giờ nến M1 đã xét gần nhất (trong nến đang chạy)
         self.mweak_now = {}       # mã -> lực MACD trên nến vừa đóng để app hiện
         self._mw_at = 0.0
         self._wd = {}             # (mã, khung) -> (nến đã đóng, hướng, chi tiết): Kết quả XIKE cho widget
@@ -2287,10 +2197,9 @@ class Alerts:
                 self._verdict_push(sym, tf, bars, idx, dirs, d, final, prev, tk, bool(strong))
 
     def _check_mweak(self):
-        """📉 Lực mua / bán theo cột MACD (% cột như bảng tín hiệu: "cột 46%"). Xét TRONG NẾN: mỗi khi một nến M1 đóng, tính lại
-        % cột của nến khung báo (mặc định M30) đang chạy theo giá phút đó; lực đang thấp dần và tụt về mức đặt trở xuống (sau khi
-        trong cùng đợt MACD đã cao hơn mức đó) và qua bộ lọc thì báo ngay (mỗi đợt một lần). Nến khung báo đóng mà không còn đạt
-        thì báo huỷ; đạt thì giữ. Nến đóng đạt mà chưa báo trong nến (vd VPS vừa mở) thì báo lúc nến đóng."""
+        """📉 Lực mua / bán theo cột MACD (% cột như bảng tín hiệu: "cột 46%"), như bản đầu: chỉ xét nến khung báo (mặc định M30)
+        VỪA ĐÓNG. Cột đang thấp dần và % cột rơi vào khoảng đặt (sau khi trong cùng đợt MACD đã cao hơn khoảng đó) và qua bộ lọc
+        thì báo (mỗi đợt MACD một lần)."""
         with self.cfg_lock:
             w = dict(self.cfg.get("mweak") or {})
         if not w.get("on"):
@@ -2308,15 +2217,11 @@ class Alerts:
             key = (sym, tf)
             with self.lock:
                 head = m.copy_rates_from_pos(sym, getattr(m, "TIMEFRAME_" + tf), 0, 2)
-                tm1 = getattr(m, "TIMEFRAME_M1", None)
-                h1 = m.copy_rates_from_pos(sym, tm1, 0, 2) if tf != "M1" and tm1 is not None else None
             if head is None or len(head) < 2:
                 continue
             closed = int(head[0]["time"])
-            m1_last = int(h1[0]["time"]) if h1 is not None and len(h1) >= 2 else 0     # nến M1 đóng gần nhất
-            new_close = self._mw_bar.get(key) != closed
-            if not new_close and m1_last <= self._mw_m1.get(key, 0):
-                continue                                 # chưa có nến M1 / nến khung báo mới đóng
+            if self._mw_bar.get(key) == closed:
+                continue                                 # chưa có nến mới đóng
             with self.lock:
                 rates = m.copy_rates_from_pos(sym, getattr(m, "TIMEFRAME_" + tf), 0, 600)
             if rates is None or len(rates) < 150:
@@ -2325,21 +2230,13 @@ class Alerts:
             bars = [(int(r["time"]), float(r["open"]), float(r["high"]), float(r["low"]), float(r["close"])) for r in rates]
             if bars[-2][0] != closed:
                 continue                                 # nến mới vừa mở giữa hai lần đọc: lần sau đọc lại
-            if new_close:
-                self._mw_bar[key] = closed
-                self._mweak_close(sym, tf, bars, len(bars) - 2, key, thr, ek, an, zon, trd)
-            if m1_last:
-                self._mweak_intra(sym, tf, bars, key, thr, ek, an, zon, trd, m1_last)
+            self._mw_bar[key] = closed
+            self._mweak_close(sym, tf, bars, len(bars) - 2, key, thr, ek, an, zon, trd)
 
     def _mweak_close(self, sym, tf, bars, idx, key, thr, ek, an, zon, trd):
-        """Nến khung báo vừa đóng: giữ / huỷ tín hiệu đã báo trong nến, hoặc báo lúc đóng nếu chưa báo."""
+        """Nến khung báo vừa đóng: lần đầu trong đợt MACD % cột rơi vào khoảng đặt và qua lọc thì báo."""
         res = mweak_scan(bars, idx, thr, ek, an)
-        pend = self._mw_pend.pop(key, None)
-        if pend and pend.get("bar") != bars[idx][0]:
-            pend = None                                  # tín hiệu của nến khác (VPS lỡ một lần đóng nến): bỏ
         if res is None:
-            if pend:
-                self._mweak_cancel(sym, tf, bars, idx, pend, None, "chưa đủ số liệu")
             return
         pw = res["pw"]
         old = self.mweak_now.get(sym) or {}
@@ -2355,12 +2252,6 @@ class Alerts:
         why = ("ema" if res["filt"] else "zone" if zon and res["zfilt"] else "trend" if trd and res["tfilt"] else "") if first else ""
         if first:
             st["sent"] = True                            # lần chạm mức đầu tiên của đợt quyết định: lọc thì bỏ cả đợt
-        if pend:
-            if first and not why:                        # nến đóng vẫn đạt: giữ tín hiệu đã báo trong nến
-                self.mweak_now[sym]["last"] = dict(pend, ok=True)
-                return
-            self._mweak_cancel(sym, tf, bars, idx, pend, res, why or ("lực lại trên mức" if not res["hit"] else "đợt đã báo"))
-            return
         if not first:
             return
         if why:
@@ -2370,87 +2261,6 @@ class Alerts:
         self.mweak_now[sym]["last"] = {"bar": bars[idx][0], "min": bars[idx][0] + TF_SEC[tf] - 60, "px": bars[idx][4],
                                        "pct": pw["pct"], "dir": pw["dir"], "ok": True}
         self._mweak_push(sym, tf, bars, idx, res, res["thr"])
-
-    def _mweak_intra(self, sym, tf, bars, key, thr, ek, an, zon, trd, m1_last):
-        """Nến khung báo đang chạy: xét từng nến M1 mới đóng; đạt mức và qua lọc thì báo ngay (mỗi nến tối đa một lần)."""
-        j = len(bars) - 1
-        T = bars[j][0]
-        if self._mw_m1.get(key, 0) < T:
-            self._mw_m1[key] = T - 60                    # nến mới: xét từ phút đầu
-        pend = self._mw_pend.get(key)
-        if pend and pend.get("bar") == T:
-            self._mw_m1[key] = m1_last
-            return
-        P = mw_prep(bars, an)
-        W = mw_wave_before(P, j, thr)
-        if not W or W["decided"]:
-            self._mw_m1[key] = m1_last
-            return
-        st = self._mw_state.get(key)
-        if st and st["sent"] and st["wave"] == bars[W["s0"]][0]:
-            self._mw_m1[key] = m1_last
-            return
-        n = TF_SEC[tf] // 60 + 3
-        with self.lock:
-            r1 = self.mt5.copy_rates_from_pos(sym, self.mt5.TIMEFRAME_M1, 0, n)
-        if r1 is None or len(r1) < 2:
-            return
-        m1 = [(int(r["time"]), float(r["open"]), float(r["high"]), float(r["low"]), float(r["close"])) for r in list(r1)[:-1]]
-        m1 = [b for b in m1 if T <= b[0] < T + TF_SEC[tf] and b[0] <= m1_last]
-        done = self._mw_m1.get(key, 0)
-        hi = lo = None
-        for (t, o, h, l, c) in m1:
-            hi = h if hi is None else max(hi, h)
-            lo = l if lo is None else min(lo, l)
-            if t <= done:
-                continue
-            r = mw_intra(P, bars, j, c, hi, lo, W, ek, zon, trd)
-            if r and r["core"] and not r["why"]:
-                pend = {"bar": T, "min": t, "px": c, "pct": r["pct"], "dir": r["dir"], "thr": W["thr"], "peak": W["peak"],
-                        "gap_atr": r["gap_atr"], "e_up": r["e_up"]}
-                self._mw_pend[key] = pend
-                self._mw_m1[key] = m1_last
-                if sym in self.mweak_now:
-                    self.mweak_now[sym]["pend"] = pend
-                self._mweak_push_intra(sym, tf, bars, j, pend, an)
-                return
-        self._mw_m1[key] = m1_last
-
-    def _hm(self, t):
-        """'18:42' (giờ VN) từ giờ server MT5. Gọi khi KHÔNG giữ lock."""
-        off = 0
-        try:
-            with self.lock:
-                off = int(self.offset() or 0) if self.offset else 0
-        except Exception:
-            off = 0
-        return datetime.fromtimestamp(t - off, VN).strftime("%H:%M")
-
-    def _mweak_push_intra(self, sym, tf, bars, j, pend, an):
-        buy = pend["dir"] > 0                            # phía mua yếu đi → SELL
-        s = "mua" if buy else "bán"
-        prev = macd_power(mw_prep(bars, an)["hs"], j - 1)
-        txt = ("Nến " + tf + " " + self._hm(bars[j][0]) + " đang chạy, phút " + self._hm(pend["min"]) + " giá " + _fmt(pend["px"])
-               + ": cột MACD " + ("Mua" if buy else "Bán") + " còn " + str(pend["pct"]) + "%"
-               + (" (nến trước " + str(prev["pct"]) + "%)" if prev else "") + ", khoảng báo " + mw_rng_text(pend["thr"]) + ", đỉnh đợt "
-               + str(pend["peak"]) + "%; cột " + ("thấp" if buy else "nông") + " hơn cột trước"
-               + (". EMA 34/80 cách nhau " + format(pend["gap_atr"], ".1f") + " ATR" if pend.get("gap_atr") is not None else "")
-               + ". Lực " + s + " yếu đi. Chờ nến " + tf + " đóng lúc " + self._hm(bars[j][0] + TF_SEC[tf])
-               + " để xác nhận: nếu lúc đóng không còn đạt mức thì VPS báo huỷ.")
-        self.push("XIKE 📉 " + ("SELL" if buy else "BUY") + " · lực " + s + " MACD yếu còn " + str(pend["pct"]) + "% (trong nến) · " + tf + " " + sym,
-                  txt + self._sig_block(sym, tf), 4, "chart_with_downwards_trend" if buy else "chart_with_upwards_trend")
-
-    def _mweak_cancel(self, sym, tf, bars, idx, pend, res, why):
-        buy = pend["dir"] > 0
-        pct = res["pw"]["pct"] if res else None
-        wv = {"ema": "EMA 34/80 đi sát nhau", "zone": "nến nằm " + ("dưới" if buy else "trên") + " vùng EMA 34–80",
-              "trend": "nến trong vùng EMA mà EMA " + ("34 trên 80" if buy else "80 trên 34")}.get(why, why)
-        if sym in self.mweak_now:
-            self.mweak_now[sym]["last"] = dict(pend, ok=False)
-        self.push("XIKE ❌ Huỷ " + ("SELL" if buy else "BUY") + " · lực MACD · " + tf + " " + sym,
-                  "Nến " + tf + " " + self._hm(bars[idx][0]) + " đã đóng" + (": cột MACD " + str(pct) + "%" if pct is not None else "")
-                  + " — " + wv + ". Tín hiệu " + ("SELL" if buy else "BUY") + " báo lúc " + self._hm(pend["min"]) + " (giá "
-                  + _fmt(pend["px"]) + ") không còn, đã xoá khỏi biểu đồ.", 3, "x")
 
     def _mweak_push(self, sym, tf, bars, idx, res, thr):
         pw = res["pw"]

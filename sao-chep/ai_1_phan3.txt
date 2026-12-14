@@ -1,93 +1,3 @@
-function updateIndBadge() {
-  const n = S.inds.filter(x =&gt; x.on).length;
-  const bd = $(&#x27;indCount&#x27;);
-  bd.textContent = String(n);
-  bd.hidden = n === 0;
-}
-
-function addInd(id) {
-  const def = IND_BY_ID[id];
-  if (!def || !IND_ENABLED[id]) return;
-  if (S.inds.length &gt;= MAX_INDS) { say(&#x27;Tối đa &#x27; + MAX_INDS + &#x27; chỉ báo. Hãy bỏ bớt trước khi thêm.&#x27;); return; }
-  if (def.volume &amp;&amp; S.inds.some(x =&gt; x.id === &#x27;volume&#x27;)) { say(&#x27;Khối lượng đã có trên biểu đồ.&#x27;); return; }
-  const p = {};
-  for (const f of def.params) p[f.k] = f.def;
-  S.inds.push({ uid: newUid(), id: def.id, p, on: true });
-  touchInds();
-  say(&#x27;Đã thêm &#x27; + def.label(p) + &#x27;.&#x27;);
-  closeSheet();
-}
-
-function removeInd(uid) {
-  const inst = S.inds.find(x =&gt; x.uid === uid);
-  if (!inst) return;
-  S.inds = S.inds.filter(x =&gt; x.uid !== uid);
-  touchInds();
-  say(&#x27;Đã bỏ &#x27; + IND_BY_ID[inst.id].label(inst.p) + &#x27; khỏi biểu đồ.&#x27;);
-  if (editUid === uid) showSheetView(&#x27;lib&#x27;);
-}
-
-function removeEditing() { if (editUid !== null) removeInd(editUid); }
-
-function buildChips() {
-  const box = $(&#x27;indChips&#x27;);
-  box.textContent = &#x27;&#x27;;
-  for (const g of GROUPS) {
-    const bt = document.createElement(&#x27;button&#x27;);
-    bt.type = &#x27;button&#x27;;
-    bt.className = &#x27;chip&#x27;;
-    bt.textContent = g[1];
-    bt.dataset.g = g[0];
-    bt.addEventListener(&#x27;click&#x27;, () =&gt; { libGroup = g[0]; renderLib(); });
-    box.appendChild(bt);
-  }
-}
-
-function renderChips() {
-  for (const bt of Array.from($(&#x27;indChips&#x27;).children)) {
-    const on = bt.dataset.g === libGroup;
-    bt.classList.toggle(&#x27;on&#x27;, on);
-    bt.setAttribute(&#x27;aria-pressed&#x27;, on ? &#x27;true&#x27; : &#x27;false&#x27;);
-  }
-}
-
-function renderLib() {
-  renderChips();
-  const q = normText(libQuery.trim());
-  const list = $(&#x27;libList&#x27;);
-  list.textContent = &#x27;&#x27;;
-  let count = 0;
-  for (const def of IND_LIST) {
-    if (libGroup !== &#x27;all&#x27; &amp;&amp; def.group !== libGroup) continue;
-    if (q &amp;&amp; !normText(def.name + &#x27; &#x27; + def.code + &#x27; &#x27; + def.keys).includes(q)) continue;
-    count++;
-    const li = document.createElement(&#x27;li&#x27;);
-    li.className = &#x27;irow&#x27;;
-    const body = document.createElement(&#x27;button&#x27;);
-    body.type = &#x27;button&#x27;;
-    body.className = &#x27;ibody&#x27;;
-    const txt = document.createElement(&#x27;div&#x27;);
-    const nm = document.createElement(&#x27;div&#x27;);
-    nm.className = &#x27;iname&#x27;;
-    nm.textContent = def.name;
-    const code = document.createElement(&#x27;span&#x27;);
-    code.className = &#x27;icode&#x27;;
-    code.textContent = def.code;
-    nm.appendChild(code);
-    const ds = document.createElement(&#x27;div&#x27;);
-    ds.className = &#x27;idesc&#x27;;
-    ds.textContent = def.desc;
-    txt.append(nm, ds);
-    body.appendChild(txt);
-    body.addEventListener(&#x27;click&#x27;, () =&gt; addInd(def.id));
-    const add = iconBtn(&#x27;plus&#x27;, &#x27;Thêm &#x27; + def.name);
-    add.addEventListener(&#x27;click&#x27;, () =&gt; addInd(def.id));
-    li.append(body, add);
-    list.appendChild(li);
-  }
-  $(&#x27;libEmpty&#x27;).hidden = count &gt; 0;
-}
-
 function renderActive() {
   const list = $(&#x27;activeList&#x27;);
   list.textContent = &#x27;&#x27;;
@@ -1048,8 +958,8 @@ function sigRefresh(bars) {
   if (SIGP.tf !== S.tf || !bars.length) { sigClose(); return; }
   const i = nearestIndex(bars, SIGP.t);
   if (i &lt; 0 || bars[i].t !== SIGP.t) { sigClose(); return; }
-  const live = i === bars.length - 1, m1k = S.tf === MW_CFG.tf ? (() =&gt; { const m = mwM1Bars(); return m &amp;&amp; m.length ? m.length + &#x27;/&#x27; + m[m.length - 1].t : &#x27;none&#x27;; })() : &#x27;&#x27;;
-  const key = bars.length + &#x27;:&#x27; + bars[bars.length - 1].t + &#x27;:&#x27; + (live || i &gt;= bars.length - 3 ? bars[bars.length - 1].c : &#x27;&#x27;) + &#x27;:&#x27; + COL.up + &#x27;:&#x27; + m1k;   // nến M1 tải xong thì vẽ lại bảng
+  const live = i === bars.length - 1;
+  const key = bars.length + &#x27;:&#x27; + bars[bars.length - 1].t + &#x27;:&#x27; + (live || i &gt;= bars.length - 3 ? bars[bars.length - 1].c : &#x27;&#x27;) + &#x27;:&#x27; + COL.up;
   if (key === SIGP.key &amp;&amp; !el.hidden) return;
   SIGP.key = key;
   const mk = (tag, cls, text) =&gt; { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -1092,42 +1002,12 @@ function sigRefresh(bars) {
   const [e, m, t, sd] = s.al;
   row(&#x27;MACD&#x27;, m, m &gt; 0 ? &#x27;Mua&#x27; : &#x27;Bán&#x27;, (s.pw ? &#x27;cột &#x27; + s.pw.pct + &#x27;%&#x27; + (s.pp ? &#x27; (nến trước &#x27; + s.pp.pct + &#x27;%)&#x27; : &#x27;&#x27;) + &#x27; · &#x27; : &#x27;&#x27;) +
     (s.f ? s.f.tag.replace(&#x27; đang &#x27;, &#x27; &#x27;).toLowerCase() : (m &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; đường tín hiệu&#x27;));
-  try {                                                 // % cột TRONG NẾN theo phút (khung báo Lực MACD): thấy được quãng giữa 2 nến
-    if (S.tf === MW_CFG.tf &amp;&amp; i &gt;= 1) {
-      const m1 = mwM1Bars(), ms = (TFS.find(q =&gt; q.id === S.tf) || {}).sec || 1800, T = b.t;
-      const inC = (m1 || []).filter((q, k) =&gt; q.t &gt;= T &amp;&amp; q.t &lt; T + ms &amp;&amp; !(live &amp;&amp; k === m1.length - 1));
-      if (!m1) row(&#x27;Trong nến&#x27;, 0, &#x27;…&#x27;, &#x27;đang tải nến M1 từ VPS để tính % cột theo từng phút&#x27;);
-      else if (!inC.length) row(&#x27;Trong nến&#x27;, 0, &#x27;—&#x27;, &#x27;chưa có nến M1 của nến này (app chỉ giữ khoảng 3,5 ngày nến M1 gần nhất)&#x27;);
-      if (inC.length) {
-        const P = mwPrep(bars, Number(MW_CFG.atr) || 14), seq = [];
-        let hi = null, lo = null;
-        for (const q of inC) {
-          hi = hi === null ? q.h : Math.max(hi, q.h); lo = lo === null ? q.l : Math.min(lo, q.l);
-          const r = mwIntra(P, bars, i, q.c, hi, lo, null, 0, false, false);
-          if (r) seq.push({ t: q.t, pct: r.pct, dir: r.dir });
-        }
-        if (seq.length) {
-          const pp = macdPower(P.hs, i - 1), d0 = pp ? pp.dir : seq[0].dir;
-          const rg = d0 &gt; 0 ? [Number(MW_CFG.blo) || 0, Number(MW_CFG.bhi) || 60] : [Number(MW_CFG.slo) || 0, Number(MW_CFG.shi) || 60];
-          const inR = v =&gt; v &gt;= rg[0] &amp;&amp; v &lt;= rg[1], rgT = rg[0] + &#x27;–&#x27; + rg[1] + &#x27;%&#x27;;
-          let cross = null;
-          for (const q of seq) if (q.dir === d0 &amp;&amp; inR(q.pct)) { cross = q; break; }
-          const step = Math.max(1, Math.round(seq.length / 6)), pick = seq.filter((q, k) =&gt; k % step === step - 1 || k === seq.length - 1);
-          const uniq = pick.filter((q, k) =&gt; k === 0 || q.t !== pick[k - 1].t);
-          row(&#x27;Trong nến&#x27;, 0, (pp ? pp.pct + &#x27;% → &#x27; : &#x27;&#x27;) + seq[seq.length - 1].pct + &#x27;%&#x27;,
-            uniq.map(q =&gt; fmtTs(q.t, &#x27;hm&#x27;) + &#x27; &#x27; + q.pct + &#x27;%&#x27;).join(&#x27; · &#x27;)
-            + (cross ? &#x27; · vào khoảng &#x27; + rgT + &#x27; lúc &#x27; + fmtTs(cross.t, &#x27;hm&#x27;) : &#x27; · chưa vào khoảng &#x27; + rgT)
-            + (live ? &#x27; · nến đang chạy&#x27; : cross &amp;&amp; !inR(seq[seq.length - 1].pct) ? &#x27; · nến đóng &#x27; + seq[seq.length - 1].pct + &#x27;% ngoài khoảng: tín hiệu trong nến đã huỷ&#x27; : &#x27;&#x27;));
-        }
-      }
-    }
-  } catch (err) { /* bỏ qua */ }
-  try {                                                 // nến có nhãn Lực MACD yếu: phút đạt mức, giá, % lúc đó
+  try {                                                 // nến có nhãn Lực MACD yếu: báo lúc nến đóng, giá đóng, % cột
     const mwI = S.inds.find(x =&gt; x.id === &#x27;mweak&#x27; &amp;&amp; x.on), mk2 = mwI ? (instResult(mwI).marks || []).find(q =&gt; q.i === i) : null;
     if (mk2) {
       const bs = /^BUY/.test(mk2.text);
-      row(&#x27;Lực MACD&#x27;, bs ? 1 : -1, bs ? &#x27;BUY&#x27; : &#x27;SELL&#x27;, (mk2.mt ? &#x27;lúc &#x27; + fmtTs(mk2.mt, &#x27;hm&#x27;) : &#x27;lúc nến đóng&#x27;) + &#x27; · giá &#x27; + Number(mk2.px).toFixed(2)
-        + (mk2.pct !== null &amp;&amp; mk2.pct !== undefined ? &#x27; · cột &#x27; + mk2.pct + &#x27;%&#x27; : &#x27;&#x27;) + (mk2.prov ? &#x27; · chờ nến &#x27; + MW_CFG.tf + &#x27; đóng&#x27; : &#x27;&#x27;));
+      row(&#x27;Lực MACD&#x27;, bs ? 1 : -1, bs ? &#x27;BUY&#x27; : &#x27;SELL&#x27;, &#x27;lúc nến &#x27; + MW_CFG.tf + &#x27; đóng · giá &#x27; + Number(mk2.px).toFixed(2)
+        + (Number.isFinite(mk2.pct) ? &#x27; · cột &#x27; + mk2.pct + &#x27;%&#x27; : &#x27;&#x27;));
     }
   } catch (err) { /* bỏ qua */ }
   row(&#x27;TRIX&#x27;, t, t &gt; 0 ? &#x27;Mua&#x27; : &#x27;Bán&#x27;, (t &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; đường tín hiệu&#x27;);

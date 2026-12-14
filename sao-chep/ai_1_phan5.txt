@@ -1,14 +1,3 @@
-function xkLoadBars() {
-  try {
-    const v = JSON.parse(localStorage.getItem(XK_STORE) || &#x27;null&#x27;);
-    if (v &amp;&amp; !/^Live/.test(String(v.name || &#x27;Live&#x27;))) { localStorage.removeItem(XK_STORE); return false; }   // nến Demo / file cũ: bỏ
-    const bars = v &amp;&amp; Array.isArray(v.bars) ? v.bars.map(xkBarFrom).filter(Boolean) : [];
-    if (!bars.length) return false;
-    setBase(bars, v.name || &#x27;Live XAUUSD&#x27;);
-    return hasData;
-  } catch (err) { return false; }
-}
-
 // Nhận một nến đã đóng từ app: cùng thời điểm thì thay nến cuối, mới hơn thì thêm vào cuối.
 function xkUpsertBar(o) {
   const b = xkBarFrom(o);
@@ -504,7 +493,7 @@ else xkBoot();
         <label class="vchk"><input type="checkbox" id="alMwZone" checked> Không BUY khi nến nằm trên vùng EMA 34/80, không SELL khi nến nằm dưới vùng</label>
         <label class="vchk"><input type="checkbox" id="alMwTrend" checked> Nến nằm trong vùng EMA 34/80: không SELL khi EMA 34 trên EMA 80, không BUY khi EMA 80 trên EMA 34</label>
       </div>
-      <p class="hint" id="alMwStat">% cột giống dòng MACD trong bảng tín hiệu ("cột 46% · lực bán yếu đi"): cột nến vừa đóng cao hơn bao nhiêu % số cột trong 200 nến gần nhất. VPS báo khi đợt MACD đang chạy (Mua hoặc Bán) đã từng cao hơn khoảng đặt, nay cột thấp dần và % rơi vào khoảng (vd 46–60%; rơi thẳng xuống dưới khoảng thì không báo); mỗi đợt MACD báo một lần, kèm bảng tín hiệu. Xét TRONG NẾN: mỗi phút VPS tính lại % cột của nến M30 đang chạy theo giá phút đó, vào khoảng là báo ngay (không chờ nến đóng); nến M30 đóng mà % ra ngoài khoảng thì VPS báo huỷ và nhãn trên biểu đồ bị xoá. Bỏ qua chỗ EMA 34 và EMA 80 đi sát nhau (cách nhau dưới mức đặt × ATR, mặc định 0,5 × ATR14, giá đi ngang); đặt 0 để không lọc. Nhãn BUY / SELL trên biểu đồ (chỉ báo Lực MACD yếu đi) dùng cùng luật, tính trên khung nến chọn ở đây (mặc định M30); xem khung khác thì nhãn "BUY M30" / "SELL M30" vẫn hiện trên khung đó để xem giá ở khung nhỏ; chạm chỉ báo đó trên biểu đồ cũng chỉnh được khoảng %, mức lọc và chu kỳ ATR.</p>
+      <p class="hint" id="alMwStat">% cột giống dòng MACD trong bảng tín hiệu ("cột 46% · lực bán yếu đi"): cột nến vừa đóng cao hơn bao nhiêu % số cột trong 200 nến gần nhất. VPS báo khi đợt MACD đang chạy (Mua hoặc Bán) đã từng cao hơn khoảng đặt, nay cột thấp dần và % rơi vào khoảng (vd 46–60%; rơi thẳng xuống dưới khoảng thì không báo); mỗi đợt MACD báo một lần, kèm bảng tín hiệu. % cột tính trên cột MACD đã đóng (như bản đầu): VPS xét lúc nến đóng, không tính theo từng phút trong nến. Bỏ qua chỗ EMA 34 và EMA 80 đi sát nhau (cách nhau dưới mức đặt × ATR, mặc định 0,5 × ATR14, giá đi ngang); đặt 0 để không lọc. Nhãn BUY / SELL trên biểu đồ (chỉ báo Lực MACD yếu đi) dùng cùng luật, tính trên khung nến chọn ở đây (mặc định M30); xem khung khác thì nhãn "BUY M30" / "SELL M30" vẫn hiện trên khung đó để xem giá ở khung nhỏ; chạm chỉ báo đó trên biểu đồ cũng chỉnh được khoảng %, mức lọc và chu kỳ ATR.</p>
     </div>
     <div class="card al-card" id="alc-wk">
       <h2>⏰ Trước khi thị trường nghỉ cuối tuần</h2>
