@@ -168,6 +168,26 @@ VPS theo dõi mọi lệnh đang mở (kể cả lệnh đặt tay trên MT5), c
 
   Các mức % chỉnh được. SL chỉ được dời về phía an toàn, không bao giờ nới ra xa. SL ban đầu của từng lệnh lưu ở `tu_doi_sl.json`, nên VPS khởi động lại cũng không dời nhầm. MT5 từ chối (thị trường đóng, tắt Algo Trading) thì app báo một lần và VPS tự thử lại sau mỗi 30 giây.
 
+## 🤖 Bot nến 5 phút (chạy thật)
+Mở trong app: ⚙️ Cài đặt → 🔔 Cảnh báo → nút **🤖 Bot 5 phút** (hoặc chạm dòng 🤖 Bot 5 phút ở màn Hệ thống). Bot **không dùng AI**, chỉ theo luật dưới đây. Theo lựa chọn của bạn, cài xong là bot **chạy thật ngay** (VPS báo về điện thoại "Bot M5 đang chạy THẬT").
+
+Mỗi nến M5 (mở ở phút chia hết cho 5, giờ server MT5) được dựng từ 5 cây M1:
+1. Khi cây M1 thứ **2** đóng (đổi được 1–4, hoặc "Cây nào đủ"): **hướng = giá đóng cây M1 đó trừ giá mở nến M5**. Cao hơn là MUA, thấp hơn là BÁN.
+2. Vào lệnh cùng hướng, **SL 3 giá (300 pip), TP 1 giá (100 pip)**. Lot tự tính để chạm SL mất **5% số dư**.
+3. Chưa chạm SL / TP thì **đóng lệnh 5 giây trước khi hết nến M5**.
+4. Mỗi lúc 1 lệnh, **không giới hạn số lệnh mỗi ngày**. Bỏ qua khi spread lớn hơn 0,6 giá, khi thị trường vàng nghỉ / sắp nghỉ, khi có tin mạnh sắp ra / vừa ra, và khi giá không cập nhật quá 2 phút.
+
+**Với 🛡️ Bảo vệ tài khoản:**
+- Lệnh của bot **không tính** vào giới hạn 5 lệnh / ngày và luật thua 3 lệnh liên tiếp (hai luật này dành cho lệnh bấm tay). Lệnh tay bị khoá vì thua liên tiếp thì bot vẫn chạy.
+- Lời / lỗ của bot **vẫn tính** vào **lỗ tối đa trong ngày 10%**. Gần chạm mức thì bot tự đánh nhỏ lại cho vừa phần còn lại; chạm mức thì **cả bot lẫn lệnh tay cùng nghỉ** tới 5h sáng hôm sau, VPS báo về điện thoại một lần.
+- Với rủi ro 5% mỗi lệnh, thua 2 lệnh liền là chạm mức 10% của ngày.
+
+**Rủi ro cần biết:** với TP 1 giá / SL 3 giá, nếu lệnh nào cũng chạm TP hoặc SL thì phải thắng **hơn 3 trên 4 lệnh** mới hoà vốn (chưa tính spread). Luật này **chưa được chứng minh là có lãi**. Nút 📊 **Kiểm tra nhanh** chạy luật trên ~10 ngày nến M1 gần nhất của MT5 (không đặt lệnh) để xem kết quả. Muốn dừng: chọn Chế độ **Tắt** rồi 💾 Lưu, hoặc bấm **🛑 Tắt và đóng lệnh của bot** hai lần (chỉ đóng lệnh của bot).
+
+**Thông báo:** bot vào lệnh thì báo kèm lý do, lot, rủi ro và 📋 bảng tín hiệu; lệnh đóng (chạm TP / SL / hết nến) báo "XIKE 🤖 Bot M5: …" kèm lãi / lỗ. Lệnh của bot có magic **14016**, ghi chú `XIKE bot M5`; 🔔 Cảnh báo không dời SL, không nhắc "sắp chạm TP", không báo đảo chiều cho lệnh này. Ảnh lệnh vẽ ở khung M1. Lịch sử lệnh trong app có nhãn "🤖 Bot M5"; báo cáo tuần có mục riêng 🤖 Bot nến 5 phút, phần "lỗi hay mắc" chỉ xét lệnh bấm tay.
+
+Cài đặt lưu ở `C:\xike\vps\bot_m5.json`. Sao lưu / khôi phục sang VPS mới giữ cài đặt nhưng để bot **tắt** (bật lại trong app).
+
 ## 🛡️ Bảo vệ tài khoản: VPS từ chối lệnh vượt luật
 Chỉnh trong app: 💼 Vị thế → 🛡️ **Bảo vệ tài khoản** (hoặc dòng 🛡️ trong khung Đặt lệnh). Mặc định đang bật với các mức sau (luật của bạn: SL mỗi lệnh 20 giá, mỗi lệnh 10% tài khoản, 1 ngày tối đa 5 lệnh, lỗ ngày chạm 10% thì nghỉ; bản mới tự chuyển sang các mức này một lần):
 - **Lỗ tối đa trong ngày 10%** số dư đầu ngày. Tính cả phần có thể mất:

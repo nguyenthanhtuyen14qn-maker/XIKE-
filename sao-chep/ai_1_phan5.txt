@@ -1,216 +1,3 @@
-// Nhận một nến đã đóng từ app: cùng thời điểm thì thay nến cuối, mới hơn thì thêm vào cuối.
-function xkUpsertBar(o) {
-  const b = xkBarFrom(o);
-  if (!b) return false;
-  const step = Number(o.sec) || 0;
-  if (hasData &amp;&amp; step &amp;&amp; step !== baseSec) return false;     // khác khung đang vẽ: bỏ
-  const first = !hasData, n = BASE.length, last = n ? BASE[n - 1] : null;
-  if (!first &amp;&amp; last &amp;&amp; b.t &lt; last.t) return false;          // nến cũ hơn nến cuối: bỏ
-  const margin = first ? 4 : S.anchor - (n - 1);
-  const follow = first || (margin &gt;= -1 &amp;&amp; margin &lt;= 6);     // đang nhìn sát nến mới nhất thì giữ mép phải
-  if (first) {
-    BASE = [b]; baseSec = step || 60; baseName = &#x27;Live XAUUSD&#x27;; hasData = true;
-    const ok = TFS.filter(x =&gt; x.sec &gt;= baseSec);
-    if (ok.length &amp;&amp; !ok.some(x =&gt; x.id === S.tf)) S.tf = (ok.find(x =&gt; x.id === &#x27;M15&#x27;) || ok[0]).id;
-  } else if (last &amp;&amp; b.t === last.t) BASE[n - 1] = b;
-  else BASE.push(b);
-  cache = {}; dataGen += 1; legendKey = &#x27;&#x27;;
-  if (first) fitView();
-  else { if (follow) S.anchor = BASE.length - 1 + margin; clampAnchor(); }
-  xkSaveBars();
-  ordPrices();
-  updateTFButtons();
-  updateInfo();
-  say(&#x27;Live · &#x27; + BASE.length + &#x27; nến · nến mới nhất &#x27; + fmtTs(b.t, &#x27;dhm&#x27;));
-  schedule();
-  return true;
-}
-
-window.claude?.hot?.snapshot?.(snapshotState);
-function xkBoot() { window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {}); }
-if (XK_HOST &amp;&amp; XK_HOST.readyState === &#x27;loading&#x27;) XK_HOST.addEventListener(&#x27;DOMContentLoaded&#x27;, xkBoot);
-else xkBoot();
-&lt;/script&gt;
-&lt;/body&gt;
-&lt;/html&gt;
-"></iframe>
-  </div>
-  <div id="trBack" class="tr-back" hidden></div>
-  <div id="trade" class="trade sheet" hidden role="dialog" aria-label="Đặt lệnh">
-    <div class="sheet-head">
-      <span class="grab"></span>
-      <b id="trTitle">Đặt lệnh</b>
-      <label class="tr-on"><input type="checkbox" id="ordEnable"> Cho phép đặt lệnh</label>
-      <button type="button" id="trClose" class="mini" aria-label="Đóng">✕</button>
-    </div>
-    <div class="seg2" role="tablist" aria-label="Hướng lệnh">
-      <button type="button" id="trSell" class="sell">Bán<small id="trSellPx">—</small></button>
-      <button type="button" id="trBuy" class="buy on">Mua<small id="trBuyPx">—</small></button>
-    </div>
-    <div class="seg3" id="trKind" role="tablist" aria-label="Loại lệnh">
-      <button type="button" data-kind="market" class="on">Thị trường</button>
-      <button type="button" data-kind="limit">Limit</button>
-      <button type="button" data-kind="stop">Stop</button>
-    </div>
-    <select id="ordKind" hidden>
-      <option value="market">Thị trường</option>
-      <option value="limit">Limit (chờ giá tốt hơn)</option>
-      <option value="stop">Stop (chờ phá vỡ)</option>
-    </select>
-    <label class="tr-field" id="ordPxWrap" hidden><span>Giá đặt lệnh chờ <em id="ordPxInfo"></em></span>
-      <div class="stepper"><button type="button" id="ordPxDn" aria-label="Giảm giá">−</button><input id="ordPx" type="text" inputmode="decimal" placeholder="giá chờ"><button type="button" id="ordPxUp" aria-label="Tăng giá">+</button></div>
-    </label>
-    <div class="tr-field"><span>Số lượng (lô) <em id="ordVolInfo"></em></span>
-      <div class="stepper tr-lot"><button type="button" id="ordLotDn" aria-label="Giảm lot">−</button><input id="ordVol" type="text" inputmode="decimal" value="0.01" aria-label="Khối lượng (lot)"><button type="button" id="ordLotUp" aria-label="Tăng lot">+</button></div>
-      <div class="tr-risk">Rủi ro<input id="ordRisk" type="text" inputmode="decimal" value="10">% số dư<button type="button" id="ordCalc" class="tr-calc">🧮 Tính lô theo SL</button></div>
-    </div>
-    <p class="note" id="ordCalcMsg" hidden></p>
-    <div class="tr-two">
-      <label class="tr-field"><span>Dừng lỗ (SL) <em id="ordSlInfo"></em></span>
-        <div class="stepper"><button type="button" id="ordSlDn" aria-label="Giảm SL">−</button><input id="ordSl" type="text" inputmode="decimal" placeholder="bắt buộc"><button type="button" id="ordSlUp" aria-label="Tăng SL">+</button></div>
-      </label>
-      <label class="tr-field"><span>Chốt lời (TP) <em id="ordTpInfo"></em></span>
-        <div class="stepper"><button type="button" id="ordTpDn" aria-label="Giảm TP">−</button><input id="ordTp" type="text" inputmode="decimal" placeholder="tuỳ chọn"><button type="button" id="ordTpUp" aria-label="Tăng TP">+</button></div>
-      </label>
-    </div>
-    <div class="tr-follow"><span id="ordFollowTxt">SL / TP chạy theo giá</span><button type="button" id="ordSlMax" class="on">🛡️ SL 20 giá</button></div>
-    <p class="note warn" id="ordNews" hidden></p>
-    <p class="note" id="ordGuard" hidden></p>
-    <div class="wr" id="ordWin" hidden></div>
-    <p class="tr-sum-line" id="ordSum"></p>
-    <button type="button" id="ordBuy" class="tr-confirm" disabled><b>Mua</b><small id="ordBuyPx">—</small></button>
-    <button type="button" id="ordSell" class="tr-confirm" disabled hidden><b>Bán</b><small id="ordSellPx">—</small></button>
-    <p class="note ord-msg" id="ordMsg">Đặt lệnh đang tắt.</p>
-    <button type="button" id="trLink" class="tr-link"><b>🛡️ Tự dời SL</b><span id="trSum2">đang tắt</span><i>Chỉnh ›</i></button>
-    <button type="button" id="gdLink" class="tr-link gd-link"><b>🛡️ Bảo vệ tài khoản</b><span id="gdSum2">—</span><i>Chỉnh ›</i></button>
-    <details class="tr-more">
-      <summary>Tuỳ chọn</summary>
-      <div class="tr-row">
-        <label class="tr-f">Mã trên MT5<input id="ordSym" class="tr-sym" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" value="XAUUSD" aria-label="Mã (Exness Standard: XAUUSDm)" placeholder="XAUUSD hoặc XAUUSDm"></label>
-      </div>
-      <div class="tr-row">
-        <label class="tr-f">Ghi chú<input id="ordNote" type="text" autocomplete="off" maxlength="20" placeholder="XIKE"></label>
-      </div>
-      <label class="tr-on tr-lock"><input type="checkbox" id="ordLock" checked> 🔒 Quét vân tay trước khi gửi lệnh (muốn tắt cũng phải quét)</label>
-      <button type="button" id="ordMt5" class="tr-mt5">📲 Mở MT5 đặt lệnh tay</button>
-      <div id="mt5Help" class="mt5-help" hidden></div>
-      <p class="note">Lệnh gửi qua VPS (Cài đặt → Tài khoản). Khung này là bước xem lại: kiểm tra rồi bấm nút xác nhận một lần (kèm quét vân tay nếu bật khoá). Giá trên nút Bán/Mua là giá bid/ask trực tiếp từ MT5 khi có, giá khớp thật do MT5 quyết định.</p>
-    </details>
-  </div>
-  <div class="chart-actions trade-bar" role="toolbar" aria-label="Công cụ biểu đồ và đặt lệnh">
-    <button type="button" id="actAI" class="ic"><i>🤖</i>AI</button>
-    <button type="button" id="actInd" class="ic"><i>📊</i>Chỉ báo</button>
-    <button type="button" id="actDraw" class="ic"><i>✏️</i>Ẩn vẽ</button>
-    <button type="button" id="actOrd" hidden>💰 Đặt lệnh</button>
-    <button type="button" id="qSell" class="q sell"><b>Bán</b><small id="qSellPx">—</small></button>
-    <button type="button" id="qBuy" class="q buy"><b>Mua</b><small id="qBuyPx">—</small></button>
-  </div>
-  <!-- Bảng tín hiệu XIKE -->
-  <div id="sigSheet" class="sig-sheet" hidden>
-    <div class="sig-head">
-      <b>Chỉ báo XIKE</b>
-      <span id="sigSrc" class="sig-src"></span>
-      <button type="button" id="sigClose" class="mini">✕</button>
-    </div>
-    <div id="sigTfs" class="sig-tfs"></div>
-    <div id="sigBody" class="sig-body"></div>
-  </div>
-</section>
-
-<!-- VỊ THẾ: lệnh đang mở, lệnh chờ, lịch sử (kiểu Mitrade) -->
-<section id="view-pos" class="view">
-  <div class="pos-top">
-    <div class="pos-sum" id="posSum">
-      <div class="big"><span>Vốn (equity)</span><b id="psEq">—</b><em id="psPl"></em></div>
-      <div><span>Số dư</span><b id="psBal">—</b></div>
-      <div><span>Số dư khả dụng</span><b id="psFree">—</b></div>
-      <div><span>Ký quỹ</span><b id="psMg">—</b></div>
-      <div><span>Tỷ lệ ký quỹ</span><b id="psLvl">—</b></div>
-    </div>
-    <div class="ul-tabs pos-tabs" id="posTabs" role="tablist" aria-label="Loại lệnh">
-      <button type="button" data-pt="open" class="on">Mở<span id="posNOpen"></span></button>
-      <button type="button" data-pt="pend">Đang chờ xử lý<span id="posNPend"></span></button>
-      <button type="button" data-pt="hist">Lịch sử</button>
-    </div>
-  </div>
-  <div class="scroll">
-    <label class="pos-en"><input type="checkbox" id="posEnable"> Cho phép sửa / đóng lệnh từ đây</label>
-    <p class="note" id="posMsg" hidden></p>
-    <details class="tr-more tr-trail pos-trail gd-box" id="gdBox">
-      <summary>🛡️ Bảo vệ tài khoản <span id="gdSum" class="tr-sum">—</span></summary>
-      <div id="gdStat" class="gd-stat"></div>
-      <label class="tr-on"><input type="checkbox" id="gdOn" checked> Bật: VPS từ chối lệnh mới vượt luật (lệnh từ app và AI; lúc nóng đầu cũng không vượt được)</label>
-      <div class="tr-row">
-        <label class="tr-f">Lỗ tối đa trong ngày (% số dư đầu ngày)<input id="gdDay" type="text" inputmode="decimal" value="10"></label>
-        <label class="tr-f">Rủi ro mỗi lệnh tối đa (% số dư)<input id="gdRisk" type="text" inputmode="decimal" value="10"></label>
-      </div>
-      <div class="tr-row">
-        <label class="tr-f">Thua liên tiếp bao nhiêu lệnh thì nghỉ hết ngày<input id="gdStreak" type="text" inputmode="numeric" value="3"></label>
-        <label class="tr-f">Số lệnh tối đa một ngày<input id="gdMax" type="text" inputmode="numeric" value="5"></label>
-      </div>
-      <div class="tr-row"><button type="button" id="gdSave" class="tr-calc">💾 Lưu lên VPS</button></div>
-      <p class="note" id="gdMsg" hidden></p>
-      <p class="note">Ngày giao dịch tính từ 5h sáng tới 5h sáng hôm sau (giờ VN). Lỗ trong ngày tính cả phần có thể mất: lệnh đã đóng, cộng lệnh đang mở và lệnh chờ nếu chạm SL, cộng lệnh mới nếu chạm SL. Vì vậy dù mọi lệnh cùng chạm SL, tổng lỗ cũng không vượt mức đặt. Lỗ đã đóng chạm mức, hoặc thua đủ số lệnh liên tiếp, thì VPS không nhận lệnh mới tới 5h sáng hôm sau và báo về điện thoại. Số lệnh một ngày tính cả lệnh đã vào hôm nay và lệnh chờ đang đặt; đủ số thì VPS không nhận lệnh mới (huỷ bớt lệnh chờ thì đặt được). Nới SL ra xa cũng bị kiểm tra. Siết luật có hiệu lực ngay. Nới luật (tắt, tăng %) chỉ có hiệu lực ngay khi hôm nay chưa thua lệnh nào; nếu không thì phải chờ sang ngày sau. Đặt 0 để tắt từng mức. Lệnh đặt tay trong app MT5 thì VPS không chặn được.</p>
-    </details>
-    <details class="tr-more tr-trail pos-trail" id="trBox">
-      <summary>🛡️ Tự dời SL <span id="trSum" class="tr-sum">đang tắt</span></summary>
-      <label class="tr-on"><input type="checkbox" id="trOn"> VPS tự dời SL cho mọi lệnh đang mở có SL và TP (chạy cả khi tắt app)</label>
-      <label class="tr-on"><input type="checkbox" id="trS1" checked> Bước 1: giảm rủi ro</label>
-      <div class="tr-row">
-        <label class="tr-f">Khi giá đi được (% quãng tới TP)<input id="trS1At" type="text" inputmode="decimal" value="50"></label>
-        <label class="tr-f">SL còn (% khoảng SL ban đầu, 0 = hoà vốn)<input id="trS1Sl" type="text" inputmode="decimal" value="50"></label>
-      </div>
-      <label class="tr-on"><input type="checkbox" id="trS2" checked> Bước 2: khoá lãi</label>
-      <div class="tr-row">
-        <label class="tr-f">Khi giá đi được (% quãng tới TP)<input id="trS2At" type="text" inputmode="decimal" value="66.7"></label>
-        <label class="tr-f">SL lên khoá lãi (% quãng tới TP)<input id="trS2Lock" type="text" inputmode="decimal" value="33.3"></label>
-      </div>
-      <div class="tr-row"><button type="button" id="trSave" class="tr-calc">💾 Lưu lên VPS</button></div>
-      <p class="note" id="trPreview"></p>
-      <p class="note" id="trMsg" hidden></p>
-      <p class="note">Mặc định: giá đi 1/2 quãng tới TP thì SL còn 1/2 khoảng ban đầu; đi 2/3 quãng thì SL lên khoá lãi 1/3 TP. SL chỉ được dời về phía an toàn, không bao giờ nới ra xa. Áp dụng cho mọi lệnh đang mở có SL và TP, kể cả lệnh đặt tay trên MT5. VPS làm cả khi tắt app.</p>
-    </details>
-    <div class="pos-list" id="tradePos" data-pt="open"></div>
-    <div class="pos-list" id="tradeOrders" data-pt="pend" hidden></div>
-    <div class="pos-list" id="posHistPane" data-pt="hist" hidden>
-      <div class="hist-filter" id="histDays" role="tablist" aria-label="Khoảng thời gian">
-        <button type="button" data-days="7">7 ngày</button>
-        <button type="button" data-days="30" class="on">30 ngày</button>
-        <button type="button" data-days="90">3 tháng</button>
-      </div>
-      <div class="pos-list" id="posHist"></div>
-    </div>
-  </div>
-  <!-- Chi tiết một lệnh đã đóng -->
-  <div class="hist-detail" id="histDetail" hidden>
-    <div class="hd-head"><button type="button" id="hdBack" class="hd-back" aria-label="Quay lại">‹</button><b id="hdTitle">Chi tiết lệnh</b></div>
-    <div class="scroll" id="hdBody"></div>
-  </div>
-</section>
-
-<!-- TIN TỨC KINH TẾ: lịch tin mạnh, đếm ngược, báo trước khi tin ra -->
-<section id="view-news" class="view">
-  <div class="scroll">
-    <div class="news-head">
-      <h2>Lịch tin kinh tế</h2>
-      <p class="hint" id="alNewsStat">Lịch tin: chưa tải.</p>
-    </div>
-    <div class="news-next" id="newsNext" hidden></div>
-    <div class="news-list" id="alNewsList"></div>
-    <div class="card news-set">
-      <h3 class="acct-sub">🔔 Báo trước khi tin ra</h3>
-      <label class="vchk"><input type="checkbox" id="alNews"> Báo trước khi tin mạnh ra (và nhắc lại trước 5 phút)</label>
-      <label class="vchk"><input type="checkbox" id="alNewsAct" checked> Báo số liệu thực tế ngay khi tin ra (so với dự báo)</label>
-      <div class="al-news-opt">
-        <label>Báo trước<select id="alNewsBefore"><option value="15">15 phút</option><option value="30" selected>30 phút</option><option value="60">60 phút</option></select></label>
-        <label>Mức tin<select id="alNewsImpact"><option value="High">Chỉ tin mạnh (đỏ)</option><option value="Medium">Mạnh + vừa (cam)</option></select></label>
-        <label>Đồng tiền<select id="alNewsCur"><option value="USD">Chỉ USD (hợp với vàng)</option><option value="ALL">Mọi đồng tiền</option></select></label>
-      </div>
-      <p class="note" id="newsMsg" hidden></p>
-    </div>
-  </div>
-</section>
-
 <!-- CÀI ĐẶT -->
 <section id="view-settings" class="view">
   <div class="scroll">
@@ -401,7 +188,7 @@ else xkBoot();
     </div>
 
     <div class="set-pane" data-pane="alert" hidden>
-    <div class="al-nav" role="navigation" aria-label="Các mục cảnh báo"><button type="button" data-card="alertsCard">🔔 Kênh</button><button type="button" data-card="alc-gmail">📧 Gmail</button><button type="button" data-card="alc-sig">📈 Tín hiệu</button><button type="button" data-card="alc-watch">🛰️ Lệnh chạy</button><button type="button" data-card="alc-vd">🧭 Kết quả</button><button type="button" data-card="alc-wk">⏰ Cuối tuần</button><button type="button" data-card="alc-rp">📊 Báo cáo</button><button type="button" data-card="alc-shot">📸 Ảnh lệnh</button><button type="button" data-card="alc-health">🩺 Sự cố</button><button type="button" data-card="alc-ai">🤖 AI VPS</button><button type="button" data-card="alc-price">🎯 Giá</button></div>
+    <div class="al-nav" role="navigation" aria-label="Các mục cảnh báo"><button type="button" data-card="alertsCard">🔔 Kênh</button><button type="button" data-card="alc-gmail">📧 Gmail</button><button type="button" data-card="alc-sig">📈 Tín hiệu</button><button type="button" data-card="alc-watch">🛰️ Lệnh chạy</button><button type="button" data-card="alc-vd">🧭 Kết quả</button><button type="button" data-card="alc-wk">⏰ Cuối tuần</button><button type="button" data-card="alc-rp">📊 Báo cáo</button><button type="button" data-card="alc-shot">📸 Ảnh lệnh</button><button type="button" data-card="alc-health">🩺 Sự cố</button><button type="button" data-card="alc-ai">🤖 AI VPS</button><button type="button" data-card="alc-botm5">🤖 Bot 5 phút</button><button type="button" data-card="alc-price">🎯 Giá</button></div>
     <div class="card al-card" id="alertsCard">
       <h2>🔔 Cảnh báo về điện thoại</h2>
       <p class="hint">VPS tự theo dõi và gửi thông báo qua app <b>ntfy</b> (miễn phí trên CH Play), kể cả khi app XIKE đang tắt. Cài ntfy → bấm <b>+</b> → nhập đúng <b>tên kênh</b> dưới đây → Subscribe. Giữ kín tên kênh như mật khẩu.</p>
@@ -537,6 +324,44 @@ else xkBoot();
         <button type="button" id="aiRun" class="btn">▶️ Phân tích ngay</button>
       </div>
       <p class="note" id="aiStat">AI trên VPS: chưa tải.</p>
+    </div>
+    <div class="card al-card" id="alc-botm5">
+      <h2>🤖 Bot nến 5 phút</h2>
+      <p class="hint">Mỗi nến M5 gồm 5 cây M1: khi cây M1 thứ <b>k</b> đóng, bot so <b>giá đóng cây M1 đó với giá mở của nến M5</b>. Cao hơn thì MUA, thấp hơn thì BÁN, vào lệnh cùng hướng với SL / TP cố định; chưa chạm thì đóng lệnh khi hết nến M5. Không dùng AI, chỉ chạy đúng luật này. Lệnh của bot có mã riêng (magic 14016, ghi chú "XIKE bot M5") nên không lẫn với lệnh tay.</p>
+      <p class="note warn">⚠️ Luật này chưa được chứng minh là có lãi. Nếu lệnh nào cũng chạm TP hoặc SL thì với TP 1 giá / SL 3 giá phải thắng hơn 3 trên 4 lệnh mới hoà vốn (chưa tính spread). Rủi ro 5% mỗi lệnh: thua 2 lệnh liền là chạm giới hạn lỗ ngày 10% và bot nghỉ tới hôm sau. Chế độ Bật thật đặt lệnh bằng tiền thật; bấm 📊 Kiểm tra nhanh để xem luật chạy trên dữ liệu gần đây.</p>
+      <div class="al-sig">
+        <div class="al-news-opt">
+          <label>Chế độ<select id="m5Mode"><option value="off">Tắt</option><option value="paper">Giả lập</option><option value="live">Bật thật</option></select></label>
+          <label>Vào lệnh<select id="m5Entry"><option value="fixed">Sau cây k</option><option value="any">Cây nào đủ</option></select></label>
+          <label>Cây M1 thứ k<select id="m5K"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option></select></label>
+        </div>
+        <div class="al-news-opt">
+          <label>Lọc volume<select id="m5Vol"><option value="off">Không lọc</option><option value="ma">Trên TB N cây</option><option value="prev">Trên cây trước</option></select></label>
+          <label>N cây (TB volume)<input id="m5VolMa" type="number" min="3" max="100" step="1" value="20" inputmode="numeric"></label>
+          <label>Biên độ tối thiểu (giá)<input id="m5Min" type="number" min="0" max="50" step="0.1" value="0" inputmode="decimal"></label>
+        </div>
+        <div class="al-news-opt">
+          <label>SL (giá)<input id="m5Sl" type="number" min="0.2" max="500" step="0.1" value="3" inputmode="decimal"></label>
+          <label>TP (giá)<input id="m5Tp" type="number" min="0.2" max="500" step="0.1" value="1" inputmode="decimal"></label>
+          <label>Rủi ro mỗi lệnh<select id="m5Risk"><option value="0.5">0,5%</option><option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5" selected>5%</option><option value="10">10%</option></select></label>
+        </div>
+        <div class="al-news-opt">
+          <label>Tối đa mỗi ngày<select id="m5Max"><option value="0" selected>Vô hạn</option><option value="5">5 lệnh</option><option value="10">10 lệnh</option><option value="20">20 lệnh</option><option value="50">50 lệnh</option></select></label>
+          <label>Spread tối đa (giá, 0 = tắt)<input id="m5Spread" type="number" min="0" max="20" step="0.1" value="0.6" inputmode="decimal"></label>
+          <label>Đóng trước hết nến (giây)<input id="m5EndSec" type="number" min="1" max="30" step="1" value="5" inputmode="numeric"></label>
+        </div>
+        <label class="vchk"><input type="checkbox" id="m5Exit" checked> Chưa chạm SL / TP thì đóng lệnh khi hết nến M5</label>
+        <label class="vchk"><input type="checkbox" id="m5News" checked> Đứng ngoài khi có tin kinh tế mạnh sắp ra / vừa ra</label>
+        <p class="hint">1 giá = 100 pip (1 pip = 0,01). <b>Giả lập</b> chạy đúng luật trên giá thật nhưng chỉ ghi kết quả giả định, không đặt lệnh. <b>Bật thật</b>: lot tính theo % rủi ro với SL đã chọn, mỗi lúc chỉ 1 lệnh. Lệnh của bot <b>không tính</b> vào giới hạn số lệnh / ngày và thua liên tiếp của lệnh tay, nhưng vẫn theo luật <b>lỗ ngày</b> của 🛡️ Bảo vệ tài khoản: gần chạm mức thì bot đánh nhỏ lại, chạm mức thì bot và lệnh tay cùng nghỉ tới ngày sau. Tài khoản nhỏ mà lot tối thiểu đã vượt mức rủi ro thì bot bỏ qua lệnh và ghi lý do. Bot tự quản lệnh của nó nên không dời SL và không nhắc "sắp chạm TP". 📊 Kiểm tra nhanh chạy luật đang nhập trên nến M1 gần đây của MT5 (không lưu, không đặt lệnh).</p>
+      </div>
+      <div class="row">
+        <button type="button" id="m5Save" class="btn">💾 Lưu</button>
+        <button type="button" id="m5Test" class="btn">📊 Kiểm tra nhanh</button>
+        <button type="button" id="m5Stop" class="btn">🛑 Tắt và đóng lệnh của bot</button>
+      </div>
+      <p class="note" id="m5Stat">Bot 5 phút: chưa tải.</p>
+      <div class="bot-stats" id="m5Stats" hidden></div>
+      <ul class="bot-log" id="m5Log"></ul>
     </div>
     <div class="card al-card" id="alc-price">
       <h2>🎯 Giá chạm mức</h2>
@@ -1133,7 +958,7 @@ function setTab(name) {
   try { localStorage.setItem(SET_KEY, name); } catch (e) { /* bỏ qua */ }
   const sc = document.querySelector("#view-settings .scroll");
   if (sc) sc.scrollTop = 0;
-  if (name === "alert") { try { const f = fw(); if (f && typeof f.aiLoad === "function") f.aiLoad(); } catch (e) { /* bỏ qua */ } }
+  if (name === "alert") { try { const f = fw(); if (f && typeof f.aiLoad === "function") f.aiLoad(); } catch (e) { /* bỏ qua */ } try { if (window.BM5) window.BM5.load(); } catch (e) { /* bỏ qua */ } }
   if (name === "rules" && !rulesLoaded) loadRules();
   if (name === "update") updOpen();
   const chip = document.querySelector('#view-settings .set-tabs button[data-set="' + name + '"]');
@@ -3797,8 +3622,262 @@ function bind() {
   });
 }
 
+// ===== 🤖 Bot nến 5 phút trên VPS (GET / POST /bot_m5): thẻ riêng trong Cài đặt → Cảnh báo + dòng trạng thái ở màn Hệ thống =====
+// Dùng lại hàm kết nối của khung biểu đồ XIKE (fw()): vpsConn, acctGet, ordPost, secCheck.
+var BM5 = (() => {
+  let data = null, busy = false, dirty = false, armT = 0, armSig = "", stopT = 0, seq = 0;
+  const FORM = ["m5Mode", "m5Entry", "m5K", "m5Vol", "m5VolMa", "m5Min", "m5Sl", "m5Tp", "m5Risk", "m5Max", "m5Spread", "m5EndSec", "m5Exit", "m5News"];
+  const EXIT = { tp: "chạm TP", sl: "chạm SL", time: "hết nến M5", be: "SL hoà vốn", stop: "tắt bot", weekend: "trước cuối tuần", manual: "đóng tay", so: "sàn cắt", other: "khác" };
+  const el = (id) => document.getElementById(id);
+  const num = (id) => Number(el(id).value);
+  const sg = (v, d) => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(d == null ? 2 : d);
+  const pad = (n) => String(n).padStart(2, "0");
+  const hm = (t) => { const d = new Date(t * 1000); return pad(d.getHours()) + ":" + pad(d.getMinutes()); };
+  const dhm = (t) => { const d = new Date(t * 1000); return pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + " " + hm(t); };
+  const say = (t, kind) => { const n = el("m5Stat"); if (!n) return; n.textContent = t; n.className = "note" + (kind ? " " + kind : ""); };
+  const link = () => {
+    try { const w = fw(), c = w && typeof w.vpsConn === "function" ? w.vpsConn() : null; return c ? { w, c } : null; } catch (e) { return null; }
+  };
+  const fail = (e) => /50[01]|404|chưa có cổng/.test((e && e.message) || "")
+    ? "Bot 5 phút cần cầu nối VPS bản mới: chạy lại cai_dat.ps1 trên VPS rồi mở lại XIKE Bridge."
+    : ((e && e.message) || "Lỗi không rõ.");
+
+  function put(id, v) {
+    const n = el(id);
+    if (!n) return;
+    const s = String(v);
+    if (n.tagName === "SELECT" && !Array.from(n.options).some((o) => o.value === s)) {
+      const o = document.createElement("option");
+      o.value = s;
+      o.textContent = s + (id === "m5Risk" ? "%" : id === "m5Max" ? " lệnh" : "");
+      n.appendChild(o);
+    }
+    n.value = s;
+  }
+  function sync() {
+    el("m5K").disabled = el("m5Entry").value !== "fixed";
+    el("m5VolMa").disabled = el("m5Vol").value !== "ma";
+    el("m5EndSec").disabled = !el("m5Exit").checked;
+  }
+  function readForm() {
+    return {
+      mode: el("m5Mode").value, entry: el("m5Entry").value, entry_k: num("m5K"), vol_mode: el("m5Vol").value, vol_ma: num("m5VolMa") || 20,
+      min_move: num("m5Min") || 0, sl_pts: num("m5Sl"), tp_pts: num("m5Tp"), risk_pct: num("m5Risk"), max_day: num("m5Max") || 0,
+      max_spread: num("m5Spread") || 0, end_sec: num("m5EndSec") || 5, exit_end: el("m5Exit").checked, news_stop: el("m5News").checked
+    };
+  }
+  function check(b) {
+    if (!(b.sl_pts >= 0.2 && b.sl_pts <= 500 && b.tp_pts >= 0.2 && b.tp_pts <= 500)) return "SL và TP phải từ 0,2 giá trở lên.";
+    if (b.vol_mode === "ma" && !(b.vol_ma >= 3 && b.vol_ma <= 100)) return "Số cây M1 tính volume trung bình phải từ 3 đến 100.";
+    if (!(b.min_move >= 0 && b.min_move <= 50)) return "Biên độ tối thiểu phải từ 0 đến 50 giá.";
+    if (!(b.max_spread >= 0 && b.max_spread <= 20)) return "Spread tối đa phải từ 0 đến 20 giá.";
+    if (b.exit_end && !(b.end_sec >= 1 && b.end_sec <= 30)) return "Đóng trước hết nến phải từ 1 đến 30 giây.";
+    return "";
+  }
+
+  // ----- vẽ -----
+  const tile = (name, s, unit) => {
+    const d = document.createElement("div"), b = document.createElement("b"), v = document.createElement("div"), sm = document.createElement("small");
+    d.className = "bs";
+    b.textContent = name;
+    v.className = "v" + (s && s.n ? (s.net >= 0 ? " up" : " dn") : "");
+    v.textContent = s && s.n ? sg(s.net) + (unit || "") : "—";
+    sm.textContent = s && s.n ? s.n + " lệnh · thắng " + s.w + " (" + Math.round(s.w * 100 / s.n) + "%)" : "chưa có lệnh đóng";
+    d.append(b, v, sm);
+    return d;
+  };
+  const why = (text) => { const d = document.createElement("div"); d.className = "bs-why"; d.textContent = text; return d; };
+  const byText = (by, unit) => Object.entries(by || {}).sort((a, b) => b[1].n - a[1].n)
+    .map(([k, v]) => (EXIT[k] || k) + " " + v.n + " (" + sg(v.net) + (unit || "") + ")").join(" · ");
+  function btText(bt) {
+    if (bt.error) return "📊 Kiểm tra nhanh: " + bt.error;
+    const c = bt.cfg || {}, n = bt.signals || 0;
+    const head = "📊 Kiểm tra nhanh lúc " + hm(bt.at) + " trên khoảng " + bt.days + " ngày nến M1 gần nhất (" + bt.windows + " nến M5 đủ 5 cây M1, spread ~" + bt.spread + " giá, " +
+      (c.entry === "fixed" ? "vào sau cây M1 thứ " + c.entry_k : "vào ở cây M1 nào đủ điều kiện trước") + ", SL " + c.sl_pts + " / TP " + c.tp_pts + " giá): ";
+    if (!n) return head + "luật này không có lệnh nào.";
+    return head + n + " lệnh · thắng " + Math.round(bt.wins * 100 / n) + "% · hướng nến M5 đúng " + Math.round(bt.dir_ok * 100 / n) + "% · tổng " + sg(bt.net) + " giá (" +
+      sg(bt.net / n) + " giá mỗi lệnh) · " + byText(bt.by, " giá") + ". Chỉ là thử trên dữ liệu cũ, chưa tính trượt giá; quá khứ không đảm bảo tương lai.";
+  }
+  function renderStats() {
+    const box = el("m5Stats");
+    if (!box || !data) return;
+    box.textContent = "";
+    const p = data.paper || {}, st = data.stats || {}, real = !st.error && st.d30 && st.d30.n > 0;
+    const showPaper = p.n > 0 || (data.cfg && data.cfg.mode === "paper");
+    if (data.bt) box.append(why(btText(data.bt)));
+    if (showPaper) box.append(tile("🧪 Giả lập hôm nay", p.today, " giá"), tile("🧪 Giả lập tổng", p, " giá"));
+    if (real) box.append(tile("🤖 Lệnh thật tuần này", st.week || { n: 0 }), tile("Lệnh thật 30 ngày", st.d30));
+    if (showPaper && p.n) box.append(why("Giả lập · cách đóng: " + byText(p.by, " giá") + ". Vào ở giá Mua / Bán thật, chưa tính trượt giá và phí."));
+    if (real) box.append(why("Lệnh thật 30 ngày · cách đóng: " + byText(st.d30.by)));
+    box.hidden = !box.childNodes.length;
+  }
+  function renderChip() {
+    const b = el("hmBotM5");
+    if (!b || !data || !data.cfg) return;
+    const c = data.cfg, ps = data.positions || [], po = data.paper_open;
+    let t = "🤖 Bot 5 phút";
+    if (c.mode === "off") t += " đang tắt";
+    else {
+      t += c.mode === "paper" ? " · giả lập" : " · bật thật";
+      if (ps.length) t += " · giữ " + (ps[0].type === "BUY" ? "Mua " : "Bán ") + ps[0].volume + " lot " + sg(Number(ps[0].profit));
+      else if (po) t += " · giữ lệnh giả lập " + (po.side > 0 ? "Mua" : "Bán");
+      else t += data.feed === "stale" ? " · ⏸ chưa có giá mới" : " · chờ nến M5";
+      const day = c.mode === "paper" ? (data.paper || {}).today : null, w = data.stats && data.stats.week;
+      if (day && day.n) t += " · hôm nay " + sg(day.net) + " giá";
+      else if (c.mode === "live" && w && w.n) t += " · tuần " + sg(w.net);
+    }
+    b.textContent = t;
+    b.className = "hm-bot" + (c.mode !== "off" ? (ps.length || po ? " hold" : " on") : "");
+    b.hidden = false;
+  }
+  function render() {
+    if (!data || !data.cfg || !el("m5Mode")) return;
+    const c = data.cfg, ps = data.positions || [], po = data.paper_open;
+    if (!dirty) {
+      put("m5Mode", c.mode); put("m5Entry", c.entry); put("m5K", c.entry_k); put("m5Vol", c.vol_mode); put("m5VolMa", c.vol_ma);
+      put("m5Min", c.min_move); put("m5Sl", c.sl_pts); put("m5Tp", c.tp_pts); put("m5Risk", c.risk_pct); put("m5Max", c.max_day);
+      put("m5Spread", c.max_spread); put("m5EndSec", c.end_sec);
+      el("m5Exit").checked = !!c.exit_end;
+      el("m5News").checked = !!c.news_stop;
+      sync();
+    }
+    let t = c.mode === "live" ? "🟢 ĐANG BẬT, đặt lệnh thật" : c.mode === "paper" ? "🧪 Đang chạy GIẢ LẬP (không đặt lệnh thật)" : "Đang tắt";
+    if (c.mode !== "off") {
+      t += " · " + (c.entry === "fixed" ? "vào sau cây M1 thứ " + c.entry_k : "vào ở cây M1 nào đủ điều kiện trước") + " · SL " + c.sl_pts + " / TP " + c.tp_pts + " giá";
+      if (c.mode === "live") t += " · hôm nay " + (data.today || 0) + (c.max_day ? "/" + c.max_day : "") + " lệnh";
+      if (ps.length) t += " · đang giữ " + ps.map((p) => (p.type === "BUY" ? "Mua " : "Bán ") + p.volume + " lot #" + p.ticket + " (" + sg(Number(p.profit)) + ")").join(", ");
+      else if (po) t += " · đang giữ lệnh giả lập " + (po.side > 0 ? "Mua" : "Bán") + " từ " + Number(po.pin).toFixed(2);
+      else t += " · chưa có lệnh";
+      if (data.feed === "stale") t += " · ⏸ chưa có giá mới (thị trường nghỉ hoặc mất kết nối)";
+      else if (data.feed === "mt5") t += " · ⚠️ MT5 trên VPS chưa sẵn sàng";
+    }
+    if (data.busy) t += " · " + data.busy + "…";
+    if (data.guard_risk && c.risk_pct > data.guard_risk) t += " · rủi ro bị giới hạn " + data.guard_risk + "% theo Bảo vệ tài khoản";
+    if (c.mode !== "off" && data.last) t += " · nến " + hm(data.last.t) + ": " + data.last.text;
+    say(t, c.mode === "live" ? "ok" : "");
+    renderStats();
+    renderChip();
+    const ul = el("m5Log");
+    if (ul) {
+      ul.textContent = "";
+      for (const e of (data.log || []).slice().reverse().slice(0, 10)) {
+        const li = document.createElement("li");
+        li.className = "bot-" + (e.kind || "info");
+        li.textContent = dhm(e.t) + " · " + e.text;
+        ul.appendChild(li);
+      }
+    }
+  }
+
+  // ----- gọi VPS -----
+  async function load() {
+    const l = link();
+    if (!l || busy || !el("m5Mode")) return;
+    const my = ++seq;
+    try {
+      const d = await l.w.acctGet(l.c.base, l.c.token, "/bot_m5");
+      if (my !== seq) return;
+      data = d;
+      render();
+    } catch (e) {
+      if (my === seq) say(fail(e), "warn");
+    }
+  }
+  async function post(body) {
+    const l = link();
+    if (!l) { say("Chưa kết nối VPS: vào mục 🏦 Tài khoản trước.", "err"); return false; }
+    if (busy) return false;
+    busy = true;
+    seq++;
+    try { data = await l.w.ordPost(l.c.base, l.c.token, "/bot_m5", body); render(); return true; }
+    catch (e) { say(fail(e), "err"); return false; }
+    finally { busy = false; }
+  }
+  async function save() {
+    if (busy) return;
+    const b = readForm(), bad = check(b);
+    if (bad) { say(bad, "err"); return; }
+    const goingLive = b.mode === "live" && !(data && data.cfg && data.cfg.mode === "live");
+    if (goingLive) {
+      // Bật bot đặt lệnh thật: bấm Lưu hai lần trong 8 giây (và quét vân tay nếu bật khoá app)
+      const sig = JSON.stringify(b);
+      if (!armT || armSig !== sig) {
+        clearTimeout(armT);
+        armSig = sig;
+        armT = setTimeout(() => { armT = 0; armSig = ""; }, 8000);
+        say("⚠️ Bot sẽ tự ĐẶT LỆNH THẬT trên MT5 của VPS: rủi ro " + b.risk_pct + "% số dư mỗi lệnh, SL " + b.sl_pts + " giá, " + (b.max_day ? "tối đa " + b.max_day + " lệnh mỗi ngày" : "không giới hạn số lệnh") + ". Bấm 💾 Lưu lần nữa trong 8 giây để bật.", "warn");
+        return;
+      }
+      clearTimeout(armT);
+      armT = 0;
+      armSig = "";
+      const l = link();
+      if (!l || typeof l.w.secCheck !== "function") { say("Chưa kết nối VPS hoặc biểu đồ XIKE chưa sẵn sàng: thử lại sau vài giây.", "err"); return; }
+      if (!(await l.w.secCheck("Bật bot nến 5 phút đặt lệnh thật", say))) return;
+    }
+    if (await post(b)) {
+      dirty = false;
+      render();
+      if (goingLive) say("Đã bật bot thật: chờ nến M5 kế tiếp. Vào / thoát lệnh đều báo về điện thoại.", "ok");
+      else if (b.mode === "paper") say("Đã lưu: bot chạy GIẢ LẬP, chưa đặt lệnh thật. Kết quả hiện ở các ô bên dưới.", "ok");
+    }
+  }
+  async function test() {
+    if (busy) return;
+    const b = readForm(), bad = check(b);
+    if (bad) { say(bad, "err"); return; }
+    say("Đang chạy thử luật trên các cây M1 gần đây của MT5 (vài giây)…", "info");
+    const keep = dirty;
+    if (await post({ test: { entry: b.entry, entry_k: b.entry_k, vol_mode: b.vol_mode, vol_ma: b.vol_ma, min_move: b.min_move, sl_pts: b.sl_pts, tp_pts: b.tp_pts } })) {
+      dirty = keep;
+      const bt = data && data.bt;
+      say(bt && !bt.error ? "Đã chạy thử xong: kết quả 📊 ngay bên dưới (không lưu gì, không đặt lệnh)." : (bt && bt.error) || "Chưa có kết quả.", bt && !bt.error ? "ok" : "warn");
+    }
+  }
+  async function stop() {
+    if (busy) return;
+    if (!stopT) {
+      stopT = setTimeout(() => { stopT = 0; }, 8000);
+      say("Bấm 🛑 lần nữa trong 8 giây để TẮT bot và ĐÓNG mọi lệnh bot đang giữ.", "warn");
+      return;
+    }
+    clearTimeout(stopT);
+    stopT = 0;
+    if (await post({ stop: true })) {
+      dirty = false;
+      render();
+      say(data.log && data.log.length ? data.log[data.log.length - 1].text : "Đã tắt bot.", "ok");
+    }
+  }
+  function open() {
+    openSettings("alert");
+    setTimeout(() => { const b = document.querySelector('.al-nav button[data-card="alc-botm5"]'); if (b) b.click(); }, 250);
+  }
+  function bind() {
+    if (!el("m5Mode")) return;
+    el("m5Save").addEventListener("click", save);
+    el("m5Test").addEventListener("click", test);
+    el("m5Stop").addEventListener("click", stop);
+    for (const id of FORM) {
+      const n = el(id);
+      if (n) n.addEventListener(n.type === "checkbox" || n.tagName === "SELECT" ? "change" : "input", () => { dirty = true; sync(); });
+    }
+    const chip = el("hmBotM5");
+    if (chip) chip.addEventListener("click", open);
+    setTimeout(load, 6000);
+    setInterval(() => {
+      if (document.hidden) return;
+      const card = el("alc-botm5");
+      if ((card && card.offsetParent !== null) || (data && data.cfg && data.cfg.mode !== "off")) load();
+    }, 15000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && data && data.cfg && data.cfg.mode !== "off") setTimeout(load, 1500); });
+  }
+  return { load, bind, open };
+})();
+
 bind();
 hmBind();
+BM5.bind();
 loadChat().then(loadSettings);
 </script>
 </body>

@@ -34,6 +34,7 @@ from email.message import EmailMessage
 import bao_cao
 
 NAN = float("nan")
+BOT_M5_MAGIC = bao_cao.BOT_M5_MAGIC     # lệnh của 🤖 Bot nến 5 phút (bot_m5.BOT_MAGIC = 14016)
 
 
 def _fin(x):
@@ -1813,7 +1814,8 @@ class Alerts:
         with self.lock:
             ps = m.positions_get() or ()
         now = {p.ticket: {"symbol": p.symbol, "side": "BUY" if p.type == m.POSITION_TYPE_BUY else "SELL",
-                          "volume": p.volume, "price": p.price_open, "sl": p.sl, "tp": p.tp, "time": int(p.time)} for p in ps}
+                          "volume": p.volume, "price": p.price_open, "sl": p.sl, "tp": p.tp, "time": int(p.time),
+                          "magic": int(getattr(p, "magic", 0) or 0)} for p in ps}
         if self._pos is None:         # lần đầu: chỉ ghi nhận, không báo lệnh cũ
             self._pos = now
             return
@@ -1821,7 +1823,7 @@ class Alerts:
             on = self.cfg.get("positions", True)
         for t, p in now.items():
             if t not in self._pos:
-                if on:
+                if on and p["magic"] != BOT_M5_MAGIC:        # 🤖 bot nến 5 phút tự báo lúc vào lệnh (kèm lý do, rủi ro)
                     self.push("XIKE: mở lệnh " + p["side"] + " " + p["symbol"],
                               f"{p['volume']} lot giá {_fmt(p['price'])} · SL {_fmt(p['sl']) or '—'} · TP {_fmt(p['tp']) or '—'} · #{t}"
                               + self._sig_block(p["symbol"]),
@@ -1859,10 +1861,11 @@ class Alerts:
                 k = bao_cao.exit_kind({"reason": int(getattr(last, "reason", -1)), "cmt": str(getattr(last, "comment", "") or ""),
                                        "pin": float(p.get("price") or 0), "pout": float(last.price or 0),
                                        "side": 1 if p.get("side") == "BUY" else -1})
-                if k in ("be", "weekend"):
+                if k in ("be", "weekend", "time", "stop"):
                     reason = bao_cao.EXIT_VI[k]
             except Exception:
                 pass
+        bot = p.get("magic") == BOT_M5_MAGIC
         price = (" giá " + _fmt(last.price)) if last is not None else ""
         sign = "+" if net >= 0 else ""
         if self.on_close:
@@ -1871,7 +1874,7 @@ class Alerts:
                                                   "net": round(net, 2), "reason": reason})
         if not notify:
             return
-        self.push("XIKE: " + p["side"] + " " + p["symbol"] + " " + reason + " · " + sign + f"{net:.2f}",
+        self.push(("XIKE 🤖 Bot M5: " if bot else "XIKE: ") + p["side"] + " " + p["symbol"] + " " + reason + " · " + sign + f"{net:.2f}",
                   f"{p['volume']} lot vào {_fmt(p['price'])}{price} · #{ticket}" + self._sig_block(p["symbol"]),
                   4 if reason in ("chạm SL", "bị cắt (stop out)") else 3,
                   "moneybag" if net >= 0 else "small_red_triangle_down")
@@ -2387,6 +2390,8 @@ class Alerts:
             return
         changed = bool(gone)
         for p in ps:
+            if getattr(p, "magic", 0) == BOT_M5_MAGIC:   # bot nến 5 phút tự quản SL / TP / giờ đóng: không dời SL
+                continue
             side = "BUY" if p.type == m.POSITION_TYPE_BUY else "SELL"
             rec = self._trail.get(p.ticket)
             if rec is None:
@@ -2455,7 +2460,7 @@ class Alerts:
             w = self.watch.setdefault(p.ticket, {})
             pct = tp_progress(side, p.price_open, p.tp, p.price_current)
             w["tp_pct"] = None if pct is None else round(pct)
-            if pct is None or not wc.get("tp"):
+            if pct is None or not wc.get("tp") or getattr(p, "magic", 0) == BOT_M5_MAGIC:   # lệnh bot M5 ngắn: không nhắc sắp chạm TP
                 continue
             goal = float(wc.get("tp_pct", 80))
             if pct >= goal and w.get("tp_sent") != p.tp:
@@ -2478,7 +2483,8 @@ class Alerts:
         m = self.mt5
         by_sym = {}
         for p in ps:
-            by_sym.setdefault(p.symbol, []).append(p)
+            if getattr(p, "magic", 0) != BOT_M5_MAGIC:   # lệnh bot M5 chỉ giữ tối đa 5 phút: không báo đảo chiều
+                by_sym.setdefault(p.symbol, []).append(p)
         for sym, plist in by_sym.items():
             with self.lock:
                 rates = m.copy_rates_from_pos(sym, getattr(m, "TIMEFRAME_" + tf), 0, 300)

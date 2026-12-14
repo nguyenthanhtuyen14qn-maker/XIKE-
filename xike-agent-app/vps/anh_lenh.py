@@ -14,6 +14,7 @@ import time
 KEEP_DAYS = 45
 TF_LIST = ("M1", "M5", "M15", "M30", "H1", "H4")
 SEC = {"M1": 60, "M5": 300, "M15": 900, "M30": 1800, "H1": 3600, "H4": 14400, "D1": 86400}
+BOT_M5_MAGIC = 14016              # lệnh của 🤖 bot nến 5 phút (bot_m5.BOT_MAGIC)
 REASON = {"chạm SL": "chạm SL", "chạm TP": "chạm TP", "bị cắt (stop out)": "stop out", "đóng": "đóng tay"}
 
 
@@ -102,7 +103,9 @@ class TradeShots:
         sym, side = p["symbol"], p["side"]
         t_in = int(p.get("time") or time.time())
         t_out = int((deal or {}).get("time") or time.time())
-        tf = self.cfg["tf"] if kind == "in" else self._tf_for(t_in, t_out)
+        bot = p.get("magic") == BOT_M5_MAGIC
+        base = "M1" if bot else None                    # 🤖 lệnh bot nến 5 phút: ảnh theo M1 để thấy rõ 5 cây M1 của nến M5
+        tf = (base or self.cfg["tf"]) if kind == "in" else self._tf_for(t_in, t_out, base)
         self.busy = "Đang chụp ảnh lệnh #" + str(ticket)
         m = self.mt5
         with self.lock:
@@ -115,7 +118,7 @@ class TradeShots:
         pos = {"ticket": ticket, "symbol": sym, "type": side, "volume": vol, "price_open": float(p["price"]),
                "sl": float(p.get("sl") or 0), "tp": float(p.get("tp") or 0), "profit": 0.0, "price_current": float(p["price"])}
         mk = {"in": {"t": t_in}, "out": None}
-        name = ("Mua " if side == "BUY" else "Bán ") + f"{vol:g} {sym} #{ticket}"
+        name = ("🤖 Bot M5 · " if bot else "") + ("Mua " if side == "BUY" else "Bán ") + f"{vol:g} {sym} #{ticket}"
         if kind == "in":
             mk["caption"] = "Lúc vào · " + name + " · " + tf
         else:
