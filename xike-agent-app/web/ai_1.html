@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-14T14:12:25Z">
+<meta name="xike-build" content="2026-12-14T14:22:05Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -4279,8 +4279,8 @@ function macdPower(hist, i, n) {
 }
 /* 📉 Lực MACD yếu đi: cùng luật báo của VPS (canh_bao.mweak_scan). Trên nến đã đóng, cột MACD đang thấp dần và % cột tụt về
    mức đặt trở xuống, sau khi trong cùng đợt MACD đã có cột cao hơn mức đó: lực bán yếu đi → BUY dưới nến, lực mua yếu đi → SELL
-   trên nến; mỗi đợt MACD một nhãn. Mức % và bộ lọc lấy từ thẻ 📉 Lực MACD (Cài đặt → Cảnh báo). Vẽ ở mọi khung đang xem;
-   VPS chỉ gửi thông báo ở khung đã chọn trong thẻ (mặc định M30). */
+   trên nến; mỗi đợt MACD một nhãn. Mức % và bộ lọc lấy từ thẻ 📉 Lực MACD (Cài đặt → Cảnh báo). Tín hiệu chỉ tính trên khung đã chọn trong thẻ
+   (mặc định M30, cũng là khung VPS báo); xem khung khác thì tín hiệu đó được đặt lên nến của khung đang xem. */
 const MW_KEY = &#x27;xike-mweak-v1&#x27;;
 let MW_CFG = (() =&gt; {
   const d = { on: true, tf: &#x27;M30&#x27;, pctb: 46, pcts: 46, ema: 0.5, atr: 14, zone: true, trend: true };
@@ -4323,9 +4323,40 @@ function atrN(bars, n) {
   }
   return rma(tr, n);
 }
+// Nến của khung báo (mặc định M30) khi đang xem khung khác: VPS thì tải riêng (làm mới mỗi phút, tải xong vẽ lại);
+// nguồn khác gộp từ nến khung nhỏ hơn đang có. null khi chưa có.
+function mwTfBars(tf) {
+  if (!hasData) return null;
+  if (S.tf === tf) return series(tf).bars;
+  const def = TFS.find(t =&gt; t.id === tf), hit = VPS_TF_CACHE[tf], age = hit ? Date.now() - hit.at : Infinity;
+  if (vpsLive()) {
+    if (age &gt; 60000 &amp;&amp; !htfLoading[tf]) {
+      htfLoading[tf] = true;
+      tdFetch(Object.assign({}, tdStored(), { tf }), 1000)
+        .then(b =&gt; { if (b.length &gt;= 2) { VPS_TF_CACHE[tf] = { bars: b, at: Date.now() }; legendKey = &#x27;&#x27;; schedule(); } })
+        .catch(() =&gt; { /* lần sau thử lại */ })
+        .finally(() =&gt; { htfLoading[tf] = false; });
+    }
+    if (hit &amp;&amp; age &lt; 31 * 60000 &amp;&amp; hit.bars.length &gt;= 100) return hit.bars;
+  }
+  if (hit &amp;&amp; hit.feed &amp;&amp; hit.bars.length &gt;= 100) return hit.bars;
+  const agg = def &amp;&amp; def.sec &gt;= baseSec ? series(tf).bars : null;
+  return agg &amp;&amp; agg.length &gt;= 100 ? agg : null;
+}
+// Khoá bộ nhớ: đang xem khung khác thì tính lại khi nến khung báo đổi
+function mwSrcKey() {
+  if (S.tf === MW_CFG.tf) return &#x27;&#x27;;
+  const b = mwTfBars(MW_CFG.tf);
+  return b ? b.length + &#x27;:&#x27; + b[b.length - 1].t : &#x27;none&#x27;;
+}
 function mweakCalc(bars) {
-  const out = (info, marks) =&gt; ({ lines: [], levels: [], info, marks: marks || [], fit: true });
+  const out = (info, marks, extra) =&gt; Object.assign({ lines: [], levels: [], info, marks: marks || [], fit: true }, extra || {});
   if (!MW_CFG.on) return out(&#x27;Báo lực MACD yếu đang tắt (Cài đặt → Cảnh báo → 📉 Lực MACD)&#x27;);
+  const own = S.tf === MW_CFG.tf, viewBars = bars;
+  if (!own) {                                           // tín hiệu luôn tính trên khung báo (M30), rồi đặt lên khung đang xem
+    bars = mwTfBars(MW_CFG.tf);
+    if (!bars) return out(&#x27;Đang tải nến &#x27; + MW_CFG.tf + &#x27; để hiện tín hiệu lực MACD yếu của khung &#x27; + MW_CFG.tf + &#x27;…&#x27;, [], { nocache: true });
+  }
   const c = closesOf(bars), N = c.length, ek = Number(MW_CFG.ema) || 0;
   const thrOf = d =&gt; (d &gt; 0 ? Number(MW_CFG.pctb) || 46 : Number(MW_CFG.pcts) || 46);   // lực mua → SELL, lực bán → BUY
   const mac = macdLineArr(c, 12, 26), sg = ema(mac, 9), h = mac.map((x, i) =&gt; (Number.isFinite(x) &amp;&amp; Number.isFinite(sg[i]) ? x - sg[i] : NaN));
@@ -4359,11 +4390,28 @@ function mweakCalc(bars) {
   const sk = (ek &gt; 0 ? &#x27; · bỏ &#x27; + skipped + &#x27; chỗ EMA 34/80 sát nhau (&lt; &#x27; + ek + &#x27; × ATR&#x27; + (MW_CFG.atr || 14) + &#x27;)&#x27; : &#x27;&#x27;)
     + (MW_CFG.zone !== false ? &#x27; · bỏ &#x27; + zskip + &#x27; chỗ nến ngoài vùng EMA (BUY trên vùng / SELL dưới vùng)&#x27; : &#x27;&#x27;)
     + (MW_CFG.trend !== false ? &#x27; · bỏ &#x27; + tskip + &#x27; chỗ nến trong vùng ngược EMA (SELL khi EMA 34 trên 80 / BUY khi EMA 80 trên 34)&#x27; : &#x27;&#x27;);
-  const lv = &#x27; · mức: lực mua ≤ &#x27; + thrOf(1) + &#x27;% → SELL, lực bán ≤ &#x27; + thrOf(-1) + &#x27;% → BUY&#x27;
-    + (S.tf !== MW_CFG.tf ? &#x27; · khung &#x27; + tfLabel(S.tf) + &#x27; chỉ để xem, VPS báo về điện thoại ở khung &#x27; + MW_CFG.tf : &#x27;&#x27;);
-  if (!last) return out(&#x27;Chưa có nến lực MACD yếu&#x27; + lv + sk, marks);
+  const lv = &#x27; · mức: lực mua ≤ &#x27; + thrOf(1) + &#x27;% → SELL, lực bán ≤ &#x27; + thrOf(-1) + &#x27;% → BUY&#x27;;
+  let shown = marks;
+  if (!own) {
+    // Đặt tín hiệu khung báo lên khung đang xem: khung nhỏ hơn → nến nhỏ cuối cùng trong nến báo (lúc nến báo đóng, giá = giá đóng
+    // nến báo); khung lớn hơn → nến chứa nến báo. Nhãn ghi kèm tên khung báo.
+    const vs = (TFS.find(t =&gt; t.id === S.tf) || {}).sec || 60, ms = (TFS.find(t =&gt; t.id === MW_CFG.tf) || {}).sec || 1800;
+    const vt = viewBars.map(x =&gt; x.t);
+    const lastLE = (t) =&gt; { let lo = 0, hi = vt.length - 1, r = -1; while (lo &lt;= hi) { const m = (lo + hi) &gt;&gt; 1; if (vt[m] &lt;= t) { r = m; lo = m + 1; } else hi = m - 1; } return r; };
+    shown = [];
+    for (const m of marks) {
+      const T = bars[m.i].t;
+      const j = vs &lt; ms ? lastLE(T + ms - 1) : lastLE(T);
+      if (j &lt; 0 || (vs &lt; ms &amp;&amp; vt[j] &lt; T)) continue;    // khung đang xem chưa có nến trong khoảng đó
+      shown.push({ i: j, text: m.text + &#x27; &#x27; + MW_CFG.tf, up: m.up });
+    }
+  }
+  const head = own ? &#x27;&#x27; : &#x27;Tín hiệu khung &#x27; + MW_CFG.tf + &#x27; (đặt vào nến &#x27; + tfLabel(S.tf) + (ms0() ? &#x27; lúc nến &#x27; + MW_CFG.tf + &#x27; đóng&#x27; : &#x27; chứa nến &#x27; + MW_CFG.tf) + &#x27;) · &#x27;;
+  function ms0() { return ((TFS.find(t =&gt; t.id === S.tf) || {}).sec || 60) &lt; ((TFS.find(t =&gt; t.id === MW_CFG.tf) || {}).sec || 1800); }
+  if (!last) return out(head + &#x27;Chưa có nến lực MACD yếu&#x27; + lv + sk, shown);
   const b = bars[last.i];
-  return out((last.w.dir &lt; 0 ? &#x27;BUY · lực bán&#x27; : &#x27;SELL · lực mua&#x27;) + &#x27; yếu về &#x27; + last.w.pct + &#x27;% (đỉnh đợt &#x27; + last.peak + &#x27;%) lúc &#x27; + fmtTs(b.t, &#x27;hm&#x27;) + lv + sk, marks);
+  return out(head + (last.w.dir &lt; 0 ? &#x27;BUY · lực bán&#x27; : &#x27;SELL · lực mua&#x27;) + &#x27; yếu về &#x27; + last.w.pct + &#x27;% (đỉnh đợt &#x27; + last.peak + &#x27;%) lúc nến &#x27; + MW_CFG.tf + &#x27; &#x27; + fmtTs(b.t, &#x27;hm&#x27;)
+    + &#x27; (giá đóng &#x27; + b.c.toFixed(2) + &#x27;)&#x27; + lv + sk, shown);
 }
 /* Lực mua / bán theo cột MACD so với các cột trước (VPS tính giống: canh_bao.macd_force).
    Cột trên 0 là phía mua, dưới 0 là phía bán. Cột cao (sâu) hơn cột trước: lực đang mạnh lên; thấp (nông) hơn: đang yếu đi;
@@ -5187,7 +5235,7 @@ const IND_ALL = [
   },
   {
     id: &#x27;mweak&#x27;, name: &#x27;Lực MACD yếu đi (BUY / SELL theo báo VPS)&#x27;, code: &#x27;LM&#x27;, group: &#x27;trend&#x27;, pane: false, color: PAL.cyan, dec: 2,
-    desc: &#x27;Đúng nến VPS báo &quot;📉 Lực MACD yếu&quot;: cột MACD (cùng % trong bảng tín hiệu) đang thấp dần và tụt về mức đặt (mặc định 46%) trở xuống sau khi trong cùng đợt MACD đã cao hơn mức đó. Lực bán yếu đi thì hiện BUY dưới nến, lực mua yếu đi thì hiện SELL trên nến; mỗi đợt MACD một nhãn, chỉ nến đã đóng. Bỏ qua chỗ EMA 34 và EMA 80 đi sát nhau (cách nhau dưới mức đặt × ATR14, mặc định 0,5; giá đi ngang). Không BUY khi cả cây nến (kể cả râu) nằm trên vùng EMA 34–80, không SELL khi cả cây nến nằm dưới vùng; nến chạm vùng vẫn tính; riêng nến nằm trong vùng (chạm / giữa hai EMA) thì không SELL khi EMA 34 trên EMA 80, không BUY khi EMA 80 trên EMA 34. Vẽ ở mọi khung đang xem; VPS chỉ gửi thông báo ở khung đã chọn trong Cài đặt → Cảnh báo → 📉 Lực MACD (mặc định M30). Chỉ để tham khảo: lực yếu đi chưa chắc giá đảo chiều.&#x27;,
+    desc: &#x27;Đúng nến VPS báo &quot;📉 Lực MACD yếu&quot;: cột MACD (cùng % trong bảng tín hiệu) đang thấp dần và tụt về mức đặt (mặc định 46%) trở xuống sau khi trong cùng đợt MACD đã cao hơn mức đó. Lực bán yếu đi thì hiện BUY dưới nến, lực mua yếu đi thì hiện SELL trên nến; mỗi đợt MACD một nhãn, chỉ nến đã đóng. Bỏ qua chỗ EMA 34 và EMA 80 đi sát nhau (cách nhau dưới mức đặt × ATR14, mặc định 0,5; giá đi ngang). Không BUY khi cả cây nến (kể cả râu) nằm trên vùng EMA 34–80, không SELL khi cả cây nến nằm dưới vùng; nến chạm vùng vẫn tính; riêng nến nằm trong vùng (chạm / giữa hai EMA) thì không SELL khi EMA 34 trên EMA 80, không BUY khi EMA 80 trên EMA 34. Tín hiệu luôn tính trên khung đã chọn trong Cài đặt → Cảnh báo → 📉 Lực MACD (mặc định M30, cũng là khung VPS gửi thông báo). Xem khung khác thì tín hiệu M30 vẫn hiện trên khung đó (nhãn &quot;BUY M30&quot; / &quot;SELL M30&quot;): khung nhỏ hơn đặt vào cây nến cuối cùng của nến M30 (lúc nến M30 đóng), khung lớn hơn đặt vào cây nến chứa nến M30 đó. Chỉ để tham khảo: lực yếu đi chưa chắc giá đảo chiều.&#x27;,
     keys: &#x27;luc macd yeu di 46 phan tram buy sell canh bao luc mua luc ban giam&#x27;,
     params: [
       { k: &#x27;pctb&#x27;, label: &#x27;Lực MUA yếu về ≤ (%) → SELL&#x27;, def: 46, min: 5, max: 95 },
@@ -5200,7 +5248,7 @@ const IND_ALL = [
     ],
     mw: true,                                           // 3 ô đầu dùng chung với thẻ 📉 Lực MACD, lưu là gửi lên VPS
     label: () =&gt; &#x27;Lực MACD yếu · mua ≤&#x27; + MW_CFG.pctb + &#x27;% / bán ≤&#x27; + MW_CFG.pcts + &#x27;% · &#x27; + MW_CFG.tf + (MW_CFG.ema &gt; 0 ? &#x27; · EMA ≥ &#x27; + MW_CFG.ema + &#x27;×ATR&#x27; + MW_CFG.atr : &#x27;&#x27;),
-    keyx: () =&gt; [MW_CFG.on ? 1 : 0, MW_CFG.tf, MW_CFG.pctb, MW_CFG.pcts, MW_CFG.ema, MW_CFG.atr, MW_CFG.zone ? 1 : 0, MW_CFG.trend ? 1 : 0, S.tf].join(&#x27;|&#x27;),
+    keyx: () =&gt; [MW_CFG.on ? 1 : 0, MW_CFG.tf, MW_CFG.pctb, MW_CFG.pcts, MW_CFG.ema, MW_CFG.atr, MW_CFG.zone ? 1 : 0, MW_CFG.trend ? 1 : 0, S.tf, mwSrcKey()].join(&#x27;|&#x27;),
     calc: (bars, p) =&gt; { const r = mweakCalc(bars); return Object.assign({}, r, { marks: sigOn(p) ? r.marks : [] }); }
   },
   {
@@ -13281,7 +13329,7 @@ else xkBoot();
         <label class="vchk"><input type="checkbox" id="alMwZone" checked> Không BUY khi nến nằm trên vùng EMA 34/80, không SELL khi nến nằm dưới vùng</label>
         <label class="vchk"><input type="checkbox" id="alMwTrend" checked> Nến nằm trong vùng EMA 34/80: không SELL khi EMA 34 trên EMA 80, không BUY khi EMA 80 trên EMA 34</label>
       </div>
-      <p class="hint" id="alMwStat">% cột giống dòng MACD trong bảng tín hiệu ("cột 46% · lực bán yếu đi"): cột nến vừa đóng cao hơn bao nhiêu % số cột trong 200 nến gần nhất. VPS báo khi đợt MACD đang chạy (Mua hoặc Bán) đã từng cao hơn mức này, nay cột thấp dần và tụt về mức này trở xuống; mỗi đợt MACD báo một lần, kèm bảng tín hiệu. Bỏ qua chỗ EMA 34 và EMA 80 đi sát nhau (cách nhau dưới mức đặt × ATR, mặc định 0,5 × ATR14, giá đi ngang); đặt 0 để không lọc. Nhãn BUY / SELL trên biểu đồ (chỉ báo Lực MACD yếu đi) dùng cùng luật và hiện ở mọi khung (khung nến chọn ở đây chỉ là khung VPS gửi thông báo); chạm chỉ báo đó trên biểu đồ cũng chỉnh được % cột, mức lọc và chu kỳ ATR.</p>
+      <p class="hint" id="alMwStat">% cột giống dòng MACD trong bảng tín hiệu ("cột 46% · lực bán yếu đi"): cột nến vừa đóng cao hơn bao nhiêu % số cột trong 200 nến gần nhất. VPS báo khi đợt MACD đang chạy (Mua hoặc Bán) đã từng cao hơn mức này, nay cột thấp dần và tụt về mức này trở xuống; mỗi đợt MACD báo một lần, kèm bảng tín hiệu. Bỏ qua chỗ EMA 34 và EMA 80 đi sát nhau (cách nhau dưới mức đặt × ATR, mặc định 0,5 × ATR14, giá đi ngang); đặt 0 để không lọc. Nhãn BUY / SELL trên biểu đồ (chỉ báo Lực MACD yếu đi) dùng cùng luật, tính trên khung nến chọn ở đây (mặc định M30); xem khung khác thì nhãn "BUY M30" / "SELL M30" vẫn hiện trên khung đó để xem giá ở khung nhỏ; chạm chỉ báo đó trên biểu đồ cũng chỉnh được % cột, mức lọc và chu kỳ ATR.</p>
     </div>
     <div class="card al-card" id="alc-wk">
       <h2>⏰ Trước khi thị trường nghỉ cuối tuần</h2>
