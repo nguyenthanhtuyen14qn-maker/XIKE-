@@ -636,13 +636,13 @@ function macdPower(hist, i, n) {
    trên nến; mỗi đợt MACD một nhãn. Khung và mức % lấy từ thẻ 📉 Lực MACD (Cài đặt → Cảnh báo), chỉ vẽ ở đúng khung đó. */
 const MW_KEY = &#x27;xike-mweak-v1&#x27;;
 let MW_CFG = (() =&gt; {
-  const d = { on: true, tf: &#x27;M30&#x27;, pct: 46, ema: 0.5, atr: 14 };
+  const d = { on: true, tf: &#x27;M30&#x27;, pct: 46, ema: 0.5, atr: 14, zone: true };
   try { return Object.assign(d, JSON.parse(localStorage.getItem(MW_KEY) || &#x27;{}&#x27;)); } catch (err) { return d; }
 })();
 function mwSetCfg(c) {
   if (!c || typeof c !== &#x27;object&#x27;) return;
-  const n = { on: c.on !== false, tf: c.tf || &#x27;M30&#x27;, pct: Number(c.pct) || 46, ema: c.ema == null ? 0.5 : Number(c.ema) || 0, atr: Number(c.atr) || 14 };
-  if (n.on === MW_CFG.on &amp;&amp; n.tf === MW_CFG.tf &amp;&amp; n.pct === MW_CFG.pct &amp;&amp; n.ema === MW_CFG.ema &amp;&amp; n.atr === MW_CFG.atr) return;
+  const n = { on: c.on !== false, tf: c.tf || &#x27;M30&#x27;, pct: Number(c.pct) || 46, ema: c.ema == null ? 0.5 : Number(c.ema) || 0, atr: Number(c.atr) || 14, zone: c.zone !== false };
+  if (n.on === MW_CFG.on &amp;&amp; n.tf === MW_CFG.tf &amp;&amp; n.pct === MW_CFG.pct &amp;&amp; n.ema === MW_CFG.ema &amp;&amp; n.atr === MW_CFG.atr &amp;&amp; n.zone === MW_CFG.zone) return;
   MW_CFG = n;
   try { localStorage.setItem(MW_KEY, JSON.stringify(n)); } catch (err) { /* bỏ qua */ }
   legendKey = &#x27;&#x27;;
@@ -677,7 +677,7 @@ function mweakCalc(bars) {
   const mac = macdLineArr(c, 12, 26), sg = ema(mac, 9), h = mac.map((x, i) =&gt; (Number.isFinite(x) &amp;&amp; Number.isFinite(sg[i]) ? x - sg[i] : NaN));
   const e34 = ema(c, 34), e80 = ema(c, 80), atr = atrN(bars, Number(MW_CFG.atr) || 14);
   const marks = [];
-  let wd = 0, peak = -1, sent = false, last = null, skipped = 0;
+  let wd = 0, peak = -1, sent = false, last = null, skipped = 0, zskip = 0;
   for (let i = 1; i &lt;= N - 2; i++) {                    // chỉ nến đã đóng (nến cuối đang chạy)
     const w = macdPower(h, i);
     if (!w) continue;
@@ -686,12 +686,18 @@ function mweakCalc(bars) {
       sent = true;                                      // lần chạm mức đầu tiên của đợt quyết định: EMA 34/80 sát nhau thì bỏ cả đợt
       const gap = Math.abs(e34[i] - e80[i]) / atr[i];
       if (ek &gt; 0 &amp;&amp; Number.isFinite(gap) &amp;&amp; gap &lt; ek) { skipped++; peak = Math.max(peak, w.pct); continue; }
+      // Không BUY khi cả cây nến nằm trên vùng EMA 34–80, không SELL khi cả cây nến nằm dưới vùng
+      const top = Math.max(e34[i], e80[i]), bot = Math.min(e34[i], e80[i]);
+      if (MW_CFG.zone !== false &amp;&amp; Number.isFinite(top) &amp;&amp; Number.isFinite(bot) &amp;&amp; (w.dir &lt; 0 ? bars[i].l &gt; top : bars[i].h &lt; bot)) {
+        zskip++; peak = Math.max(peak, w.pct); continue;
+      }
       marks.push({ i, text: w.dir &lt; 0 ? &#x27;BUY&#x27; : &#x27;SELL&#x27;, up: w.dir &lt; 0 });
       last = { i, w, peak };
     }
     peak = Math.max(peak, w.pct);
   }
-  const sk = ek &gt; 0 ? &#x27; · bỏ &#x27; + skipped + &#x27; chỗ EMA 34/80 sát nhau (&lt; &#x27; + ek + &#x27; × ATR&#x27; + (MW_CFG.atr || 14) + &#x27;)&#x27; : &#x27;&#x27;;
+  const sk = (ek &gt; 0 ? &#x27; · bỏ &#x27; + skipped + &#x27; chỗ EMA 34/80 sát nhau (&lt; &#x27; + ek + &#x27; × ATR&#x27; + (MW_CFG.atr || 14) + &#x27;)&#x27; : &#x27;&#x27;)
+    + (MW_CFG.zone !== false ? &#x27; · bỏ &#x27; + zskip + &#x27; chỗ nến ngoài vùng EMA (BUY trên vùng / SELL dưới vùng)&#x27; : &#x27;&#x27;);
   if (!last) return out(&#x27;Chưa có nến lực MACD yếu về ≤ &#x27; + thr + &#x27;%&#x27; + sk, marks);
   const b = bars[last.i];
   return out((last.w.dir &lt; 0 ? &#x27;BUY · lực bán&#x27; : &#x27;SELL · lực mua&#x27;) + &#x27; yếu về &#x27; + last.w.pct + &#x27;% (đỉnh đợt &#x27; + last.peak + &#x27;%) lúc &#x27; + fmtTs(b.t, &#x27;hm&#x27;) + &#x27; · mức ≤ &#x27; + thr + &#x27;%&#x27; + sk, marks);
@@ -1518,17 +1524,18 @@ const IND_ALL = [
   },
   {
     id: &#x27;mweak&#x27;, name: &#x27;Lực MACD yếu đi (BUY / SELL theo báo VPS)&#x27;, code: &#x27;LM&#x27;, group: &#x27;trend&#x27;, pane: false, color: PAL.cyan, dec: 2,
-    desc: &#x27;Đúng nến VPS báo &quot;📉 Lực MACD yếu&quot;: cột MACD (cùng % trong bảng tín hiệu) đang thấp dần và tụt về mức đặt (mặc định 46%) trở xuống sau khi trong cùng đợt MACD đã cao hơn mức đó. Lực bán yếu đi thì hiện BUY dưới nến, lực mua yếu đi thì hiện SELL trên nến; mỗi đợt MACD một nhãn, chỉ nến đã đóng. Bỏ qua chỗ EMA 34 và EMA 80 đi sát nhau (cách nhau dưới mức đặt × ATR14, mặc định 0,5; giá đi ngang). Chỉ vẽ ở khung đã chọn trong Cài đặt → Cảnh báo → 📉 Lực MACD (mặc định M30). Chỉ để tham khảo: lực yếu đi chưa chắc giá đảo chiều.&#x27;,
+    desc: &#x27;Đúng nến VPS báo &quot;📉 Lực MACD yếu&quot;: cột MACD (cùng % trong bảng tín hiệu) đang thấp dần và tụt về mức đặt (mặc định 46%) trở xuống sau khi trong cùng đợt MACD đã cao hơn mức đó. Lực bán yếu đi thì hiện BUY dưới nến, lực mua yếu đi thì hiện SELL trên nến; mỗi đợt MACD một nhãn, chỉ nến đã đóng. Bỏ qua chỗ EMA 34 và EMA 80 đi sát nhau (cách nhau dưới mức đặt × ATR14, mặc định 0,5; giá đi ngang). Không BUY khi cả cây nến (kể cả râu) nằm trên vùng EMA 34–80, không SELL khi cả cây nến nằm dưới vùng; nến chạm vùng vẫn tính. Chỉ vẽ ở khung đã chọn trong Cài đặt → Cảnh báo → 📉 Lực MACD (mặc định M30). Chỉ để tham khảo: lực yếu đi chưa chắc giá đảo chiều.&#x27;,
     keys: &#x27;luc macd yeu di 46 phan tram buy sell canh bao luc mua luc ban giam&#x27;,
     params: [
       { k: &#x27;pct&#x27;, label: &#x27;Báo khi cột MACD còn ≤ (%)&#x27;, def: 46, min: 5, max: 95 },
       { k: &#x27;ema&#x27;, label: &#x27;Bỏ khi EMA 34/80 cách nhau &lt; (x ATR, 0 = không lọc)&#x27;, def: 0.5, min: 0, max: 5, float: true },
       { k: &#x27;atr&#x27;, label: &#x27;Chu kỳ ATR (số nến)&#x27;, def: 14, min: 2, max: 100 },
+      { k: &#x27;zone&#x27;, label: &#x27;Không BUY khi nến nằm trên vùng EMA 34/80, không SELL khi nằm dưới (1 = lọc, 0 = tắt)&#x27;, def: 1, min: 0, max: 1 },
       { k: &#x27;sig&#x27;, label: &#x27;Nhãn BUY/SELL (1 = hiện, 0 = ẩn)&#x27;, def: 1, min: 0, max: 1 }
     ],
     mw: true,                                           // 3 ô đầu dùng chung với thẻ 📉 Lực MACD, lưu là gửi lên VPS
     label: () =&gt; &#x27;Lực MACD yếu ≤&#x27; + MW_CFG.pct + &#x27;% · &#x27; + MW_CFG.tf + (MW_CFG.ema &gt; 0 ? &#x27; · EMA ≥ &#x27; + MW_CFG.ema + &#x27;×ATR&#x27; + MW_CFG.atr : &#x27;&#x27;),
-    keyx: () =&gt; [MW_CFG.on ? 1 : 0, MW_CFG.tf, MW_CFG.pct, MW_CFG.ema, MW_CFG.atr, S.tf].join(&#x27;|&#x27;),
+    keyx: () =&gt; [MW_CFG.on ? 1 : 0, MW_CFG.tf, MW_CFG.pct, MW_CFG.ema, MW_CFG.atr, MW_CFG.zone ? 1 : 0, S.tf].join(&#x27;|&#x27;),
     calc: (bars, p) =&gt; { const r = mweakCalc(bars); return Object.assign({}, r, { marks: sigOn(p) ? r.marks : [] }); }
   },
   {
