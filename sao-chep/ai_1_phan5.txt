@@ -1,3 +1,12 @@
+let XK_SAVE_LAZY = false, xkSavedAt = 0;
+function xkSaveBars() {
+  if (!XK_APP) return;
+  if (XK_SAVE_LAZY &amp;&amp; Date.now() - xkSavedAt &lt; 30000) return;
+  xkSavedAt = Date.now();
+  try { localStorage.setItem(XK_STORE, JSON.stringify({ sec: baseSec, name: baseName, bars: BASE.slice(-XK_KEEP) })); }
+  catch (err) { /* hết bộ nhớ: biểu đồ vẫn chạy, chỉ không lưu được */ }
+}
+
 function xkLoadBars() {
   try {
     const v = JSON.parse(localStorage.getItem(XK_STORE) || &#x27;null&#x27;);

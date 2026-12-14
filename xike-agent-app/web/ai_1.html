@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-14T15:16:12Z">
+<meta name="xike-build" content="2026-12-14T15:19:39Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -7855,7 +7855,8 @@ function sigRefresh(bars) {
   if (SIGP.tf !== S.tf || !bars.length) { sigClose(); return; }
   const i = nearestIndex(bars, SIGP.t);
   if (i &lt; 0 || bars[i].t !== SIGP.t) { sigClose(); return; }
-  const live = i === bars.length - 1, key = bars.length + &#x27;:&#x27; + bars[bars.length - 1].t + &#x27;:&#x27; + (live || i &gt;= bars.length - 3 ? bars[bars.length - 1].c : &#x27;&#x27;) + &#x27;:&#x27; + COL.up;
+  const live = i === bars.length - 1, m1k = S.tf === MW_CFG.tf ? (() =&gt; { const m = mwM1Bars(); return m &amp;&amp; m.length ? m.length + &#x27;/&#x27; + m[m.length - 1].t : &#x27;none&#x27;; })() : &#x27;&#x27;;
+  const key = bars.length + &#x27;:&#x27; + bars[bars.length - 1].t + &#x27;:&#x27; + (live || i &gt;= bars.length - 3 ? bars[bars.length - 1].c : &#x27;&#x27;) + &#x27;:&#x27; + COL.up + &#x27;:&#x27; + m1k;   // nến M1 tải xong thì vẽ lại bảng
   if (key === SIGP.key &amp;&amp; !el.hidden) return;
   SIGP.key = key;
   const mk = (tag, cls, text) =&gt; { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -7902,6 +7903,8 @@ function sigRefresh(bars) {
     if (S.tf === MW_CFG.tf &amp;&amp; i &gt;= 1) {
       const m1 = mwM1Bars(), ms = (TFS.find(q =&gt; q.id === S.tf) || {}).sec || 1800, T = b.t;
       const inC = (m1 || []).filter((q, k) =&gt; q.t &gt;= T &amp;&amp; q.t &lt; T + ms &amp;&amp; !(live &amp;&amp; k === m1.length - 1));
+      if (!m1) row(&#x27;Trong nến&#x27;, 0, &#x27;…&#x27;, &#x27;đang tải nến M1 từ VPS để tính % cột theo từng phút&#x27;);
+      else if (!inC.length) row(&#x27;Trong nến&#x27;, 0, &#x27;—&#x27;, &#x27;chưa có nến M1 của nến này (app chỉ giữ khoảng 3,5 ngày nến M1 gần nhất)&#x27;);
       if (inC.length) {
         const P = mwPrep(bars, Number(MW_CFG.atr) || 14), seq = [];
         let hi = null, lo = null;
