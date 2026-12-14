@@ -504,7 +504,8 @@ def default_config():
         # ema: bỏ qua khi EMA 34 và EMA 80 đi sát nhau (cách nhau dưới ema × ATR, giá đi ngang); 0 = không lọc; atr: chu kỳ ATR
         # zone: không BUY khi cả cây nến nằm trên vùng EMA 34–80, không SELL khi cả cây nến nằm dưới vùng
         # trend: nến nằm trong vùng EMA 34–80 thì không SELL khi EMA 34 trên EMA 80, không BUY khi EMA 80 trên EMA 34
-        "mweak": {"on": True, "tf": "M30", "pct": 46, "ema": 0.5, "atr": 14, "zone": True, "trend": True},
+        # pct_buy: lực MUA yếu về ≤ % này → SELL; pct_sell: lực BÁN yếu về ≤ % này → BUY (pct: mức chung của bản cũ)
+        "mweak": {"on": True, "tf": "M30", "pct": 46, "pct_buy": 46, "pct_sell": 46, "ema": 0.5, "atr": 14, "zone": True, "trend": True},
         # cuối tuần: off = tắt, remind = nhắc trước 60 và 15 phút, close = nhắc và tự đóng lệnh trước close_min phút
         "weekend": {"mode": "remind", "close_min": 10, "orders": False},
         # 📊 báo cáo tuần (bao_cao.py): day 5 = thứ Bảy, 6 = Chủ nhật; hour = giờ VN
@@ -992,6 +993,7 @@ def atr_n(bars, n=14):
 
 def mweak_scan(bars, idx, thr, ema_k=0.0, atr_len=14):
     """Đợt MACD đang chạy tới nến idx (đã đóng): lực theo % cột (macd_power) có vừa yếu về thr % trở xuống không.
+    thr: một mức chung, hoặc (mức lực mua → SELL, mức lực bán → BUY) theo phía của đợt MACD.
     Đạt khi cột đang thấp dần (grow < 0), % cột ≤ thr, và trước đó trong cùng đợt đã có cột > thr.
     filt: EMA 34 và EMA 80 ở nến idx đi sát nhau (cách nhau dưới ema_k × ATR chu kỳ atr_len) thì bỏ (ema_k = 0: không lọc).
     zfilt: nhãn BUY (lực bán yếu) mà cả cây nến nằm trên vùng EMA 34–80 (đáy nến > EMA cao hơn), hoặc nhãn SELL (lực mua yếu)
@@ -1006,6 +1008,8 @@ def mweak_scan(bars, idx, thr, ema_k=0.0, atr_len=14):
     pw = macd_power(hs, idx)
     if not pw:
         return None
+    if isinstance(thr, (tuple, list)):
+        thr = thr[0] if pw["dir"] > 0 else thr[1]
     s0 = idx - pw["age"] + 1
     pws = [macd_power(hs, j) for j in range(s0, idx + 1)]
     peak, peak_j, before = -1, s0, False
@@ -1030,7 +1034,7 @@ def mweak_scan(bars, idx, thr, ema_k=0.0, atr_len=14):
         e_up = e34[idx] > e80[idx]
         tfilt = pos == "in" and ((pw["dir"] > 0 and e34[idx] > e80[idx]) or (pw["dir"] < 0 and e80[idx] > e34[idx]))
     return {"pw": pw, "wave": bars[s0][0], "peak": max(peak, 0), "peak_ago": idx - peak_j, "hit": hit, "before": before,
-            "filt": filt, "zfilt": zfilt, "tfilt": tfilt, "pos": pos, "e_up": e_up, "gap": gap, "gap_atr": gap_atr, "atr_n": int(atr_len)}
+            "thr": thr, "filt": filt, "zfilt": zfilt, "tfilt": tfilt, "pos": pos, "e_up": e_up, "gap": gap, "gap_atr": gap_atr, "atr_n": int(atr_len)}
 
 
 def vd_wait(d):
@@ -1309,6 +1313,8 @@ class Alerts:
         out["mweak_now"] = dict(self.mweak_now)
         out.setdefault("mweak", dict(default_config()["mweak"]))
         out["mweak"].setdefault("ema", default_config()["mweak"]["ema"])
+        out["mweak"].setdefault("pct_buy", out["mweak"].get("pct", 46))
+        out["mweak"].setdefault("pct_sell", out["mweak"].get("pct", 46))
         out["mweak"].setdefault("atr", default_config()["mweak"]["atr"])
         out["mweak"].setdefault("zone", default_config()["mweak"]["zone"])
         out["mweak"].setdefault("trend", default_config()["mweak"]["trend"])
@@ -1412,11 +1418,17 @@ class Alerts:
                     w["on"] = bool(mw["on"])
                 if mw.get("tf") in TF_SEC and mw["tf"] != "D1":
                     w["tf"] = mw["tf"]
-                if "pct" in mw:
+                if "pct" in mw:                          # app bản cũ: một mức cho cả hai phía
                     v = int(round(float(mw["pct"])))
                     if not 5 <= v <= 95:
                         raise ValueError("Mức % cột MACD phải từ 5 đến 95")
-                    w["pct"] = v
+                    w["pct"] = w["pct_buy"] = w["pct_sell"] = v
+                for k, nm in (("pct_buy", "lực mua"), ("pct_sell", "lực bán")):
+                    if k in mw:
+                        v = int(round(float(mw[k])))
+                        if not 5 <= v <= 95:
+                            raise ValueError("Mức % " + nm + " MACD phải từ 5 đến 95")
+                        w[k] = v
                 if "ema" in mw:
                     v = round(float(mw["ema"] or 0), 2)
                     if not 0 <= v <= 5:
@@ -2145,7 +2157,8 @@ class Alerts:
         if not w.get("on"):
             self.mweak_now = {}
             return
-        tf, thr, ek = w.get("tf", "M30"), int(w.get("pct", 46)), float(w.get("ema", 0.5) or 0)
+        tf, ek = w.get("tf", "M30"), float(w.get("ema", 0.5) or 0)
+        thr = (int(w.get("pct_buy", w.get("pct", 46))), int(w.get("pct_sell", w.get("pct", 46))))   # (lực mua → SELL, lực bán → BUY)
         an = int(w.get("atr", 14) or 14)
         zon = bool(w.get("zone", True))
         trd = bool(w.get("trend", True))
@@ -2177,7 +2190,7 @@ class Alerts:
             pw = res["pw"]
             old = self.mweak_now.get(sym) or {}
             self.mweak_now[sym] = {"tf": tf, "bar": bars[idx][0], "pct": pw["pct"], "dir": pw["dir"], "grow": pw["grow"],
-                                   "run": pw["run"], "peak": res["peak"], "thr": thr, "ema": ek, "atr": an, "gap_atr": res["gap_atr"],
+                                   "run": pw["run"], "peak": res["peak"], "thr": res["thr"], "thr_buy": thr[0], "thr_sell": thr[1], "ema": ek, "atr": an, "gap_atr": res["gap_atr"],
                                    "zone": zon, "trend": trd, "skip": old.get("skip"), "t": int(time.time())}
             st = self._mw_state.get(key)
             if st is None or st["wave"] != res["wave"]:
@@ -2191,7 +2204,7 @@ class Alerts:
                 self.mweak_now[sym]["skip"] = {"bar": bars[idx][0], "dir": pw["dir"], "pct": pw["pct"], "gap_atr": res["gap_atr"], "why": why}
                 continue
             res["zone_on"] = zon or trd
-            self._mweak_push(sym, tf, bars, idx, res, thr)
+            self._mweak_push(sym, tf, bars, idx, res, res["thr"])
 
     def _mweak_push(self, sym, tf, bars, idx, res, thr):
         pw = res["pw"]
