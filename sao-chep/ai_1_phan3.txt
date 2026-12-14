@@ -420,7 +420,7 @@ function openEditor(uid) {
   if (!inst) return;
   const def = IND_BY_ID[inst.id];
   editUid = uid;
-  if (def.mw) Object.assign(inst.p, { pctb: MW_CFG.pctb, pcts: MW_CFG.pcts, ema: MW_CFG.ema, atr: MW_CFG.atr, zone: MW_CFG.zone !== false ? 1 : 0, trend: MW_CFG.trend !== false ? 1 : 0 });   // hiện đúng cài đặt đang dùng (VPS)
+  if (def.mw) Object.assign(inst.p, { blo: MW_CFG.blo, bhi: MW_CFG.bhi, slo: MW_CFG.slo, shi: MW_CFG.shi, ema: MW_CFG.ema, atr: MW_CFG.atr, zone: MW_CFG.zone !== false ? 1 : 0, trend: MW_CFG.trend !== false ? 1 : 0 });   // hiện đúng cài đặt đang dùng (VPS)
   const box = $(&#x27;edFields&#x27;);
   box.textContent = &#x27;&#x27;;
   for (const f of def.params) {
@@ -453,7 +453,7 @@ function saveEditor() {
   touchInds();
   say(&#x27;Đã áp dụng cài đặt &#x27; + def.label(inst.p) + &#x27;.&#x27;);
   showSheetView(&#x27;lib&#x27;);
-  if (def.mw) mwPush({ pct_buy: inst.p.pctb, pct_sell: inst.p.pcts, ema: inst.p.ema, atr: inst.p.atr, zone: Number(inst.p.zone) === 1, trend: Number(inst.p.trend) === 1 });
+  if (def.mw) mwPush({ buy_lo: Math.min(inst.p.blo, inst.p.bhi), buy_hi: Math.max(inst.p.blo, inst.p.bhi), sell_lo: Math.min(inst.p.slo, inst.p.shi), sell_hi: Math.max(inst.p.slo, inst.p.shi), ema: inst.p.ema, atr: inst.p.atr, zone: Number(inst.p.zone) === 1, trend: Number(inst.p.trend) === 1 });
 }
 
 function resetEditor() {
@@ -1108,15 +1108,16 @@ function sigRefresh(bars) {
         }
         if (seq.length) {
           const pp = macdPower(P.hs, i - 1), d0 = pp ? pp.dir : seq[0].dir;
-          const thr = d0 &gt; 0 ? Number(MW_CFG.pctb) || 46 : Number(MW_CFG.pcts) || 46;
-          let cross = null, prev = pp ? pp.pct : null;
-          for (const q of seq) { if (q.dir === d0 &amp;&amp; q.pct &lt;= thr &amp;&amp; (prev === null || prev &gt; thr)) { cross = q; break; } prev = q.dir === d0 ? q.pct : prev; }
+          const rg = d0 &gt; 0 ? [Number(MW_CFG.blo) || 0, Number(MW_CFG.bhi) || 60] : [Number(MW_CFG.slo) || 0, Number(MW_CFG.shi) || 60];
+          const inR = v =&gt; v &gt;= rg[0] &amp;&amp; v &lt;= rg[1], rgT = rg[0] + &#x27;–&#x27; + rg[1] + &#x27;%&#x27;;
+          let cross = null;
+          for (const q of seq) if (q.dir === d0 &amp;&amp; inR(q.pct)) { cross = q; break; }
           const step = Math.max(1, Math.round(seq.length / 6)), pick = seq.filter((q, k) =&gt; k % step === step - 1 || k === seq.length - 1);
           const uniq = pick.filter((q, k) =&gt; k === 0 || q.t !== pick[k - 1].t);
           row(&#x27;Trong nến&#x27;, 0, (pp ? pp.pct + &#x27;% → &#x27; : &#x27;&#x27;) + seq[seq.length - 1].pct + &#x27;%&#x27;,
             uniq.map(q =&gt; fmtTs(q.t, &#x27;hm&#x27;) + &#x27; &#x27; + q.pct + &#x27;%&#x27;).join(&#x27; · &#x27;)
-            + (cross ? &#x27; · qua mức &#x27; + thr + &#x27;% lúc &#x27; + fmtTs(cross.t, &#x27;hm&#x27;) : &#x27; · chưa qua mức &#x27; + thr + &#x27;%&#x27;)
-            + (live ? &#x27; · nến đang chạy&#x27; : cross &amp;&amp; seq[seq.length - 1].pct &gt; thr ? &#x27; · nến đóng &#x27; + seq[seq.length - 1].pct + &#x27;% trên mức: tín hiệu trong nến đã huỷ&#x27; : &#x27;&#x27;));
+            + (cross ? &#x27; · vào khoảng &#x27; + rgT + &#x27; lúc &#x27; + fmtTs(cross.t, &#x27;hm&#x27;) : &#x27; · chưa vào khoảng &#x27; + rgT)
+            + (live ? &#x27; · nến đang chạy&#x27; : cross &amp;&amp; !inR(seq[seq.length - 1].pct) ? &#x27; · nến đóng &#x27; + seq[seq.length - 1].pct + &#x27;% ngoài khoảng: tín hiệu trong nến đã huỷ&#x27; : &#x27;&#x27;));
         }
       }
     }
