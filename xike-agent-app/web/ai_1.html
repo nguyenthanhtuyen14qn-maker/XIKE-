@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-14T15:02:41Z">
+<meta name="xike-build" content="2026-12-14T15:16:12Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -7898,6 +7898,33 @@ function sigRefresh(bars) {
   const [e, m, t, sd] = s.al;
   row(&#x27;MACD&#x27;, m, m &gt; 0 ? &#x27;Mua&#x27; : &#x27;Bán&#x27;, (s.pw ? &#x27;cột &#x27; + s.pw.pct + &#x27;%&#x27; + (s.pp ? &#x27; (nến trước &#x27; + s.pp.pct + &#x27;%)&#x27; : &#x27;&#x27;) + &#x27; · &#x27; : &#x27;&#x27;) +
     (s.f ? s.f.tag.replace(&#x27; đang &#x27;, &#x27; &#x27;).toLowerCase() : (m &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; đường tín hiệu&#x27;));
+  try {                                                 // % cột TRONG NẾN theo phút (khung báo Lực MACD): thấy được quãng giữa 2 nến
+    if (S.tf === MW_CFG.tf &amp;&amp; i &gt;= 1) {
+      const m1 = mwM1Bars(), ms = (TFS.find(q =&gt; q.id === S.tf) || {}).sec || 1800, T = b.t;
+      const inC = (m1 || []).filter((q, k) =&gt; q.t &gt;= T &amp;&amp; q.t &lt; T + ms &amp;&amp; !(live &amp;&amp; k === m1.length - 1));
+      if (inC.length) {
+        const P = mwPrep(bars, Number(MW_CFG.atr) || 14), seq = [];
+        let hi = null, lo = null;
+        for (const q of inC) {
+          hi = hi === null ? q.h : Math.max(hi, q.h); lo = lo === null ? q.l : Math.min(lo, q.l);
+          const r = mwIntra(P, bars, i, q.c, hi, lo, null, 0, false, false);
+          if (r) seq.push({ t: q.t, pct: r.pct, dir: r.dir });
+        }
+        if (seq.length) {
+          const pp = macdPower(P.hs, i - 1), d0 = pp ? pp.dir : seq[0].dir;
+          const thr = d0 &gt; 0 ? Number(MW_CFG.pctb) || 46 : Number(MW_CFG.pcts) || 46;
+          let cross = null, prev = pp ? pp.pct : null;
+          for (const q of seq) { if (q.dir === d0 &amp;&amp; q.pct &lt;= thr &amp;&amp; (prev === null || prev &gt; thr)) { cross = q; break; } prev = q.dir === d0 ? q.pct : prev; }
+          const step = Math.max(1, Math.round(seq.length / 6)), pick = seq.filter((q, k) =&gt; k % step === step - 1 || k === seq.length - 1);
+          const uniq = pick.filter((q, k) =&gt; k === 0 || q.t !== pick[k - 1].t);
+          row(&#x27;Trong nến&#x27;, 0, (pp ? pp.pct + &#x27;% → &#x27; : &#x27;&#x27;) + seq[seq.length - 1].pct + &#x27;%&#x27;,
+            uniq.map(q =&gt; fmtTs(q.t, &#x27;hm&#x27;) + &#x27; &#x27; + q.pct + &#x27;%&#x27;).join(&#x27; · &#x27;)
+            + (cross ? &#x27; · qua mức &#x27; + thr + &#x27;% lúc &#x27; + fmtTs(cross.t, &#x27;hm&#x27;) : &#x27; · chưa qua mức &#x27; + thr + &#x27;%&#x27;)
+            + (live ? &#x27; · nến đang chạy&#x27; : cross &amp;&amp; seq[seq.length - 1].pct &gt; thr ? &#x27; · nến đóng &#x27; + seq[seq.length - 1].pct + &#x27;% trên mức: tín hiệu trong nến đã huỷ&#x27; : &#x27;&#x27;));
+        }
+      }
+    }
+  } catch (err) { /* bỏ qua */ }
   try {                                                 // nến có nhãn Lực MACD yếu: phút đạt mức, giá, % lúc đó
     const mwI = S.inds.find(x =&gt; x.id === &#x27;mweak&#x27; &amp;&amp; x.on), mk2 = mwI ? (instResult(mwI).marks || []).find(q =&gt; q.i === i) : null;
     if (mk2) {
