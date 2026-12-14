@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-14T13:26:08Z">
+<meta name="xike-build" content="2026-12-14T13:33:40Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -5685,12 +5685,30 @@ function drawBand(r, iL, iR) {
 }
 
 // Nhãn tín hiệu: hộp màu có chữ trắng, góc trên trái tại (x, y0), căn giữa theo x.
-function drawMark(x, y0, text, color) {
+/* Nhãn BUY / SELL có mũi nhọn chỉ vào cây nến: up = nhãn dưới nến, mũi nhọn hướng lên chạm đáy nến (yTip);
+   ngược lại nhãn trên nến, mũi nhọn hướng xuống chạm đỉnh nến. k &gt; 0: nhãn thứ k + 1 cùng nến, xếp tiếp, không có mũi nhọn. */
+function drawMark(x, yTip, text, color, up, k) {
   cx.font = smallFont();
-  const w = Math.ceil(cx.measureText(text).width) + 8, h = 16;
-  const x0 = Math.round(x - w / 2), yt = Math.round(y0);
+  k = k || 0;
+  const w = Math.ceil(cx.measureText(text).width) + 10, h = 16, ph = 7, pw = 5, gap = 2;
+  const xr = Math.round(x) + 0.5, x0 = Math.round(x - w / 2);
+  const yt = up ? Math.round(yTip + ph + k * (h + gap)) : Math.round(yTip - ph - h - k * (h + gap));
   cx.fillStyle = color;
-  cx.fillRect(x0, yt, w, h);
+  cx.beginPath();
+  const r = 3;
+  cx.moveTo(x0 + r, yt); cx.lineTo(x0 + w - r, yt); cx.quadraticCurveTo(x0 + w, yt, x0 + w, yt + r);
+  cx.lineTo(x0 + w, yt + h - r); cx.quadraticCurveTo(x0 + w, yt + h, x0 + w - r, yt + h);
+  cx.lineTo(x0 + r, yt + h); cx.quadraticCurveTo(x0, yt + h, x0, yt + h - r);
+  cx.lineTo(x0, yt + r); cx.quadraticCurveTo(x0, yt, x0 + r, yt);
+  cx.closePath();
+  cx.fill();
+  if (!k) {                                           // mũi nhọn chỉ đúng cây nến
+    cx.beginPath();
+    if (up) { cx.moveTo(xr - pw, yt + 0.5); cx.lineTo(xr + pw, yt + 0.5); cx.lineTo(xr, Math.round(yTip)); }
+    else { cx.moveTo(xr - pw, yt + h - 0.5); cx.lineTo(xr + pw, yt + h - 0.5); cx.lineTo(xr, Math.round(yTip)); }
+    cx.closePath();
+    cx.fill();
+  }
   cx.fillStyle = &#x27;#ffffff&#x27;;
   cx.textAlign = &#x27;center&#x27;;
   cx.fillText(text, x0 + w / 2, yt + h / 2);
@@ -6243,8 +6261,8 @@ function render() {
         const key = mk.i + (mk.up ? &#x27;u&#x27; : &#x27;d&#x27;), k = stacked[key] || 0;
         stacked[key] = k + 1;
         const bc = bars[mk.i], xc = xOf(mk.i);
-        if (mk.up) drawMark(xc, yOf(bc.l) + 6 + k * 16, mk.text, COL.up);
-        else drawMark(xc, yOf(bc.h) - 20 - k * 16, mk.text, COL.down);
+        if (mk.up) drawMark(xc, yOf(bc.l) + 2, mk.text, COL.up, true, k);
+        else drawMark(xc, yOf(bc.h) - 2, mk.text, COL.down, false, k);
       }
     }
 
