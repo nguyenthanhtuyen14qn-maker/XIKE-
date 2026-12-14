@@ -503,7 +503,8 @@ def default_config():
         # 📉 lực mua / lực bán theo cột MACD đang yếu đi (cột thấp dần) và tụt về pct % trở xuống: báo một lần mỗi đợt MACD
         # ema: bỏ qua khi EMA 34 và EMA 80 đi sát nhau (cách nhau dưới ema × ATR, giá đi ngang); 0 = không lọc; atr: chu kỳ ATR
         # zone: không BUY khi cả cây nến nằm trên vùng EMA 34–80, không SELL khi cả cây nến nằm dưới vùng
-        "mweak": {"on": True, "tf": "M30", "pct": 46, "ema": 0.5, "atr": 14, "zone": True},
+        # trend: nến nằm trong vùng EMA 34–80 thì không SELL khi EMA 34 trên EMA 80, không BUY khi EMA 80 trên EMA 34
+        "mweak": {"on": True, "tf": "M30", "pct": 46, "ema": 0.5, "atr": 14, "zone": True, "trend": True},
         # cuối tuần: off = tắt, remind = nhắc trước 60 và 15 phút, close = nhắc và tự đóng lệnh trước close_min phút
         "weekend": {"mode": "remind", "close_min": 10, "orders": False},
         # 📊 báo cáo tuần (bao_cao.py): day 5 = thứ Bảy, 6 = Chủ nhật; hour = giờ VN
@@ -995,6 +996,7 @@ def mweak_scan(bars, idx, thr, ema_k=0.0, atr_len=14):
     filt: EMA 34 và EMA 80 ở nến idx đi sát nhau (cách nhau dưới ema_k × ATR chu kỳ atr_len) thì bỏ (ema_k = 0: không lọc).
     zfilt: nhãn BUY (lực bán yếu) mà cả cây nến nằm trên vùng EMA 34–80 (đáy nến > EMA cao hơn), hoặc nhãn SELL (lực mua yếu)
     mà cả cây nến nằm dưới vùng (đỉnh nến < EMA thấp hơn).
+    tfilt: nến nằm trong vùng (chạm hoặc nằm giữa hai EMA) mà SELL khi EMA 34 trên EMA 80, hoặc BUY khi EMA 80 trên EMA 34.
     Trả {pw, wave (giờ nến đầu đợt), peak, peak_ago, hit (đạt ở nến idx), before (đã đạt ở nến trước trong đợt), filt, gap, gap_atr}
     hoặc None."""
     c = [b[4] for b in bars]
@@ -1019,12 +1021,16 @@ def mweak_scan(bars, idx, thr, ema_k=0.0, atr_len=14):
     gap = abs(e34[idx] - e80[idx]) if _fin(e34[idx]) and _fin(e80[idx]) else None
     gap_atr = gap / at[idx] if gap is not None and _fin(at[idx]) and at[idx] > 0 else None
     filt = bool(ema_k and gap_atr is not None and gap_atr < ema_k)
-    zfilt = False
+    zfilt = tfilt = False
+    pos, e_up = None, None
     if gap is not None:
         top, bot = max(e34[idx], e80[idx]), min(e34[idx], e80[idx])
         zfilt = bars[idx][3] > top if pw["dir"] < 0 else bars[idx][2] < bot
+        pos = "above" if bars[idx][3] > top else "below" if bars[idx][2] < bot else "in"
+        e_up = e34[idx] > e80[idx]
+        tfilt = pos == "in" and ((pw["dir"] > 0 and e34[idx] > e80[idx]) or (pw["dir"] < 0 and e80[idx] > e34[idx]))
     return {"pw": pw, "wave": bars[s0][0], "peak": max(peak, 0), "peak_ago": idx - peak_j, "hit": hit, "before": before,
-            "filt": filt, "zfilt": zfilt, "gap": gap, "gap_atr": gap_atr, "atr_n": int(atr_len)}
+            "filt": filt, "zfilt": zfilt, "tfilt": tfilt, "pos": pos, "e_up": e_up, "gap": gap, "gap_atr": gap_atr, "atr_n": int(atr_len)}
 
 
 def vd_wait(d):
@@ -1305,6 +1311,7 @@ class Alerts:
         out["mweak"].setdefault("ema", default_config()["mweak"]["ema"])
         out["mweak"].setdefault("atr", default_config()["mweak"]["atr"])
         out["mweak"].setdefault("zone", default_config()["mweak"]["zone"])
+        out["mweak"].setdefault("trend", default_config()["mweak"]["trend"])
         out.setdefault("report", dict(default_config()["report"]))
         out["report_last"] = self._rp.get("last")
         r = out["report"]
@@ -1417,6 +1424,8 @@ class Alerts:
                     w["ema"] = v
                 if "zone" in mw:
                     w["zone"] = bool(mw["zone"])
+                if "trend" in mw:
+                    w["trend"] = bool(mw["trend"])
                 if "atr" in mw:
                     v = int(round(float(mw["atr"])))
                     if not 2 <= v <= 100:
@@ -2139,6 +2148,7 @@ class Alerts:
         tf, thr, ek = w.get("tf", "M30"), int(w.get("pct", 46)), float(w.get("ema", 0.5) or 0)
         an = int(w.get("atr", 14) or 14)
         zon = bool(w.get("zone", True))
+        trd = bool(w.get("trend", True))
         if tf not in TF_SEC:
             return
         m = self.mt5
@@ -2168,7 +2178,7 @@ class Alerts:
             old = self.mweak_now.get(sym) or {}
             self.mweak_now[sym] = {"tf": tf, "bar": bars[idx][0], "pct": pw["pct"], "dir": pw["dir"], "grow": pw["grow"],
                                    "run": pw["run"], "peak": res["peak"], "thr": thr, "ema": ek, "atr": an, "gap_atr": res["gap_atr"],
-                                   "zone": zon, "skip": old.get("skip"), "t": int(time.time())}
+                                   "zone": zon, "trend": trd, "skip": old.get("skip"), "t": int(time.time())}
             st = self._mw_state.get(key)
             if st is None or st["wave"] != res["wave"]:
                 # lần đầu thấy đợt này (vừa mở VPS / đợt MACD mới): đã chạm mức ở nến trước trong đợt thì coi như đã báo
@@ -2176,11 +2186,11 @@ class Alerts:
             if st["sent"] or not res["hit"]:
                 continue
             st["sent"] = True                            # lần chạm mức đầu tiên của đợt quyết định: lọc thì bỏ cả đợt
-            why = "ema" if res["filt"] else "zone" if zon and res["zfilt"] else ""
+            why = "ema" if res["filt"] else "zone" if zon and res["zfilt"] else "trend" if trd and res["tfilt"] else ""
             if why:
                 self.mweak_now[sym]["skip"] = {"bar": bars[idx][0], "dir": pw["dir"], "pct": pw["pct"], "gap_atr": res["gap_atr"], "why": why}
                 continue
-            res["zone_on"] = zon
+            res["zone_on"] = zon or trd
             self._mweak_push(sym, tf, bars, idx, res, thr)
 
     def _mweak_push(self, sym, tf, bars, idx, res, thr):
@@ -2194,7 +2204,8 @@ class Alerts:
                + str(pw.get("of_peak", 100)) + "% so với cột mạnh nhất của đợt"
                + (". EMA 34/80 cách nhau " + format(res["gap"], ".2f") + " giá (" + format(res["gap_atr"], ".1f") + " ATR" + str(res.get("atr_n", 14)) + "), không đi sát nhau. "
                   if res["gap_atr"] is not None else ". ")
-               + (("Nến " + ("chạm / dưới" if not buy else "chạm / trên") + " vùng EMA 34–80 (lọc vùng EMA: đạt). ") if res.get("zone_on") else "")
+               + (("Nến " + {"above": "nằm trên", "below": "nằm dưới", "in": "nằm trong"}.get(res.get("pos"), "chạm") + " vùng EMA 34–80, EMA 34 "
+                   + ("trên" if res.get("e_up") else "dưới") + " EMA 80 (lọc vùng EMA: đạt). ") if res.get("zone_on") and res.get("pos") else "")
                + ("Lực mua yếu đi: cẩn thận giá chững hoặc quay xuống; lệnh MUA đang lời thì cân nhắc chốt bớt hoặc dời SL."
                   if buy else "Lực bán yếu đi: cẩn thận giá hồi lên; lệnh BÁN đang lời thì cân nhắc chốt bớt hoặc dời SL."))
         self.push("XIKE 📉 " + ("SELL" if buy else "BUY") + " · lực " + s + " MACD yếu còn " + str(pw["pct"]) + "% · " + tf + " " + sym,
