@@ -286,7 +286,7 @@ Mặc định **bật**, khung **M30**, mức **46%**, lọc EMA 34/80 sát nhau
 - cột đang thấp dần so với cột trước (lực yếu đi);
 - và % cột tụt về mức đặt trở xuống.
 
-**Lọc chỗ EMA 34 / EMA 80 đi sát nhau** (giá đi ngang): lúc lực yếu về mức đặt mà hai EMA cách nhau dưới **0,5 × ATR14** (chỉnh ô "Bỏ khi EMA 34/80 cách < (ATR)", 0 = không lọc) thì bỏ qua, không báo cả đợt MACD đó.
+**Lọc chỗ EMA 34 / EMA 80 đi sát nhau** (giá đi ngang): lúc lực yếu về mức đặt mà hai EMA cách nhau dưới **0,5 × ATR14** thì bỏ qua, không báo cả đợt MACD đó. Tự chỉnh mức (x ATR, 0 = không lọc) và chu kỳ ATR ở thẻ 📉 Lực MACD, hoặc chạm chỉ báo "Lực MACD yếu" trên biểu đồ (lưu là gửi luôn lên VPS, nhãn vẽ lại ngay).
 
 Mỗi đợt MACD (từ lúc MACD cắt đường tín hiệu tới lần cắt sau) chỉ báo một lần. Thông báo có % cột, đỉnh của đợt, số nến cột thấp dần, gợi ý (chốt bớt / dời SL lệnh đang lời) và 📋 bảng tín hiệu.
 

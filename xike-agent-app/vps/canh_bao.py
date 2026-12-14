@@ -501,8 +501,8 @@ def default_config():
         # báo khi Kết quả XIKE (giống bảng Chỉ báo XIKE trong app) vừa đổi sang MUA / BÁN trên nến vừa đóng
         "verdict": {"on": False, "tf": "M30", "block": True, "news": True, "rule": 3},
         # 📉 lực mua / lực bán theo cột MACD đang yếu đi (cột thấp dần) và tụt về pct % trở xuống: báo một lần mỗi đợt MACD
-        # ema: bỏ qua khi EMA 34 và EMA 80 đi sát nhau (cách nhau dưới ema × ATR14, giá đi ngang); 0 = không lọc
-        "mweak": {"on": True, "tf": "M30", "pct": 46, "ema": 0.5},
+        # ema: bỏ qua khi EMA 34 và EMA 80 đi sát nhau (cách nhau dưới ema × ATR, giá đi ngang); 0 = không lọc; atr: chu kỳ ATR
+        "mweak": {"on": True, "tf": "M30", "pct": 46, "ema": 0.5, "atr": 14},
         # cuối tuần: off = tắt, remind = nhắc trước 60 và 15 phút, close = nhắc và tự đóng lệnh trước close_min phút
         "weekend": {"mode": "remind", "close_min": 10, "orders": False},
         # 📊 báo cáo tuần (bao_cao.py): day 5 = thứ Bảy, 6 = Chủ nhật; hour = giờ VN
@@ -976,10 +976,22 @@ def verdict_dirs(bars, detail_from=None):
     return dirs, info
 
 
-def mweak_scan(bars, idx, thr, ema_k=0.0):
+def atr_n(bars, n=14):
+    """ATR chu kỳ n (Wilder / RMA), giống atr14 khi n = 14."""
+    tr = []
+    for i, b in enumerate(bars):
+        if i == 0:
+            tr.append(b[2] - b[3])
+        else:
+            pc = bars[i - 1][4]
+            tr.append(max(b[2] - b[3], abs(b[2] - pc), abs(b[3] - pc)))
+    return rma(tr, int(n))
+
+
+def mweak_scan(bars, idx, thr, ema_k=0.0, atr_len=14):
     """Đợt MACD đang chạy tới nến idx (đã đóng): lực theo % cột (macd_power) có vừa yếu về thr % trở xuống không.
     Đạt khi cột đang thấp dần (grow < 0), % cột ≤ thr, và trước đó trong cùng đợt đã có cột > thr.
-    filt: EMA 34 và EMA 80 ở nến idx đi sát nhau (cách nhau dưới ema_k × ATR14) thì bỏ (ema_k = 0: không lọc).
+    filt: EMA 34 và EMA 80 ở nến idx đi sát nhau (cách nhau dưới ema_k × ATR chu kỳ atr_len) thì bỏ (ema_k = 0: không lọc).
     Trả {pw, wave (giờ nến đầu đợt), peak, peak_ago, hit (đạt ở nến idx), before (đã đạt ở nến trước trong đợt), filt, gap, gap_atr}
     hoặc None."""
     c = [b[4] for b in bars]
@@ -1000,12 +1012,12 @@ def mweak_scan(bars, idx, thr, ema_k=0.0):
             hit = ok
         if p and p["pct"] > peak and j < idx:
             peak, peak_j = p["pct"], j
-    e34, e80, at = ema(c, 34), ema(c, 80), atr14(bars)
+    e34, e80, at = ema(c, 34), ema(c, 80), atr_n(bars, atr_len)
     gap = abs(e34[idx] - e80[idx]) if _fin(e34[idx]) and _fin(e80[idx]) else None
     gap_atr = gap / at[idx] if gap is not None and _fin(at[idx]) and at[idx] > 0 else None
     filt = bool(ema_k and gap_atr is not None and gap_atr < ema_k)
     return {"pw": pw, "wave": bars[s0][0], "peak": max(peak, 0), "peak_ago": idx - peak_j, "hit": hit, "before": before,
-            "filt": filt, "gap": gap, "gap_atr": gap_atr}
+            "filt": filt, "gap": gap, "gap_atr": gap_atr, "atr_n": int(atr_len)}
 
 
 def vd_wait(d):
@@ -1284,6 +1296,7 @@ class Alerts:
         out["mweak_now"] = dict(self.mweak_now)
         out.setdefault("mweak", dict(default_config()["mweak"]))
         out["mweak"].setdefault("ema", default_config()["mweak"]["ema"])
+        out["mweak"].setdefault("atr", default_config()["mweak"]["atr"])
         out.setdefault("report", dict(default_config()["report"]))
         out["report_last"] = self._rp.get("last")
         r = out["report"]
@@ -1394,6 +1407,11 @@ class Alerts:
                     if not 0 <= v <= 5:
                         raise ValueError("Mức lọc EMA 34/80 đi sát nhau phải từ 0 đến 5 ATR (0 = không lọc)")
                     w["ema"] = v
+                if "atr" in mw:
+                    v = int(round(float(mw["atr"])))
+                    if not 2 <= v <= 100:
+                        raise ValueError("Chu kỳ ATR phải từ 2 đến 100 nến")
+                    w["atr"] = v
                 self._mw_bar.clear()
                 self._mw_state.clear()
                 self.mweak_now = {}
@@ -2109,6 +2127,7 @@ class Alerts:
             self.mweak_now = {}
             return
         tf, thr, ek = w.get("tf", "M30"), int(w.get("pct", 46)), float(w.get("ema", 0.5) or 0)
+        an = int(w.get("atr", 14) or 14)
         if tf not in TF_SEC:
             return
         m = self.mt5
@@ -2131,13 +2150,13 @@ class Alerts:
                 continue                                 # nến mới vừa mở giữa hai lần đọc: lần sau đọc lại
             idx = len(bars) - 2
             self._mw_bar[key] = closed
-            res = mweak_scan(bars, idx, thr, ek)
+            res = mweak_scan(bars, idx, thr, ek, an)
             if res is None:
                 continue
             pw = res["pw"]
             old = self.mweak_now.get(sym) or {}
             self.mweak_now[sym] = {"tf": tf, "bar": bars[idx][0], "pct": pw["pct"], "dir": pw["dir"], "grow": pw["grow"],
-                                   "run": pw["run"], "peak": res["peak"], "thr": thr, "ema": ek, "gap_atr": res["gap_atr"],
+                                   "run": pw["run"], "peak": res["peak"], "thr": thr, "ema": ek, "atr": an, "gap_atr": res["gap_atr"],
                                    "skip": old.get("skip"), "t": int(time.time())}
             st = self._mw_state.get(key)
             if st is None or st["wave"] != res["wave"]:
@@ -2160,7 +2179,7 @@ class Alerts:
                + " giảm về " + str(pw["pct"]) + "% (mức báo ≤ " + str(thr) + "%), đỉnh đợt " + str(res["peak"]) + "% cách đây "
                + str(res["peak_ago"]) + " nến; cột " + lo + " dần " + str(max(1, pw["run"])) + " nến liền, còn "
                + str(pw.get("of_peak", 100)) + "% so với cột mạnh nhất của đợt"
-               + (". EMA 34/80 cách nhau " + format(res["gap"], ".2f") + " giá (" + format(res["gap_atr"], ".1f") + " ATR), không đi sát nhau. "
+               + (". EMA 34/80 cách nhau " + format(res["gap"], ".2f") + " giá (" + format(res["gap_atr"], ".1f") + " ATR" + str(res.get("atr_n", 14)) + "), không đi sát nhau. "
                   if res["gap_atr"] is not None else ". ")
                + ("Lực mua yếu đi: cẩn thận giá chững hoặc quay xuống; lệnh MUA đang lời thì cân nhắc chốt bớt hoặc dời SL."
                   if buy else "Lực bán yếu đi: cẩn thận giá hồi lên; lệnh BÁN đang lời thì cân nhắc chốt bớt hoặc dời SL."))

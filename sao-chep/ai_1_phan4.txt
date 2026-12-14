@@ -1748,17 +1748,18 @@ function alExtraRender() {
     $(&#x27;alMwTf&#x27;).value = mw.tf || &#x27;M30&#x27;;
     if (document.activeElement !== $(&#x27;alMwPct&#x27;)) $(&#x27;alMwPct&#x27;).value = String(mw.pct || 46);
     if (document.activeElement !== $(&#x27;alMwEma&#x27;)) $(&#x27;alMwEma&#x27;).value = String(mw.ema == null ? 0.5 : mw.ema);
-    $(&#x27;alMwTf&#x27;).disabled = $(&#x27;alMwPct&#x27;).disabled = $(&#x27;alMwEma&#x27;).disabled = !mw.on;
+    if (document.activeElement !== $(&#x27;alMwAtr&#x27;)) $(&#x27;alMwAtr&#x27;).value = String(mw.atr || 14);
+    $(&#x27;alMwTf&#x27;).disabled = $(&#x27;alMwPct&#x27;).disabled = $(&#x27;alMwEma&#x27;).disabled = $(&#x27;alMwAtr&#x27;).disabled = !mw.on;
     const ek = mw.ema == null ? 0.5 : Number(mw.ema), sk = mn &amp;&amp; mn.skip;
     $(&#x27;alMwStat&#x27;).textContent = !alCfg.mweak ? &#x27;Cầu nối VPS còn bản cũ (chưa có báo lực MACD yếu đi): chạy lại cai_dat.ps1 rồi mở lại XIKE Bridge.&#x27;
       : !mw.on ? &#x27;Đang tắt. Bật để VPS báo khi lực mua / lực bán theo cột MACD yếu đi về &#x27; + (mw.pct || 46) + &#x27;% trở xuống.&#x27;
         : !mn ? &#x27;Đang bật: VPS xét ở lần đóng nến &#x27; + (mw.tf || &#x27;M30&#x27;) + &#x27; kế tiếp, báo khi cột MACD thấp dần về ≤ &#x27; + (mw.pct || 46) + &#x27;% (mỗi đợt MACD một lần)&#x27;
-          + (ek &gt; 0 ? &#x27;, bỏ qua khi EMA 34/80 cách nhau dưới &#x27; + ek + &#x27; ATR.&#x27; : &#x27;, không lọc EMA 34/80.&#x27;)
+          + (ek &gt; 0 ? &#x27;, bỏ qua khi EMA 34/80 cách nhau dưới &#x27; + ek + &#x27; × ATR&#x27; + (mw.atr || 14) + &#x27;.&#x27; : &#x27;, không lọc EMA 34/80.&#x27;)
           : &#x27;Nến &#x27; + mn.tf + &#x27; đóng gần nhất (&#x27; + alWhen(mn.bar) + &#x27;): cột MACD &#x27; + (mn.dir &gt; 0 ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + &#x27; &#x27; + mn.pct + &#x27;%&#x27;
             + (mn.grow &lt; 0 ? &#x27;, đang yếu đi&#x27; : mn.grow &gt; 0 ? &#x27;, đang mạnh lên&#x27; : &#x27;&#x27;) + &#x27; · đỉnh đợt &#x27; + mn.peak + &#x27;%&#x27;
             + (Number.isFinite(mn.gap_atr) ? &#x27; · EMA 34/80 cách nhau &#x27; + mn.gap_atr.toFixed(1) + &#x27; ATR&#x27; + (ek &gt; 0 &amp;&amp; mn.gap_atr &lt; ek ? &#x27; (đang sát nhau)&#x27; : &#x27;&#x27;) : &#x27;&#x27;)
             + &#x27;. Báo khi cột thấp dần về ≤ &#x27; + mn.thr + &#x27;% (mỗi đợt MACD một lần, kèm bảng tín hiệu)&#x27;
-            + (ek &gt; 0 ? &#x27;, bỏ qua khi EMA 34/80 cách nhau dưới &#x27; + ek + &#x27; ATR&#x27; : &#x27;, không lọc EMA 34/80&#x27;) + &#x27;.&#x27;
+            + (ek &gt; 0 ? &#x27;, bỏ qua khi EMA 34/80 cách nhau dưới &#x27; + ek + &#x27; × ATR&#x27; + (mw.atr || 14) : &#x27;, không lọc EMA 34/80&#x27;) + &#x27;.&#x27;
             + (sk ? &#x27; Lần gần nhất bị bỏ: nến &#x27; + alWhen(sk.bar) + &#x27; (lực &#x27; + (sk.dir &gt; 0 ? &#x27;mua&#x27; : &#x27;bán&#x27;) + &#x27; &#x27; + sk.pct + &#x27;%, EMA cách &#x27; + Number(sk.gap_atr).toFixed(1) + &#x27; ATR).&#x27; : &#x27;&#x27;);
   }
   const w = alCfg.weekend || {};
@@ -1858,10 +1859,12 @@ function alExtraBind() {
       if (!(pct &gt;= 5 &amp;&amp; pct &lt;= 95)) { $(&#x27;alMwStat&#x27;).textContent = &#x27;Mức % phải từ 5 đến 95.&#x27;; return; }
       const ema = Math.round(Number($(&#x27;alMwEma&#x27;).value) * 100) / 100;
       if (!(ema &gt;= 0 &amp;&amp; ema &lt;= 5)) { $(&#x27;alMwStat&#x27;).textContent = &#x27;Mức lọc EMA 34/80 phải từ 0 đến 5 ATR (0 = không lọc).&#x27;; return; }
-      const mw = { on: $(&#x27;alMw&#x27;).checked, tf: $(&#x27;alMwTf&#x27;).value, pct, ema };
-      alPost({ mweak: mw }, mw.on ? &#x27;Đã lưu: báo khi lực mua / bán MACD khung &#x27; + mw.tf + &#x27; yếu đi về ≤ &#x27; + pct + &#x27;%&#x27; + (ema &gt; 0 ? &#x27;, bỏ qua khi EMA 34/80 cách nhau dưới &#x27; + ema + &#x27; ATR.&#x27; : &#x27;, không lọc EMA 34/80.&#x27;) : &#x27;Đã tắt báo lực MACD yếu đi.&#x27;);
+      const atr = Math.round(Number($(&#x27;alMwAtr&#x27;).value));
+      if (!(atr &gt;= 2 &amp;&amp; atr &lt;= 100)) { $(&#x27;alMwStat&#x27;).textContent = &#x27;Chu kỳ ATR phải từ 2 đến 100 nến.&#x27;; return; }
+      const mw = { on: $(&#x27;alMw&#x27;).checked, tf: $(&#x27;alMwTf&#x27;).value, pct, ema, atr };
+      alPost({ mweak: mw }, mw.on ? &#x27;Đã lưu: báo khi lực mua / bán MACD khung &#x27; + mw.tf + &#x27; yếu đi về ≤ &#x27; + pct + &#x27;%&#x27; + (ema &gt; 0 ? &#x27;, bỏ qua khi EMA 34/80 cách nhau dưới &#x27; + ema + &#x27; × ATR&#x27; + atr + &#x27;.&#x27; : &#x27;, không lọc EMA 34/80.&#x27;) : &#x27;Đã tắt báo lực MACD yếu đi.&#x27;);
     };
-    for (const id of [&#x27;alMw&#x27;, &#x27;alMwTf&#x27;, &#x27;alMwPct&#x27;, &#x27;alMwEma&#x27;]) $(id).addEventListener(&#x27;change&#x27;, mwSave);
+    for (const id of [&#x27;alMw&#x27;, &#x27;alMwTf&#x27;, &#x27;alMwPct&#x27;, &#x27;alMwEma&#x27;, &#x27;alMwAtr&#x27;]) $(id).addEventListener(&#x27;change&#x27;, mwSave);
   }
   for (const id of [&#x27;alWk&#x27;, &#x27;alWkMin&#x27;, &#x27;alWkOrd&#x27;]) {
     $(id).addEventListener(&#x27;change&#x27;, () =&gt; {
