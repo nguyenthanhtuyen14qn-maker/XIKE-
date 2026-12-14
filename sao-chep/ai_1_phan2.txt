@@ -636,13 +636,13 @@ function macdPower(hist, i, n) {
    trên nến; mỗi đợt MACD một nhãn. Khung và mức % lấy từ thẻ 📉 Lực MACD (Cài đặt → Cảnh báo), chỉ vẽ ở đúng khung đó. */
 const MW_KEY = &#x27;xike-mweak-v1&#x27;;
 let MW_CFG = (() =&gt; {
-  const d = { on: true, tf: &#x27;M30&#x27;, pct: 46 };
+  const d = { on: true, tf: &#x27;M30&#x27;, pct: 46, ema: 0.5 };
   try { return Object.assign(d, JSON.parse(localStorage.getItem(MW_KEY) || &#x27;{}&#x27;)); } catch (err) { return d; }
 })();
 function mwSetCfg(c) {
   if (!c || typeof c !== &#x27;object&#x27;) return;
-  const n = { on: c.on !== false, tf: c.tf || &#x27;M30&#x27;, pct: Number(c.pct) || 46 };
-  if (n.on === MW_CFG.on &amp;&amp; n.tf === MW_CFG.tf &amp;&amp; n.pct === MW_CFG.pct) return;
+  const n = { on: c.on !== false, tf: c.tf || &#x27;M30&#x27;, pct: Number(c.pct) || 46, ema: c.ema == null ? 0.5 : Number(c.ema) || 0 };
+  if (n.on === MW_CFG.on &amp;&amp; n.tf === MW_CFG.tf &amp;&amp; n.pct === MW_CFG.pct &amp;&amp; n.ema === MW_CFG.ema) return;
   MW_CFG = n;
   try { localStorage.setItem(MW_KEY, JSON.stringify(n)); } catch (err) { /* bỏ qua */ }
   legendKey = &#x27;&#x27;;
@@ -652,24 +652,28 @@ function mweakCalc(bars) {
   const out = (info, marks) =&gt; ({ lines: [], levels: [], info, marks: marks || [], fit: true });
   if (!MW_CFG.on) return out(&#x27;Báo lực MACD yếu đang tắt (Cài đặt → Cảnh báo → 📉 Lực MACD)&#x27;);
   if (S.tf !== MW_CFG.tf) return out(&#x27;Chỉ hiện ở khung &#x27; + MW_CFG.tf + &#x27; (khung báo lực MACD yếu, đổi trong Cài đặt → Cảnh báo)&#x27;);
-  const c = closesOf(bars), N = c.length, thr = MW_CFG.pct;
+  const c = closesOf(bars), N = c.length, thr = MW_CFG.pct, ek = Number(MW_CFG.ema) || 0;
   const mac = macdLineArr(c, 12, 26), sg = ema(mac, 9), h = mac.map((x, i) =&gt; (Number.isFinite(x) &amp;&amp; Number.isFinite(sg[i]) ? x - sg[i] : NaN));
+  const e34 = ema(c, 34), e80 = ema(c, 80), atr = scAtr(bars);
   const marks = [];
-  let wd = 0, peak = -1, sent = false, last = null;
+  let wd = 0, peak = -1, sent = false, last = null, skipped = 0;
   for (let i = 1; i &lt;= N - 2; i++) {                    // chỉ nến đã đóng (nến cuối đang chạy)
     const w = macdPower(h, i);
     if (!w) continue;
     if (w.age === 1 || w.dir !== wd) { wd = w.dir; peak = -1; sent = false; }
     if (!sent &amp;&amp; w.grow &lt; 0 &amp;&amp; w.pct &lt;= thr &amp;&amp; peak &gt; thr) {
-      sent = true;
+      sent = true;                                      // lần chạm mức đầu tiên của đợt quyết định: EMA 34/80 sát nhau thì bỏ cả đợt
+      const gap = Math.abs(e34[i] - e80[i]) / atr[i];
+      if (ek &gt; 0 &amp;&amp; Number.isFinite(gap) &amp;&amp; gap &lt; ek) { skipped++; peak = Math.max(peak, w.pct); continue; }
       marks.push({ i, text: w.dir &lt; 0 ? &#x27;BUY&#x27; : &#x27;SELL&#x27;, up: w.dir &lt; 0 });
       last = { i, w, peak };
     }
     peak = Math.max(peak, w.pct);
   }
-  if (!last) return out(&#x27;Chưa có nến lực MACD yếu về ≤ &#x27; + thr + &#x27;%&#x27;, marks);
+  const sk = ek &gt; 0 ? &#x27; · bỏ &#x27; + skipped + &#x27; chỗ EMA 34/80 sát nhau (&lt; &#x27; + ek + &#x27; ATR)&#x27; : &#x27;&#x27;;
+  if (!last) return out(&#x27;Chưa có nến lực MACD yếu về ≤ &#x27; + thr + &#x27;%&#x27; + sk, marks);
   const b = bars[last.i];
-  return out((last.w.dir &lt; 0 ? &#x27;BUY · lực bán&#x27; : &#x27;SELL · lực mua&#x27;) + &#x27; yếu về &#x27; + last.w.pct + &#x27;% (đỉnh đợt &#x27; + last.peak + &#x27;%) lúc &#x27; + fmtTs(b.t, &#x27;hm&#x27;) + &#x27; · mức ≤ &#x27; + thr + &#x27;%&#x27;, marks);
+  return out((last.w.dir &lt; 0 ? &#x27;BUY · lực bán&#x27; : &#x27;SELL · lực mua&#x27;) + &#x27; yếu về &#x27; + last.w.pct + &#x27;% (đỉnh đợt &#x27; + last.peak + &#x27;%) lúc &#x27; + fmtTs(b.t, &#x27;hm&#x27;) + &#x27; · mức ≤ &#x27; + thr + &#x27;%&#x27; + sk, marks);
 }
 /* Lực mua / bán theo cột MACD so với các cột trước (VPS tính giống: canh_bao.macd_force).
    Cột trên 0 là phía mua, dưới 0 là phía bán. Cột cao (sâu) hơn cột trước: lực đang mạnh lên; thấp (nông) hơn: đang yếu đi;
@@ -1493,11 +1497,11 @@ const IND_ALL = [
   },
   {
     id: &#x27;mweak&#x27;, name: &#x27;Lực MACD yếu đi (BUY / SELL theo báo VPS)&#x27;, code: &#x27;LM&#x27;, group: &#x27;trend&#x27;, pane: false, color: PAL.cyan, dec: 2,
-    desc: &#x27;Đúng nến VPS báo &quot;📉 Lực MACD yếu&quot;: cột MACD (cùng % trong bảng tín hiệu) đang thấp dần và tụt về mức đặt (mặc định 46%) trở xuống sau khi trong cùng đợt MACD đã cao hơn mức đó. Lực bán yếu đi thì hiện BUY dưới nến, lực mua yếu đi thì hiện SELL trên nến; mỗi đợt MACD một nhãn, chỉ nến đã đóng. Chỉ vẽ ở khung đã chọn trong Cài đặt → Cảnh báo → 📉 Lực MACD (mặc định M30). Chỉ để tham khảo: lực yếu đi chưa chắc giá đảo chiều.&#x27;,
+    desc: &#x27;Đúng nến VPS báo &quot;📉 Lực MACD yếu&quot;: cột MACD (cùng % trong bảng tín hiệu) đang thấp dần và tụt về mức đặt (mặc định 46%) trở xuống sau khi trong cùng đợt MACD đã cao hơn mức đó. Lực bán yếu đi thì hiện BUY dưới nến, lực mua yếu đi thì hiện SELL trên nến; mỗi đợt MACD một nhãn, chỉ nến đã đóng. Bỏ qua chỗ EMA 34 và EMA 80 đi sát nhau (cách nhau dưới mức đặt × ATR14, mặc định 0,5; giá đi ngang). Chỉ vẽ ở khung đã chọn trong Cài đặt → Cảnh báo → 📉 Lực MACD (mặc định M30). Chỉ để tham khảo: lực yếu đi chưa chắc giá đảo chiều.&#x27;,
     keys: &#x27;luc macd yeu di 46 phan tram buy sell canh bao luc mua luc ban giam&#x27;,
     params: [{ k: &#x27;sig&#x27;, label: &#x27;Nhãn BUY/SELL (1 = hiện, 0 = ẩn)&#x27;, def: 1, min: 0, max: 1 }],
     label: () =&gt; &#x27;Lực MACD yếu ≤&#x27; + MW_CFG.pct + &#x27;% · &#x27; + MW_CFG.tf,
-    keyx: () =&gt; [MW_CFG.on ? 1 : 0, MW_CFG.tf, MW_CFG.pct, S.tf].join(&#x27;|&#x27;),
+    keyx: () =&gt; [MW_CFG.on ? 1 : 0, MW_CFG.tf, MW_CFG.pct, MW_CFG.ema, S.tf].join(&#x27;|&#x27;),
     calc: (bars, p) =&gt; { const r = mweakCalc(bars); return Object.assign({}, r, { marks: sigOn(p) ? r.marks : [] }); }
   },
   {
