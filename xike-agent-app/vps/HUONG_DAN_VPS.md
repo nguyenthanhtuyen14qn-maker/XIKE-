@@ -286,6 +286,8 @@ Mặc định **bật**, khung **M30**, mức **46%**, lọc EMA 34/80 sát nhau
 - cột đang thấp dần so với cột trước (lực yếu đi);
 - và % cột tụt về mức đặt trở xuống.
 
+**Dãy số % báo thêm** (tuỳ chọn, mỗi phía một ô, mặc định trống): gõ các số % muốn báo, cách nhau dấu phẩy, khoảng thì dùng gạch ngang, vd `50, 55-58`. Khi có dãy số, VPS báo khi cột thấp dần và **hoặc** tụt về ≤ mức đặt (như trên), **hoặc** % cột vừa đóng trúng một số trong dãy (đợt MACD đã từng có cột cao hơn số đó). Mỗi đợt MACD vẫn chỉ báo một lần (lần đạt đầu tiên). Muốn chỉ dùng dãy số thì đặt mức ≤ là **0**. Để trống cả hai ô dãy số thì giống hệt luật gốc. Tin báo ghi rõ "trúng số 55% trong dãy số …" khi báo theo dãy số.
+
 **Lọc chỗ EMA 34 / EMA 80 đi sát nhau** (giá đi ngang): lúc lực yếu về mức đặt mà hai EMA cách nhau dưới **0,5 × ATR14** thì bỏ qua, không báo cả đợt MACD đó. Tự chỉnh mức (x ATR, 0 = không lọc) và chu kỳ ATR ở thẻ 📉 Lực MACD, hoặc chạm chỉ báo "Lực MACD yếu" trên biểu đồ (lưu là gửi luôn lên VPS, nhãn vẽ lại ngay).
 
 **Lọc theo vùng EMA 34–80** (mặc định bật, ô "Không BUY khi nến nằm trên vùng EMA 34/80..."): **không BUY** (lực bán yếu) khi cả cây nến, kể cả râu, nằm trên vùng giữa EMA 34 và EMA 80 (đáy nến cao hơn EMA cao hơn); **không SELL** (lực mua yếu) khi cả cây nến nằm dưới vùng (đỉnh nến thấp hơn EMA thấp hơn). Nến chạm hoặc nằm trong vùng vẫn tính, trừ luật dưới. Tiêu đề thông báo ghi rõ BUY / SELL.
