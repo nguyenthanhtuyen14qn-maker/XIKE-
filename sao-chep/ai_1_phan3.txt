@@ -1,3 +1,115 @@
+// Nút BUY/SELL trên thanh công cụ: mở bảng công tắc nhãn tín hiệu, mỗi chỉ báo bật / tắt riêng
+const SIG_TOGGLES = {
+  ema_zone: [{ k: &#x27;cross&#x27;, name: &#x27;BUY / SELL khi EMA cắt nhau&#x27; }, { k: &#x27;pull&#x27;, name: &#x27;BUY P / SELL P khi giá hồi về EMA&#x27; }],
+  trix: [{ k: &#x27;sig&#x27; }], stoch_rsi: [{ k: &#x27;sig&#x27; }], sma: [{ k: &#x27;sig&#x27; }], ema: [{ k: &#x27;sig&#x27; }], bb: [{ k: &#x27;sig&#x27; }],
+  donchian: [{ k: &#x27;sig&#x27; }], gann_fan: [{ k: &#x27;sig&#x27; }], gann_trix: [{ k: &#x27;sig&#x27; }], pattern: [{ k: &#x27;sig&#x27; }], mweak: [{ k: &#x27;sig&#x27; }], obv: [{ k: &#x27;sig&#x27; }], rsi: [{ k: &#x27;sig&#x27; }], macd: [{ k: &#x27;sig&#x27; }],
+  stoch: [{ k: &#x27;sig&#x27; }], cci: [{ k: &#x27;sig&#x27; }], willr: [{ k: &#x27;sig&#x27; }], mom: [{ k: &#x27;sig&#x27; }]
+};
+// Nhãn của một chỉ báo đang bật không (EMA 34/80: BUY/SELL hoặc BUY P/SELL P)
+function sigInstOn(inst) {
+  return !!inst.p &amp;&amp; (SIG_TOGGLES[inst.id] || []).some(t =&gt; Number(inst.p[t.k]) === 1);
+}
+function syncSigBtn() { /* nút BUY/SELL nằm trong danh sách Đang dùng (renderActive) */ }
+function touchInds() {
+  indsVer += 1;
+  saveInds();
+  syncSigBtn();
+  LAY = layout();
+  updateIndBadge();
+  if (!$(&#x27;libView&#x27;).hidden) renderActive();
+  schedule();
+}
+
+function updateIndBadge() {
+  const n = S.inds.filter(x =&gt; x.on).length;
+  const bd = $(&#x27;indCount&#x27;);
+  bd.textContent = String(n);
+  bd.hidden = n === 0;
+}
+
+function addInd(id) {
+  const def = IND_BY_ID[id];
+  if (!def || !IND_ENABLED[id]) return;
+  if (S.inds.length &gt;= MAX_INDS) { say(&#x27;Tối đa &#x27; + MAX_INDS + &#x27; chỉ báo. Hãy bỏ bớt trước khi thêm.&#x27;); return; }
+  if (def.volume &amp;&amp; S.inds.some(x =&gt; x.id === &#x27;volume&#x27;)) { say(&#x27;Khối lượng đã có trên biểu đồ.&#x27;); return; }
+  const p = {};
+  for (const f of def.params) p[f.k] = f.def;
+  S.inds.push({ uid: newUid(), id: def.id, p, on: true });
+  touchInds();
+  say(&#x27;Đã thêm &#x27; + def.label(p) + &#x27;.&#x27;);
+  closeSheet();
+}
+
+function removeInd(uid) {
+  const inst = S.inds.find(x =&gt; x.uid === uid);
+  if (!inst) return;
+  S.inds = S.inds.filter(x =&gt; x.uid !== uid);
+  touchInds();
+  say(&#x27;Đã bỏ &#x27; + IND_BY_ID[inst.id].label(inst.p) + &#x27; khỏi biểu đồ.&#x27;);
+  if (editUid === uid) showSheetView(&#x27;lib&#x27;);
+}
+
+function removeEditing() { if (editUid !== null) removeInd(editUid); }
+
+function buildChips() {
+  const box = $(&#x27;indChips&#x27;);
+  box.textContent = &#x27;&#x27;;
+  for (const g of GROUPS) {
+    const bt = document.createElement(&#x27;button&#x27;);
+    bt.type = &#x27;button&#x27;;
+    bt.className = &#x27;chip&#x27;;
+    bt.textContent = g[1];
+    bt.dataset.g = g[0];
+    bt.addEventListener(&#x27;click&#x27;, () =&gt; { libGroup = g[0]; renderLib(); });
+    box.appendChild(bt);
+  }
+}
+
+function renderChips() {
+  for (const bt of Array.from($(&#x27;indChips&#x27;).children)) {
+    const on = bt.dataset.g === libGroup;
+    bt.classList.toggle(&#x27;on&#x27;, on);
+    bt.setAttribute(&#x27;aria-pressed&#x27;, on ? &#x27;true&#x27; : &#x27;false&#x27;);
+  }
+}
+
+function renderLib() {
+  renderChips();
+  const q = normText(libQuery.trim());
+  const list = $(&#x27;libList&#x27;);
+  list.textContent = &#x27;&#x27;;
+  let count = 0;
+  for (const def of IND_LIST) {
+    if (libGroup !== &#x27;all&#x27; &amp;&amp; def.group !== libGroup) continue;
+    if (q &amp;&amp; !normText(def.name + &#x27; &#x27; + def.code + &#x27; &#x27; + def.keys).includes(q)) continue;
+    count++;
+    const li = document.createElement(&#x27;li&#x27;);
+    li.className = &#x27;irow&#x27;;
+    const body = document.createElement(&#x27;button&#x27;);
+    body.type = &#x27;button&#x27;;
+    body.className = &#x27;ibody&#x27;;
+    const txt = document.createElement(&#x27;div&#x27;);
+    const nm = document.createElement(&#x27;div&#x27;);
+    nm.className = &#x27;iname&#x27;;
+    nm.textContent = def.name;
+    const code = document.createElement(&#x27;span&#x27;);
+    code.className = &#x27;icode&#x27;;
+    code.textContent = def.code;
+    nm.appendChild(code);
+    const ds = document.createElement(&#x27;div&#x27;);
+    ds.className = &#x27;idesc&#x27;;
+    ds.textContent = def.desc;
+    txt.append(nm, ds);
+    body.appendChild(txt);
+    body.addEventListener(&#x27;click&#x27;, () =&gt; addInd(def.id));
+    const add = iconBtn(&#x27;plus&#x27;, &#x27;Thêm &#x27; + def.name);
+    add.addEventListener(&#x27;click&#x27;, () =&gt; addInd(def.id));
+    li.append(body, add);
+    list.appendChild(li);
+  }
+  $(&#x27;libEmpty&#x27;).hidden = count &gt; 0;
+}
+
 function renderActive() {
   const list = $(&#x27;activeList&#x27;);
   list.textContent = &#x27;&#x27;;
@@ -330,7 +442,7 @@ function openEditor(uid) {
   if (!inst) return;
   const def = IND_BY_ID[inst.id];
   editUid = uid;
-  if (def.mw) Object.assign(inst.p, { dropb: MW_CFG.dropb, drops: MW_CFG.drops, ema: MW_CFG.ema, atr: MW_CFG.atr, zone: MW_CFG.zone !== false ? 1 : 0, trend: MW_CFG.trend !== false ? 1 : 0 });   // hiện đúng cài đặt đang dùng (VPS)
+  if (def.mw) Object.assign(inst.p, { pctb: MW_CFG.pctb, pcts: MW_CFG.pcts, ema: MW_CFG.ema, atr: MW_CFG.atr, zone: MW_CFG.zone !== false ? 1 : 0, trend: MW_CFG.trend !== false ? 1 : 0 });   // hiện đúng cài đặt đang dùng (VPS)
   const box = $(&#x27;edFields&#x27;);
   box.textContent = &#x27;&#x27;;
   for (const f of def.params) {
@@ -363,7 +475,7 @@ function saveEditor() {
   touchInds();
   say(&#x27;Đã áp dụng cài đặt &#x27; + def.label(inst.p) + &#x27;.&#x27;);
   showSheetView(&#x27;lib&#x27;);
-  if (def.mw) mwPush({ drop_buy: inst.p.dropb, drop_sell: inst.p.drops, ema: inst.p.ema, atr: inst.p.atr, zone: Number(inst.p.zone) === 1, trend: Number(inst.p.trend) === 1 });
+  if (def.mw) mwPush({ pct_buy: inst.p.pctb, pct_sell: inst.p.pcts, ema: inst.p.ema, atr: inst.p.atr, zone: Number(inst.p.zone) === 1, trend: Number(inst.p.trend) === 1 });
 }
 
 function resetEditor() {
@@ -937,14 +1049,7 @@ function sigAt(bars, i) {
   const pw = macdPower(A.hArr, i);
   let cps = [];
   try { cps = candlePat(bars, i, A.atr[i]) || []; } catch (err) { cps = []; }
-  return { r4, al: r4.al, d: r4.d, sk: r4.sst, pw, cc: colChgText(A.hArr, i), f: pw ? macdForce(pw) : null, k: X.sr.k[i], cps, cpDir: sgn0(cps.reduce((s, x) =&gt; s + x.dir, 0)) };
-}
-// Cột MACD ở nến i so với cột ngay trước (VPS: canh_bao.col_chg_text)
-function colChgText(h, i) {
-  if (!(i &gt;= 1) || i &gt;= h.length || !Number.isFinite(h[i]) || !Number.isFinite(h[i - 1])) return &#x27;&#x27;;
-  if ((h[i] &gt; 0) !== (h[i - 1] &gt; 0) || h[i - 1] === 0) return &#x27;cột đầu sau khi MACD cắt&#x27;;
-  const ch = (Math.abs(h[i]) - Math.abs(h[i - 1])) / Math.abs(h[i - 1]) * 100, v = Math.floor(Math.abs(ch) + 0.5);
-  return v === 0 ? &#x27;bằng cột trước&#x27; : (ch &lt; 0 ? &#x27;giảm &#x27; : &#x27;tăng &#x27;) + v + &#x27;% so cột trước&#x27;;
+  return { r4, al: r4.al, d: r4.d, sk: r4.sst, pw, pp: macdPower(A.hArr, i - 1), f: pw ? macdForce(pw) : null, k: X.sr.k[i], cps, cpDir: sgn0(cps.reduce((s, x) =&gt; s + x.dir, 0)) };
 }
 function sigTap(bars, i, x, y) {
   if (SIGP &amp;&amp; SIGP.tf === S.tf &amp;&amp; SIGP.t === bars[i].t) { sigClose(); return; }
@@ -1006,8 +1111,16 @@ function sigRefresh(bars) {
     el.appendChild(r);
   };
   const [e, m, t, sd] = s.al;
-  row(&#x27;MACD&#x27;, m, m &gt; 0 ? &#x27;Mua&#x27; : &#x27;Bán&#x27;, (s.cc ? s.cc + &#x27; · &#x27; : &#x27;&#x27;) +
+  row(&#x27;MACD&#x27;, m, m &gt; 0 ? &#x27;Mua&#x27; : &#x27;Bán&#x27;, (s.pw ? &#x27;cột &#x27; + s.pw.pct + &#x27;%&#x27; + (s.pp ? &#x27; (nến trước &#x27; + s.pp.pct + &#x27;%)&#x27; : &#x27;&#x27;) + &#x27; · &#x27; : &#x27;&#x27;) +
     (s.f ? s.f.tag.replace(&#x27; đang &#x27;, &#x27; &#x27;).toLowerCase() : (m &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; đường tín hiệu&#x27;));
+  try {                                                 // nến có nhãn Lực MACD yếu: phút đạt mức, giá, % lúc đó
+    const mwI = S.inds.find(x =&gt; x.id === &#x27;mweak&#x27; &amp;&amp; x.on), mk2 = mwI ? (instResult(mwI).marks || []).find(q =&gt; q.i === i) : null;
+    if (mk2) {
+      const bs = /^BUY/.test(mk2.text);
+      row(&#x27;Lực MACD&#x27;, bs ? 1 : -1, bs ? &#x27;BUY&#x27; : &#x27;SELL&#x27;, (mk2.mt ? &#x27;lúc &#x27; + fmtTs(mk2.mt, &#x27;hm&#x27;) : &#x27;lúc nến đóng&#x27;) + &#x27; · giá &#x27; + Number(mk2.px).toFixed(2)
+        + (mk2.pct !== null &amp;&amp; mk2.pct !== undefined ? &#x27; · cột &#x27; + mk2.pct + &#x27;%&#x27; : &#x27;&#x27;) + (mk2.prov ? &#x27; · chờ nến &#x27; + MW_CFG.tf + &#x27; đóng&#x27; : &#x27;&#x27;));
+    }
+  } catch (err) { /* bỏ qua */ }
   row(&#x27;TRIX&#x27;, t, t &gt; 0 ? &#x27;Mua&#x27; : &#x27;Bán&#x27;, (t &gt; 0 ? &#x27;trên&#x27; : &#x27;dưới&#x27;) + &#x27; đường tín hiệu&#x27;);
   row(&#x27;Stoch RSI&#x27;, sd, SR_TAG[s.sk], &#x27;K &#x27; + (Number.isFinite(s.k) ? Math.round(s.k) : &#x27;—&#x27;) + (sd ? &#x27;&#x27; : &#x27; · chưa tính là Mua hay Bán&#x27;));
   row(&#x27;EMA 34/80&#x27;, e, e &gt; 0 ? &#x27;Tăng&#x27; : &#x27;Giảm&#x27;, &#x27;xu hướng, tham khảo&#x27;);
