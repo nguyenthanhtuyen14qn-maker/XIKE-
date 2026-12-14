@@ -168,23 +168,25 @@ VPS theo dõi mọi lệnh đang mở (kể cả lệnh đặt tay trên MT5), c
 
   Các mức % chỉnh được. SL chỉ được dời về phía an toàn, không bao giờ nới ra xa. SL ban đầu của từng lệnh lưu ở `tu_doi_sl.json`, nên VPS khởi động lại cũng không dời nhầm. MT5 từ chối (thị trường đóng, tắt Algo Trading) thì app báo một lần và VPS tự thử lại sau mỗi 30 giây.
 
-## 🤖 Bot nến 5 phút (chạy thật)
-Mở trong app: ⚙️ Cài đặt → 🔔 Cảnh báo → nút **🤖 Bot 5 phút** (hoặc chạm dòng 🤖 Bot 5 phút ở màn Hệ thống). Bot **không dùng AI**, chỉ theo luật dưới đây. Theo lựa chọn của bạn, cài xong là bot **chạy thật ngay** (VPS báo về điện thoại "Bot M5 đang chạy THẬT").
+## 🤖 Bot nến 5 phút (luật RSI M1)
+Mở trong app: ⚙️ Cài đặt → 🔔 Cảnh báo → nút **🤖 Bot 5 phút** (hoặc chạm dòng 🤖 Bot 5 phút ở màn Hệ thống). Bot **không dùng AI**, chỉ theo luật dưới đây. Theo lựa chọn của bạn, bot đang chạy **GIẢ LẬP** (không đặt lệnh thật): xem kết quả trong thẻ, muốn chạy thật thì chọn Chế độ **Bật thật** rồi bấm 💾 Lưu hai lần.
 
-Mỗi nến M5 (mở ở phút chia hết cho 5, giờ server MT5) được dựng từ 5 cây M1:
-1. Khi cây M1 thứ **2** đóng (đổi được 1–4, hoặc "Cây nào đủ"): **hướng = giá đóng cây M1 đó trừ giá mở nến M5**. Cao hơn là MUA, thấp hơn là BÁN.
-2. Vào lệnh cùng hướng, **SL 3 giá (300 pip), TP 1 giá (100 pip)**. Lot tự tính để chạm SL mất **1% số dư** (ví dụ số dư 1000 USD: 10 USD, vào 0.03 lot). Lot nhỏ nhất 0.01 với SL 3 giá đã mất khoảng 3 USD, nên **số dư dưới ~300 USD thì 1% không đủ cho 0.01 lot**: bot bỏ qua lệnh, ghi lý do và báo về điện thoại mỗi ngày một lần (tăng ô Rủi ro mỗi lệnh trong app nếu muốn bot vào).
-3. Chưa chạm SL / TP thì **đóng lệnh 5 giây trước khi hết nến M5**.
-4. Mỗi lúc 1 lệnh, **không giới hạn số lệnh mỗi ngày**. Bỏ qua khi spread lớn hơn 0,6 giá, khi thị trường vàng nghỉ / sắp nghỉ, khi có tin mạnh sắp ra / vừa ra, và khi giá không cập nhật quá 2 phút.
+**Vào lệnh (mặc định):** mỗi khi một cây M1 đóng, **RSI(14) khung M1 cắt lên trên 50 thì MUA, cắt xuống dưới 50 thì BÁN** (RSI tính giống chỉ báo RSI trong app). Mỗi nến M5 tối đa 1 lệnh; đang có lệnh thì bỏ qua lần cắt mới. Đổi được chu kỳ RSI và mức cắt trong thẻ. Luật cũ (cây M1 thứ k so với giá mở nến M5) vẫn chọn được ở ô "Vào lệnh".
+
+**Thoát lệnh:** SL 3 giá (300 pip), TP 1 giá (100 pip); chưa chạm thì **đóng 5 giây trước khi hết nến M5**. Vì vậy RSI cắt ở cây M1 cuối của nến M5 thì lệnh chỉ giữ chưa tới 1 phút.
+
+**Lot:** chạm SL mất **1% số dư** (ví dụ số dư 1000 USD: 10 USD, vào 0.03 lot). Lot nhỏ nhất 0.01 với SL 3 giá đã mất khoảng 3 USD, nên **số dư dưới ~300 USD thì 1% không đủ cho 0.01 lot**: bot bỏ qua lệnh, ghi lý do và báo về điện thoại mỗi ngày một lần.
+
+Không giới hạn số lệnh mỗi ngày. Bỏ qua khi spread lớn hơn 0,6 giá, khi thị trường vàng nghỉ / sắp nghỉ, khi có tin mạnh sắp ra / vừa ra, và khi giá không cập nhật quá 2 phút. 📊 **Kiểm tra nhanh** chạy luật đang chọn trên ~10 ngày nến M1 gần nhất (không đặt lệnh).
 
 **Với 🛡️ Bảo vệ tài khoản:**
 - Lệnh của bot **không tính** vào giới hạn 5 lệnh / ngày và luật thua 3 lệnh liên tiếp (hai luật này dành cho lệnh bấm tay). Lệnh tay bị khoá vì thua liên tiếp thì bot vẫn chạy.
 - Lời / lỗ của bot **vẫn tính** vào **lỗ tối đa trong ngày 10%**. Gần chạm mức thì bot tự đánh nhỏ lại cho vừa phần còn lại; chạm mức thì **cả bot lẫn lệnh tay cùng nghỉ** tới 5h sáng hôm sau, VPS báo về điện thoại một lần.
 - Với rủi ro 1% mỗi lệnh, phải thua khoảng 10 lệnh trong ngày mới chạm mức 10%.
 
-**Rủi ro cần biết:** với TP 1 giá / SL 3 giá, nếu lệnh nào cũng chạm TP hoặc SL thì phải thắng **hơn 3 trên 4 lệnh** mới hoà vốn (chưa tính spread). Luật này **chưa được chứng minh là có lãi**. Nút 📊 **Kiểm tra nhanh** chạy luật trên ~10 ngày nến M1 gần nhất của MT5 (không đặt lệnh) để xem kết quả. Muốn dừng: chọn Chế độ **Tắt** rồi 💾 Lưu, hoặc bấm **🛑 Tắt và đóng lệnh của bot** hai lần (chỉ đóng lệnh của bot).
+**Rủi ro cần biết:** với TP 1 giá / SL 3 giá, nếu lệnh nào cũng chạm TP hoặc SL thì phải thắng **hơn 3 trên 4 lệnh** mới hoà vốn (chưa tính spread). Luật này **chưa được chứng minh là có lãi**: chạy giả lập vài ngày và xem 📊 Kiểm tra nhanh trước khi bật thật. Muốn dừng: chọn Chế độ **Tắt** rồi 💾 Lưu, hoặc bấm **🛑 Tắt và đóng lệnh của bot** hai lần (chỉ đóng lệnh của bot).
 
-**Thông báo:** bot vào lệnh thì báo kèm lý do, lot, rủi ro và 📋 bảng tín hiệu; lệnh đóng (chạm TP / SL / hết nến) báo "XIKE 🤖 Bot M5: …" kèm lãi / lỗ. Lệnh của bot có magic **14016**, ghi chú `XIKE bot M5`; 🔔 Cảnh báo không dời SL, không nhắc "sắp chạm TP", không báo đảo chiều cho lệnh này. Ảnh lệnh vẽ ở khung M1. Lịch sử lệnh trong app có nhãn "🤖 Bot M5"; báo cáo tuần có mục riêng 🤖 Bot nến 5 phút, phần "lỗi hay mắc" chỉ xét lệnh bấm tay.
+**Thông báo (khi chạy thật; giả lập thì không báo về điện thoại, kết quả xem ở các ô "🧪 Giả lập" trong thẻ):** bot vào lệnh thì báo kèm lý do, lot, rủi ro và 📋 bảng tín hiệu; lệnh đóng (chạm TP / SL / hết nến) báo "XIKE 🤖 Bot M5: …" kèm lãi / lỗ. Lệnh của bot có magic **14016**, ghi chú `XIKE bot M5`; 🔔 Cảnh báo không dời SL, không nhắc "sắp chạm TP", không báo đảo chiều cho lệnh này. Ảnh lệnh vẽ ở khung M1. Lịch sử lệnh trong app có nhãn "🤖 Bot M5"; báo cáo tuần có mục riêng 🤖 Bot nến 5 phút, phần "lỗi hay mắc" chỉ xét lệnh bấm tay.
 
 Cài đặt lưu ở `C:\xike\vps\bot_m5.json`. Sao lưu / khôi phục sang VPS mới giữ cài đặt nhưng để bot **tắt** (bật lại trong app).
 

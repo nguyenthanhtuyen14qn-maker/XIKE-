@@ -1,5 +1,8 @@
 """🤖 Bot nến 5 phút trên VPS: mỗi nến M5 dựng từ 5 cây M1, hướng nến = giá đóng cây M1 thứ k so với giá mở nến M5.
 
+Luật vào lệnh mặc định (entry = "rsi", bạn chọn): mỗi khi một cây M1 đóng, RSI(rsi_n = 14) khung M1 cắt lên trên mức rsi_lv (50)
+thì MUA, cắt xuống dưới thì BÁN. Mỗi nến M5 tối đa 1 lệnh; thoát lệnh như dưới (SL / TP cố định, chưa chạm thì đóng cuối nến M5).
+Luật cũ vẫn chọn được (entry = "fixed" / "any"):
 Nến M5 mở ở phút chia hết cho 5 (giờ server MT5). Mỗi nến:
 1. Cây M1 thứ k đóng (mặc định k = 2; hoặc chế độ "any": cây M1 nào trong 4 cây đầu đủ điều kiện trước):
    hướng = dấu của (giá đóng cây M1 đó - giá mở nến M5), cao hơn là MUA, thấp hơn là BÁN.
@@ -21,7 +24,7 @@ from datetime import datetime, timedelta, timezone
 
 BOT_MAGIC = 14016
 MODES = ("off", "paper", "live")
-ENTRY_OK = ("fixed", "any")
+ENTRY_OK = ("fixed", "any", "rsi")
 VOL_OK = ("off", "ma", "prev")
 WIN = 300                      # một nến M5 = 300 giây = 5 cây M1
 LATE_SEC = 20                  # cây M1 đã đóng quá ngần này giây thì bỏ lượt (vd bật bot giữa nến)
@@ -32,9 +35,11 @@ VN = timezone(timedelta(hours=7))
 
 def default_config():
     return {
-        "mode": "live",           # off | paper (giả lập) | live (đặt lệnh thật) — bạn chọn chạy thật ngay
-        "entry": "fixed",         # fixed: vào sau cây M1 thứ entry_k; any: cây M1 nào (1-4) đủ điều kiện trước
+        "mode": "paper",          # off | paper (giả lập) | live (đặt lệnh thật) — luật RSI: bạn chọn chạy giả lập trước
+        "entry": "rsi",           # rsi: RSI M1 cắt mức rsi_lv; fixed: sau cây M1 thứ entry_k so giá mở M5; any: cây M1 nào (1-4) đủ trước
         "entry_k": 2,
+        "rsi_n": 14,              # chu kỳ RSI (số cây M1)
+        "rsi_lv": 50.0,           # RSI cắt lên trên mức này thì MUA, cắt xuống dưới thì BÁN
         "vol_mode": "off",        # off | ma (volume cao hơn trung bình vol_ma cây trước) | prev (cao hơn cây liền trước)
         "vol_ma": 20,
         "min_move": 0.0,          # giá đóng cây M1 phải cách giá mở nến M5 ít nhất chừng này giá (0 = chỉ cần khác nhau)
@@ -91,6 +96,22 @@ def window_signal(open5, bar, prev_vols, c):
     return side, chg, ok, txt
 
 
+def rsi_list(closes, n):
+    import canh_bao                                   # cùng cách tính RSI với app (Wilder / RMA)
+    return canh_bao.rsi(closes, int(n))
+
+
+def rsi_signal(r0, r1, lv):
+    """RSI cây trước r0, cây vừa đóng r1: 1 cắt lên trên lv, -1 cắt xuống dưới lv, 0 không cắt (hoặc chưa đủ dữ liệu)."""
+    if not (r0 == r0 and r1 == r1):
+        return 0
+    if r0 <= lv < r1:
+        return 1
+    if r0 >= lv > r1:
+        return -1
+    return 0
+
+
 def simulate(bars, c, spread=0.0):
     """Chạy luật của bot trên các cây M1 đã đóng (cũ → mới, mỗi cây (t, o, h, l, c, v)) để kiểm tra nhanh.
     Chỉ xét nến M5 đủ 5 cây M1; luôn đóng lệnh cuối nến M5. Giá cây M1 của MT5 là giá Bán (bid): mua vào ở bid + spread,
@@ -98,7 +119,10 @@ def simulate(bars, c, spread=0.0):
     Trả thống kê, đơn vị là giá (1 giá = 100 pip)."""
     idx = {b[0]: i for i, b in enumerate(bars)}
     sl, tp = float(c["sl_pts"]), float(c["tp_pts"])
-    ks = [int(c["entry_k"])] if c.get("entry", "fixed") == "fixed" else [1, 2, 3, 4]
+    use_rsi = c.get("entry") == "rsi"
+    ks = [0, 1, 2, 3, 4] if use_rsi else [int(c["entry_k"])] if c.get("entry", "fixed") == "fixed" else [1, 2, 3, 4]
+    rs = rsi_list([b[4] for b in bars], c.get("rsi_n", 14)) if use_rsi else None
+    lv = float(c.get("rsi_lv", 50))
     out = {"windows": 0, "signals": 0, "wins": 0, "dir_ok": 0, "net": 0.0, "by": {}, "spread": round(spread, 2),
            "days": round((bars[-1][0] - bars[0][0]) / 86400, 1) if len(bars) > 1 else 0}
     for t0 in sorted({b[0] // WIN * WIN for b in bars}):
@@ -109,8 +133,14 @@ def simulate(bars, c, spread=0.0):
         w = [bars[i] for i in ids]
         open5 = w[0][1]
         for k in ks:
-            ik = ids[k - 1]
-            side, chg, vok, _ = window_signal(open5, bars[ik], [b[5] for b in bars[max(0, ik - 200):ik]], c)
+            ik = ids[k - 1] if k else idx.get(t0 - 60)   # k = 0: cây M1 cuối của nến M5 trước vừa đóng lúc nến này mở
+            if ik is None or ik < 1:
+                continue
+            if use_rsi:
+                side = rsi_signal(rs[ik - 1], rs[ik], lv)
+                vok, _ = vol_check(c.get("vol_mode", "off"), c.get("vol_ma", 20), [b[5] for b in bars[max(0, ik - 200):ik]], bars[ik][5])
+            else:
+                side, chg, vok, _ = window_signal(open5, bars[ik], [b[5] for b in bars[max(0, ik - 200):ik]], c)
             if side == 0 or not vok:
                 continue
             buy = side > 0
@@ -133,7 +163,8 @@ def simulate(bars, c, spread=0.0):
             out["signals"] += 1
             out["wins"] += 1 if net > 0 else 0
             out["net"] += net
-            out["dir_ok"] += 1 if sign(w[-1][4] - open5) == side else 0
+            # luật RSI: giá cuối nến M5 đi đúng hướng so với lúc vào; luật cũ: hướng nến M5 đúng
+            out["dir_ok"] += 1 if sign(w[-1][4] - (bars[ik][4] if use_rsi else open5)) == side else 0
             g = out["by"].setdefault(why, {"n": 0, "net": 0.0})
             g["n"] += 1
             g["net"] += net
@@ -173,6 +204,7 @@ class XikeBotM5:
         self._err_at = {}                      # chữ lỗi -> lần ghi gần nhất (khỏi ghi lặp mỗi giây)
         self._once_at = {}                     # khoá -> lần ghi nhật ký / báo điện thoại gần nhất (khỏi báo lặp mỗi nến)
         self._off_v, self._off_at = None, 0    # độ lệch giờ server MT5 so với UTC (giây), đo lại mỗi 60 giây
+        self._mig3 = False                     # vừa chuyển tệp cài đặt cũ sang luật RSI M1 (báo một lần lúc chạy)
         self._load()
 
     # ----- lưu trữ -----
@@ -190,6 +222,11 @@ class XikeBotM5:
             self.cfg = c
         if int(d.get("ver") or 1) < 2 and self.cfg.get("risk_pct") == 5.0:
             self.cfg["risk_pct"] = 1.0                # bạn đổi từ 5% sang 1% mỗi lệnh: tệp cài đặt cũ chuyển một lần
+        if int(d.get("ver") or 1) < 3:                # bạn đổi sang vào lệnh theo RSI M1 và chạy giả lập trước: chuyển một lần
+            self.cfg["entry"] = "rsi"
+            if self.cfg.get("mode") == "live":
+                self.cfg["mode"] = "paper"
+            self._mig3 = True
         self.log = list(d.get("log") or [])[-40:]
         self.days = dict(d.get("days") or {})
         self.why = dict(list((d.get("why") or {}).items())[-100:])
@@ -206,7 +243,7 @@ class XikeBotM5:
     def _save(self):
         tmp = self.path + ".tmp"
         with self.cfg_lock:
-            d = {"ver": 2, "cfg": dict(self.cfg), "log": self.log[-40:], "days": dict(list(self.days.items())[-10:]),
+            d = {"ver": 3, "cfg": dict(self.cfg), "log": self.log[-40:], "days": dict(list(self.days.items())[-10:]),
                  "why": dict(list(self.why.items())[-100:]), "t0s": dict(list(self.t0s.items())[-100:]),
                  "pstat": self.pstat, "paper": self.paper}
         with open(tmp, "w", encoding="utf-8") as f:
@@ -322,6 +359,16 @@ class XikeBotM5:
             if not 1 <= k <= 4:
                 raise ValueError("Cây M1 vào lệnh phải từ 1 đến 4")
             c["entry_k"] = k
+        if "rsi_n" in body:
+            n = int(body["rsi_n"])
+            if not 2 <= n <= 50:
+                raise ValueError("Chu kỳ RSI phải từ 2 đến 50 cây M1")
+            c["rsi_n"] = n
+        if "rsi_lv" in body:
+            v = float(body["rsi_lv"])
+            if not 10 <= v <= 90:
+                raise ValueError("Mức RSI cắt phải từ 10 đến 90")
+            c["rsi_lv"] = v
         if body.get("vol_mode") in VOL_OK:
             c["vol_mode"] = body["vol_mode"]
         if "vol_ma" in body:
@@ -403,9 +450,10 @@ class XikeBotM5:
 
     def _cfg_text(self):
         c = self.cfg
-        return (" · " + ("vào sau cây M1 thứ " + str(c["entry_k"]) if c["entry"] == "fixed" else "vào ở cây M1 nào (1-4) đủ điều kiện trước")
+        return (" · " + ("vào khi RSI M1(" + str(c["rsi_n"]) + ") cắt " + format(c["rsi_lv"], "g") + " (mỗi nến M5 tối đa 1 lệnh)" if c["entry"] == "rsi"
+                         else "vào sau cây M1 thứ " + str(c["entry_k"]) if c["entry"] == "fixed" else "vào ở cây M1 nào (1-4) đủ điều kiện trước")
                 + {"off": "", "ma": " · volume cao hơn trung bình " + str(c["vol_ma"]) + " cây", "prev": " · volume cao hơn cây trước"}[c["vol_mode"]]
-                + (" · biên độ tối thiểu " + format(c["min_move"], "g") + " giá" if c["min_move"] else "")
+                + (" · biên độ tối thiểu " + format(c["min_move"], "g") + " giá" if c["min_move"] and c["entry"] != "rsi" else "")
                 + " · SL " + format(c["sl_pts"], "g") + " / TP " + format(c["tp_pts"], "g") + " giá"
                 + " · rủi ro " + format(c["risk_pct"], "g") + "%/lệnh · " + ("tối đa " + str(c["max_day"]) + " lệnh/ngày" if c["max_day"] else "không giới hạn số lệnh")
                 + (" · đóng cuối nến M5" if c["exit_end"] else " · không đóng cuối nến")
@@ -439,7 +487,7 @@ class XikeBotM5:
         spread = max(0.0, float(tk.ask - tk.bid)) if tk is not None and tk.bid and tk.ask else 0.25
         res = simulate(bars[:-1], c, spread)                 # bỏ cây M1 đang chạy
         res["at"] = int(time.time())
-        res["cfg"] = {k: c[k] for k in ("entry", "entry_k", "vol_mode", "vol_ma", "min_move", "sl_pts", "tp_pts")}
+        res["cfg"] = {k: c[k] for k in ("entry", "entry_k", "rsi_n", "rsi_lv", "vol_mode", "vol_ma", "min_move", "sl_pts", "tp_pts")}
         return res
 
     # ----- vòng lặp -----
@@ -447,6 +495,12 @@ class XikeBotM5:
         if not os.path.exists(self.path) and self.cfg["mode"] == "live":     # lần đầu cài: báo bot đang chạy thật
             self._note("info", "Bot nến 5 phút đã BẬT, đặt lệnh thật" + self._cfg_text() + ". Tắt trong app: Cài đặt → Cảnh báo → 🤖 Bot 5 phút.",
                        push="XIKE 🤖 Bot M5 đang chạy THẬT", prio=4)
+        elif self._mig3 or not os.path.exists(self.path):
+            self._mig3 = False
+            self._note("info", "Bot nến 5 phút đổi sang luật RSI M1: " + {"off": "đang TẮT", "paper": "đang chạy GIẢ LẬP (không đặt lệnh thật)",
+                                                                              "live": "đang chạy THẬT"}[self.cfg["mode"]] + self._cfg_text()
+                       + ". Xem kết quả giả lập trong app: Cài đặt → Cảnh báo → 🤖 Bot 5 phút; muốn chạy thật thì chọn Bật thật rồi Lưu.",
+                       push="XIKE 🤖 Bot M5: luật RSI M1, chạy giả lập", prio=3)
         threading.Thread(target=self._loop, name="xike-bot-m5", daemon=True).start()
 
     def _loop(self):
@@ -531,7 +585,7 @@ class XikeBotM5:
         el = now_s - t0
         if t0 != self.win_t0:                         # sang nến M5 mới
             self.win_t0, self.done, self.traded = t0, set(), False
-        for k in ([c["entry_k"]] if c["entry"] == "fixed" else [1, 2, 3, 4]):
+        for k in ([0, 1, 2, 3, 4] if c["entry"] == "rsi" else [c["entry_k"]] if c["entry"] == "fixed" else [1, 2, 3, 4]):
             if self.traded:
                 break
             if k in self.done or el < k * 60 + 0.5 or el > k * 60 + LATE_SEC:
@@ -543,6 +597,8 @@ class XikeBotM5:
 
     # ----- xét cây M1 vừa đóng -----
     def _eval(self, c, sym, tk, t0, k):
+        if c["entry"] == "rsi":
+            return self._eval_rsi(c, sym, tk, t0, k)
         bars = self._m1(sym, int(c["vol_ma"]) + 15)
         byt = {b[0]: b for b in bars}
         bk = byt.get(t0 + (k - 1) * 60)
@@ -562,6 +618,38 @@ class XikeBotM5:
         if not vok:
             self._say(k, chg, side, head + " → " + word + ", bỏ qua vì " + vtxt)
             return
+        name = head + (" · " + vtxt if vtxt else "")
+        self._go(c, sym, tk, side, k, chg, name, t0, head, word)
+
+    def _eval_rsi(self, c, sym, tk, t0, k):
+        """Luật RSI: cây M1 vừa đóng (k = 0: cây cuối của nến M5 trước) làm RSI M1 cắt mức rsi_lv thì vào lệnh."""
+        bars = self._m1(sym, max(300, int(c["vol_ma"]) + 15))
+        tk_t = t0 + (k - 1) * 60
+        closed = [b for b in bars if b[0] <= tk_t]
+        if not closed or closed[-1][0] != tk_t:
+            self._say(k, 0, 0, "chưa có cây M1 lúc " + time.strftime("%H:%M", time.gmtime(tk_t)) + " (không có giá trong phút đó)")
+            return
+        n, lv = int(c["rsi_n"]), float(c["rsi_lv"])
+        if len(closed) < n + 20:
+            self._say(k, 0, 0, "chưa đủ cây M1 để tính RSI")
+            return
+        rs = rsi_list([b[4] for b in closed], n)
+        r0, r1 = rs[-2], rs[-1]
+        side = rsi_signal(r0, r1, lv)
+        head = "RSI M1(" + str(n) + ") " + format(r0, ".1f") + " → " + format(r1, ".1f")
+        if side == 0:
+            self._say(k, r1 - r0, 0, head + ": chưa cắt " + format(lv, "g"))
+            return
+        word = "MUA" if side > 0 else "BÁN"
+        head += (" cắt lên " if side > 0 else " cắt xuống ") + format(lv, "g")
+        vok, vtxt = vol_check(c.get("vol_mode", "off"), c.get("vol_ma", 20), [b[5] for b in closed[:-1]], closed[-1][5])
+        if not vok:
+            self._say(k, r1 - r0, side, head + " → " + word + ", bỏ qua vì " + vtxt)
+            return
+        self._go(c, sym, tk, side, k, r1 - r0, head + (" · " + vtxt if vtxt else ""), t0, head, word)
+
+    def _go(self, c, sym, tk, side, k, chg, name, t0, head, word):
+        """Có hướng: kiểm tra lệnh đang mở / số lệnh / spread / thị trường rồi vào lệnh thật hoặc giả lập."""
         live = c["mode"] == "live"
         sp = float(tk.ask - tk.bid)
         holding = self._positions(sym) if live else self.paper
@@ -578,7 +666,6 @@ class XikeBotM5:
             if live and why.startswith("đã đủ") and self._once("maxday:" + vn_day(time.time()), 86400):
                 self._note("skip", head + " → " + word + ": bỏ qua vì " + why + ".")
             return
-        name = head + (" · " + vtxt if vtxt else "")
         if live:
             self._enter_live(c, sym, tk, side, k, chg, name, t0)
         else:

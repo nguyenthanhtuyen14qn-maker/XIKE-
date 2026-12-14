@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-14T05:38:23Z">
+<meta name="xike-build" content="2026-12-14T08:28:47Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -13182,13 +13182,17 @@ else xkBoot();
     </div>
     <div class="card al-card" id="alc-botm5">
       <h2>🤖 Bot nến 5 phút</h2>
-      <p class="hint">Mỗi nến M5 gồm 5 cây M1: khi cây M1 thứ <b>k</b> đóng, bot so <b>giá đóng cây M1 đó với giá mở của nến M5</b>. Cao hơn thì MUA, thấp hơn thì BÁN, vào lệnh cùng hướng với SL / TP cố định; chưa chạm thì đóng lệnh khi hết nến M5. Không dùng AI, chỉ chạy đúng luật này. Lệnh của bot có mã riêng (magic 14016, ghi chú "XIKE bot M5") nên không lẫn với lệnh tay.</p>
+      <p class="hint"><b>Luật RSI M1</b> (mặc định): mỗi khi một cây M1 đóng, <b>RSI(14) khung M1 cắt lên trên 50 thì MUA, cắt xuống dưới 50 thì BÁN</b>; vào lệnh với SL / TP cố định, chưa chạm thì đóng lệnh khi hết nến M5; mỗi nến M5 tối đa 1 lệnh. Luật cũ vẫn chọn được ở ô "Vào lệnh": khi cây M1 thứ <b>k</b> đóng, so giá đóng cây đó với giá mở nến M5, cao hơn thì MUA, thấp hơn thì BÁN. Không dùng AI. Lệnh của bot có mã riêng (magic 14016, ghi chú "XIKE bot M5") nên không lẫn với lệnh tay.</p>
       <p class="note warn">⚠️ Luật này chưa được chứng minh là có lãi. Nếu lệnh nào cũng chạm TP hoặc SL thì với TP 1 giá / SL 3 giá phải thắng hơn 3 trên 4 lệnh mới hoà vốn (chưa tính spread). Rủi ro 1% mỗi lệnh: lot nhỏ nhất 0.01 với SL 3 giá đã mất ~3 USD, nên số dư dưới ~300 USD thì bot bỏ qua lệnh và báo lý do. Lỗ ngày chạm 10% thì bot nghỉ tới hôm sau. Chế độ Bật thật đặt lệnh bằng tiền thật; bấm 📊 Kiểm tra nhanh để xem luật chạy trên dữ liệu gần đây.</p>
       <div class="al-sig">
         <div class="al-news-opt">
           <label>Chế độ<select id="m5Mode"><option value="off">Tắt</option><option value="paper">Giả lập</option><option value="live">Bật thật</option></select></label>
-          <label>Vào lệnh<select id="m5Entry"><option value="fixed">Sau cây k</option><option value="any">Cây nào đủ</option></select></label>
+          <label>Vào lệnh<select id="m5Entry"><option value="rsi" selected>RSI M1 cắt</option><option value="fixed">Sau cây k</option><option value="any">Cây nào đủ</option></select></label>
           <label>Cây M1 thứ k<select id="m5K"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option></select></label>
+        </div>
+        <div class="al-news-opt">
+          <label>Chu kỳ RSI (cây M1)<input id="m5RsiN" type="number" min="2" max="50" step="1" value="14" inputmode="numeric"></label>
+          <label>Mức RSI cắt<input id="m5RsiLv" type="number" min="10" max="90" step="1" value="50" inputmode="decimal"></label>
         </div>
         <div class="al-news-opt">
           <label>Lọc volume<select id="m5Vol"><option value="off">Không lọc</option><option value="ma">Trên TB N cây</option><option value="prev">Trên cây trước</option></select></label>
@@ -16481,7 +16485,7 @@ function bind() {
 // Dùng lại hàm kết nối của khung biểu đồ XIKE (fw()): vpsConn, acctGet, ordPost, secCheck.
 var BM5 = (() => {
   let data = null, busy = false, dirty = false, armT = 0, armSig = "", stopT = 0, seq = 0;
-  const FORM = ["m5Mode", "m5Entry", "m5K", "m5Vol", "m5VolMa", "m5Min", "m5Sl", "m5Tp", "m5Risk", "m5Max", "m5Spread", "m5EndSec", "m5Exit", "m5News"];
+  const FORM = ["m5Mode", "m5Entry", "m5K", "m5RsiN", "m5RsiLv", "m5Vol", "m5VolMa", "m5Min", "m5Sl", "m5Tp", "m5Risk", "m5Max", "m5Spread", "m5EndSec", "m5Exit", "m5News"];
   const EXIT = { tp: "chạm TP", sl: "chạm SL", time: "hết nến M5", be: "SL hoà vốn", stop: "tắt bot", weekend: "trước cuối tuần", manual: "đóng tay", so: "sàn cắt", other: "khác" };
   const el = (id) => document.getElementById(id);
   const num = (id) => Number(el(id).value);
@@ -16509,20 +16513,27 @@ var BM5 = (() => {
     }
     n.value = s;
   }
+  const entryText = (c) => c.entry === "rsi" ? "vào khi RSI M1(" + (c.rsi_n || 14) + ") cắt " + (c.rsi_lv == null ? 50 : c.rsi_lv)
+    : c.entry === "fixed" ? "vào sau cây M1 thứ " + c.entry_k : "vào ở cây M1 nào đủ điều kiện trước";
   function sync() {
+    const rsi = el("m5Entry").value === "rsi";
     el("m5K").disabled = el("m5Entry").value !== "fixed";
+    el("m5RsiN").disabled = el("m5RsiLv").disabled = !rsi;
+    el("m5Min").disabled = rsi;
     el("m5VolMa").disabled = el("m5Vol").value !== "ma";
     el("m5EndSec").disabled = !el("m5Exit").checked;
   }
   function readForm() {
     return {
-      mode: el("m5Mode").value, entry: el("m5Entry").value, entry_k: num("m5K"), vol_mode: el("m5Vol").value, vol_ma: num("m5VolMa") || 20,
+      mode: el("m5Mode").value, entry: el("m5Entry").value, entry_k: num("m5K"), rsi_n: num("m5RsiN") || 14, rsi_lv: num("m5RsiLv") || 50, vol_mode: el("m5Vol").value, vol_ma: num("m5VolMa") || 20,
       min_move: num("m5Min") || 0, sl_pts: num("m5Sl"), tp_pts: num("m5Tp"), risk_pct: num("m5Risk"), max_day: num("m5Max") || 0,
       max_spread: num("m5Spread") || 0, end_sec: num("m5EndSec") || 5, exit_end: el("m5Exit").checked, news_stop: el("m5News").checked
     };
   }
   function check(b) {
     if (!(b.sl_pts >= 0.2 && b.sl_pts <= 500 && b.tp_pts >= 0.2 && b.tp_pts <= 500)) return "SL và TP phải từ 0,2 giá trở lên.";
+    if (b.entry === "rsi" && !(b.rsi_n >= 2 && b.rsi_n <= 50)) return "Chu kỳ RSI phải từ 2 đến 50 cây M1.";
+    if (b.entry === "rsi" && !(b.rsi_lv >= 10 && b.rsi_lv <= 90)) return "Mức RSI cắt phải từ 10 đến 90.";
     if (b.vol_mode === "ma" && !(b.vol_ma >= 3 && b.vol_ma <= 100)) return "Số cây M1 tính volume trung bình phải từ 3 đến 100.";
     if (!(b.min_move >= 0 && b.min_move <= 50)) return "Biên độ tối thiểu phải từ 0 đến 50 giá.";
     if (!(b.max_spread >= 0 && b.max_spread <= 20)) return "Spread tối đa phải từ 0 đến 20 giá.";
@@ -16548,9 +16559,9 @@ var BM5 = (() => {
     if (bt.error) return "📊 Kiểm tra nhanh: " + bt.error;
     const c = bt.cfg || {}, n = bt.signals || 0;
     const head = "📊 Kiểm tra nhanh lúc " + hm(bt.at) + " trên khoảng " + bt.days + " ngày nến M1 gần nhất (" + bt.windows + " nến M5 đủ 5 cây M1, spread ~" + bt.spread + " giá, " +
-      (c.entry === "fixed" ? "vào sau cây M1 thứ " + c.entry_k : "vào ở cây M1 nào đủ điều kiện trước") + ", SL " + c.sl_pts + " / TP " + c.tp_pts + " giá): ";
+      entryText(c) + ", SL " + c.sl_pts + " / TP " + c.tp_pts + " giá): ";
     if (!n) return head + "luật này không có lệnh nào.";
-    return head + n + " lệnh · thắng " + Math.round(bt.wins * 100 / n) + "% · hướng nến M5 đúng " + Math.round(bt.dir_ok * 100 / n) + "% · tổng " + sg(bt.net) + " giá (" +
+    return head + n + " lệnh · thắng " + Math.round(bt.wins * 100 / n) + "% · " + (c.entry === "rsi" ? "giá cuối nến M5 đi đúng hướng " : "hướng nến M5 đúng ") + Math.round(bt.dir_ok * 100 / n) + "% · tổng " + sg(bt.net) + " giá (" +
       sg(bt.net / n) + " giá mỗi lệnh) · " + byText(bt.by, " giá") + ". Chỉ là thử trên dữ liệu cũ, chưa tính trượt giá; quá khứ không đảm bảo tương lai.";
   }
   function renderStats() {
@@ -16589,7 +16600,7 @@ var BM5 = (() => {
     if (!data || !data.cfg || !el("m5Mode")) return;
     const c = data.cfg, ps = data.positions || [], po = data.paper_open;
     if (!dirty) {
-      put("m5Mode", c.mode); put("m5Entry", c.entry); put("m5K", c.entry_k); put("m5Vol", c.vol_mode); put("m5VolMa", c.vol_ma);
+      put("m5Mode", c.mode); put("m5Entry", c.entry); put("m5K", c.entry_k); put("m5RsiN", c.rsi_n == null ? 14 : c.rsi_n); put("m5RsiLv", c.rsi_lv == null ? 50 : c.rsi_lv); put("m5Vol", c.vol_mode); put("m5VolMa", c.vol_ma);
       put("m5Min", c.min_move); put("m5Sl", c.sl_pts); put("m5Tp", c.tp_pts); put("m5Risk", c.risk_pct); put("m5Max", c.max_day);
       put("m5Spread", c.max_spread); put("m5EndSec", c.end_sec);
       el("m5Exit").checked = !!c.exit_end;
@@ -16598,7 +16609,7 @@ var BM5 = (() => {
     }
     let t = c.mode === "live" ? "🟢 ĐANG BẬT, đặt lệnh thật" : c.mode === "paper" ? "🧪 Đang chạy GIẢ LẬP (không đặt lệnh thật)" : "Đang tắt";
     if (c.mode !== "off") {
-      t += " · " + (c.entry === "fixed" ? "vào sau cây M1 thứ " + c.entry_k : "vào ở cây M1 nào đủ điều kiện trước") + " · SL " + c.sl_pts + " / TP " + c.tp_pts + " giá";
+      t += " · " + entryText(c) + " · SL " + c.sl_pts + " / TP " + c.tp_pts + " giá";
       if (c.mode === "live") t += " · hôm nay " + (data.today || 0) + (c.max_day ? "/" + c.max_day : "") + " lệnh";
       if (ps.length) t += " · đang giữ " + ps.map((p) => (p.type === "BUY" ? "Mua " : "Bán ") + p.volume + " lot #" + p.ticket + " (" + sg(Number(p.profit)) + ")").join(", ");
       else if (po) t += " · đang giữ lệnh giả lập " + (po.side > 0 ? "Mua" : "Bán") + " từ " + Number(po.pin).toFixed(2);
@@ -16683,7 +16694,7 @@ var BM5 = (() => {
     if (bad) { say(bad, "err"); return; }
     say("Đang chạy thử luật trên các cây M1 gần đây của MT5 (vài giây)…", "info");
     const keep = dirty;
-    if (await post({ test: { entry: b.entry, entry_k: b.entry_k, vol_mode: b.vol_mode, vol_ma: b.vol_ma, min_move: b.min_move, sl_pts: b.sl_pts, tp_pts: b.tp_pts } })) {
+    if (await post({ test: { entry: b.entry, entry_k: b.entry_k, rsi_n: b.rsi_n, rsi_lv: b.rsi_lv, vol_mode: b.vol_mode, vol_ma: b.vol_ma, min_move: b.min_move, sl_pts: b.sl_pts, tp_pts: b.tp_pts } })) {
       dirty = keep;
       const bt = data && data.bt;
       say(bt && !bt.error ? "Đã chạy thử xong: kết quả 📊 ngay bên dưới (không lưu gì, không đặt lệnh)." : (bt && bt.error) || "Chưa có kết quả.", bt && !bt.error ? "ok" : "warn");
