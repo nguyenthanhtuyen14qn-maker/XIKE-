@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-14T12:45:24Z">
+<meta name="xike-build" content="2026-12-14T12:53:58Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -4277,6 +4277,46 @@ function macdPower(hist, i, n) {
   }
   return { pct, dir, grow, run, age, peakAgo, ofPeak, prevShrink };
 }
+/* 📉 Lực MACD yếu đi: cùng luật báo của VPS (canh_bao.mweak_scan). Trên nến đã đóng, cột MACD đang thấp dần và % cột tụt về
+   mức đặt trở xuống, sau khi trong cùng đợt MACD đã có cột cao hơn mức đó: lực bán yếu đi → BUY dưới nến, lực mua yếu đi → SELL
+   trên nến; mỗi đợt MACD một nhãn. Khung và mức % lấy từ thẻ 📉 Lực MACD (Cài đặt → Cảnh báo), chỉ vẽ ở đúng khung đó. */
+const MW_KEY = &#x27;xike-mweak-v1&#x27;;
+let MW_CFG = (() =&gt; {
+  const d = { on: true, tf: &#x27;M30&#x27;, pct: 46 };
+  try { return Object.assign(d, JSON.parse(localStorage.getItem(MW_KEY) || &#x27;{}&#x27;)); } catch (err) { return d; }
+})();
+function mwSetCfg(c) {
+  if (!c || typeof c !== &#x27;object&#x27;) return;
+  const n = { on: c.on !== false, tf: c.tf || &#x27;M30&#x27;, pct: Number(c.pct) || 46 };
+  if (n.on === MW_CFG.on &amp;&amp; n.tf === MW_CFG.tf &amp;&amp; n.pct === MW_CFG.pct) return;
+  MW_CFG = n;
+  try { localStorage.setItem(MW_KEY, JSON.stringify(n)); } catch (err) { /* bỏ qua */ }
+  legendKey = &#x27;&#x27;;
+  try { schedule(); } catch (err) { /* bỏ qua */ }
+}
+function mweakCalc(bars) {
+  const out = (info, marks) =&gt; ({ lines: [], levels: [], info, marks: marks || [], fit: true });
+  if (!MW_CFG.on) return out(&#x27;Báo lực MACD yếu đang tắt (Cài đặt → Cảnh báo → 📉 Lực MACD)&#x27;);
+  if (S.tf !== MW_CFG.tf) return out(&#x27;Chỉ hiện ở khung &#x27; + MW_CFG.tf + &#x27; (khung báo lực MACD yếu, đổi trong Cài đặt → Cảnh báo)&#x27;);
+  const c = closesOf(bars), N = c.length, thr = MW_CFG.pct;
+  const mac = macdLineArr(c, 12, 26), sg = ema(mac, 9), h = mac.map((x, i) =&gt; (Number.isFinite(x) &amp;&amp; Number.isFinite(sg[i]) ? x - sg[i] : NaN));
+  const marks = [];
+  let wd = 0, peak = -1, sent = false, last = null;
+  for (let i = 1; i &lt;= N - 2; i++) {                    // chỉ nến đã đóng (nến cuối đang chạy)
+    const w = macdPower(h, i);
+    if (!w) continue;
+    if (w.age === 1 || w.dir !== wd) { wd = w.dir; peak = -1; sent = false; }
+    if (!sent &amp;&amp; w.grow &lt; 0 &amp;&amp; w.pct &lt;= thr &amp;&amp; peak &gt; thr) {
+      sent = true;
+      marks.push({ i, text: w.dir &lt; 0 ? &#x27;BUY&#x27; : &#x27;SELL&#x27;, up: w.dir &lt; 0 });
+      last = { i, w, peak };
+    }
+    peak = Math.max(peak, w.pct);
+  }
+  if (!last) return out(&#x27;Chưa có nến lực MACD yếu về ≤ &#x27; + thr + &#x27;%&#x27;, marks);
+  const b = bars[last.i];
+  return out((last.w.dir &lt; 0 ? &#x27;BUY · lực bán&#x27; : &#x27;SELL · lực mua&#x27;) + &#x27; yếu về &#x27; + last.w.pct + &#x27;% (đỉnh đợt &#x27; + last.peak + &#x27;%) lúc &#x27; + fmtTs(b.t, &#x27;hm&#x27;) + &#x27; · mức ≤ &#x27; + thr + &#x27;%&#x27;, marks);
+}
 /* Lực mua / bán theo cột MACD so với các cột trước (VPS tính giống: canh_bao.macd_force).
    Cột trên 0 là phía mua, dưới 0 là phía bán. Cột cao (sâu) hơn cột trước: lực đang mạnh lên; thấp (nông) hơn: đang yếu đi;
    vừa đổi phía: lực phía mới vừa bắt đầu. Trả { state: &#x27;up&#x27; | &#x27;down&#x27; | &#x27;new&#x27; | &#x27;flat&#x27;, tag, text }. */
@@ -5098,6 +5138,15 @@ const IND_ALL = [
     calc: (bars, p) =&gt; { const r = patCalc(bars, p); return Object.assign({}, r, { marks: sigOn(p) ? (r.marks || []) : [] }); }
   },
   {
+    id: &#x27;mweak&#x27;, name: &#x27;Lực MACD yếu đi (BUY / SELL theo báo VPS)&#x27;, code: &#x27;LM&#x27;, group: &#x27;trend&#x27;, pane: false, color: PAL.cyan, dec: 2,
+    desc: &#x27;Đúng nến VPS báo &quot;📉 Lực MACD yếu&quot;: cột MACD (cùng % trong bảng tín hiệu) đang thấp dần và tụt về mức đặt (mặc định 46%) trở xuống sau khi trong cùng đợt MACD đã cao hơn mức đó. Lực bán yếu đi thì hiện BUY dưới nến, lực mua yếu đi thì hiện SELL trên nến; mỗi đợt MACD một nhãn, chỉ nến đã đóng. Chỉ vẽ ở khung đã chọn trong Cài đặt → Cảnh báo → 📉 Lực MACD (mặc định M30). Chỉ để tham khảo: lực yếu đi chưa chắc giá đảo chiều.&#x27;,
+    keys: &#x27;luc macd yeu di 46 phan tram buy sell canh bao luc mua luc ban giam&#x27;,
+    params: [{ k: &#x27;sig&#x27;, label: &#x27;Nhãn BUY/SELL (1 = hiện, 0 = ẩn)&#x27;, def: 1, min: 0, max: 1 }],
+    label: () =&gt; &#x27;Lực MACD yếu ≤&#x27; + MW_CFG.pct + &#x27;% · &#x27; + MW_CFG.tf,
+    keyx: () =&gt; [MW_CFG.on ? 1 : 0, MW_CFG.tf, MW_CFG.pct, S.tf].join(&#x27;|&#x27;),
+    calc: (bars, p) =&gt; { const r = mweakCalc(bars); return Object.assign({}, r, { marks: sigOn(p) ? r.marks : [] }); }
+  },
+  {
     id: &#x27;volume&#x27;, name: &#x27;Khối lượng&#x27;, code: &#x27;VOL&#x27;, group: &#x27;vol&#x27;, pane: false, volume: true, color: PAL.green, dec: 0,
     desc: &#x27;Cột khối lượng ở đáy vùng giá, xanh khi nến tăng, đỏ khi nến giảm.&#x27;,
     keys: &#x27;volume vol khoi luong tickvol&#x27;,
@@ -5291,7 +5340,7 @@ const IND_ALL = [
 
 // Thư viện chỉ hiện các chỉ báo trong IND_ON, theo đúng thứ tự này. Mã của mọi chỉ báo vẫn nằm trong IND_ALL.
 // Muốn hiện lại một chỉ báo, thêm id của nó vào IND_ON.
-const IND_ON = [&#x27;ema_zone&#x27;, &#x27;trix&#x27;, &#x27;macd&#x27;, &#x27;stoch_rsi&#x27;, &#x27;gann_fan&#x27;, &#x27;gann_trix&#x27;, &#x27;pattern&#x27;];
+const IND_ON = [&#x27;ema_zone&#x27;, &#x27;trix&#x27;, &#x27;macd&#x27;, &#x27;stoch_rsi&#x27;, &#x27;gann_fan&#x27;, &#x27;gann_trix&#x27;, &#x27;pattern&#x27;, &#x27;mweak&#x27;];
 const IND_BY_ID = {};
 for (const d of IND_ALL) IND_BY_ID[d.id] = d;
 const IND_LIST = IND_ON.map(id =&gt; IND_BY_ID[id]).filter(Boolean);
@@ -5328,7 +5377,8 @@ function defaultInds() {
 /* ----- Kết quả chỉ báo theo khung hiện tại, bố cục và khung nhìn ----- */
 function instResult(inst) {
   const ser = series(S.tf);
-  const key = inst.id + &#x27;|&#x27; + JSON.stringify(inst.p);
+  const def = IND_BY_ID[inst.id];
+  const key = inst.id + &#x27;|&#x27; + JSON.stringify(inst.p) + (def.keyx ? &#x27;|&#x27; + def.keyx() : &#x27;&#x27;);
   if (!ser.ind[key]) {
     const r = IND_BY_ID[inst.id].calc(ser.bars, inst.p);
     if (r &amp;&amp; r.nocache) return r;                      // còn chờ nến (vd M30 đang tải): lần vẽ sau tính lại
@@ -6489,6 +6539,11 @@ function loadInds() {
       try { pa = localStorage.getItem(&#x27;xau-chart-pat-added&#x27;) === &#x27;1&#x27;; } catch (err) { pa = true; }
       if (!pa &amp;&amp; !v.some(x =&gt; x &amp;&amp; x.id === &#x27;pattern&#x27;)) v.push({ id: &#x27;pattern&#x27; });
       try { localStorage.setItem(&#x27;xau-chart-pat-added&#x27;, &#x27;1&#x27;); } catch (err) { /* bỏ qua */ }
+      // Thêm nhãn Lực MACD yếu đi một lần
+      let mwa = false;
+      try { mwa = localStorage.getItem(&#x27;xau-chart-mweak-added&#x27;) === &#x27;1&#x27;; } catch (err) { mwa = true; }
+      if (!mwa &amp;&amp; !v.some(x =&gt; x &amp;&amp; x.id === &#x27;mweak&#x27;)) v.push({ id: &#x27;mweak&#x27; });
+      try { localStorage.setItem(&#x27;xau-chart-mweak-added&#x27;, &#x27;1&#x27;); } catch (err) { /* bỏ qua */ }
       S.inds = sanitizeInds(v);
       return;
     }
@@ -6500,7 +6555,7 @@ function loadInds() {
 const SIG_TOGGLES = {
   ema_zone: [{ k: &#x27;cross&#x27;, name: &#x27;BUY / SELL khi EMA cắt nhau&#x27; }, { k: &#x27;pull&#x27;, name: &#x27;BUY P / SELL P khi giá hồi về EMA&#x27; }],
   trix: [{ k: &#x27;sig&#x27; }], stoch_rsi: [{ k: &#x27;sig&#x27; }], sma: [{ k: &#x27;sig&#x27; }], ema: [{ k: &#x27;sig&#x27; }], bb: [{ k: &#x27;sig&#x27; }],
-  donchian: [{ k: &#x27;sig&#x27; }], gann_fan: [{ k: &#x27;sig&#x27; }], gann_trix: [{ k: &#x27;sig&#x27; }], pattern: [{ k: &#x27;sig&#x27; }], obv: [{ k: &#x27;sig&#x27; }], rsi: [{ k: &#x27;sig&#x27; }], macd: [{ k: &#x27;sig&#x27; }],
+  donchian: [{ k: &#x27;sig&#x27; }], gann_fan: [{ k: &#x27;sig&#x27; }], gann_trix: [{ k: &#x27;sig&#x27; }], pattern: [{ k: &#x27;sig&#x27; }], mweak: [{ k: &#x27;sig&#x27; }], obv: [{ k: &#x27;sig&#x27; }], rsi: [{ k: &#x27;sig&#x27; }], macd: [{ k: &#x27;sig&#x27; }],
   stoch: [{ k: &#x27;sig&#x27; }], cci: [{ k: &#x27;sig&#x27; }], willr: [{ k: &#x27;sig&#x27; }], mom: [{ k: &#x27;sig&#x27; }]
 };
 // Nhãn của một chỉ báo đang bật không (EMA 34/80: BUY/SELL hoặc BUY P/SELL P)
@@ -11622,6 +11677,7 @@ function alExtraRender() {
         : !(&#x27;al&#x27; in vn) ? &#x27;Cầu nối VPS còn bản cũ (chưa theo quy tắc MACD, TRIX, Stoch RSI cùng chiều): chạy lại cai_dat.ps1 rồi mở lại XIKE Bridge.&#x27;
         : &#x27;Nến &#x27; + vn.tf + &#x27; đóng gần nhất (&#x27; + alWhen(vn.bar) + &#x27;): &#x27; + word(vn.final) + (vn.final &amp;&amp; vn.strong ? &#x27; MẠNH&#x27; : &#x27;&#x27;) + &#x27; · &#x27; + [&#x27;EMA 34/80 (xu hướng)&#x27;, &#x27;MACD&#x27;, &#x27;TRIX&#x27;, &#x27;Stoch RSI&#x27;].map((n, j) =&gt; n + (vn.al[j] &gt; 0 ? &#x27; ▲&#x27; : vn.al[j] &lt; 0 ? &#x27; ▼&#x27; : &#x27; –&#x27;)).join(&#x27; &#x27;)
           + (Number.isFinite(vn.pct) ? &#x27; · cột MACD &#x27; + vn.pct + &#x27;%&#x27; : &#x27;&#x27;) + (vn.stand ? &#x27; · đứng ngoài vì &#x27; + vn.stand : &#x27;&#x27;) + &#x27;. Chỉ báo khi đổi sang MUA / BÁN và khi lên MUA MẠNH / BÁN MẠNH.&#x27;;
+  if (alCfg.mweak) mwSetCfg(alCfg.mweak);
   if ($(&#x27;alMw&#x27;)) {
     const mw = alCfg.mweak || { on: true, tf: &#x27;M30&#x27;, pct: 46 }, mn = alCfg.mweak_now &amp;&amp; Object.values(alCfg.mweak_now)[0];
     $(&#x27;alMw&#x27;).checked = !!mw.on;
