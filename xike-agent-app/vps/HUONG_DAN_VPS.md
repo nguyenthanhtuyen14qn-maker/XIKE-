@@ -278,6 +278,16 @@ Mỗi khi nến của khung đã chọn đóng mà Kết quả vừa đổi sang
 
 Nếu bật tuỳ chọn tin mạnh thì không báo từ 30 phút trước tới 15 phút sau tin mạnh (Kết quả là ĐỨNG NGOÀI). Không còn luật giờ cấm 18h–22h. Mỗi đợt MACD cùng một phía báo tối đa **hai lần**: một lần khi Kết quả đổi sang MUA / BÁN, một lần khi Stoch RSI vừa vượt 80 / xuống 20 cùng chiều thành **MUA MẠNH / BÁN MẠNH** (nếu hai việc xảy ra cùng nến thì chỉ một tin "Kết quả đổi sang MUA MẠNH"). K ra vào vùng nhiều lần trong cùng đợt thì không báo lại. Trong cùng đợt MACD, Kết quả lỡ về ĐỨNG NGOÀI vì 1 chỉ báo lệch chiều rồi quay lại thì không báo lại (trừ khi lý do là tin mạnh). Kết quả đổi về ĐỨNG NGOÀI thì không báo. Chỉ là gợi ý: tự kiểm tra trước khi vào lệnh.
 
+## 📉 Báo khi lực mua / bán MACD yếu đi
+Mặc định **bật**, khung **M30**, mức **46%**. Chỉnh trong app: ⚙️ Cài đặt → 🔔 Cảnh báo → nút **📉 Lực MACD**.
+
+% cột giống dòng MACD trong bảng tín hiệu ("MACD Bán · cột 46% · lực bán yếu đi"): cột MACD của nến vừa đóng cao hơn bao nhiêu % số cột trong 200 nến gần nhất. Trên mỗi nến vừa đóng, VPS báo khi:
+- đợt MACD đang chạy (Mua hoặc Bán) đã từng có cột cao hơn mức đặt;
+- cột đang thấp dần so với cột trước (lực yếu đi);
+- và % cột tụt về mức đặt trở xuống.
+
+Mỗi đợt MACD (từ lúc MACD cắt đường tín hiệu tới lần cắt sau) chỉ báo một lần. Thông báo có % cột, đỉnh của đợt, số nến cột thấp dần, gợi ý (chốt bớt / dời SL lệnh đang lời) và 📋 bảng tín hiệu.
+
 ## ⏰ Cuối tuần: nhắc hoặc tự đóng lệnh
 Vàng nghỉ từ khoảng **5h sáng thứ Bảy** tới **6h sáng thứ Hai** (giờ VN; mùa hè ở Mỹ sớm hơn 1 giờ). Chỉnh trong ⚙️ Cài đặt → 🔔 Cảnh báo → ⏰ **cuối tuần**:
 - **Chỉ nhắc** (mặc định): còn lệnh mở thì báo trước 60 phút và 15 phút, kèm danh sách lệnh, lãi/lỗ, SL/TP.
