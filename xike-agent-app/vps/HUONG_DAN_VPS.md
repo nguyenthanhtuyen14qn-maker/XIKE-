@@ -279,22 +279,18 @@ Mỗi khi nến của khung đã chọn đóng mà Kết quả vừa đổi sang
 Nếu bật tuỳ chọn tin mạnh thì không báo từ 30 phút trước tới 15 phút sau tin mạnh (Kết quả là ĐỨNG NGOÀI). Không còn luật giờ cấm 18h–22h. Mỗi đợt MACD cùng một phía báo tối đa **hai lần**: một lần khi Kết quả đổi sang MUA / BÁN, một lần khi Stoch RSI vừa vượt 80 / xuống 20 cùng chiều thành **MUA MẠNH / BÁN MẠNH** (nếu hai việc xảy ra cùng nến thì chỉ một tin "Kết quả đổi sang MUA MẠNH"). K ra vào vùng nhiều lần trong cùng đợt thì không báo lại. Trong cùng đợt MACD, Kết quả lỡ về ĐỨNG NGOÀI vì 1 chỉ báo lệch chiều rồi quay lại thì không báo lại (trừ khi lý do là tin mạnh). Kết quả đổi về ĐỨNG NGOÀI thì không báo. Chỉ là gợi ý: tự kiểm tra trước khi vào lệnh.
 
 ## 📉 Báo khi lực mua / bán MACD yếu đi
-Mặc định **bật**, khung **M30**, khoảng **46–60%** (cả lực mua lẫn lực bán), lọc EMA 34/80 sát nhau **0,5 ATR**. Trên biểu đồ, chỉ báo "Lực MACD yếu đi" vẽ BUY (lực bán yếu) / SELL (lực mua yếu) theo cùng luật, **chỉ tính trên khung đã chọn** (mặc định M30, trùng đúng các lần VPS báo). Xem khung khác thì tín hiệu M30 vẫn hiện trên khung đó với nhãn "BUY M30" / "SELL M30": khung nhỏ hơn (1m, 5m, 15m) đặt vào cây nến cuối của nến M30 (lúc nến M30 đóng) để xem giá ở khung nhỏ; khung lớn hơn đặt vào cây nến chứa nến M30 đó. Khoảng % (từ … đến …) chỉnh riêng cho lực mua (→ SELL) và lực bán (→ BUY). Chỉnh trong app: ⚙️ Cài đặt → 🔔 Cảnh báo → nút **📉 Lực MACD**.
+Mặc định **bật**, khung **M30**, mức **46%**, lọc EMA 34/80 sát nhau **0,5 ATR**. Trên biểu đồ, chỉ báo "Lực MACD yếu đi" vẽ BUY (lực bán yếu) / SELL (lực mua yếu) theo cùng luật, **chỉ tính trên khung đã chọn** (mặc định M30, trùng đúng các lần VPS báo). Xem khung khác thì tín hiệu M30 vẫn hiện trên khung đó với nhãn "BUY M30" / "SELL M30": khung nhỏ hơn (1m, 5m, 15m) đặt vào cây nến cuối của nến M30 (lúc nến M30 đóng) để xem giá ở khung nhỏ; khung lớn hơn đặt vào cây nến chứa nến M30 đó. Mức % chỉnh riêng cho lực mua (→ SELL) và lực bán (→ BUY). Chỉnh trong app: ⚙️ Cài đặt → 🔔 Cảnh báo → nút **📉 Lực MACD**.
 
 % cột giống dòng MACD trong bảng tín hiệu ("MACD Bán · cột 46% · lực bán yếu đi"): cột MACD của nến vừa đóng cao hơn bao nhiêu % số cột trong 200 nến gần nhất. Trên mỗi nến vừa đóng, VPS báo khi:
-- đợt MACD đang chạy (Mua hoặc Bán) đã từng có cột cao hơn khoảng đặt (vd trên 60%);
+- đợt MACD đang chạy (Mua hoặc Bán) đã từng có cột cao hơn mức đặt;
 - cột đang thấp dần so với cột trước (lực yếu đi);
-- và % cột rơi vào khoảng đặt (vd 46–60%). % rơi thẳng xuống dưới khoảng (vd 62% → 40%) thì không báo; muốn báo cả lúc đó thì đặt "từ" = 0 (tức "≤ 60%").
+- và % cột tụt về mức đặt trở xuống.
 
-Bản cũ dùng một mức "≤ 46%"; khi cập nhật, cài đặt cũ được đổi một lần sang khoảng 46–60% (chỉnh lại được).
-
-**Lọc chỗ EMA 34 / EMA 80 đi sát nhau** (giá đi ngang): lúc lực yếu vào khoảng đặt mà hai EMA cách nhau dưới **0,5 × ATR14** thì bỏ qua, không báo cả đợt MACD đó. Tự chỉnh mức (x ATR, 0 = không lọc) và chu kỳ ATR ở thẻ 📉 Lực MACD, hoặc chạm chỉ báo "Lực MACD yếu" trên biểu đồ (lưu là gửi luôn lên VPS, nhãn vẽ lại ngay).
+**Lọc chỗ EMA 34 / EMA 80 đi sát nhau** (giá đi ngang): lúc lực yếu về mức đặt mà hai EMA cách nhau dưới **0,5 × ATR14** thì bỏ qua, không báo cả đợt MACD đó. Tự chỉnh mức (x ATR, 0 = không lọc) và chu kỳ ATR ở thẻ 📉 Lực MACD, hoặc chạm chỉ báo "Lực MACD yếu" trên biểu đồ (lưu là gửi luôn lên VPS, nhãn vẽ lại ngay).
 
 **Lọc theo vùng EMA 34–80** (mặc định bật, ô "Không BUY khi nến nằm trên vùng EMA 34/80..."): **không BUY** (lực bán yếu) khi cả cây nến, kể cả râu, nằm trên vùng giữa EMA 34 và EMA 80 (đáy nến cao hơn EMA cao hơn); **không SELL** (lực mua yếu) khi cả cây nến nằm dưới vùng (đỉnh nến thấp hơn EMA thấp hơn). Nến chạm hoặc nằm trong vùng vẫn tính, trừ luật dưới. Tiêu đề thông báo ghi rõ BUY / SELL.
 
 **Nến nằm trong vùng EMA 34–80** (chạm hoặc nằm giữa hai EMA; mặc định bật, ô "Nến nằm trong vùng EMA 34/80..."): khi **EMA 34 trên EMA 80** thì **không SELL**; khi **EMA 80 trên EMA 34** thì **không BUY**.
-
-**Cách tính % cột (như bản đầu):** % tính trên cột MACD **đã đóng**, giống dòng MACD trong bảng tín hiệu; VPS chỉ xét lúc nến M30 đóng, không tính theo từng phút trong nến, nên không có tin "Huỷ". Nhãn BUY / SELL đặt ở nến vừa đóng. Bảng tín hiệu ghi thêm % của nến trước, vd "cột 46% (nến trước 62%)": nến trước 62% xuống nến sau 46% thì với khoảng 46–60% VPS báo ở nến sau.
 
 Mỗi đợt MACD (từ lúc MACD cắt đường tín hiệu tới lần cắt sau) chỉ báo một lần. Thông báo có % cột, đỉnh của đợt, số nến cột thấp dần, gợi ý (chốt bớt / dời SL lệnh đang lời) và 📋 bảng tín hiệu.
 
