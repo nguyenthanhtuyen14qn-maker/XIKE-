@@ -279,14 +279,15 @@ Mỗi khi nến của khung đã chọn đóng mà Kết quả vừa đổi sang
 Nếu bật tuỳ chọn tin mạnh thì không báo từ 30 phút trước tới 15 phút sau tin mạnh (Kết quả là ĐỨNG NGOÀI). Không còn luật giờ cấm 18h–22h. Mỗi đợt MACD cùng một phía báo tối đa **hai lần**: một lần khi Kết quả đổi sang MUA / BÁN, một lần khi Stoch RSI vừa vượt 80 / xuống 20 cùng chiều thành **MUA MẠNH / BÁN MẠNH** (nếu hai việc xảy ra cùng nến thì chỉ một tin "Kết quả đổi sang MUA MẠNH"). K ra vào vùng nhiều lần trong cùng đợt thì không báo lại. Trong cùng đợt MACD, Kết quả lỡ về ĐỨNG NGOÀI vì 1 chỉ báo lệch chiều rồi quay lại thì không báo lại (trừ khi lý do là tin mạnh). Kết quả đổi về ĐỨNG NGOÀI thì không báo. Chỉ là gợi ý: tự kiểm tra trước khi vào lệnh.
 
 ## 📉 Báo khi lực mua / bán MACD yếu đi
-Mặc định **bật**, khung **M30**, mức **46%**, lọc EMA 34/80 sát nhau **0,5 ATR**. Trên biểu đồ, chỉ báo "Lực MACD yếu đi" vẽ BUY (lực bán yếu) / SELL (lực mua yếu) theo cùng luật, **chỉ tính trên khung đã chọn** (mặc định M30, trùng đúng các lần VPS báo). Xem khung khác thì tín hiệu M30 vẫn hiện trên khung đó với nhãn "BUY M30" / "SELL M30": khung nhỏ hơn (1m, 5m, 15m) đặt vào cây nến cuối của nến M30 (lúc nến M30 đóng) để xem giá ở khung nhỏ; khung lớn hơn đặt vào cây nến chứa nến M30 đó. Mức % chỉnh riêng cho lực mua (→ SELL) và lực bán (→ BUY). Chỉnh trong app: ⚙️ Cài đặt → 🔔 Cảnh báo → nút **📉 Lực MACD**.
+Mặc định **bật**, khung **M30**. Chỉnh trong app: ⚙️ Cài đặt → 🔔 Cảnh báo → nút **📉 Lực MACD**, hoặc chạm chỉ báo "Lực MACD yếu" trên biểu đồ (lưu là gửi luôn lên VPS).
 
-% cột giống dòng MACD trong bảng tín hiệu ("MACD Bán · cột 46% · lực bán yếu đi"): cột MACD của nến vừa đóng cao hơn bao nhiêu % số cột trong 200 nến gần nhất. Trên mỗi nến vừa đóng, VPS báo khi:
-- đợt MACD đang chạy (Mua hoặc Bán) đã từng có cột cao hơn mức đặt;
-- cột đang thấp dần so với cột trước (lực yếu đi);
-- và % cột tụt về mức đặt trở xuống.
+**Luật: % giảm so với cột MACD ngay trước.** % giảm = (cột trước − cột này) ÷ cột trước, chỉ so hai cột cùng phía. Ví dụ cột trước cao 2,0, cột này 1,5 → giảm 25%. Trong mỗi đợt MACD (từ lúc MACD cắt đường tín hiệu tới lần cắt sau), **lần đầu** có cột giảm từ mức đặt trở lên thì VPS báo một lần, kèm 📋 bảng tín hiệu:
+- cột phía **mua** (xanh) giảm ≥ mức "Cột MUA giảm ≥ (%)" → **SELL**;
+- cột phía **bán** (đỏ) giảm ≥ mức "Cột BÁN giảm ≥ (%)" → **BUY**.
 
-**Lọc chỗ EMA 34 / EMA 80 đi sát nhau** (giá đi ngang): lúc lực yếu về mức đặt mà hai EMA cách nhau dưới **0,5 × ATR14** thì bỏ qua, không báo cả đợt MACD đó. Tự chỉnh mức (x ATR, 0 = không lọc) và chu kỳ ATR ở thẻ 📉 Lực MACD, hoặc chạm chỉ báo "Lực MACD yếu" trên biểu đồ (lưu là gửi luôn lên VPS, nhãn vẽ lại ngay).
+Mặc định **20%** cho cả hai (trên dữ liệu thử, trung bình khoảng 4 nến trước khi MACD cắt; mức càng cao thì báo càng muộn và càng ít). Chạm vào nến hoặc cột MACD trên biểu đồ để xem cột đó giảm / tăng bao nhiêu % so với cột trước; bảng tín hiệu gửi kèm thông báo cũng ghi như vậy. Trên biểu đồ, chỉ báo "Lực MACD yếu đi" vẽ BUY / SELL theo cùng luật, tính trên khung đã chọn (M30); xem khung khác thì nhãn "BUY M30" / "SELL M30" vẫn hiện để xem giá ở khung nhỏ.
+
+**Lọc chỗ EMA 34 / EMA 80 đi sát nhau** (giá đi ngang): lúc cột giảm đủ mức mà hai EMA cách nhau dưới **0,5 × ATR14** thì bỏ qua, không báo cả đợt MACD đó. Tự chỉnh mức (x ATR, 0 = không lọc) và chu kỳ ATR ở thẻ 📉 Lực MACD, hoặc chạm chỉ báo "Lực MACD yếu" trên biểu đồ (lưu là gửi luôn lên VPS, nhãn vẽ lại ngay).
 
 **Lọc theo vùng EMA 34–80** (mặc định bật, ô "Không BUY khi nến nằm trên vùng EMA 34/80..."): **không BUY** (lực bán yếu) khi cả cây nến, kể cả râu, nằm trên vùng giữa EMA 34 và EMA 80 (đáy nến cao hơn EMA cao hơn); **không SELL** (lực mua yếu) khi cả cây nến nằm dưới vùng (đỉnh nến thấp hơn EMA thấp hơn). Nến chạm hoặc nằm trong vùng vẫn tính, trừ luật dưới. Tiêu đề thông báo ghi rõ BUY / SELL.
 
