@@ -173,14 +173,14 @@ Mở trong app: ⚙️ Cài đặt → 🔔 Cảnh báo → nút **🤖 Bot 5 ph
 
 Mỗi nến M5 (mở ở phút chia hết cho 5, giờ server MT5) được dựng từ 5 cây M1:
 1. Khi cây M1 thứ **2** đóng (đổi được 1–4, hoặc "Cây nào đủ"): **hướng = giá đóng cây M1 đó trừ giá mở nến M5**. Cao hơn là MUA, thấp hơn là BÁN.
-2. Vào lệnh cùng hướng, **SL 3 giá (300 pip), TP 1 giá (100 pip)**. Lot tự tính để chạm SL mất **5% số dư**.
+2. Vào lệnh cùng hướng, **SL 3 giá (300 pip), TP 1 giá (100 pip)**. Lot tự tính để chạm SL mất **1% số dư** (ví dụ số dư 1000 USD: 10 USD, vào 0.03 lot). Lot nhỏ nhất 0.01 với SL 3 giá đã mất khoảng 3 USD, nên **số dư dưới ~300 USD thì 1% không đủ cho 0.01 lot**: bot bỏ qua lệnh, ghi lý do và báo về điện thoại mỗi ngày một lần (tăng ô Rủi ro mỗi lệnh trong app nếu muốn bot vào).
 3. Chưa chạm SL / TP thì **đóng lệnh 5 giây trước khi hết nến M5**.
 4. Mỗi lúc 1 lệnh, **không giới hạn số lệnh mỗi ngày**. Bỏ qua khi spread lớn hơn 0,6 giá, khi thị trường vàng nghỉ / sắp nghỉ, khi có tin mạnh sắp ra / vừa ra, và khi giá không cập nhật quá 2 phút.
 
 **Với 🛡️ Bảo vệ tài khoản:**
 - Lệnh của bot **không tính** vào giới hạn 5 lệnh / ngày và luật thua 3 lệnh liên tiếp (hai luật này dành cho lệnh bấm tay). Lệnh tay bị khoá vì thua liên tiếp thì bot vẫn chạy.
 - Lời / lỗ của bot **vẫn tính** vào **lỗ tối đa trong ngày 10%**. Gần chạm mức thì bot tự đánh nhỏ lại cho vừa phần còn lại; chạm mức thì **cả bot lẫn lệnh tay cùng nghỉ** tới 5h sáng hôm sau, VPS báo về điện thoại một lần.
-- Với rủi ro 5% mỗi lệnh, thua 2 lệnh liền là chạm mức 10% của ngày.
+- Với rủi ro 1% mỗi lệnh, phải thua khoảng 10 lệnh trong ngày mới chạm mức 10%.
 
 **Rủi ro cần biết:** với TP 1 giá / SL 3 giá, nếu lệnh nào cũng chạm TP hoặc SL thì phải thắng **hơn 3 trên 4 lệnh** mới hoà vốn (chưa tính spread). Luật này **chưa được chứng minh là có lãi**. Nút 📊 **Kiểm tra nhanh** chạy luật trên ~10 ngày nến M1 gần nhất của MT5 (không đặt lệnh) để xem kết quả. Muốn dừng: chọn Chế độ **Tắt** rồi 💾 Lưu, hoặc bấm **🛑 Tắt và đóng lệnh của bot** hai lần (chỉ đóng lệnh của bot).
 

@@ -5,7 +5,7 @@ Nến M5 mở ở phút chia hết cho 5 (giờ server MT5). Mỗi nến:
    hướng = dấu của (giá đóng cây M1 đó - giá mở nến M5), cao hơn là MUA, thấp hơn là BÁN.
    Lọc volume tuỳ chọn: volume cây M1 đó lớn hơn trung bình N cây M1 trước, hoặc lớn hơn cây liền trước.
 2. Có hướng thì vào lệnh cùng hướng: SL / TP cố định (mặc định SL 3 giá = 300 pip, TP 1 giá = 100 pip), lot theo % rủi ro
-   (mặc định 5% số dư nếu chạm SL), qua luật lỗ trong ngày của 🛡️ Bảo vệ tài khoản. Mỗi lúc 1 lệnh; số lệnh mỗi ngày không giới hạn
+   (mặc định 1% số dư nếu chạm SL), qua luật lỗ trong ngày của 🛡️ Bảo vệ tài khoản. Mỗi lúc 1 lệnh; số lệnh mỗi ngày không giới hạn
    (max_day = 0), lệnh của bot không tính vào giới hạn số lệnh / thua liên tiếp của lệnh bấm tay.
 3. Chưa chạm SL / TP thì đóng lệnh cuối nến M5 (end_sec giây trước khi nến kết thúc).
 Chế độ mode: off | paper (giả lập: ghi tín hiệu và kết quả giả định, KHÔNG đặt lệnh) | live (đặt lệnh thật).
@@ -40,7 +40,7 @@ def default_config():
         "min_move": 0.0,          # giá đóng cây M1 phải cách giá mở nến M5 ít nhất chừng này giá (0 = chỉ cần khác nhau)
         "sl_pts": 3.0,            # SL cách giá vào (giá): 3 giá = 300 pip (1 pip = 0.01)
         "tp_pts": 1.0,            # TP cách giá vào (giá): 1 giá = 100 pip
-        "risk_pct": 5.0,          # % số dư mất nếu chạm SL (không vượt mức rủi ro mỗi lệnh của Bảo vệ tài khoản)
+        "risk_pct": 1.0,          # % số dư mất nếu chạm SL (không vượt mức rủi ro mỗi lệnh của Bảo vệ tài khoản)
         "max_day": 0,             # tối đa số lệnh THẬT mỗi ngày (giờ VN); 0 = không giới hạn
         "exit_end": True,         # chưa chạm SL / TP thì đóng lệnh cuối nến M5
         "end_sec": 5,             # đóng trước khi nến M5 kết thúc ngần này giây
@@ -188,6 +188,8 @@ class XikeBotM5:
             c = default_config()                      # file cài đặt hỏng / sửa tay sai: về mặc định nhưng để TẮT cho an toàn
             c["mode"] = "off"
             self.cfg = c
+        if int(d.get("ver") or 1) < 2 and self.cfg.get("risk_pct") == 5.0:
+            self.cfg["risk_pct"] = 1.0                # bạn đổi từ 5% sang 1% mỗi lệnh: tệp cài đặt cũ chuyển một lần
         self.log = list(d.get("log") or [])[-40:]
         self.days = dict(d.get("days") or {})
         self.why = dict(list((d.get("why") or {}).items())[-100:])
@@ -204,7 +206,7 @@ class XikeBotM5:
     def _save(self):
         tmp = self.path + ".tmp"
         with self.cfg_lock:
-            d = {"ver": 1, "cfg": dict(self.cfg), "log": self.log[-40:], "days": dict(list(self.days.items())[-10:]),
+            d = {"ver": 2, "cfg": dict(self.cfg), "log": self.log[-40:], "days": dict(list(self.days.items())[-10:]),
                  "why": dict(list(self.why.items())[-100:]), "t0s": dict(list(self.t0s.items())[-100:]),
                  "pstat": self.pstat, "paper": self.paper}
         with open(tmp, "w", encoding="utf-8") as f:
@@ -661,7 +663,10 @@ class XikeBotM5:
             self._say(k, chg, side, "bỏ qua: lot nhỏ nhất " + format(info.volume_min, "g") + " đã rủi ro " + format(need, ".1f") + "% số dư")
             if self._once("lot", 3600):
                 self._note("skip", name + " → " + word + ": bỏ qua vì lot nhỏ nhất " + format(info.volume_min, "g") + " đã rủi ro "
-                           + format(need, ".1f") + "% số dư (> " + format(risk, "g") + "%). SL cách " + _f2(dist) + " giá.")
+                           + format(need, ".1f") + "% số dư (> " + format(risk, "g") + "%). SL cách " + _f2(dist) + " giá. Cần số dư từ ~"
+                           + _f2(info.volume_min * per_lot / (risk / 100)) + " " + str(a.currency) + " thì " + format(risk, "g") + "% mới đủ cho lot "
+                           + format(info.volume_min, "g") + " (hoặc tăng rủi ro mỗi lệnh trong app).",
+                           push="XIKE 🤖 Bot M5 chưa vào được lệnh" if self._once("lotpush:" + vn_day(time.time()), 86400) else None, prio=4)
             return
         self.busy = "đang đặt lệnh " + word
         try:
