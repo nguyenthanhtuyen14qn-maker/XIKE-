@@ -118,14 +118,15 @@ Cầu nối (chế độ MT5) tự theo dõi trên VPS, kể cả khi app XIKE �
 - tin kinh tế mạnh sắp ra (Non-Farm, CPI, FOMC...): báo trước 15/30/60 phút và nhắc lại trước 5 phút.
   Lịch lấy từ ForexFactory (`https://nfs.faireconomy.media/ff_calendar_thisweek.json`), tải lại mỗi giờ, lưu ở `canh_bao_tin.json`.
 - số liệu thực tế khi tin ra (ví dụ "CPI lõi: thực tế 0.4%, dự báo 0.3%, cao hơn dự báo → thường làm USD mạnh lên, vàng dễ giảm").
-  Lịch ForexFactory miễn phí không có số thực tế, nên VPS lấy số từ:
+  Lịch ForexFactory miễn phí không có số thực tế, nên VPS hỏi **cả 2 nguồn cùng lúc, bên nào có số trước thì lấy bên đó**:
   1. **Lịch kinh tế có sẵn trong MT5** (nhanh nhất, thường vài giây sau giờ ra tin): dịch vụ MT5 **XikeLich**
      (`mt5\XikeLich.mq5`) đọc lịch mỗi giây và ghi `%APPDATA%\MetaQuotes\Terminal\Common\Files\xike_lich.json`.
      Lúc tin sắp / vừa ra, cầu nối đọc file này mỗi giây. Lệnh cài đặt tự chép và biên dịch XikeLich vào MT5;
      **lần đầu bạn bật một lần**: MT5 → **Ctrl+N** (Bộ điều hướng) → **Dịch vụ (Services)** → chuột phải **XikeLich**
      → **Add Service (Thêm dịch vụ)** → OK. Từ đó MT5 mở lên là XikeLich tự chạy. Cập nhật bản mới: chuột phải dịch vụ đang chạy → Stop rồi Start.
-  2. **Dự phòng lịch TradingView** (`https://economic-calendar.tradingview.com/events`, chậm hơn, khoảng 1 phút):
-     dùng khi chưa bật XikeLich, hoặc tin đã ra 2,5 phút mà lịch MT5 chưa có số.
+  2. **Lịch TradingView** (`https://economic-calendar.tradingview.com/events`): hỏi song song (luồng riêng, không làm chậm
+     việc đọc lịch MT5). Tin bạn theo dõi: từ giây thứ 5 sau giờ ra tin, 10 giây / lần trong 3 phút đầu, rồi thưa dần.
+     Tin khác: sau 20 giây (2,5 phút nếu XikeLich đang chạy).
   Tab 📰 Tin tức ghi nguồn và số giây từ giờ ra tin tới lúc có số ("lịch MT5, có số sau 4 giây").
   Tắt báo được ở tab 📰 Tin tức → "Báo số liệu thực tế ngay khi tin ra". Đổi nguồn dự phòng bằng biến môi trường `XIKE_ACTUAL_URL`,
   chỉ đường dẫn file lịch MT5 khác bằng `XIKE_MT5_CAL`.

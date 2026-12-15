@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-15T13:35:13Z">
+<meta name="xike-build" content="2026-12-15T13:45:41Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -12099,10 +12099,10 @@ function newsActNote(e) {
   else if (e.gold &gt; 0) s += &#x27; → thường làm USD yếu đi, vàng dễ tăng&#x27;;
   return s;
 }
-// Tin đã ra chưa có số: đang chờ nguồn nào (lịch MT5 thường vài giây; quá 1 phút VPS hỏi thêm TradingView)
+// Tin đã ra chưa có số: VPS hỏi cả lịch MT5 (mỗi giây) và TradingView (từ giây thứ 5, 10 giây / lần), bên nào có trước lấy trước
 function newsWait(e) {
   const c = alCfg || {};
-  return &#x27;đang chờ số thực tế&#x27; + (c.news_act_at &amp;&amp; c.news_act_at &gt;= e.t ? &#x27; (lịch MT5 chưa có, đã hỏi thêm TradingView lúc &#x27; + fmtTs(c.news_act_at, &#x27;hms&#x27;) + &#x27;)&#x27; : &#x27;&#x27;);
+  return &#x27;đang chờ số thực tế&#x27; + (c.news_act_at &amp;&amp; c.news_act_at &gt;= e.t ? &#x27; (đang hỏi cả lịch MT5 và TradingView, TradingView trả lời lúc &#x27; + fmtTs(c.news_act_at, &#x27;hms&#x27;) + &#x27;)&#x27; : &#x27;&#x27;);
 }
 function newsRender() {
   if (!alCfg || !$(&#x27;alNews&#x27;)) return;
@@ -12184,7 +12184,7 @@ function newsSrcStat() {
   if (!(&#x27;news_act_at&#x27; in c)) return &#x27; Cập nhật VPS để có số thực tế khi tin ra.&#x27;;
   if (!(&#x27;news_cal_at&#x27; in c)) return tv.replace(&#x27; Dự phòng TradingView hỏi&#x27;, &#x27; Số thực tế: TradingView, hỏi&#x27;) + &#x27; Cập nhật VPS để lấy số nhanh hơn từ lịch MT5.&#x27;;
   if (c.news_cal_live) return &#x27; Số thực tế: lịch MT5 (XikeLich đang chạy, &#x27; + c.news_cal_n + &#x27; tin, ghi lúc &#x27; + fmtTs(c.news_cal_at, &#x27;hms&#x27;) + &#x27;)&#x27; +
-    (c.news_cal_shift ? &#x27;, đã tự chỉnh lệch giờ &#x27; + (c.news_cal_shift / 3600).toFixed(2).replace(/\.?0+$/, &#x27;&#x27;) + &#x27; giờ&#x27; : &#x27;&#x27;) + &#x27;.&#x27; +
+    (c.news_cal_shift ? &#x27;, đã tự chỉnh lệch giờ &#x27; + (c.news_cal_shift / 3600).toFixed(2).replace(/\.?0+$/, &#x27;&#x27;) + &#x27; giờ&#x27; : &#x27;&#x27;) + &#x27; + TradingView: bên nào có số trước thì lấy bên đó.&#x27; +
     (alGotAt ? &#x27; App lấy lúc &#x27; + fmtTs(alGotAt, &#x27;hms&#x27;) + &#x27;.&#x27; : &#x27;&#x27;);
   return (c.news_cal_at ? &#x27; ⚠️ XikeLich trong MT5 không chạy từ &#x27; + fmtTs(c.news_cal_at, &#x27;dhm&#x27;) + (c.news_cal_err ? &#x27; (lỗi lịch MT5 &#x27; + c.news_cal_err + &#x27;)&#x27; : &#x27;&#x27;)
     : &#x27; ⚠️ Chưa bật XikeLich trong MT5&#x27;) + &#x27;: đang dùng TradingView (chậm hơn). Bật: MT5 → Ctrl+N → Dịch vụ → chuột phải XikeLich → Add Service.&#x27; + tv;
@@ -12284,7 +12284,7 @@ function alBind() {
   setInterval(() =&gt; {
     if (!newsViewOn() || document.hidden) return;
     const now = Date.now() / 1000, hot = ((alCfg &amp;&amp; alCfg.news_list) || []).some(e =&gt; !e.actual &amp;&amp; (e.forecast || e.previous) &amp;&amp; e.t &gt;= now - 600 &amp;&amp; e.t &lt;= now + 60);
-    if (now - newsLoadAt &lt; (hot ? 5 : 30)) return;
+    if (now - newsLoadAt &lt; (hot ? 4 : 29)) return;      // chừa 1 giây: setInterval có lúc chạy sớm vài ms
     newsLoadAt = now;
     alLoad(hot); if (alCfg) newsRender();          // hot: bỏ qua giới hạn 30 giây của alLoad
   }, 5000);

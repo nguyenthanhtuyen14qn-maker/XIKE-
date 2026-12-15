@@ -1190,6 +1190,9 @@ class Alerts:
         self.act_try = 0.0        # lần hỏi số liệu thực tế gần nhất
         self.act_at = 0.0         # lần hỏi thành công gần nhất
         self.act_err = ""
+        self._news_lock = threading.Lock()   # 2 nguồn số thực tế chạy cùng lúc (lịch MT5 + TradingView chạy nền) cùng sửa self.news
+        self._tv_busy = False                # đang hỏi TradingView (luồng nền)
+        self._tv_got = []                    # tin vừa có số từ TradingView, chờ vòng sau báo về điện thoại
         self._cal_file, self._cal_find = None, 0.0   # file lịch MT5 (dịch vụ XikeLich ghi)
         self._cal_mtime = self._cal_used = None
         self._cal_list = []
@@ -1677,13 +1680,14 @@ class Alerts:
                 events = parse_news(json.loads(r.read().decode("utf-8")))
             if not events:
                 raise ValueError("lịch tin rỗng")
-            old = {(e["t"], e["title"], e.get("country")): e for e in self.news if e.get("actual")}
-            for e in events:                   # giữ số thực tế đã lấy được trước đó
-                o = old.get((e["t"], e["title"], e.get("country")))
-                if o:
-                    e.update({k: o[k] for k in ("actual", "act_vs", "gold", "src", "act_at") if k in o})
-            self.news, self.news_at, self.news_err = events, now, ""
-            self._save_news()
+            with self._news_lock:
+                old = {(e["t"], e["title"], e.get("country")): e for e in self.news if e.get("actual")}
+                for e in events:                   # giữ số thực tế đã lấy được trước đó
+                    o = old.get((e["t"], e["title"], e.get("country")))
+                    if o:
+                        e.update({k: o[k] for k in ("actual", "act_vs", "gold", "src", "act_at") if k in o})
+                self.news, self.news_at, self.news_err = events, now, ""
+                self._save_news()
         except Exception as e:
             self.news_err = "Không tải được lịch tin: " + str(e)[:150]
 
@@ -1738,60 +1742,80 @@ class Alerts:
                    for e in self._news_wanted(n))
 
     def _fetch_actuals(self, n):
-        """Số liệu thực tế cho tin đã ra mà chưa có số.
-        1) Lịch MT5 (dịch vụ XikeLich): đọc file mỗi khi file đổi, lúc ra tin thì 1 giây / lần, thường có số sau vài giây.
-        2) Dự phòng TradingView: khi chưa bật XikeLich, hoặc tin đã ra 1 phút mà lịch MT5 vẫn chưa có số (tin bạn theo dõi):
-           30 giây / lần trong 10 phút đầu, 45 giây / lần tới 30 phút, 5 phút / lần tới 6 giờ, sau đó 1 giờ / lần (tới 7 ngày)."""
+        """Số liệu thực tế cho tin đã ra mà chưa có số: hỏi cả 2 nguồn cùng lúc, bên nào có số trước thì lấy bên đó
+        (bên sau không ghi đè; tab Tin tức ghi nguồn và số giây có số).
+        1) Lịch MT5 (dịch vụ XikeLich): đọc file mỗi khi file đổi, lúc ra tin thì 1 giây / lần.
+        2) Lịch TradingView, hỏi trong luồng nền nên không làm chậm việc đọc lịch MT5. Tin bạn theo dõi: từ giây thứ 5 sau giờ
+           ra tin, 10 giây / lần trong 3 phút đầu, 30 giây / lần tới 10 phút, 45 giây / lần tới 30 phút. Tin khác: sau 20 giây
+           (2,5 phút nếu XikeLich đang chạy). Sau đó 5 phút / lần tới 6 giờ, rồi 1 giờ / lần (tới 7 ngày)."""
         now = time.time()
-        got = []
+        with self._news_lock:
+            got, self._tv_got = self._tv_got, []
         cal = self._read_cal()
         live = self._cal_live(now)
         if live and self._cal_used != (self._cal_mtime, self.news_at) and self._pending(now):
-            self._cal_used = (self._cal_mtime, self.news_at)
-            self.cal_shift = cal_shift(cal, self.news)
-            lst = [dict(c, t=c["t"] + self.cal_shift) for c in cal] if self.cal_shift else cal
-            news = [dict(e) for e in self.news]     # sửa trên bản sao rồi thay cả danh sách (app đang đọc danh sách cũ)
-            got = merge_actuals(news, lst, "MT5", now)
-            if got:
-                self.news = news
-                self._save_news()
-        want = {id(e) for e in self._news_wanted(n)}
-        # XikeLich đang chạy: tin bạn theo dõi chờ 1 phút (lịch MT5 thường có số sau vài giây), tin khác chờ 2,5 phút
-        pend = [e for e in self._pending(now) if now - e["t"] >= (20 if not live else 60 if id(e) in want else 150)]
-        if not pend:
+            with self._news_lock:
+                self._cal_used = (self._cal_mtime, self.news_at)
+                self.cal_shift = cal_shift(cal, self.news)
+                lst = [dict(c, t=c["t"] + self.cal_shift) for c in cal] if self.cal_shift else cal
+                news = [dict(e) for e in self.news]     # sửa trên bản sao rồi thay cả danh sách (app đang đọc danh sách cũ)
+                g = merge_actuals(news, lst, "MT5", now)
+                if g:
+                    self.news = news
+                    self._save_news()
+            got += g
+        key = lambda e: (e["t"], e["title"], e.get("country"))
+        want = {key(e) for e in self._news_wanted(n)}
+        pend = [e for e in self._pending(now) if now - e["t"] >= (5 if key(e) in want else 150 if live else 20)]
+        if not pend or self._tv_busy:
             return got
-        if any(id(e) in want and now - e["t"] <= 600 for e in pend):
+        hot = [e for e in pend if key(e) in want and now - e["t"] <= 180]
+        if hot:
+            gap = 10
+        elif any(key(e) in want and now - e["t"] <= 600 for e in pend):
             gap = 30
-        elif any(id(e) in want and now - e["t"] <= 1800 for e in pend):
+        elif any(key(e) in want and now - e["t"] <= 1800 for e in pend):
             gap = 45
         elif any(now - e["t"] <= 6 * 3600 for e in pend):
             gap = 300
         else:
             gap = 3600
         if self.act_err:
-            gap = max(gap, 120)
+            gap = max(gap, 30 if hot else 120)
         if now - self.act_try < gap:
             return got
         self.act_try = now
+        ask = hot or pend                      # tin vừa ra: chỉ hỏi đúng các tin đó (trả lời gọn, nhanh)
         iso = lambda t: datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
-        q = urllib.parse.urlencode({"from": iso(min(e["t"] for e in pend) - 600), "to": iso(max(e["t"] for e in pend) + 600),
-                                    "countries": ",".join(sorted({CUR_CC[e["country"]] for e in pend}))})
+        q = urllib.parse.urlencode({"from": iso(min(e["t"] for e in ask) - 600), "to": iso(max(e["t"] for e in ask) + 600),
+                                    "countries": ",".join(sorted({CUR_CC[e["country"]] for e in ask}))})
+        self._tv_busy = True
+        try:
+            threading.Thread(target=self._tv_fetch, args=(q,), daemon=True).start()
+        except Exception:
+            self._tv_busy = False
+        return got
+
+    def _tv_fetch(self, q):
+        """Hỏi lịch TradingView (luồng nền), ghép số vào tin còn chưa có số (tin đã có số từ lịch MT5 thì giữ nguyên)."""
         try:
             req = urllib.request.Request(ACT_URL + ("&" if "?" in ACT_URL else "?") + q, headers={
                 "User-Agent": "Mozilla/5.0 (XIKE Bridge)", "Origin": "https://www.tradingview.com",
                 "Referer": "https://www.tradingview.com/", "Accept": "application/json"})
-            with urllib.request.urlopen(req, timeout=20) as r:
+            with urllib.request.urlopen(req, timeout=15) as r:
                 tv = parse_tv_cal(json.loads(r.read().decode("utf-8")))
-            self.act_at, self.act_err = now, ""
+            self.act_at, self.act_err = time.time(), ""
+            with self._news_lock:
+                news = [dict(e) for e in self.news]
+                g2 = merge_actuals(news, tv, "TV", time.time())
+                if g2:
+                    self.news = news
+                    self._save_news()
+                    self._tv_got.extend(g2)
         except Exception as e:
             self.act_err = "Không lấy được số liệu thực tế: " + str(e)[:150]
-            return got
-        news = [dict(e) for e in self.news]
-        g2 = merge_actuals(news, tv, "TV", now)
-        if g2:
-            self.news = news
-            self._save_news()
-        return got + g2
+        finally:
+            self._tv_busy = False
 
     def _check_news(self):
         with self.cfg_lock:
