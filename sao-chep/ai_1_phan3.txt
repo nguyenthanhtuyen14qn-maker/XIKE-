@@ -1,56 +1,3 @@
-function updateIndBadge() {
-  const n = S.inds.filter(x =&gt; x.on).length;
-  const bd = $(&#x27;indCount&#x27;);
-  bd.textContent = String(n);
-  bd.hidden = n === 0;
-}
-
-function addInd(id) {
-  const def = IND_BY_ID[id];
-  if (!def || !IND_ENABLED[id]) return;
-  if (S.inds.length &gt;= MAX_INDS) { say(&#x27;Tối đa &#x27; + MAX_INDS + &#x27; chỉ báo. Hãy bỏ bớt trước khi thêm.&#x27;); return; }
-  if (def.volume &amp;&amp; S.inds.some(x =&gt; x.id === &#x27;volume&#x27;)) { say(&#x27;Khối lượng đã có trên biểu đồ.&#x27;); return; }
-  const p = {};
-  for (const f of def.params) p[f.k] = f.def;
-  S.inds.push({ uid: newUid(), id: def.id, p, on: true });
-  touchInds();
-  say(&#x27;Đã thêm &#x27; + def.label(p) + &#x27;.&#x27;);
-  closeSheet();
-}
-
-function removeInd(uid) {
-  const inst = S.inds.find(x =&gt; x.uid === uid);
-  if (!inst) return;
-  S.inds = S.inds.filter(x =&gt; x.uid !== uid);
-  touchInds();
-  say(&#x27;Đã bỏ &#x27; + IND_BY_ID[inst.id].label(inst.p) + &#x27; khỏi biểu đồ.&#x27;);
-  if (editUid === uid) showSheetView(&#x27;lib&#x27;);
-}
-
-function removeEditing() { if (editUid !== null) removeInd(editUid); }
-
-function buildChips() {
-  const box = $(&#x27;indChips&#x27;);
-  box.textContent = &#x27;&#x27;;
-  for (const g of GROUPS) {
-    const bt = document.createElement(&#x27;button&#x27;);
-    bt.type = &#x27;button&#x27;;
-    bt.className = &#x27;chip&#x27;;
-    bt.textContent = g[1];
-    bt.dataset.g = g[0];
-    bt.addEventListener(&#x27;click&#x27;, () =&gt; { libGroup = g[0]; renderLib(); });
-    box.appendChild(bt);
-  }
-}
-
-function renderChips() {
-  for (const bt of Array.from($(&#x27;indChips&#x27;).children)) {
-    const on = bt.dataset.g === libGroup;
-    bt.classList.toggle(&#x27;on&#x27;, on);
-    bt.setAttribute(&#x27;aria-pressed&#x27;, on ? &#x27;true&#x27; : &#x27;false&#x27;);
-  }
-}
-
 function renderLib() {
   renderChips();
   const q = normText(libQuery.trim());
@@ -270,10 +217,8 @@ async function scBarsFor(tf) {
   if (def.sec === baseSec) return series(tf).bars;
   if (vpsLive()) {
     const hit = VPS_TF_CACHE[tf];
-    if (hit &amp;&amp; Date.now() - hit.at &lt; VPS_TF_KEEP) return hit.bars;
-    const bars = await tdFetch(Object.assign({}, tdStored(), { tf }), 5000);
-    if (bars.length &gt;= 2) VPS_TF_CACHE[tf] = { bars, at: Date.now() };
-    return bars;
+    if (hit &amp;&amp; Date.now() - hit.at &lt; VPS_TF_KEEP &amp;&amp; hit.bars.length &gt;= 1000) return hit.bars;
+    return await vpsTfGet(tf, VPS_TF_N);
   }
   return def.sec &gt; baseSec ? series(tf).bars : null;
 }
@@ -1308,6 +1253,7 @@ function updateTFButtons() {
     const def = TFS.find(x =&gt; x.id === b.dataset.id);
     b.disabled = !hasData || !def || (def.sec &lt; baseSec &amp;&amp; !vpsLive());   // VPS: khung nào cũng tải được nến thật
     b.classList.toggle(&#x27;on&#x27;, hasData &amp;&amp; b.dataset.id === S.tf);
+    b.classList.toggle(&#x27;wait&#x27;, !!vpsTfWant &amp;&amp; b.dataset.id === vpsTfWant);
   }
 }
 
@@ -2469,18 +2415,22 @@ async function oandaFetch(cfg, size) {
   return list.filter(k =&gt; k &amp;&amp; k.mid).map(k =&gt; ({ t: tdTime(k.time), o: +k.mid.o, h: +k.mid.h, l: +k.mid.l, c: +k.mid.c, v: +k.volume || 0 }));
 }
 // Nến từ cầu nối VPS (chế độ Exness API hoặc MT5): GET /candles, cùng địa chỉ và token ở thẻ Tài khoản MT5
+let VPS_FAST = null;                 // true: VPS mới (nến dạng gọn, nén gzip, hỏi riêng phần nến mới bằng since)
 async function vpsFetch(cfg, size) {
   const acc = acctStored();
   const base = acctBase(acc.url), token = String(acc.token || &#x27;&#x27;);
   if (!base || !token) throw new Error(&#x27;Chưa có địa chỉ VPS và token. Nhập ở mục 🏦 Tài khoản (⚙️ Cài đặt).&#x27;);
-  const q = new URLSearchParams({ tf: cfg.tf, count: String(Math.min(5000, size)) });
+  const q = new URLSearchParams({ tf: cfg.tf, count: String(Math.min(5000, size)), fmt: &#x27;a&#x27; });   // fmt=a: VPS mới trả mảng gọn, có nén
   if (cfg.sym) q.set(&#x27;symbol&#x27;, cfg.sym);
+  if (cfg.since) q.set(&#x27;since&#x27;, String(cfg.since));                 // chỉ nến từ thời điểm này (app đã có nến cũ)
   const { res, data } = await fdGet(base + &#x27;/candles?&#x27; + q.toString(), { &#x27;X-Token&#x27;: token }, &#x27;VPS&#x27;);
   if (!res.ok || data.ok === false) {
     throw new Error(res.status === 401 ? &#x27;Sai token VPS.&#x27; : res.status === 404 ? &#x27;VPS chưa có cổng /candles. Cập nhật server.py mới.&#x27;
       : (data.error ? data.error + (data.detail ? &#x27; (&#x27; + data.detail + &#x27;)&#x27; : &#x27;&#x27;) : &#x27;VPS trả lỗi &#x27; + res.status + &#x27;.&#x27;));
   }
   if (data.symbol &amp;&amp; !cfg.sym) cfg.symShown = data.symbol;
+  if (Array.isArray(data.a)) { VPS_FAST = true; return data.a.map(x =&gt; ({ t: +x[0], o: +x[1], h: +x[2], l: +x[3], c: +x[4], v: +x[5] || 0 })); }
+  VPS_FAST = false;                                                 // VPS cũ: vẫn chạy, chỉ không tải sẵn các khung khác
   return (Array.isArray(data.bars) ? data.bars : []).map(b =&gt; ({ t: +b.t, o: +b.o, h: +b.h, l: +b.l, c: +b.c, v: +b.v || 0 }));
 }
 async function tdFetch(cfg, size) {
@@ -2525,6 +2475,7 @@ async function tdLoadClick() {
   tdTimer = 0;
   tdBusy = true;
   tdSay(&#x27;Đang tải nến &#x27; + cfg.sym + &#x27; &#x27; + cfg.tf + &#x27; từ &#x27; + FD_NAME[cfg.prov] + &#x27;...&#x27;);
+  for (const k of Object.keys(VPS_TF_CACHE)) if (!VPS_TF_CACHE[k].feed) delete VPS_TF_CACHE[k];   // có thể vừa đổi VPS / mã
   try {
     const bars = await tdFetch(cfg, 5000);
     if (bars.length &lt; 50) throw new Error(&#x27;Chỉ nhận được &#x27; + bars.length + &#x27; nến. Kiểm tra mã (Twelve Data: XAU/USD, OANDA: XAU_USD).&#x27;);
@@ -2536,6 +2487,7 @@ async function tdLoadClick() {
       (cfg.every ? (cfg.prov === &#x27;vps&#x27; ? &#x27; · tick trực tiếp từ MT5&#x27; : cfg.every &lt;= 5 ? &#x27; · thời gian thực (mỗi &#x27; + cfg.every + &#x27; giây)&#x27; : &#x27; · tự cập nhật mỗi &#x27; + cfg.every + &#x27; giây&#x27;) : &#x27;&#x27;), &#x27;ok&#x27;);
     if (cfg.every) tdTimer = setInterval(tdTick, cfg.every * 1000);
     tickStop(); tkUnsup = false; tkFail = 0; tkNext = 0; tickWatch();
+    if (cfg.prov === &#x27;vps&#x27;) vpsPrefetchSoon();
   } catch (err) {
     tdSay(&#x27;Không kết nối được: &#x27; + (err.message || &#x27;Lỗi không rõ.&#x27;), &#x27;err&#x27;);
   } finally { tdBusy = false; }
@@ -2568,11 +2520,66 @@ async function tdTick() {
   } finally { tdBusy = false; }
 }
 /* ===== Nguồn VPS: mỗi khung thời gian lấy nến thật của chính khung đó từ MT5 (như TradingView) ===== */
-const VPS_TF_CACHE = {};             // khung -&gt; { bars, at }: chuyển qua lại không phải chờ
-const VPS_TF_KEEP = 300000;          // giữ 5 phút
-let vpsTfSeq = 0;
+const VPS_TF_CACHE = {};             // khung -&gt; { bars, at, size }: chuyển qua lại không phải chờ
+const VPS_TF_KEEP = 300000;          // Chấm điểm: dùng luôn nến nhớ chưa quá 5 phút
+const VPS_TF_N = 5000;               // số nến mỗi khung khi xem
+const VPS_TF_PEND = {};              // lượt tải đang chạy (nhiều chỗ hỏi cùng khung thì dùng chung)
+let vpsTfSeq = 0, vpsTfWant = &#x27;&#x27;;    // vpsTfWant: khung vừa bấm, đang chờ nến (nút nhấp nháy)
 function vpsLive() {
   return tdStored().prov === &#x27;vps&#x27; &amp;&amp; /^Live Exness\/MT5 qua VPS/.test(baseName);
+}
+const vpsSameBar = (a, b) =&gt; a &amp;&amp; b &amp;&amp; a.t === b.t &amp;&amp; a.o === b.o &amp;&amp; a.h === b.h &amp;&amp; a.l === b.l &amp;&amp; a.c === b.c &amp;&amp; a.v === b.v;
+// Ghép nến mới (VPS trả từ since) vào nến đã nhớ: giữ phần cũ trước nến mới đầu tiên, thay / thêm phần còn lại.
+// Không có gì đổi thì trả lại đúng mảng cũ (nơi gọi khỏi vẽ lại). VPS trả đủ số nến (VPS cũ không hiểu since) thì dùng luôn.
+function vpsMerge(old, add, size) {
+  if (!add.length) return old;
+  if (!old || !old.length || add.length &gt;= size) return add;
+  const t0 = add[0].t;
+  let k = old.length;
+  while (k &gt; 0 &amp;&amp; old[k - 1].t &gt;= t0) k--;
+  if (k + add.length === old.length &amp;&amp; add.every((b, j) =&gt; vpsSameBar(b, old[k + j]))) return old;
+  const out = k ? old.slice(0, k).concat(add) : add;
+  return out.length &gt; size + 1000 ? out.slice(out.length - size) : out;
+}
+// Nến VPS của khung tf, dùng chung cho chuyển khung, Kết quả M30, Lực MACD, khung lớn, Chấm điểm. Đã nhớ đủ nến thì chỉ hỏi
+// VPS phần mới từ nến cuối (vài trăm byte thay vì vài trăm KB), ghép vào rồi nhớ lại.
+function vpsTfGet(tf, size) {
+  size = size || VPS_TF_N;
+  const key = tf + &#x27;:&#x27; + size;
+  if (VPS_TF_PEND[key]) return VPS_TF_PEND[key];
+  const p = (async () =&gt; {
+    const hit = VPS_TF_CACHE[tf], cfg = Object.assign({}, tdStored(), { tf });
+    const have = !!(hit &amp;&amp; !hit.feed &amp;&amp; hit.bars.length &gt;= 2 &amp;&amp; (hit.size || hit.bars.length) &gt;= size);
+    if (have) cfg.since = hit.bars[hit.bars.length - 1].t;
+    const add = await tdFetch(cfg, size);
+    const keep = have ? Math.max(size, hit.size || 0) : size;
+    const bars = have ? vpsMerge(hit.bars, add, keep) : add;
+    if (bars.length &gt;= 2) VPS_TF_CACHE[tf] = { bars, at: Date.now(), size: keep };
+    return bars;
+  })();
+  VPS_TF_PEND[key] = p;
+  p.finally(() =&gt; { delete VPS_TF_PEND[key]; }).catch(() =&gt; { /* nơi gọi tự xử lý lỗi */ });
+  return p;
+}
+// Tải sẵn nến các khung khác (sau khi biểu đồ đã có nến) để lần đầu bấm khung nào cũng hiện ngay. Chỉ với VPS mới (có nén).
+let vpsPreT = 0, vpsPreRun = false;
+function vpsPrefetchSoon() {
+  if (VPS_FAST !== true || vpsPreRun) return;
+  clearTimeout(vpsPreT);
+  vpsPreT = setTimeout(vpsPrefetch, 2500);
+}
+async function vpsPrefetch() {
+  if (vpsPreRun) return;
+  vpsPreRun = true;
+  try {
+    for (const tf of TFS) {
+      if (!vpsLive() || VPS_FAST !== true || document.hidden) break;
+      const hit = VPS_TF_CACHE[tf.id];
+      if (tf.sec === baseSec || (hit &amp;&amp; !hit.feed &amp;&amp; (hit.size || 0) &gt;= VPS_TF_N)) continue;
+      try { await vpsTfGet(tf.id, VPS_TF_N); } catch (err) { break; }
+      await new Promise(r =&gt; setTimeout(r, 400));
+    }
+  } finally { vpsPreRun = false; }
 }
 // Chỉ ghi nhớ khung mới khi đã có nến của khung đó (tải lỗi thì giữ nguyên khung cũ)
 function vpsApply(bars, cfg, id) {
@@ -2585,32 +2592,45 @@ function vpsApply(bars, cfg, id) {
   clampAnchor();
   schedule();
 }
+// Nến mới chỉ khác nến đang vẽ ở vài nến cuối: cập nhật tại chỗ như tick (giữ nguyên chỗ đang xem). false: phải nạp lại cả khung.
+function vpsTail(bars) {
+  const n = BASE.length;
+  if (!n || bars.length &lt; n || bars.length - n &gt; 3 || bars[0].t !== BASE[0].t || bars[n - 1].t !== BASE[n - 1].t) return false;
+  XK_SAVE_LAZY = true;
+  try { for (let i = n - 1; i &lt; bars.length; i++) if (!vpsSameBar(bars[i], BASE[i])) xkUpsertBar(Object.assign({ sec: baseSec }, bars[i])); }
+  finally { XK_SAVE_LAZY = false; }
+  return true;
+}
 async function vpsSwitchTf(id) {
   const tf = TFS.find(t =&gt; t.id === id);
   const cfg = tdStored();
   if (!tf || cfg.prov !== &#x27;vps&#x27;) return false;
   const seq = ++vpsTfSeq;
-  // Nến khung đang xem giữ lại để quay về nhanh
+  // Nến khung đang xem (đã có tick mới nhất) giữ lại để quay về nhanh
   const curId = (TFS.find(t =&gt; t.sec === baseSec) || {}).id;
-  if (curId &amp;&amp; hasData) VPS_TF_CACHE[curId] = { bars: BASE.slice(), at: Date.now() };
-  const hit = VPS_TF_CACHE[id];
-  if (hit &amp;&amp; Date.now() - hit.at &lt; VPS_TF_KEEP) vpsApply(hit.bars, cfg, id);
-  say(&#x27;Đang tải nến &#x27; + tfLabel(id) + &#x27; từ VPS...&#x27;);
+  if (curId &amp;&amp; hasData) {
+    const old = VPS_TF_CACHE[curId];
+    VPS_TF_CACHE[curId] = { bars: BASE.slice(), at: Date.now(), size: Math.max(old &amp;&amp; !old.feed ? old.size || 0 : 0, BASE.length) };
+  }
+  // Đã nhớ nến khung này (tải sẵn hoặc vừa xem): hiện ngay, rồi chỉ hỏi VPS phần nến mới. Chưa có: nút nhấp nháy trong lúc tải.
+  const hit = VPS_TF_CACHE[id], quick = !!(hit &amp;&amp; hit.bars.length &gt;= 50);
+  if (quick) { vpsTfWant = &#x27;&#x27;; vpsApply(hit.bars, cfg, id); }
+  else { vpsTfWant = id; updateTFButtons(); say(&#x27;Đang tải nến &#x27; + tfLabel(id) + &#x27; từ VPS...&#x27;); }
   tdBusy = true;
   try {
-    const bars = await tdFetch(Object.assign({}, cfg, { tf: id }), 5000);
+    const bars = await vpsTfGet(id, VPS_TF_N);
     if (seq !== vpsTfSeq) return false;               // đã bấm khung khác trong lúc chờ
     if (bars.length &lt; 2) throw new Error(&#x27;VPS không có nến &#x27; + id + &#x27;.&#x27;);
-    VPS_TF_CACHE[id] = { bars, at: Date.now() };
-    vpsApply(bars, cfg, id);
+    if (!(quick &amp;&amp; S.tf === id &amp;&amp; (bars === BASE || vpsTail(bars)))) vpsApply(bars, cfg, id);
     tdFullAt = Date.now();
-    say(&#x27;Exness/MT5 qua VPS · &#x27; + bars.length + &#x27; nến &#x27; + tfLabel(id) + &#x27; · nến cuối &#x27; + fmtTs(bars[bars.length - 1].t, &#x27;dhm&#x27;));
+    say(&#x27;Exness/MT5 qua VPS · &#x27; + BASE.length + &#x27; nến &#x27; + tfLabel(id) + &#x27; · nến cuối &#x27; + fmtTs(BASE[BASE.length - 1].t, &#x27;dhm&#x27;));
+    vpsPrefetchSoon();
     return true;
   } catch (err) {
     if (seq === vpsTfSeq) say(&#x27;⚠️ Không tải được nến &#x27; + tfLabel(id) + &#x27;: &#x27; + (err.message || &#x27;lỗi không rõ&#x27;) + &#x27; Đang giữ khung &#x27; + tfLabel(S.tf) + &#x27;.&#x27;, 5000);
     return false;
   } finally {
-    if (seq === vpsTfSeq) tdBusy = false;
+    if (seq === vpsTfSeq) { tdBusy = false; vpsTfWant = &#x27;&#x27;; updateTFButtons(); }
   }
 }
 function tdStopClick() {
@@ -2916,8 +2936,7 @@ function xkHtfBars(id) {
   if (agg &amp;&amp; agg.length &gt;= 100) return agg;
   if (vpsLive() &amp;&amp; !htfLoading[id]) {
     htfLoading[id] = true;
-    tdFetch(Object.assign({}, tdStored(), { tf: id }), 1000)
-      .then(bars =&gt; { if (bars.length &gt;= 2) VPS_TF_CACHE[id] = { bars, at: Date.now() }; })
+    vpsTfGet(id, 1000)
       .catch(() =&gt; { /* lần sau thử lại */ })
       .finally(() =&gt; { htfLoading[id] = false; });
   }
@@ -3139,8 +3158,7 @@ function xkVdBars() {
   if (vpsLive()) {
     if (age &gt; 60000 &amp;&amp; !htfLoading[VD_TF]) {
       htfLoading[VD_TF] = true;
-      tdFetch(Object.assign({}, tdStored(), { tf: VD_TF }), 1000)
-        .then(bars =&gt; { if (bars.length &gt;= 2) VPS_TF_CACHE[VD_TF] = { bars, at: Date.now() }; })
+      vpsTfGet(VD_TF, 1000)
         .catch(() =&gt; { /* lần sau thử lại */ })
         .finally(() =&gt; { htfLoading[VD_TF] = false; });
     }

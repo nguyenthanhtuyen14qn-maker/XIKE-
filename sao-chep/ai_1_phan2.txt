@@ -84,6 +84,9 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .seg button { border: 0; border-radius: 0; padding: 7px 8px; background: transparent; }
 .seg button + button { border-left: 1px solid var(--line); }
 .seg button.on { background: var(--accent); }
+.seg button.wait { animation: tfWait .9s ease-in-out infinite; box-shadow: inset 0 -2px 0 var(--accent); }
+@keyframes tfWait { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .seg button.wait { animation: none; } }
 .ind-btn { display: inline-flex; align-items: center; gap: 6px; }
 .badge { min-width: 18px; padding: 3px 5px; border-radius: 9px; background: var(--accent); color: #111111; font: 600 10px/1 var(--f-num); text-align: center; }
 .danger { color: var(--bad); border-color: rgba(239, 100, 113, .45); }
@@ -490,9 +493,9 @@ function aggregate(base, sec) {
 
 /* ----- Hàm toán cho chỉ báo. Mảng kết quả dài bằng số nến, ô chưa đủ dữ liệu là NaN. ----- */
 const NAN_ARR = n =&gt; new Float64Array(n).fill(NaN);
-const closesOf = bars =&gt; Float64Array.from(bars, b =&gt; b.c);
-const highsOf = bars =&gt; Float64Array.from(bars, b =&gt; b.h);
-const lowsOf = bars =&gt; Float64Array.from(bars, b =&gt; b.l);
+const closesOf = bars =&gt; { const n = bars.length, a = new Float64Array(n); for (let i = 0; i &lt; n; i++) a[i] = bars[i].c; return a; };
+const highsOf = bars =&gt; { const n = bars.length, a = new Float64Array(n); for (let i = 0; i &lt; n; i++) a[i] = bars[i].h; return a; };
+const lowsOf = bars =&gt; { const n = bars.length, a = new Float64Array(n); for (let i = 0; i &lt; n; i++) a[i] = bars[i].l; return a; };
 
 // Trung bình động số mũ, giá trị đầu là SMA của n ô đầu tiên có số (như ta.ema của TradingView).
 function smoothSeed(a, n, al) {
@@ -665,8 +668,9 @@ function mwTfBars(tf) {
   if (vpsLive()) {
     if (age &gt; 60000 &amp;&amp; !htfLoading[tf]) {
       htfLoading[tf] = true;
-      tdFetch(Object.assign({}, tdStored(), { tf }), 1000)
-        .then(b =&gt; { if (b.length &gt;= 2) { VPS_TF_CACHE[tf] = { bars: b, at: Date.now() }; legendKey = &#x27;&#x27;; schedule(); } })
+      const was = hit &amp;&amp; hit.bars;
+      vpsTfGet(tf, 1000)
+        .then(b =&gt; { if (b.length &gt;= 2 &amp;&amp; b !== was) { legendKey = &#x27;&#x27;; schedule(); } })
         .catch(() =&gt; { /* lần sau thử lại */ })
         .finally(() =&gt; { htfLoading[tf] = false; });
     }
@@ -3076,5 +3080,58 @@ function touchInds() {
   updateIndBadge();
   if (!$(&#x27;libView&#x27;).hidden) renderActive();
   schedule();
+}
+
+function updateIndBadge() {
+  const n = S.inds.filter(x =&gt; x.on).length;
+  const bd = $(&#x27;indCount&#x27;);
+  bd.textContent = String(n);
+  bd.hidden = n === 0;
+}
+
+function addInd(id) {
+  const def = IND_BY_ID[id];
+  if (!def || !IND_ENABLED[id]) return;
+  if (S.inds.length &gt;= MAX_INDS) { say(&#x27;Tối đa &#x27; + MAX_INDS + &#x27; chỉ báo. Hãy bỏ bớt trước khi thêm.&#x27;); return; }
+  if (def.volume &amp;&amp; S.inds.some(x =&gt; x.id === &#x27;volume&#x27;)) { say(&#x27;Khối lượng đã có trên biểu đồ.&#x27;); return; }
+  const p = {};
+  for (const f of def.params) p[f.k] = f.def;
+  S.inds.push({ uid: newUid(), id: def.id, p, on: true });
+  touchInds();
+  say(&#x27;Đã thêm &#x27; + def.label(p) + &#x27;.&#x27;);
+  closeSheet();
+}
+
+function removeInd(uid) {
+  const inst = S.inds.find(x =&gt; x.uid === uid);
+  if (!inst) return;
+  S.inds = S.inds.filter(x =&gt; x.uid !== uid);
+  touchInds();
+  say(&#x27;Đã bỏ &#x27; + IND_BY_ID[inst.id].label(inst.p) + &#x27; khỏi biểu đồ.&#x27;);
+  if (editUid === uid) showSheetView(&#x27;lib&#x27;);
+}
+
+function removeEditing() { if (editUid !== null) removeInd(editUid); }
+
+function buildChips() {
+  const box = $(&#x27;indChips&#x27;);
+  box.textContent = &#x27;&#x27;;
+  for (const g of GROUPS) {
+    const bt = document.createElement(&#x27;button&#x27;);
+    bt.type = &#x27;button&#x27;;
+    bt.className = &#x27;chip&#x27;;
+    bt.textContent = g[1];
+    bt.dataset.g = g[0];
+    bt.addEventListener(&#x27;click&#x27;, () =&gt; { libGroup = g[0]; renderLib(); });
+    box.appendChild(bt);
+  }
+}
+
+function renderChips() {
+  for (const bt of Array.from($(&#x27;indChips&#x27;).children)) {
+    const on = bt.dataset.g === libGroup;
+    bt.classList.toggle(&#x27;on&#x27;, on);
+    bt.setAttribute(&#x27;aria-pressed&#x27;, on ? &#x27;true&#x27; : &#x27;false&#x27;);
+  }
 }
 

@@ -29,6 +29,7 @@ Hai chế độ (biến XIKE_MODE):
 
 Chạy:  set XIKE_TOKEN=chuoi-dai-ngau-nhien  &&  python server.py
 """
+import gzip
 import hmac
 import json
 import math
@@ -346,7 +347,9 @@ TF_MT5 = {"M1": "TIMEFRAME_M1", "M5": "TIMEFRAME_M5", "M15": "TIMEFRAME_M15", "M
 
 @app.get("/candles")
 def candles():
-    """Nến cho biểu đồ XIKE: [{t, o, h, l, c, v}] cũ → mới, t là giây UTC."""
+    """Nến cho biểu đồ XIKE: [{t, o, h, l, c, v}] cũ → mới, t là giây UTC.
+    Chuyển khung nhanh: ?since=t chỉ trả nến từ thời điểm t (app đã có nến cũ, chỉ ghép phần mới);
+    ?fmt=a trả dạng mảng gọn "a": [[t, o, h, l, c, v], ...]; app hỗ trợ nén thì gửi nén gzip (nhẹ ~6 lần)."""
     if EXN:
         return exn_route("candles", args=request.args)
     asked = str(request.args.get("symbol", "")).strip()
@@ -360,17 +363,57 @@ def candles():
         count = max(1, min(5000, int(request.args.get("count", "500"))))
     except ValueError:
         count = 500
+    try:
+        since = int(float(request.args.get("since", "0") or 0))
+    except ValueError:
+        since = 0
+    compact = request.args.get("fmt") == "a"
+    digits = 5
     with LOCK:
         bad, _ = need_account()
         if bad:
             return bad
         mt5.symbol_select(sym, True)
-        rates = mt5.copy_rates_from_pos(sym, getattr(mt5, TF_MT5[tf]), 0, count)
+        mtf = getattr(mt5, TF_MT5[tf])
+        rates = None
+        if since > 0:
+            # thử lấy ít nến trước: đủ phủ tới since thì khỏi đọc cả 5000 nến
+            for n in (16, 300):
+                if n >= count:
+                    break
+                r = mt5.copy_rates_from_pos(sym, mtf, 0, n)
+                if r is not None and len(r) and int(r[0]["time"]) <= since:
+                    rates = r
+                    break
+        if rates is None:
+            rates = mt5.copy_rates_from_pos(sym, mtf, 0, count)
+        if compact:
+            info = mt5.symbol_info(sym)
+            digits = int(getattr(info, "digits", 5) or 5) if info else 5
     if rates is None:
         return err("Không lấy được nến " + sym, 503, detail=mt5_error())
-    bars = [{"t": int(r["time"]), "o": float(r["open"]), "h": float(r["high"]), "l": float(r["low"]),
-             "c": float(r["close"]), "v": float(r["tick_volume"])} for r in rates]
-    return ok({"ok": True, "symbol": sym, "tf": tf, "source": "MT5", "bars": bars})
+    if since > 0:
+        rates = [r for r in rates if int(r["time"]) >= since]
+    if compact:
+        q = lambda x: round(float(x), digits)
+        body = {"ok": True, "symbol": sym, "tf": tf, "source": "MT5", "since": since or None,
+                "a": [[int(r["time"]), q(r["open"]), q(r["high"]), q(r["low"]), q(r["close"]), int(r["tick_volume"])] for r in rates]}
+    else:
+        body = {"ok": True, "symbol": sym, "tf": tf, "source": "MT5",
+                "bars": [{"t": int(r["time"]), "o": float(r["open"]), "h": float(r["high"]), "l": float(r["low"]),
+                          "c": float(r["close"]), "v": float(r["tick_volume"])} for r in rates]}
+    return json_gz(body)
+
+
+def json_gz(body, code=200):
+    """JSON, nén gzip khi app báo nhận được nén (trình duyệt tự giải nén) và dữ liệu đủ lớn."""
+    raw = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    resp = Response(raw, status=code, mimetype="application/json")
+    if len(raw) > 2048 and "gzip" in request.headers.get("Accept-Encoding", "").lower():
+        resp.set_data(gzip.compress(raw, 5))
+        resp.headers["Content-Encoding"] = "gzip"
+    resp.headers["Vary"] = "Accept-Encoding"
+    return resp
 
 
 STREAM_POLL = 0.05        # đọc tick MT5 mỗi 50 ms
