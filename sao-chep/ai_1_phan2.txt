@@ -746,6 +746,55 @@ function mweakCalc(bars) {
   return out(head + (last.w.dir &lt; 0 ? &#x27;BUY · lực bán&#x27; : &#x27;SELL · lực mua&#x27;) + &#x27; yếu về &#x27; + last.w.pct + &#x27;% (đỉnh đợt &#x27; + last.peak + &#x27;%) lúc nến &#x27; + MW_CFG.tf + &#x27; &#x27; + fmtTs(b.t, &#x27;hm&#x27;)
     + &#x27; (giá đóng &#x27; + b.c.toFixed(2) + &#x27;)&#x27; + lv + sk, shown);
 }
+// Vì sao nến i (khung báo Lực MACD) có / không có nhãn BUY / SELL: đi lại đúng luật của mweakCalc (VPS: canh_bao.mweak_scan)
+function mwExplain(bars, i) {
+  if (!MW_CFG.on || S.tf !== MW_CFG.tf || i &lt; 1) return null;
+  if (i &gt;= bars.length - 1) return { v: 0, tag: &#x27;Chờ&#x27;, sub: &#x27;nến đang chạy: chỉ xét khi nến &#x27; + MW_CFG.tf + &#x27; đóng&#x27; };
+  const c = closesOf(bars), ek = Number(MW_CFG.ema) || 0;
+  const thrOf = d =&gt; (d &gt; 0 ? Number(MW_CFG.pctb) || 46 : Number(MW_CFG.pcts) || 46);
+  const mac = macdLineArr(c, 12, 26), sg = ema(mac, 9), h = mac.map((x, k) =&gt; (Number.isFinite(x) &amp;&amp; Number.isFinite(sg[k]) ? x - sg[k] : NaN));
+  const e34 = ema(c, 34), e80 = ema(c, 80), atr = atrN(bars, Number(MW_CFG.atr) || 14);
+  const w = macdPower(h, i);
+  if (!w) return null;
+  const side = w.dir &gt; 0 ? &#x27;mua&#x27; : &#x27;bán&#x27;, SIG = w.dir &gt; 0 ? &#x27;SELL&#x27; : &#x27;BUY&#x27;, sv = w.dir &gt; 0 ? -1 : 1, thr = thrOf(w.dir);
+  const why = (j, d) =&gt; {                               // bộ lọc chặn nến j (rỗng: qua lọc)
+    const gap = Math.abs(e34[j] - e80[j]) / atr[j];
+    if (ek &gt; 0 &amp;&amp; Number.isFinite(gap) &amp;&amp; gap &lt; ek) return &#x27;EMA 34/80 sát nhau (&#x27; + gap.toFixed(2) + &#x27; ATR &lt; &#x27; + ek + &#x27;)&#x27;;
+    const top = Math.max(e34[j], e80[j]), bot = Math.min(e34[j], e80[j]);
+    if (MW_CFG.zone !== false &amp;&amp; Number.isFinite(top) &amp;&amp; Number.isFinite(bot)) {
+      if (d &lt; 0 &amp;&amp; bars[j].l &gt; top) return &#x27;cả cây nến trên vùng EMA 34/80 (đáy &#x27; + bars[j].l.toFixed(2) + &#x27; &gt; EMA &#x27; + top.toFixed(2) + &#x27;): lọc vùng chặn BUY&#x27;;
+      if (d &gt; 0 &amp;&amp; bars[j].h &lt; bot) return &#x27;cả cây nến dưới vùng EMA 34/80 (đỉnh &#x27; + bars[j].h.toFixed(2) + &#x27; &lt; EMA &#x27; + bot.toFixed(2) + &#x27;): lọc vùng chặn SELL&#x27;;
+    }
+    const inZone = bars[j].l &lt;= top &amp;&amp; bars[j].h &gt;= bot;
+    if (MW_CFG.trend !== false &amp;&amp; Number.isFinite(top) &amp;&amp; inZone &amp;&amp; (d &gt; 0 ? e34[j] &gt; e80[j] : e80[j] &gt; e34[j]))
+      return &#x27;nến trong vùng EMA, EMA &#x27; + (d &gt; 0 ? &#x27;34 trên 80: lọc chặn SELL&#x27; : &#x27;80 trên 34: lọc chặn BUY&#x27;);
+    return &#x27;&#x27;;
+  };
+  let wd = 0, peak = -1, sent = false, dec = null, pk = -1;
+  for (let j = i - w.age + 1; j &lt;= i; j++) {            // đi lại từ đầu đợt MACD như mweakCalc
+    const p = macdPower(h, j);
+    if (!p) continue;
+    if (p.age === 1 || p.dir !== wd) { wd = p.dir; peak = -1; sent = false; }
+    if (j === i) pk = peak;
+    if (!sent &amp;&amp; p.grow &lt; 0 &amp;&amp; p.pct &lt;= thr &amp;&amp; peak &gt; thr) {
+      sent = true;
+      const r = why(j, p.dir);
+      if (j === i) {
+        const head = &#x27;lực &#x27; + side + &#x27; yếu về &#x27; + p.pct + &#x27;% ≤ &#x27; + thr + &#x27;%, đợt đã có &#x27; + peak + &#x27;%&#x27;;
+        return r ? { v: 0, tag: &#x27;Bị lọc&#x27;, sub: &#x27;đủ điều kiện &#x27; + SIG + &#x27; (&#x27; + head + &#x27;) nhưng &#x27; + r + &#x27; → bỏ cả đợt&#x27; }
+          : { v: sv, tag: SIG, sub: head + &#x27;: có nhãn &#x27; + SIG };
+      }
+      dec = { j, r };
+    }
+    peak = Math.max(peak, p.pct);
+  }
+  if (dec) return { v: 0, tag: &#x27;Đã xét&#x27;, sub: &#x27;đợt MACD &#x27; + (w.dir &gt; 0 ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + &#x27; này đã xét ở nến &#x27; + fmtTs(bars[dec.j].t, &#x27;hm&#x27;)
+    + (dec.r ? &#x27;, bị lọc: &#x27; + dec.r : &#x27;, đã có nhãn &#x27; + SIG + &#x27; ở nến đó&#x27;) + &#x27; (mỗi đợt chỉ xét lần đầu tụt về ≤ &#x27; + thr + &#x27;%)&#x27; };
+  if (w.age === 1) return { v: 0, tag: &#x27;Chưa&#x27;, sub: &#x27;MACD vừa cắt sang &#x27; + (w.dir &gt; 0 ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + &#x27;: đợt mới, chờ lực &#x27; + side + &#x27; yếu đi&#x27; };
+  if (w.grow &gt;= 0) return { v: 0, tag: &#x27;Chưa&#x27;, sub: &#x27;lực &#x27; + side + &#x27; đang mạnh lên (cột cao hơn nến trước), chưa phải lực yếu đi&#x27; };
+  if (w.pct &gt; thr) return { v: 0, tag: &#x27;Chưa&#x27;, sub: &#x27;lực &#x27; + side + &#x27; yếu đi nhưng cột &#x27; + w.pct + &#x27;% còn trên mức &#x27; + thr + &#x27;%&#x27; };
+  return { v: 0, tag: &#x27;Không&#x27;, sub: &#x27;cột &#x27; + w.pct + &#x27;% ≤ &#x27; + thr + &#x27;% nhưng đợt này chưa từng có cột trên &#x27; + thr + &#x27;% (cao nhất &#x27; + Math.max(pk, 0) + &#x27;%)&#x27; };
+}
 /* Lực mua / bán theo cột MACD so với các cột trước (VPS tính giống: canh_bao.macd_force).
    Cột trên 0 là phía mua, dưới 0 là phía bán. Cột cao (sâu) hơn cột trước: lực đang mạnh lên; thấp (nông) hơn: đang yếu đi;
    vừa đổi phía: lực phía mới vừa bắt đầu. Trả { state: &#x27;up&#x27; | &#x27;down&#x27; | &#x27;new&#x27; | &#x27;flat&#x27;, tag, text }. */
