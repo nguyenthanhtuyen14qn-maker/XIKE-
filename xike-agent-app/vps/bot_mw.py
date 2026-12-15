@@ -7,6 +7,9 @@
   🛡️ Bảo vệ tài khoản. Lệnh của bot không tính vào số lệnh / ngày và thua liên tiếp của lệnh tay (xem bao_ve.BOT_MAGICS).
 - Mỗi lúc 1 lệnh. Tín hiệu NGƯỢC chiều lệnh đang giữ (flip, mặc định bật): đóng lệnh cũ rồi vào lệnh mới; tín hiệu cùng chiều thì
   giữ lệnh cũ. flip tắt: đang có lệnh thì bỏ qua mọi tín hiệu.
+- Tự dời SL riêng cho lệnh bot (trail, mặc định tắt; cùng cách tính với 🛡️ Tự dời SL: canh_bao.trail_plan): bước 1 giá đi s1.at %
+  quãng tới TP thì SL còn s1.sl % khoảng SL ban đầu (0 = hoà vốn); bước 2 giá đi s2.at % quãng tới TP thì SL lên khoá lãi s2.lock %
+  quãng TP. Cần lệnh có TP. SL chỉ dời về phía an toàn. Áp dụng cho lệnh thật lẫn lệnh giả lập.
 - Chế độ mode: off | paper (giả lập: ghi lệnh và lời / lỗ giả định theo giá thật, KHÔNG đặt lệnh) | live (đặt lệnh thật).
   Mặc định giả lập (bạn chọn chạy giả lập trước). Lệnh thật mang magic BOT_MAGIC 14017, ghi chú "XIKE bot MACD".
 """
@@ -25,7 +28,7 @@ STALE_SEC = 120                # không có giá mới quá ngần này giây (t
 SIG_MAX_AGE = 300              # tín hiệu chờ quá ngần này giây chưa xử lý được (mất giá, MT5 bận) thì bỏ, không vào trễ
 PAPER_KEEP = 7 * 86400         # lệnh giả lập còn mở lúc VPS khởi động lại: giữ nếu mở chưa quá 7 ngày
 VN = timezone(timedelta(hours=7))
-EXIT_VI = {"sl": "chạm SL", "tp": "chạm TP", "flip": "đảo lệnh", "stop": "tắt bot", "be": "SL hoà vốn", "weekend": "trước cuối tuần",
+EXIT_VI = {"sl": "chạm SL", "tp": "chạm TP", "trail": "SL đã dời", "flip": "đảo lệnh", "stop": "tắt bot", "be": "SL hoà vốn", "weekend": "trước cuối tuần",
            "manual": "đóng tay", "so": "sàn cắt", "other": "khác"}
 
 
@@ -40,6 +43,8 @@ def default_config():
         "max_day": 0,             # tối đa số lệnh THẬT mỗi ngày (giờ VN); 0 = không giới hạn
         "max_spread": 1.0,        # bỏ qua khi spread (giá) lớn hơn mức này (0 = tắt)
         "news_stop": True,        # đứng ngoài khi có tin kinh tế mạnh sắp ra / vừa ra (không đóng lệnh đang giữ)
+        # tự dời SL cho lệnh bot (cùng cấu trúc với "trail" của canh_bao)
+        "trail": {"on": False, "s1": {"on": False, "at": 50.0, "sl": 50.0}, "s2": {"on": True, "at": 66.7, "lock": 33.3}},
     }
 
 
@@ -81,6 +86,8 @@ class MwBot:
         self.log = []                # [{t, kind: in / out / skip / err / info, text}] mới nhất ở cuối
         self.days = {}               # ngày VN -> số lệnh thật đã mở
         self.why = {}                # ticket (chữ) -> lý do vào lệnh
+        self.sl0 = {}                # ticket (chữ) -> SL lúc vào lệnh (để tự dời SL tính theo khoảng SL ban đầu)
+        self._tr_fail = {}           # ticket (chữ) -> (lúc MT5 từ chối dời SL, bước) — thử lại sau 30 giây
         self.paper = None            # lệnh giả lập đang mở
         self.pstat = new_pstat()     # thống kê giả lập (đơn vị giá; r = tổng R, 1R = khoảng SL)
         self.pending = None          # tín hiệu chờ vòng lặp xử lý (từ luồng cảnh báo)
@@ -111,6 +118,7 @@ class MwBot:
         self.log = list(d.get("log") or [])[-40:]
         self.days = dict(d.get("days") or {})
         self.why = dict(list((d.get("why") or {}).items())[-100:])
+        self.sl0 = dict(list((d.get("sl0") or {}).items())[-100:])
         ps = d.get("pstat")
         if isinstance(ps, dict):
             base = new_pstat()
@@ -125,7 +133,7 @@ class MwBot:
         tmp = self.path + ".tmp"
         with self.cfg_lock:
             d = {"ver": 1, "cfg": dict(self.cfg), "log": self.log[-40:], "days": dict(list(self.days.items())[-10:]),
-                 "why": dict(list(self.why.items())[-100:]), "pstat": self.pstat, "paper": self.paper}
+                 "why": dict(list(self.why.items())[-100:]), "sl0": dict(list(self.sl0.items())[-100:]), "pstat": self.pstat, "paper": self.paper}
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(d, f, ensure_ascii=False, indent=1)
         os.replace(tmp, self.path)
@@ -179,7 +187,20 @@ class MwBot:
                 + " · rủi ro " + format(c["risk_pct"], "g") + "%/lệnh"
                 + (" · tín hiệu ngược thì đảo lệnh" if c["flip"] else " · đang có lệnh thì bỏ qua tín hiệu mới")
                 + (" · tối đa " + str(c["max_day"]) + " lệnh/ngày" if c["max_day"] else "")
-                + (" · spread tối đa " + format(c["max_spread"], "g") if c["max_spread"] else ""))
+                + (" · spread tối đa " + format(c["max_spread"], "g") if c["max_spread"] else "")
+                + self._trail_text(c))
+
+    def _trail_text(self, c=None):
+        t = (c or self.cfg).get("trail") or {}
+        if not t.get("on"):
+            return ""
+        s1, s2 = t.get("s1") or {}, t.get("s2") or {}
+        parts = []
+        if s1.get("on"):
+            parts.append(format(s1["at"], "g") + "% quãng TP → SL còn " + format(s1["sl"], "g") + "%")
+        if s2.get("on"):
+            parts.append(format(s2["at"], "g") + "% quãng TP → khoá lãi " + format(s2["lock"], "g") + "%")
+        return " · tự dời SL: " + ("; ".join(parts) if parts else "chưa bật bước nào")
 
     # ----- cổng /bot_mw -----
     def active(self):
@@ -268,6 +289,12 @@ class MwBot:
         for k in ("flip", "news_stop"):
             if k in body:
                 c[k] = bool(body[k])
+        if isinstance(body.get("trail"), dict):        # cùng kiểm tra với 🛡️ Tự dời SL của canh_bao
+            import canh_bao
+            try:
+                c["trail"] = canh_bao._trail_cfg(body["trail"], c.get("trail") or default_config()["trail"])
+            except ValueError as e:
+                raise ValueError("Tự dời SL: " + str(e))
         return c
 
     def update(self, body):
@@ -408,6 +435,7 @@ class MwBot:
             self.feed = "stale"                       # không có giá mới: thị trường nghỉ / mất kết nối
             return
         self.feed = "ok"
+        self._trail_live(c)
         if self.paper:
             ptk = tk if self.paper.get("sym") == sym else self._tick_of(self.paper["sym"])
             if ptk is not None and ptk.bid and ptk.ask:
@@ -570,6 +598,7 @@ class MwBot:
         today = vn_day(time.time())
         self.days[today] = self.days.get(today, 0) + 1
         self.last_error = ""
+        self.sl0[str(ticket)] = sl
         self.why[str(ticket)] = name + " · SL " + format(c["sl_atr"], "g") + "×ATR (" + _f2(dist) + " giá)" + (" · TP " + format(c["tp_atr"], "g") + "×ATR" if tpd else "")
         self._say("Đã vào lệnh " + word + " theo " + name)
         self._note("in", ("Vào MUA " if buy else "Vào BÁN ") + format(vol, "g") + " lot #" + str(ticket) + " giá ~" + _f2(price)
@@ -590,7 +619,7 @@ class MwBot:
             pass
         sl = round(price - dist if buy else price + dist, dg)
         tp = round(price + tpd if buy else price - tpd, dg) if tpd else 0.0
-        self.paper = {"sym": sig["sym"], "side": sig["side"], "pin": price, "sl": sl, "tp": tp, "dist": dist, "t": int(time.time()),
+        self.paper = {"sym": sig["sym"], "side": sig["side"], "pin": price, "sl": sl, "sl0": sl, "tp": tp, "dist": dist, "t": int(time.time()),
                       "bar": sig["bar"], "name": sig["name"], "atr": sig["atr"]}
         self._say("Đã vào lệnh giả lập " + ("MUA" if buy else "BÁN") + " theo " + sig["name"])
         self._note("in", "GIẢ LẬP · " + ("Vào MUA " if buy else "Vào BÁN ") + "giá ~" + _f2(price) + " · SL " + _f2(sl) + (" · TP " + _f2(tp) if tp else " · không TP")
@@ -605,9 +634,80 @@ class MwBot:
         px = tk.bid if buy else tk.ask                  # giá thoát: Mua thoát ở giá Bán, Bán thoát ở giá Mua
         if (px <= pp["sl"]) if buy else (px >= pp["sl"]):
             out = min(px, pp["sl"]) if buy else max(px, pp["sl"])   # nhảy giá qua SL (mở cửa đầu tuần): khớp ở giá thật, xấu hơn SL
-            self._close_paper(pp, tk, "sl", out)
+            self._close_paper(pp, tk, "trail" if pp.get("tn") else "sl", out)
         elif pp["tp"] and ((px >= pp["tp"]) if buy else (px <= pp["tp"])):
             self._close_paper(pp, tk, "tp", pp["tp"])
+        else:
+            self._trail_paper(pp, px)
+
+    # ----- tự dời SL -----
+    def _trail_step(self, side, entry, tp, sl0, cur_sl, px, digits=3, point=0.001):
+        """Bước tự dời SL đến hạn (bước xa nhất), hoặc None. Cùng cách tính với 🛡️ Tự dời SL (canh_bao.trail_plan)."""
+        tc = self.cfg.get("trail") or {}
+        if not tc.get("on") or not tp or not sl0:
+            return None
+        import canh_bao as cb
+        plan = cb.trail_plan(side, entry, tp, sl0, tc, digits)
+        pct = cb.tp_progress(side, entry, tp, px)
+        if pct is None:
+            return None
+        due = [st for st in plan if pct >= st["at_pct"] and cb.sl_better(side, st["sl"], cur_sl, point)]
+        return max(due, key=lambda x: x["n"]) if due else None
+
+    def _trail_paper(self, pp, px):
+        buy = pp["side"] > 0
+        st = self._trail_step("BUY" if buy else "SELL", pp["pin"], pp["tp"], pp.get("sl0", pp["sl"]), pp["sl"], px)
+        if not st:
+            return
+        old = pp["sl"]
+        pp["sl"], pp["tn"] = st["sl"], st["n"]
+        self._note("info", "GIẢ LẬP · Tự dời SL lệnh " + ("MUA" if buy else "BÁN") + " " + _f2(old) + " → " + _f2(st["sl"]) + " ("
+                   + ("bước 1: giảm rủi ro" if st["n"] == 1 else "bước 2: khoá lãi") + ", giá đã đi " + format(st["at_pct"], "g") + "% quãng tới TP)")
+
+    def _trail_live(self, c):
+        """Tự dời SL cho lệnh thật của bot (cả khi bot đã chọn Tắt mà lệnh còn mở)."""
+        if not (c.get("trail") or {}).get("on"):
+            return
+        m = self.mt5
+        for p in self._positions():
+            if not (p.sl and p.tp):
+                continue
+            side = "BUY" if p.type == m.POSITION_TYPE_BUY else "SELL"
+            k = str(p.ticket)
+            sl0 = self.sl0.get(k)
+            if sl0 is None:                           # lệnh mở trước khi có ghi SL gốc: lấy SL hiện tại nếu còn ở phía lỗ
+                if (p.sl < p.price_open) if side == "BUY" else (p.sl > p.price_open):
+                    sl0 = self.sl0[k] = p.sl
+                else:
+                    continue
+            with self.lock:
+                info = m.symbol_info(p.symbol)
+            digits = getattr(info, "digits", 3) if info else 3
+            point = getattr(info, "point", 0.001) if info else 0.001
+            st = self._trail_step(side, p.price_open, p.tp, sl0, p.sl, p.price_current, digits, point)
+            if not st:
+                continue
+            fail_at, fail_n = self._tr_fail.get(k, (0, 0))
+            if time.time() - fail_at < 30:
+                continue
+            stops = (getattr(info, "trade_stops_level", 0) or 0) * point if info else 0
+            if (side == "BUY" and st["sl"] >= p.price_current - stops) or (side == "SELL" and st["sl"] <= p.price_current + stops):
+                continue                              # giá đã lùi sát mức SL mới: chờ lần sau
+            with self.lock:
+                r = m.order_send({"action": m.TRADE_ACTION_SLTP, "symbol": p.symbol, "position": p.ticket, "sl": st["sl"], "tp": p.tp,
+                                  "magic": BOT_MAGIC})
+            what = "bước 1: giảm rủi ro" if st["n"] == 1 else "bước 2: khoá lãi"
+            if r is not None and r.retcode == m.TRADE_RETCODE_DONE:
+                self._tr_fail.pop(k, None)
+                self._note("info", "Tự dời SL lệnh " + ("Mua" if side == "BUY" else "Bán") + " #" + k + " " + _f2(p.sl) + " → " + _f2(st["sl"])
+                           + " (" + what + ", giá " + _f2(p.price_current) + " đã đi " + format(st["at_pct"], "g") + "% quãng tới TP " + _f2(p.tp) + ")",
+                           push="XIKE 🤖 " + NAME + " dời SL " + ("Mua" if side == "BUY" else "Bán"), prio=3)
+                continue
+            self._tr_fail[k] = (time.time(), st["n"])
+            if fail_n != st["n"]:                     # báo lỗi một lần cho mỗi bước, vẫn tự thử lại sau 30 giây
+                self._note("err", "Chưa dời được SL lệnh #" + k + " → " + _f2(st["sl"]) + " (" + what + "): MT5 từ chối (mã "
+                           + str(getattr(r, "retcode", "?")) + " " + str(getattr(r, "comment", "") or "") + "). Bot sẽ tự thử lại.",
+                           push="XIKE 🤖 " + NAME + " chưa dời được SL", prio=4)
 
     def _close_paper(self, pp, tk, why, out=None):
         buy = pp["side"] > 0

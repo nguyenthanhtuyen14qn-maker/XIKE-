@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-15T03:47:41Z">
+<meta name="xike-build" content="2026-12-15T04:06:01Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -4439,6 +4439,7 @@ function mweakCalc(bars, raw) {                         // raw: bars là nến k
 // giá Bán + spread), SL / TP = k × ATR ở nến tín hiệu, mỗi lúc 1 lệnh, tín hiệu ngược thì đảo lệnh (hoặc bỏ qua). SL / TP xét theo
 // cao / thấp từng nến sau; một nến chạm cả hai thì tính chạm SL (thận trọng); mở cửa nhảy qua SL / TP thì khớp ở giá mở.
 // Không vào lệnh ở nến ngay trước giờ nghỉ (như bot trên VPS). Chưa tính lọc tin, lọc spread, luật lỗ ngày của Bảo vệ tài khoản.
+// Tự dời SL (o.trail, cùng cách tính với VPS): giá tốt nhất của nến đi đủ % quãng tới TP thì SL mới có hiệu lực từ nến sau (thận trọng).
 const MW_BT = { tf: &#x27;&#x27;, bars: null, at: 0, busy: null };
 async function mwBtBars() {
   const tf = MW_CFG.tf;
@@ -4457,9 +4458,11 @@ function mwBtRun(bars, o, spread) {
   const slk = Number(o.sl_atr) || 1.5, tpk = Number(o.tp_atr) || 0, flip = o.flip !== false, sp = spread;
   const atr = atrN(bars, Number(o.atr_n) || 14);
   const sigs = mweakCalc(bars, true).marks, at = new Map(sigs.map(m =&gt; [m.i, m.up ? 1 : -1]));
+  const tr = o.trail &amp;&amp; o.trail.on ? o.trail : null, s1 = tr &amp;&amp; tr.s1 &amp;&amp; tr.s1.on ? tr.s1 : null, s2 = tr &amp;&amp; tr.s2 &amp;&amp; tr.s2.on ? tr.s2 : null;
   const trades = [];
-  let pos = null, ambig = 0, nearClose = 0, sameKeep = 0, oppSkip = 0;
+  let pos = null, ambig = 0, nearClose = 0, sameKeep = 0, oppSkip = 0, moved = 0;
   const close = (out, why, i) =&gt; {
+    if (why === &#x27;sl&#x27; &amp;&amp; pos.tn) why = &#x27;trail&#x27;;
     const pts = pos.side &gt; 0 ? out - pos.pin : pos.pin - out;
     trades.push({ side: pos.side, tin: pos.t, tout: bars[i].t, pin: pos.pin, pout: out, pts, r: pts / pos.dist, exit: why, held: i - pos.i });
     pos = null;
@@ -4484,6 +4487,13 @@ function mwBtRun(bars, o, spread) {
           if (hs &amp;&amp; ht) ambig++;
           if (hs) close(pos.sl, &#x27;sl&#x27;, i); else if (ht) close(pos.tp, &#x27;tp&#x27;, i);
         }
+      }
+      if (pos &amp;&amp; tr &amp;&amp; pos.tp) {                         // tự dời SL theo giá tốt nhất của nến i (có hiệu lực từ nến sau)
+        const g = pos.side, dTp = Math.abs(pos.tp - pos.pin), best = g &gt; 0 ? b.h : b.l + sp, pct = g * (best - pos.pin) / dTp * 100;
+        let nsl = null, n = 0;
+        if (s1 &amp;&amp; pct &gt;= Number(s1.at)) { nsl = pos.pin - g * pos.dist * Number(s1.sl) / 100; n = 1; }
+        if (s2 &amp;&amp; pct &gt;= Number(s2.at)) { nsl = pos.pin + g * dTp * Number(s2.lock) / 100; n = 2; }
+        if (nsl !== null &amp;&amp; (g &gt; 0 ? nsl &gt; pos.sl + 1e-9 : nsl &lt; pos.sl - 1e-9)) { pos.sl = nsl; if (!pos.tn) moved++; pos.tn = n; }
       }
     }
     const d = at.get(i);
@@ -4513,8 +4523,8 @@ function mwBtRun(bars, o, spread) {
   }
   return Object.assign(st, {
     pf: st.loss &gt; 0 ? st.gain / st.loss : null, from: bars[0].t, to: bars[N - 1].t, bars: N, tf: MW_CFG.tf, signals: sigs.length,
-    ambig, nearClose, sameKeep, oppSkip, spread: sp, open, last: trades.slice(-8).reverse(), rs: trades.map(t =&gt; t.r),
-    cfg: { sl_atr: slk, tp_atr: tpk, atr_n: Number(o.atr_n) || 14, flip, pctb: MW_CFG.pctb, pcts: MW_CFG.pcts, ema: MW_CFG.ema, zone: MW_CFG.zone !== false, trend: MW_CFG.trend !== false }
+    ambig, nearClose, sameKeep, oppSkip, moved, spread: sp, open, last: trades.slice(-8).reverse(), rs: trades.map(t =&gt; t.r),
+    cfg: { sl_atr: slk, tp_atr: tpk, atr_n: Number(o.atr_n) || 14, flip, trail: tr ? { s1, s2 } : null, pctb: MW_CFG.pctb, pcts: MW_CFG.pcts, ema: MW_CFG.ema, zone: MW_CFG.zone !== false, trend: MW_CFG.trend !== false }
   });
 }
 async function mwBacktest(o) {
@@ -13587,7 +13597,18 @@ else xkBoot();
           <label>Spread tối đa (giá, 0 = tắt)<input id="bwSpread" type="number" min="0" max="20" step="0.1" value="1" inputmode="decimal"></label>
         </div>
         <label class="vchk"><input type="checkbox" id="bwNews" checked> Không vào lệnh khi có tin kinh tế mạnh sắp ra / vừa ra (lệnh đang giữ vẫn giữ)</label>
-        <p class="hint">Ví dụ ATR 6 giá: SL cách 1,5 × 6 = 9 giá, TP cách 2 × 6 = 12 giá. Lot tự tính để chạm SL thì mất đúng % rủi ro đã đặt; không vượt mức rủi ro mỗi lệnh của 🛡️ Bảo vệ tài khoản. Tài khoản nhỏ mà lot nhỏ nhất đã vượt mức rủi ro thì bot bỏ qua lệnh và ghi lý do. Lệnh bot <b>không tính</b> vào giới hạn số lệnh / ngày và thua liên tiếp của lệnh tay, nhưng vẫn theo <b>lỗ ngày</b>: chạm mức thì bot và lệnh tay cùng nghỉ tới ngày sau. Bot giữ đúng SL / TP của nó (không tự dời SL, không nhắc "sắp chạm TP"). <b>Giả lập</b>: vào / ra theo giá Mua / Bán thật, chỉ ghi kết quả giả định, không đặt lệnh.</p>
+        <label class="vchk"><input type="checkbox" id="bwTrOn"> 🛡️ Tự dời SL cho lệnh của bot (cần có TP; SL chỉ dời về phía an toàn)</label>
+        <label class="vchk"><input type="checkbox" id="bwTrS1"> Bước 1: giảm rủi ro</label>
+        <div class="al-news-opt al-watch-opt">
+          <label>Khi giá đi được (% quãng tới TP)<input id="bwTrS1At" type="number" min="10" max="95" step="0.1" value="50" inputmode="decimal"></label>
+          <label>SL còn (% khoảng SL ban đầu, 0 = hoà vốn)<input id="bwTrS1Sl" type="number" min="0" max="90" step="0.1" value="50" inputmode="decimal"></label>
+        </div>
+        <label class="vchk"><input type="checkbox" id="bwTrS2" checked> Bước 2: khoá lãi</label>
+        <div class="al-news-opt al-watch-opt">
+          <label>Khi giá đi được (% quãng tới TP)<input id="bwTrS2At" type="number" min="10" max="99" step="0.1" value="66.7" inputmode="decimal"></label>
+          <label>SL lên khoá lãi (% quãng tới TP)<input id="bwTrS2Lock" type="number" min="0" max="89" step="0.1" value="33.3" inputmode="decimal"></label>
+        </div>
+        <p class="hint">Ví dụ ATR 6 giá: SL cách 1,5 × 6 = 9 giá, TP cách 2 × 6 = 12 giá. Lot tự tính để chạm SL thì mất đúng % rủi ro đã đặt; không vượt mức rủi ro mỗi lệnh của 🛡️ Bảo vệ tài khoản. Tài khoản nhỏ mà lot nhỏ nhất đã vượt mức rủi ro thì bot bỏ qua lệnh và ghi lý do. Lệnh bot <b>không tính</b> vào giới hạn số lệnh / ngày và thua liên tiếp của lệnh tay, nhưng vẫn theo <b>lỗ ngày</b>: chạm mức thì bot và lệnh tay cùng nghỉ tới ngày sau. Lệnh bot không theo 🛡️ Tự dời SL chung và không nhắc "sắp chạm TP"; muốn dời SL cho lệnh bot thì bật ô 🛡️ Tự dời SL của bot ở trên (bước 1 giảm rủi ro, bước 2 khoá lãi, tính theo % quãng tới TP). <b>Giả lập</b>: vào / ra theo giá Mua / Bán thật, chỉ ghi kết quả giả định, không đặt lệnh.</p>
       </div>
       <div class="row">
         <button type="button" id="bwSave" class="btn">💾 Lưu</button>
@@ -16861,8 +16882,8 @@ function bind() {
 // Dùng lại hàm kết nối của khung biểu đồ XIKE (fw()): vpsConn, acctGet, ordPost, secCheck.
 var BMW = (() => {
   let data = null, busy = false, dirty = false, armT = 0, armSig = "", stopT = 0, seq = 0;
-  const FORM = ["bwMode", "bwRisk", "bwFlip", "bwSl", "bwTp", "bwAtr", "bwMax", "bwSpread", "bwNews"];
-  const EXIT = { tp: "chạm TP", sl: "chạm SL", flip: "đảo lệnh", stop: "tắt bot", be: "SL hoà vốn", weekend: "trước cuối tuần", manual: "đóng tay", so: "sàn cắt", other: "khác" };
+  const FORM = ["bwMode", "bwRisk", "bwFlip", "bwSl", "bwTp", "bwAtr", "bwMax", "bwSpread", "bwNews", "bwTrOn", "bwTrS1", "bwTrS1At", "bwTrS1Sl", "bwTrS2", "bwTrS2At", "bwTrS2Lock"];
+  const EXIT = { tp: "chạm TP", sl: "chạm SL", trail: "SL đã dời", flip: "đảo lệnh", stop: "tắt bot", be: "SL hoà vốn", weekend: "trước cuối tuần", manual: "đóng tay", so: "sàn cắt", other: "khác" };
   const el = (id) => document.getElementById(id);
   const num = (id) => Number(String(el(id).value).replace(",", "."));
   const sg = (v, d) => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(d == null ? 2 : d);
@@ -16892,7 +16913,9 @@ var BMW = (() => {
   function readForm() {
     return {
       mode: el("bwMode").value, risk_pct: num("bwRisk"), flip: el("bwFlip").value === "1", sl_atr: num("bwSl"), tp_atr: num("bwTp") || 0,
-      atr_n: num("bwAtr"), max_day: num("bwMax") || 0, max_spread: num("bwSpread") || 0, news_stop: el("bwNews").checked
+      atr_n: num("bwAtr"), max_day: num("bwMax") || 0, max_spread: num("bwSpread") || 0, news_stop: el("bwNews").checked,
+      trail: { on: el("bwTrOn").checked, s1: { on: el("bwTrS1").checked, at: num("bwTrS1At"), sl: num("bwTrS1Sl") },
+               s2: { on: el("bwTrS2").checked, at: num("bwTrS2At"), lock: num("bwTrS2Lock") } }
     };
   }
   function check(b) {
@@ -16901,10 +16924,20 @@ var BMW = (() => {
     if (!(b.tp_atr === 0 || (b.tp_atr >= 0.3 && b.tp_atr <= 20))) return "TP phải từ 0,3 đến 20 × ATR (0 = không đặt TP).";
     if (!(b.atr_n >= 2 && b.atr_n <= 100)) return "Chu kỳ ATR phải từ 2 đến 100 nến.";
     if (!(b.max_spread >= 0 && b.max_spread <= 20)) return "Spread tối đa phải từ 0 đến 20 giá.";
+    const t = b.trail;                                   // cùng kiểm tra với VPS (canh_bao._trail_cfg)
+    if (t) {
+      if (t.s1.on && !(t.s1.at >= 10 && t.s1.at <= 95)) return "Tự dời SL · bước 1: mức kích hoạt phải từ 10% tới 95% quãng TP.";
+      if (t.s1.on && !(t.s1.sl >= 0 && t.s1.sl <= 90)) return "Tự dời SL · bước 1: SL còn lại phải từ 0% (hoà vốn) tới 90% khoảng SL ban đầu.";
+      if (t.s2.on && !(t.s2.at >= 10 && t.s2.at <= 99)) return "Tự dời SL · bước 2: mức kích hoạt phải từ 10% tới 99% quãng TP.";
+      if (t.s2.on && !(t.s2.lock >= 0 && t.s2.lock <= t.s2.at - 10)) return "Tự dời SL · bước 2: mức khoá lãi phải thấp hơn mức kích hoạt ít nhất 10%.";
+      if (t.s1.on && t.s2.on && !(t.s2.at > t.s1.at)) return "Tự dời SL: bước 2 phải kích hoạt xa hơn bước 1.";
+    }
     return "";
   }
+  const trailText = (t) => !t || !t.on ? "" : " · tự dời SL" + (t.s1 && t.s1.on ? ": " + t.s1.at + "% quãng TP → SL còn " + t.s1.sl + "%" : "") +
+    (t.s2 && t.s2.on ? (t.s1 && t.s1.on ? "; " : ": ") + t.s2.at + "% → khoá lãi " + t.s2.lock + "%" : "");
   const ruleText = (c) => "SL " + c.sl_atr + "×ATR" + c.atr_n + (c.tp_atr ? " · TP " + c.tp_atr + "×ATR" : " · không TP") + " · rủi ro " + c.risk_pct + "%/lệnh" +
-    (c.flip ? " · tín hiệu ngược thì đảo lệnh" : " · đang có lệnh thì bỏ qua tín hiệu mới");
+    (c.flip ? " · tín hiệu ngược thì đảo lệnh" : " · đang có lệnh thì bỏ qua tín hiệu mới") + trailText(c.trail);
 
   // ----- vẽ -----
   const tile = (name, s, unit, extra) => {
@@ -16962,6 +16995,9 @@ var BMW = (() => {
       put("bwMode", c.mode); put("bwRisk", c.risk_pct); put("bwFlip", c.flip ? "1" : "0"); put("bwSl", c.sl_atr); put("bwTp", c.tp_atr);
       put("bwAtr", c.atr_n); put("bwMax", c.max_day); put("bwSpread", c.max_spread);
       el("bwNews").checked = !!c.news_stop;
+      const t = c.trail || { on: false, s1: { on: false, at: 50, sl: 50 }, s2: { on: true, at: 66.7, lock: 33.3 } };   // VPS bản cũ chưa có tự dời SL
+      el("bwTrOn").checked = !!t.on; el("bwTrS1").checked = !!(t.s1 && t.s1.on); el("bwTrS2").checked = !!(t.s2 && t.s2.on);
+      put("bwTrS1At", t.s1.at); put("bwTrS1Sl", t.s1.sl); put("bwTrS2At", t.s2.at); put("bwTrS2Lock", t.s2.lock);
     }
     let t = c.mode === "live" ? "🟢 ĐANG BẬT, đặt lệnh thật" : c.mode === "paper" ? "🧪 Đang chạy GIẢ LẬP (không đặt lệnh thật)" : "Đang tắt";
     if (c.mode !== "off") {
@@ -17004,12 +17040,12 @@ var BMW = (() => {
     const src = dirty || !data || !data.cfg ? readForm() : data.cfg;
     if (check(src)) return;
     if (!w || typeof w.mwBacktest !== "function") { box.textContent = ""; box.append(why("📊 Thống kê quá khứ: đang chờ biểu đồ XIKE tải xong…")); box.hidden = false; return; }
-    const key = JSON.stringify([src.sl_atr, src.tp_atr, src.atr_n, src.flip, src.risk_pct]);
+    const key = JSON.stringify([src.sl_atr, src.tp_atr, src.atr_n, src.flip, src.risk_pct, src.trail]);
     if (!force && key === btKey && Date.now() - btAt < 60000) return;
     btKey = key;
     btAt = Date.now();
     const my = ++btSeq;
-    const r = await w.mwBacktest({ sl_atr: src.sl_atr, tp_atr: src.tp_atr, atr_n: src.atr_n, flip: src.flip });
+    const r = await w.mwBacktest({ sl_atr: src.sl_atr, tp_atr: src.tp_atr, atr_n: src.atr_n, flip: src.flip, trail: src.trail });
     if (my !== btSeq) return;
     btRender(r, Number(src.risk_pct) || 1);
   }
@@ -17036,7 +17072,7 @@ var BMW = (() => {
     if (r.open) box.append(why("Lệnh còn mở tới nến cuối: " + (r.open.side > 0 ? "Mua" : "Bán") + " từ " + r.open.pin.toFixed(2) + " (SL " + r.open.sl.toFixed(2) + (r.open.tp ? " · TP " + r.open.tp.toFixed(2) : "") + ") đang " + sg(r.open.r) + "R, chưa tính vào thống kê."));
     if (r.last && r.last.length) box.append(why("Gần nhất: " + r.last.slice(0, 5).map((x) => (x.side > 0 ? "Mua " : "Bán ") + dhm(x.tin) + " → " + sg(x.r) + "R (" + (EXIT[x.exit] || x.exit) + ")").join(" · ")));
     box.append(why("Cùng tín hiệu với nhãn trên biểu đồ (mức ≤ " + r.cfg.pctb + "% / " + r.cfg.pcts + "%, lọc EMA đang đặt), SL " + r.cfg.sl_atr + "×ATR" + r.cfg.atr_n + (r.cfg.tp_atr ? " · TP " + r.cfg.tp_atr + "×ATR" : " · không TP") +
-      (r.cfg.flip ? " · đảo lệnh" : "") + ", spread " + r.spread.toFixed(2) + " giá. Một nến chạm cả SL lẫn TP thì tính SL" + (r.ambig ? " (" + r.ambig + " lần)" : "") +
+      (r.cfg.flip ? " · đảo lệnh" : "") + (r.cfg.trail ? " · tự dời SL" + (r.cfg.tp_atr ? " (dời SL " + r.moved + " lệnh, SL mới có hiệu lực từ nến sau)" : " (không có TP nên không dời)") : "") + ", spread " + r.spread.toFixed(2) + " giá. Một nến chạm cả SL lẫn TP thì tính SL" + (r.ambig ? " (" + r.ambig + " lần)" : "") +
       ". % tài khoản tính theo số dư lúc vào từng lệnh. Chưa tính lọc tin, lọc spread, lỗ ngày, trượt giá. Quá khứ không đảm bảo tương lai."));
     box.hidden = false;
   }

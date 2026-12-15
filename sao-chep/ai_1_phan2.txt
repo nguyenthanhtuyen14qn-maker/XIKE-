@@ -752,6 +752,7 @@ function mweakCalc(bars, raw) {                         // raw: bars là nến k
 // giá Bán + spread), SL / TP = k × ATR ở nến tín hiệu, mỗi lúc 1 lệnh, tín hiệu ngược thì đảo lệnh (hoặc bỏ qua). SL / TP xét theo
 // cao / thấp từng nến sau; một nến chạm cả hai thì tính chạm SL (thận trọng); mở cửa nhảy qua SL / TP thì khớp ở giá mở.
 // Không vào lệnh ở nến ngay trước giờ nghỉ (như bot trên VPS). Chưa tính lọc tin, lọc spread, luật lỗ ngày của Bảo vệ tài khoản.
+// Tự dời SL (o.trail, cùng cách tính với VPS): giá tốt nhất của nến đi đủ % quãng tới TP thì SL mới có hiệu lực từ nến sau (thận trọng).
 const MW_BT = { tf: &#x27;&#x27;, bars: null, at: 0, busy: null };
 async function mwBtBars() {
   const tf = MW_CFG.tf;
@@ -770,9 +771,11 @@ function mwBtRun(bars, o, spread) {
   const slk = Number(o.sl_atr) || 1.5, tpk = Number(o.tp_atr) || 0, flip = o.flip !== false, sp = spread;
   const atr = atrN(bars, Number(o.atr_n) || 14);
   const sigs = mweakCalc(bars, true).marks, at = new Map(sigs.map(m =&gt; [m.i, m.up ? 1 : -1]));
+  const tr = o.trail &amp;&amp; o.trail.on ? o.trail : null, s1 = tr &amp;&amp; tr.s1 &amp;&amp; tr.s1.on ? tr.s1 : null, s2 = tr &amp;&amp; tr.s2 &amp;&amp; tr.s2.on ? tr.s2 : null;
   const trades = [];
-  let pos = null, ambig = 0, nearClose = 0, sameKeep = 0, oppSkip = 0;
+  let pos = null, ambig = 0, nearClose = 0, sameKeep = 0, oppSkip = 0, moved = 0;
   const close = (out, why, i) =&gt; {
+    if (why === &#x27;sl&#x27; &amp;&amp; pos.tn) why = &#x27;trail&#x27;;
     const pts = pos.side &gt; 0 ? out - pos.pin : pos.pin - out;
     trades.push({ side: pos.side, tin: pos.t, tout: bars[i].t, pin: pos.pin, pout: out, pts, r: pts / pos.dist, exit: why, held: i - pos.i });
     pos = null;
@@ -797,6 +800,13 @@ function mwBtRun(bars, o, spread) {
           if (hs &amp;&amp; ht) ambig++;
           if (hs) close(pos.sl, &#x27;sl&#x27;, i); else if (ht) close(pos.tp, &#x27;tp&#x27;, i);
         }
+      }
+      if (pos &amp;&amp; tr &amp;&amp; pos.tp) {                         // tự dời SL theo giá tốt nhất của nến i (có hiệu lực từ nến sau)
+        const g = pos.side, dTp = Math.abs(pos.tp - pos.pin), best = g &gt; 0 ? b.h : b.l + sp, pct = g * (best - pos.pin) / dTp * 100;
+        let nsl = null, n = 0;
+        if (s1 &amp;&amp; pct &gt;= Number(s1.at)) { nsl = pos.pin - g * pos.dist * Number(s1.sl) / 100; n = 1; }
+        if (s2 &amp;&amp; pct &gt;= Number(s2.at)) { nsl = pos.pin + g * dTp * Number(s2.lock) / 100; n = 2; }
+        if (nsl !== null &amp;&amp; (g &gt; 0 ? nsl &gt; pos.sl + 1e-9 : nsl &lt; pos.sl - 1e-9)) { pos.sl = nsl; if (!pos.tn) moved++; pos.tn = n; }
       }
     }
     const d = at.get(i);
@@ -826,8 +836,8 @@ function mwBtRun(bars, o, spread) {
   }
   return Object.assign(st, {
     pf: st.loss &gt; 0 ? st.gain / st.loss : null, from: bars[0].t, to: bars[N - 1].t, bars: N, tf: MW_CFG.tf, signals: sigs.length,
-    ambig, nearClose, sameKeep, oppSkip, spread: sp, open, last: trades.slice(-8).reverse(), rs: trades.map(t =&gt; t.r),
-    cfg: { sl_atr: slk, tp_atr: tpk, atr_n: Number(o.atr_n) || 14, flip, pctb: MW_CFG.pctb, pcts: MW_CFG.pcts, ema: MW_CFG.ema, zone: MW_CFG.zone !== false, trend: MW_CFG.trend !== false }
+    ambig, nearClose, sameKeep, oppSkip, moved, spread: sp, open, last: trades.slice(-8).reverse(), rs: trades.map(t =&gt; t.r),
+    cfg: { sl_atr: slk, tp_atr: tpk, atr_n: Number(o.atr_n) || 14, flip, trail: tr ? { s1, s2 } : null, pctb: MW_CFG.pctb, pcts: MW_CFG.pcts, ema: MW_CFG.ema, zone: MW_CFG.zone !== false, trend: MW_CFG.trend !== false }
   });
 }
 async function mwBacktest(o) {
