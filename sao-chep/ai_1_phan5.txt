@@ -1,26 +1,3 @@
-<!-- TIN TỨC KINH TẾ: lịch tin mạnh, đếm ngược, báo trước khi tin ra -->
-<section id="view-news" class="view">
-  <div class="scroll">
-    <div class="news-head">
-      <h2>Lịch tin kinh tế</h2>
-      <p class="hint" id="alNewsStat">Lịch tin: chưa tải.</p>
-    </div>
-    <div class="news-next" id="newsNext" hidden></div>
-    <div class="news-list" id="alNewsList"></div>
-    <div class="card news-set">
-      <h3 class="acct-sub">🔔 Báo trước khi tin ra</h3>
-      <label class="vchk"><input type="checkbox" id="alNews"> Báo trước khi tin mạnh ra (và nhắc lại trước 5 phút)</label>
-      <label class="vchk"><input type="checkbox" id="alNewsAct" checked> Báo số liệu thực tế ngay khi tin ra (so với dự báo)</label>
-      <div class="al-news-opt">
-        <label>Báo trước<select id="alNewsBefore"><option value="15">15 phút</option><option value="30" selected>30 phút</option><option value="60">60 phút</option></select></label>
-        <label>Mức tin<select id="alNewsImpact"><option value="High">Chỉ tin mạnh (đỏ)</option><option value="Medium">Mạnh + vừa (cam)</option></select></label>
-        <label>Đồng tiền<select id="alNewsCur"><option value="USD">Chỉ USD (hợp với vàng)</option><option value="ALL">Mọi đồng tiền</option></select></label>
-      </div>
-      <p class="note" id="newsMsg" hidden></p>
-    </div>
-  </div>
-</section>
-
 <!-- CÀI ĐẶT -->
 <section id="view-settings" class="view">
   <div class="scroll">
@@ -391,6 +368,7 @@
         <button type="button" id="bwStop" class="btn">🛑 Tắt và đóng lệnh của bot</button>
       </div>
       <p class="note" id="bwStat">Bot Lực MACD: chưa tải.</p>
+      <div class="bot-stats" id="bwBt" hidden></div>
       <div class="bot-stats" id="bwStats" hidden></div>
       <ul class="bot-log" id="bwLog"></ul>
     </div>
@@ -3776,6 +3754,7 @@ var BMW = (() => {
     say(t, c.mode === "live" ? "ok" : "");
     renderStats();
     renderChip();
+    btWant(false);
     const ul = el("bwLog");
     if (ul) {
       ul.textContent = "";
@@ -3786,6 +3765,54 @@ var BMW = (() => {
         ul.appendChild(li);
       }
     }
+  }
+
+  // ----- 📊 thống kê quá khứ: luật bot chạy trên nến khung báo đã tải trong biểu đồ (fw().mwBacktest) -----
+  let btT = 0, btSeq = 0, btKey = "", btAt = 0;
+  const btWant = (force) => { clearTimeout(btT); btT = setTimeout(() => btRun(force), force ? 50 : 600); };
+  async function btRun(force) {
+    const box = el("bwBt");
+    if (!box) return;
+    let w = null;
+    try { w = fw(); } catch (e) { w = null; }
+    const src = dirty || !data || !data.cfg ? readForm() : data.cfg;
+    if (check(src)) return;
+    if (!w || typeof w.mwBacktest !== "function") { box.textContent = ""; box.append(why("📊 Thống kê quá khứ: đang chờ biểu đồ XIKE tải xong…")); box.hidden = false; return; }
+    const key = JSON.stringify([src.sl_atr, src.tp_atr, src.atr_n, src.flip, src.risk_pct]);
+    if (!force && key === btKey && Date.now() - btAt < 60000) return;
+    btKey = key;
+    btAt = Date.now();
+    const my = ++btSeq;
+    const r = await w.mwBacktest({ sl_atr: src.sl_atr, tp_atr: src.tp_atr, atr_n: src.atr_n, flip: src.flip });
+    if (my !== btSeq) return;
+    btRender(r, Number(src.risk_pct) || 1);
+  }
+  function btRender(r, risk) {
+    const box = el("bwBt");
+    if (!box) return;
+    box.textContent = "";
+    if (!r || r.error) { box.append(why("📊 Thống kê quá khứ: " + ((r && r.error) || "chưa có kết quả."))); box.hidden = false; btKey = ""; return; }
+    const d0 = new Date(r.from * 1000), dd = (d) => pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + "/" + d.getFullYear();
+    const days = Math.round((r.to - r.from) / 86400);
+    const t1 = tile("📊 Quá khứ · " + r.n + " lệnh", r.n ? { n: r.n, w: r.w, net: r.r } : null, "R", r.n ? " · " + sg(r.net) + " giá" : "");
+    // % tài khoản: mỗi lệnh rủi ro risk% của số dư lúc vào (như bot thật), lời / lỗ dồn vào số dư cho lệnh sau
+    let eq = 1, pk = 1, ddp = 0;
+    for (const x of r.rs || []) { eq *= Math.max(0, 1 + x * risk / 100); pk = Math.max(pk, eq); ddp = Math.max(ddp, (pk - eq) / pk); if (eq <= 0) break; }
+    const pctAll = (eq - 1) * 100, ddPct = ddp * 100;
+    const t2 = tile("Nếu rủi ro " + risk + "%/lệnh", r.n ? { n: r.n, w: r.w, net: pctAll } : null, "%", "");
+    const sm2 = t2.querySelector("small");
+    if (sm2 && r.n) sm2.textContent = (eq <= 0 ? "cháy tài khoản" : "sụt tối đa −" + ddPct.toFixed(1) + "%") + " · thua liền tối đa " + r.streak + " lệnh";
+    box.append(t1, t2);
+    const by = Object.entries(r.by || {}).sort((a, b) => b[1].n - a[1].n).map(([k, v]) => (EXIT[k] || k) + " " + v.n + " (" + sg(v.r) + "R)").join(" · ");
+    box.append(why("Từ " + dd(d0) + " (" + days + " ngày, " + r.bars + " nến " + r.tf + ", " + r.signals + " tín hiệu Lực MACD): " + (r.n ? by + (r.pf != null ? " · hệ số lợi nhuận " + r.pf.toFixed(2) : "") : "chưa có lệnh nào") +
+      (r.sameKeep ? " · " + r.sameKeep + " tín hiệu cùng chiều lệnh đang giữ" : "") + (r.oppSkip ? " · bỏ " + r.oppSkip + " tín hiệu ngược (đang tắt đảo lệnh)" : "") +
+      (r.nearClose ? " · bỏ " + r.nearClose + " tín hiệu lúc thị trường nghỉ" : "") + "."));
+    if (r.open) box.append(why("Lệnh còn mở tới nến cuối: " + (r.open.side > 0 ? "Mua" : "Bán") + " từ " + r.open.pin.toFixed(2) + " (SL " + r.open.sl.toFixed(2) + (r.open.tp ? " · TP " + r.open.tp.toFixed(2) : "") + ") đang " + sg(r.open.r) + "R, chưa tính vào thống kê."));
+    if (r.last && r.last.length) box.append(why("Gần nhất: " + r.last.slice(0, 5).map((x) => (x.side > 0 ? "Mua " : "Bán ") + dhm(x.tin) + " → " + sg(x.r) + "R (" + (EXIT[x.exit] || x.exit) + ")").join(" · ")));
+    box.append(why("Cùng tín hiệu với nhãn trên biểu đồ (mức ≤ " + r.cfg.pctb + "% / " + r.cfg.pcts + "%, lọc EMA đang đặt), SL " + r.cfg.sl_atr + "×ATR" + r.cfg.atr_n + (r.cfg.tp_atr ? " · TP " + r.cfg.tp_atr + "×ATR" : " · không TP") +
+      (r.cfg.flip ? " · đảo lệnh" : "") + ", spread " + r.spread.toFixed(2) + " giá. Một nến chạm cả SL lẫn TP thì tính SL" + (r.ambig ? " (" + r.ambig + " lần)" : "") +
+      ". % tài khoản tính theo số dư lúc vào từng lệnh. Chưa tính lọc tin, lọc spread, lỗ ngày, trượt giá. Quá khứ không đảm bảo tương lai."));
+    box.hidden = false;
   }
 
   // ----- gọi VPS -----
@@ -3867,7 +3894,7 @@ var BMW = (() => {
     el("bwStop").addEventListener("click", stop);
     for (const id of FORM) {
       const n = el(id);
-      if (n) n.addEventListener(n.type === "checkbox" || n.tagName === "SELECT" ? "change" : "input", () => { dirty = true; });
+      if (n) n.addEventListener(n.type === "checkbox" || n.tagName === "SELECT" ? "change" : "input", () => { dirty = true; btWant(false); });
     }
     const chip = el("hmBotMw");
     if (chip) chip.addEventListener("click", open);
