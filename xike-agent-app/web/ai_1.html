@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-15T01:10:51Z">
+<meta name="xike-build" content="2026-12-15T01:36:36Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -4333,7 +4333,7 @@ function mwSetText(st) {
 }
 const mwNorm = spec =&gt; { const st = mwParseSet(spec); return st ? mwSetText(st) : &#x27;&#x27;; };
 let MW_CFG = (() =&gt; {
-  const d = { on: true, tf: &#x27;M30&#x27;, pctb: 46, pcts: 46, sb: &#x27;&#x27;, ss: &#x27;&#x27;, ema: 0.5, atr: 14, zone: true, trend: true };
+  const d = { on: true, tf: &#x27;M30&#x27;, pctb: 0, pcts: 0, sb: &#x27;46-48&#x27;, ss: &#x27;46-48&#x27;, ema: 0.5, atr: 14, zone: true, trend: true };   // mặc định: đúng 46–48%
   try {
     const o = JSON.parse(localStorage.getItem(MW_KEY) || &#x27;{}&#x27;);
     if (o.pct &amp;&amp; o.pctb == null) o.pctb = o.pcts = o.pct;              // bản cũ: một mức chung
@@ -4354,6 +4354,8 @@ function mwSetCfg(c) {
   legendKey = &#x27;&#x27;;
   try { schedule(); } catch (err) { /* bỏ qua */ }
 }
+// Nhãn ngắn một phía: &quot;≤46%&quot;, &quot;46-48%&quot;, &quot;≤46% + 50, 55-58%&quot; hoặc &quot;tắt&quot;
+const mwSideText = (lv, st) =&gt; [Number(lv) &gt; 0 ? &#x27;≤&#x27; + lv + &#x27;%&#x27; : &#x27;&#x27;, st ? st + &#x27;%&#x27; : &#x27;&#x27;].filter(Boolean).join(&#x27; + &#x27;) || &#x27;tắt&#x27;;
 // &quot;lực mua yếu về ≤ 46% (hoặc trúng 50, 55-58%) → SELL, lực bán …&quot; theo cài đặt đang dùng
 function mwRuleText(c) {
   c = c || MW_CFG;
@@ -5297,10 +5299,10 @@ const IND_ALL = [
     desc: &#x27;Đúng nến VPS báo &quot;📉 Lực MACD yếu&quot;: cột MACD (cùng % trong bảng tín hiệu) đang thấp dần và tụt về mức đặt (mặc định 46%) trở xuống sau khi trong cùng đợt MACD đã cao hơn mức đó; điền thêm dãy số % (vd &quot;50, 55-58&quot;) thì cột thấp dần trúng một số trong dãy (đợt đã từng cao hơn số đó) cũng ra nhãn. Lực bán yếu đi thì hiện BUY dưới nến, lực mua yếu đi thì hiện SELL trên nến; mỗi đợt MACD một nhãn, chỉ nến đã đóng. Bỏ qua chỗ EMA 34 và EMA 80 đi sát nhau (cách nhau dưới mức đặt × ATR14, mặc định 0,5; giá đi ngang). Không BUY khi cả cây nến (kể cả râu) nằm trên vùng EMA 34–80, không SELL khi cả cây nến nằm dưới vùng; nến chạm vùng vẫn tính; riêng nến nằm trong vùng (chạm / giữa hai EMA) thì không SELL khi EMA 34 trên EMA 80, không BUY khi EMA 80 trên EMA 34. Tín hiệu luôn tính trên khung đã chọn trong Cài đặt → Cảnh báo → 📉 Lực MACD (mặc định M30, cũng là khung VPS gửi thông báo). Xem khung khác thì tín hiệu M30 vẫn hiện trên khung đó (nhãn &quot;BUY M30&quot; / &quot;SELL M30&quot;): khung nhỏ hơn đặt vào cây nến cuối cùng của nến M30 (lúc nến M30 đóng), khung lớn hơn đặt vào cây nến chứa nến M30 đó. Chỉ để tham khảo: lực yếu đi chưa chắc giá đảo chiều.&#x27;,
     keys: &#x27;luc macd yeu di 46 phan tram buy sell canh bao luc mua luc ban giam&#x27;,
     params: [
-      { k: &#x27;pctb&#x27;, label: &#x27;Lực MUA yếu về ≤ (%) → SELL (0 = tắt, chỉ dùng dãy số)&#x27;, def: 46, min: 0, max: 95 },
-      { k: &#x27;sb&#x27;, label: &#x27;Lực MUA: dãy số % báo thêm, vd 50, 55-58 (trống = không dùng)&#x27;, def: &#x27;&#x27;, text: true },
-      { k: &#x27;pcts&#x27;, label: &#x27;Lực BÁN yếu về ≤ (%) → BUY (0 = tắt, chỉ dùng dãy số)&#x27;, def: 46, min: 0, max: 95 },
-      { k: &#x27;ss&#x27;, label: &#x27;Lực BÁN: dãy số % báo thêm, vd 50, 55-58 (trống = không dùng)&#x27;, def: &#x27;&#x27;, text: true },
+      { k: &#x27;pctb&#x27;, label: &#x27;Lực MUA yếu về ≤ (%) → SELL (0 = tắt, chỉ dùng dãy số)&#x27;, def: 0, min: 0, max: 95 },
+      { k: &#x27;sb&#x27;, label: &#x27;Lực MUA: dãy số % báo, vd 46-48 hoặc 50, 55-58 (trống = không dùng)&#x27;, def: &#x27;46-48&#x27;, text: true },
+      { k: &#x27;pcts&#x27;, label: &#x27;Lực BÁN yếu về ≤ (%) → BUY (0 = tắt, chỉ dùng dãy số)&#x27;, def: 0, min: 0, max: 95 },
+      { k: &#x27;ss&#x27;, label: &#x27;Lực BÁN: dãy số % báo, vd 46-48 hoặc 50, 55-58 (trống = không dùng)&#x27;, def: &#x27;46-48&#x27;, text: true },
       { k: &#x27;ema&#x27;, label: &#x27;Bỏ khi EMA 34/80 cách nhau &lt; (x ATR, 0 = không lọc)&#x27;, def: 0.5, min: 0, max: 5, float: true },
       { k: &#x27;atr&#x27;, label: &#x27;Chu kỳ ATR (số nến)&#x27;, def: 14, min: 2, max: 100 },
       { k: &#x27;zone&#x27;, label: &#x27;Không BUY khi nến nằm trên vùng EMA 34/80, không SELL khi nằm dưới (1 = lọc, 0 = tắt)&#x27;, def: 1, min: 0, max: 1 },
@@ -5308,7 +5310,7 @@ const IND_ALL = [
       { k: &#x27;sig&#x27;, label: &#x27;Nhãn BUY/SELL (1 = hiện, 0 = ẩn)&#x27;, def: 1, min: 0, max: 1 }
     ],
     mw: true,                                           // 3 ô đầu dùng chung với thẻ 📉 Lực MACD, lưu là gửi lên VPS
-    label: () =&gt; &#x27;Lực MACD yếu · mua ≤&#x27; + MW_CFG.pctb + &#x27;%&#x27; + (MW_CFG.sb ? &#x27; + &#x27; + MW_CFG.sb + &#x27;%&#x27; : &#x27;&#x27;) + &#x27; / bán ≤&#x27; + MW_CFG.pcts + &#x27;%&#x27; + (MW_CFG.ss ? &#x27; + &#x27; + MW_CFG.ss + &#x27;%&#x27; : &#x27;&#x27;) + &#x27; · &#x27; + MW_CFG.tf + (MW_CFG.ema &gt; 0 ? &#x27; · EMA ≥ &#x27; + MW_CFG.ema + &#x27;×ATR&#x27; + MW_CFG.atr : &#x27;&#x27;),
+    label: () =&gt; &#x27;Lực MACD yếu · mua &#x27; + mwSideText(MW_CFG.pctb, MW_CFG.sb) + &#x27; / bán &#x27; + mwSideText(MW_CFG.pcts, MW_CFG.ss) + &#x27; · &#x27; + MW_CFG.tf + (MW_CFG.ema &gt; 0 ? &#x27; · EMA ≥ &#x27; + MW_CFG.ema + &#x27;×ATR&#x27; + MW_CFG.atr : &#x27;&#x27;),
     keyx: () =&gt; [MW_CFG.on ? 1 : 0, MW_CFG.tf, MW_CFG.pctb, MW_CFG.pcts, MW_CFG.sb, MW_CFG.ss, MW_CFG.ema, MW_CFG.atr, MW_CFG.zone ? 1 : 0, MW_CFG.trend ? 1 : 0, S.tf, mwSrcKey()].join(&#x27;|&#x27;),
     calc: (bars, p) =&gt; { const r = mweakCalc(bars); return Object.assign({}, r, { marks: sigOn(p) ? r.marks : [] }); }
   },
@@ -11885,7 +11887,7 @@ function alExtraRender() {
     const mw = alCfg.mweak || { on: true, tf: &#x27;M30&#x27;, pct: 46, ema: 0.5 }, mn = alCfg.mweak_now &amp;&amp; Object.values(alCfg.mweak_now)[0];
     $(&#x27;alMw&#x27;).checked = !!mw.on;
     $(&#x27;alMwTf&#x27;).value = mw.tf || &#x27;M30&#x27;;
-    const pb = mw.pct_buy != null ? mw.pct_buy : (mw.pct || 46), ps = mw.pct_sell != null ? mw.pct_sell : (mw.pct || 46);
+    const pb = mw.pct_buy != null ? mw.pct_buy : (mw.pct != null ? mw.pct : 46), ps = mw.pct_sell != null ? mw.pct_sell : (mw.pct != null ? mw.pct : 46);
     const sbT = mwNorm(mw.set_buy), ssT = mwNorm(mw.set_sell), rule = mwRuleText({ pctb: pb, pcts: ps, sb: sbT, ss: ssT });
     for (const [id, v] of [[&#x27;alMwPctB&#x27;, pb], [&#x27;alMwPctS&#x27;, ps], [&#x27;alMwSetB&#x27;, sbT], [&#x27;alMwSetS&#x27;, ssT]]) if (document.activeElement !== $(id)) $(id).value = String(v);
     if (document.activeElement !== $(&#x27;alMwEma&#x27;)) $(&#x27;alMwEma&#x27;).value = String(mw.ema == null ? 0.5 : mw.ema);
@@ -12210,6 +12212,9 @@ function alSignals() {
 function alBind() {
   if (!$(&#x27;alTopic&#x27;)) return;
   $(&#x27;alReload&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; alLoad(true));
+  // Nhãn Lực MACD trên biểu đồ dùng cài đặt trên VPS: lấy lúc mở app và mỗi 5 phút (không chờ mở Cài đặt)
+  setTimeout(() =&gt; { try { alLoad(true); } catch (err) { /* bỏ qua */ } }, 5000);
+  setInterval(() =&gt; { if (!document.hidden) { try { alLoad(false); } catch (err) { /* bỏ qua */ } } }, 300000);
   $(&#x27;alTest&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; alPost({ test: true }, &#x27;Đã gửi thông báo thử. Không thấy trên điện thoại: kiểm tra đã đăng ký đúng tên kênh trong app ntfy.&#x27;));
   $(&#x27;alCopy&#x27;).addEventListener(&#x27;click&#x27;, async () =&gt; {
     const t = alCfg &amp;&amp; alCfg.topic;
@@ -13406,13 +13411,13 @@ else xkBoot();
       <div class="al-sig">
         <div class="al-news-opt al-watch-opt">
           <label>Khung nến<select id="alMwTf"><option value="M5">M5</option><option value="M15">M15</option><option value="M30" selected>M30</option><option value="H1">H1</option><option value="H4">H4</option></select></label>
-          <label>Lực MUA yếu về ≤ (%) → SELL<input id="alMwPctB" type="number" min="0" max="95" step="1" value="46" inputmode="numeric"></label>
-          <label>Lực BÁN yếu về ≤ (%) → BUY<input id="alMwPctS" type="number" min="0" max="95" step="1" value="46" inputmode="numeric"></label>
+          <label>Lực MUA yếu về ≤ (%) → SELL<input id="alMwPctB" type="number" min="0" max="95" step="1" value="0" inputmode="numeric"></label>
+          <label>Lực BÁN yếu về ≤ (%) → BUY<input id="alMwPctS" type="number" min="0" max="95" step="1" value="0" inputmode="numeric"></label>
           <label>Bỏ khi EMA 34/80 cách &lt; (ATR)<input id="alMwEma" type="number" min="0" max="5" step="0.1" value="0.5" inputmode="decimal"></label>
           <label>Chu kỳ ATR (nến)<input id="alMwAtr" type="number" min="2" max="100" step="1" value="14" inputmode="numeric"></label>
         </div>
-        <label class="al-mwset">Lực MUA: dãy số % báo thêm (trống = không dùng)<input id="alMwSetB" type="text" value="" placeholder="vd 50, 55-58" autocomplete="off"></label>
-        <label class="al-mwset">Lực BÁN: dãy số % báo thêm (trống = không dùng)<input id="alMwSetS" type="text" value="" placeholder="vd 50, 55-58" autocomplete="off"></label>
+        <label class="al-mwset">Lực MUA: dãy số % báo (trống = không dùng)<input id="alMwSetB" type="text" value="46-48" placeholder="vd 50, 55-58" autocomplete="off"></label>
+        <label class="al-mwset">Lực BÁN: dãy số % báo (trống = không dùng)<input id="alMwSetS" type="text" value="46-48" placeholder="vd 50, 55-58" autocomplete="off"></label>
         <label class="vchk"><input type="checkbox" id="alMwZone" checked> Không BUY khi nến nằm trên vùng EMA 34/80, không SELL khi nến nằm dưới vùng</label>
         <label class="vchk"><input type="checkbox" id="alMwTrend" checked> Nến nằm trong vùng EMA 34/80: không SELL khi EMA 34 trên EMA 80, không BUY khi EMA 80 trên EMA 34</label>
       </div>

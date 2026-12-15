@@ -507,7 +507,8 @@ def default_config():
         # pct_buy: lực MUA yếu về ≤ % này → SELL; pct_sell: lực BÁN yếu về ≤ % này → BUY (pct: mức chung của bản cũ; 0 = tắt mức ≤)
         # set_buy / set_sell: thêm các số % muốn báo (vd "50, 55-58"; trống = không dùng): cột thấp dần trúng một số trong dãy
         # (đợt đã từng cao hơn số đó) cũng báo
-        "mweak": {"on": True, "tf": "M30", "pct": 46, "pct_buy": 46, "pct_sell": 46, "set_buy": "", "set_sell": "",
+        # mặc định (bạn chọn): chỉ báo khi % cột đúng 46–48% (mức ≤ tắt = 0, dãy số "46-48"); mv 5: đã đổi một lần sang cách này
+        "mweak": {"on": True, "tf": "M30", "pct": 0, "pct_buy": 0, "pct_sell": 0, "set_buy": "46-48", "set_sell": "46-48", "mv": 5,
                   "ema": 0.5, "atr": 14, "zone": True, "trend": True},
         # cuối tuần: off = tắt, remind = nhắc trước 60 và 15 phút, close = nhắc và tự đóng lệnh trước close_min phút
         "weekend": {"mode": "remind", "close_min": 10, "orders": False},
@@ -1326,10 +1327,11 @@ class Alerts:
             rp["day"], rp["hour"], rp["rv"] = 5, 6, 2
         mw = cfg.get("mweak")
         if isinstance(mw, dict) and ("rv" in mw or any(k in mw for k in ("buy_lo", "buy_hi", "sell_lo", "sell_hi", "buy_set", "sell_set"))):
-            # cài đặt của các bản thử khoảng % / dãy số %: quay về luật gốc, mức 46% cho cả lực mua và lực bán
+            # cài đặt của các bản thử khoảng % / dãy số % cũ: bỏ các ô đó
             for k in ("rv", "buy_lo", "buy_hi", "sell_lo", "sell_hi", "buy_set", "sell_set"):
                 mw.pop(k, None)
-            mw["pct"] = mw["pct_buy"] = mw["pct_sell"] = 46
+        if isinstance(mw, dict) and mw.get("mv") != 5:     # bạn yêu cầu: chỉ báo khi % cột đúng 46–48% (đổi 1 lần, sau đó chỉnh trong app vẫn giữ)
+            mw.update({"pct": 0, "pct_buy": 0, "pct_sell": 0, "set_buy": "46-48", "set_sell": "46-48", "mv": 5})
         self._save(cfg)
         return cfg
 
