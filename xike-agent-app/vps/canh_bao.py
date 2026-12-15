@@ -609,9 +609,21 @@ def num_of(v, scale=""):
     return float(m.group(0)) * _MULT.get(suf, 1.0)
 
 
+# Tên dài (mã lịch MT5 kiểu "producer-price-index-ex-food-energy-mm", tên TradingView) -> tên ngắn như ForexFactory,
+# để PPI và PPI lõi (cùng số kỳ trước) không bị ghép tráo số cho nhau
+_TOK_PHRASES = [(re.compile(a), b) for a, b in (
+    (r"\bproducer price index\b", "ppi"), (r"\bconsumer price index\b", "cpi"),
+    (r"\bpersonal consumption expenditures?\b", "pce"), (r"\bgross domestic product\b", "gdp"),
+    (r"\bpurchasing managers?(?: index)?\b", "pmi"),
+    (r"\b(?:ex|excluding|excl) food,? (?:and |& )?energy\b", "core"), (r"\b(?:ex|excluding|excl) autos?\b", "core"))]
+
+
 def _news_toks(title):
     out = set()
-    for w in re.findall(r"[a-z]+(?:[/-][a-z]+)?", title.lower()):
+    t = re.sub(r"\s+", " ", title.lower())
+    for rx, to in _TOK_PHRASES:
+        t = rx.sub(to, t)
+    for w in re.findall(r"[a-z]+(?:[/-][a-z]+)?", t):
         w = _TOK_ALIAS.get(w, w)
         if w not in _TOK_SKIP:
             out.add(w)
