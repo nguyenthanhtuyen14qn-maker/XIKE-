@@ -1251,6 +1251,8 @@ class Alerts:
         self.closer = None        # server.py gán: đóng lệnh theo ticket -> (thành công, chữ)
         self.canceller = None     # server.py gán: huỷ lệnh chờ theo ticket -> (thành công, chữ)
         self.on_open = None       # anh_lenh.py gán: có lệnh mới mở (ticket, thông tin)
+        self.on_mweak = None      # bot_mw.py gán: có tín hiệu Lực MACD yếu đã qua lọc (mã, khung, nến, chỉ số nến, kết quả)
+        self.mw_need = None       # bot_mw.py gán: hàm trả True khi bot đang chạy (vẫn tính tín hiệu dù tắt thông báo Lực MACD)
         self.on_close = None      # anh_lenh.py gán: lệnh vừa đóng (ticket, thông tin, deal đóng)
         self._health_at = 0.0
         self._hp = {}             # sự cố đang có: mã -> {since, sent, title, detail}
@@ -1989,7 +1991,8 @@ class Alerts:
         with self.lock:
             ps = m.positions_get() or ()
         now = {p.ticket: {"symbol": p.symbol, "side": "BUY" if p.type == m.POSITION_TYPE_BUY else "SELL",
-                          "volume": p.volume, "price": p.price_open, "sl": p.sl, "tp": p.tp, "time": int(p.time)} for p in ps}
+                          "volume": p.volume, "price": p.price_open, "sl": p.sl, "tp": p.tp, "time": int(p.time),
+                          "magic": int(getattr(p, "magic", 0) or 0)} for p in ps}
         if self._pos is None:         # lần đầu: chỉ ghi nhận, không báo lệnh cũ
             self._pos = now
             return
@@ -1997,7 +2000,7 @@ class Alerts:
             on = self.cfg.get("positions", True)
         for t, p in now.items():
             if t not in self._pos:
-                if on:
+                if on and p["magic"] != bao_cao.BOT_MW_MAGIC:      # 🤖 Bot Lực MACD tự báo lúc vào lệnh (kèm lý do, rủi ro)
                     self.push("XIKE: mở lệnh " + p["side"] + " " + p["symbol"],
                               f"{p['volume']} lot giá {_fmt(p['price'])} · SL {_fmt(p['sl']) or '—'} · TP {_fmt(p['tp']) or '—'} · #{t}"
                               + self._sig_block(p["symbol"]),
@@ -2216,7 +2219,13 @@ class Alerts:
         và % cột tụt về mức đặt (mặc định 46%) trở xuống, sau khi trong cùng đợt MACD đã từng cao hơn mức đó: báo một lần mỗi đợt."""
         with self.cfg_lock:
             w = dict(self.cfg.get("mweak") or {})
-        if not w.get("on"):
+        alert_on = bool(w.get("on"))
+        bot_on = False
+        try:
+            bot_on = bool(self.on_mweak and self.mw_need and self.mw_need())
+        except Exception:
+            bot_on = False
+        if not alert_on and not bot_on:
             self.mweak_now = {}
             return
         tf, ek = w.get("tf", "M30"), float(w.get("ema", 0.5) or 0)
@@ -2274,7 +2283,13 @@ class Alerts:
                 self.mweak_now[sym]["skip"] = {"bar": bars[idx][0], "dir": pw["dir"], "pct": pw["pct"], "gap_atr": res["gap_atr"], "why": why}
                 continue
             res["zone_on"] = zon or trd
-            self._mweak_push(sym, tf, bars, idx, res, res["thr"])
+            if alert_on:
+                self._mweak_push(sym, tf, bars, idx, res, res["thr"])
+            if bot_on:                                   # 🤖 Bot Lực MACD vào lệnh theo đúng tín hiệu này
+                try:
+                    self.on_mweak(sym, tf, bars, idx, res)
+                except Exception:
+                    pass
 
     def _mweak_push(self, sym, tf, bars, idx, res, thr):
         pw = res["pw"]
@@ -2648,6 +2663,8 @@ class Alerts:
             return
         changed = bool(gone)
         for p in ps:
+            if getattr(p, "magic", 0) == bao_cao.BOT_MW_MAGIC:   # 🤖 Bot Lực MACD giữ đúng SL / TP của nó, không tự dời SL
+                continue
             side = "BUY" if p.type == m.POSITION_TYPE_BUY else "SELL"
             rec = self._trail.get(p.ticket)
             if rec is None:
@@ -2712,6 +2729,8 @@ class Alerts:
         if not ps or not wc.get("on"):
             return
         for p in ps:
+            if getattr(p, "magic", 0) == bao_cao.BOT_MW_MAGIC:   # 🤖 lệnh của Bot Lực MACD: bot tự báo, không nhắc sắp chạm TP / quay đầu
+                continue
             side = "BUY" if p.type == m.POSITION_TYPE_BUY else "SELL"
             w = self.watch.setdefault(p.ticket, {})
             pct = tp_progress(side, p.price_open, p.tp, p.price_current)

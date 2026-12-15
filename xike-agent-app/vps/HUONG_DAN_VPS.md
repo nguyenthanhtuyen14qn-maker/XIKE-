@@ -296,6 +296,20 @@ Mặc định **bật**, khung **M30**, mức **46%**, lọc EMA 34/80 sát nhau
 
 Mỗi đợt MACD (từ lúc MACD cắt đường tín hiệu tới lần cắt sau) chỉ báo một lần. Thông báo có % cột, đỉnh của đợt, số nến cột thấp dần, gợi ý (chốt bớt / dời SL lệnh đang lời) và 📋 bảng tín hiệu.
 
+## 🤖 Bot Lực MACD
+Bot vào lệnh theo đúng tín hiệu **📉 Lực MACD yếu** ở trên: cùng luật, cùng khung nến, mức ≤ %, dãy số % và bộ lọc EMA đã đặt ở thẻ 📉 Lực MACD. Lực bán yếu thì **MUA**, lực mua yếu thì **BÁN**, vào ngay khi nến đóng (giá thị trường). Tắt thông báo Lực MACD thì bot vẫn chạy. Chỉnh trong app: ⚙️ Cài đặt → 🔔 Cảnh báo → nút **🤖 Bot MACD**, hoặc chạm dòng "🤖 Bot MACD" ở màn Hệ thống.
+
+- **Chế độ** mặc định **Giả lập**: bot ghi lệnh và lời / lỗ giả định theo giá Mua / Bán thật, **không đặt lệnh**. Kết quả (số lệnh, tỉ lệ thắng, tổng giá, tổng R) hiện trong thẻ. Chọn **Bật thật** thì phải bấm 💾 Lưu hai lần trong 8 giây (và quét vân tay nếu bật khoá app).
+- **SL / TP** theo ATR của khung báo ở nến tín hiệu: mặc định SL **1,5 × ATR14**, TP **2 × ATR14** (TP 0 = không đặt TP). Ví dụ ATR 6 giá: SL cách 9 giá, TP cách 12 giá.
+- **Rủi ro mỗi lệnh**: tự chỉnh (0,1–10% số dư, mặc định 1%). Lot tự tính để chạm SL thì mất đúng mức đó; không vượt mức rủi ro mỗi lệnh của 🛡️ Bảo vệ tài khoản. Lot nhỏ nhất đã vượt mức thì bot bỏ qua lệnh và ghi lý do.
+- **Mỗi lúc 1 lệnh.** Tín hiệu ngược chiều lệnh đang giữ: **đóng lệnh cũ, vào lệnh mới** (chọn "Giữ lệnh cũ" thì bỏ qua tín hiệu mới tới khi lệnh cũ chạm SL / TP). Tín hiệu cùng chiều thì giữ lệnh cũ.
+- Không vào lệnh khi thị trường sắp nghỉ, khi spread lớn hơn mức đặt (mặc định 1 giá), khi có tin kinh tế mạnh (tuỳ chọn). Lệnh đang giữ thì vẫn giữ.
+- Lệnh của bot có magic **14017**, ghi chú "XIKE bot MACD". **Không tính** vào giới hạn số lệnh / ngày và thua liên tiếp của lệnh tay, nhưng vẫn theo **lỗ ngày**: chạm mức thì bot và lệnh tay cùng nghỉ tới ngày sau. Bot giữ đúng SL / TP của nó: không tự dời SL, không nhắc "sắp chạm TP". Lệnh vào / đảo lệnh / tắt bot đều báo về điện thoại. Báo cáo tuần có mục riêng cho bot.
+- **🛑 Tắt và đóng lệnh của bot**: bấm hai lần, bot tắt và đóng mọi lệnh bot đang giữ. Chỉ chọn Tắt thì lệnh đang giữ vẫn giữ SL / TP.
+- Khôi phục cài đặt sang VPS mới: bot đang Bật thật sẽ về **Giả lập**, bật thật lại trong app.
+
+⚠️ Luật này chưa được chứng minh là có lãi: lực yếu đi chưa chắc giá đảo chiều, gặp xu hướng mạnh thì dễ thua liền nhiều lệnh. Chạy giả lập vài tuần, xem tổng R (dương là đang có lãi) rồi mới bật thật.
+
 ## ⏰ Cuối tuần: nhắc hoặc tự đóng lệnh
 Vàng nghỉ từ khoảng **5h sáng thứ Bảy** tới **6h sáng thứ Hai** (giờ VN; mùa hè ở Mỹ sớm hơn 1 giờ). Chỉnh trong ⚙️ Cài đặt → 🔔 Cảnh báo → ⏰ **cuối tuần**:
 - **Chỉ nhắc** (mặc định): còn lệnh mở thì báo trước 60 phút và 15 phút, kèm danh sách lệnh, lãi/lỗ, SL/TP.
