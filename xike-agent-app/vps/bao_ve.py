@@ -8,8 +8,6 @@ Luật (mỗi mức đặt 0 = tắt luật đó):
 - risk_pct: một lệnh nếu chạm SL không được lỗ quá risk_pct % số dư.
 - max_orders: một ngày vào tối đa max_orders lệnh (lệnh đã vào hôm nay + lệnh chờ đang đặt). Đủ số thì không nhận lệnh mới.
 - (đã bỏ luật giờ cấm 18h–22h: khoá "block" trong tệp cũ được giữ nhưng không còn tác dụng)
-🤖 Bot Lực MACD (magic trong BOT_MAGICS): lệnh của bot không tính vào max_orders và streak (hai luật này dành cho lệnh bấm tay),
-nhưng lời / lỗ của bot vẫn tính vào day_pct: lỗ ngày chạm mức thì cả bot lẫn lệnh tay cùng nghỉ. Bot vẫn qua luật risk_pct.
 Lệnh mới bắt buộc có SL (đã có sẵn ở /order). Nới SL ra xa cũng bị kiểm tra như lệnh mới.
 
 Ngày giao dịch: từ 5h sáng giờ VN tới 5h sáng hôm sau (lúc thị trường vàng nghỉ cuối phiên).
@@ -30,7 +28,6 @@ OLD_DEFAULT = {"day_pct": 5.0, "risk_pct": 2.0}   # mặc định của bản đ
 # Luật bạn chọn (SL 20 giá, mỗi lệnh 10% tài khoản, 1 ngày tối đa 5 lệnh, lỗ ngày chạm 10% thì nghỉ): tệp cũ đổi sang một lần
 RULE3 = {"day_pct": 10.0, "risk_pct": 10.0, "max_orders": 5}
 VER = 3
-BOT_MAGICS = (14017,)             # 🤖 Bot Lực MACD (bot_mw.BOT_MAGIC)
 LIMITS = {"day_pct": (0.5, 30.0), "risk_pct": (0.1, 10.0), "streak": (1, 20), "max_orders": (1, 50)}
 
 
@@ -215,14 +212,13 @@ class Guard:
         closed = {}                                  # vị thế đóng hôm nay -> [lời/lỗ, giờ đóng cuối]
         ins = {}
         entered = set()                              # vị thế vào hôm nay (đếm số lệnh trong ngày)
-        bots = {d.position_id for d in deals if getattr(d, "magic", 0) in BOT_MAGICS}   # vị thế của bot
         for d in deals:
             t = d.time - off
             net = d.profit + d.commission + d.swap + getattr(d, "fee", 0.0)
             if d.type in trade_types:
                 if d.entry == m.DEAL_ENTRY_IN:
                     ins[d.position_id] = d
-                    if start <= t < end and d.position_id not in bots:
+                    if start <= t < end:
                         entered.add(d.position_id)
                 if t < start:
                     continue
@@ -244,7 +240,7 @@ class Guard:
         if start_bal <= 0:
             start_bal = balance
         thr = max(0.5, 0.001 * start_bal)            # lỗ nhỏ hơn mức này coi như hoà vốn
-        done = sorted(((c[1], c[0]) for pid, c in closed.items() if pid not in open_ids and pid not in bots), reverse=True)
+        done = sorted(((c[1], c[0]) for pid, c in closed.items() if pid not in open_ids), reverse=True)
         streak = 0
         for _, net in done:
             if net < -thr:
@@ -295,12 +291,9 @@ class Guard:
             "worst": round(worst, 2), "limit": None if limit == math.inf else round(limit, 2),
             "room": None if room == math.inf else round(room, 2),
             "risk_cap": None if risk_cap == math.inf else round(risk_cap, 2),
-            "day_hit": bool(cfg["on"] and cfg["day_pct"] and realized <= -limit),     # lỗ đã đóng chạm mức ngày (kể cả khi đang khoá vì lý do khác)
             "streak": streak, "losses": losses, "closed": len(done), "nosl": nosl,
-            "bot_n": len({pid for pid in bots if pid in closed or pid in open_ids}),
             "entered": len(entered), "pending_n": len(orders), "used": len(entered) + len(orders),
-            # nới luật ngay chỉ khi hôm nay chưa thua lệnh nào, tính cả lệnh của bot
-            "calm": not any(c[0] < -thr for pid, c in closed.items() if pid not in open_ids) and not open_losing,
+            "calm": losses == 0 and not open_losing,
             "block_now": False, "lock": lock if cfg["on"] else "",
             "at": int(now),
         }
@@ -320,19 +313,15 @@ class Guard:
             return f"Hôm nay đã thua {s['cfg']['streak']} lệnh liên tiếp. Nghỉ cho đầu óc tỉnh lại: " + till
         return ""
 
-    def check_order_locked(self, sym, buy, vol, price, sl, info=None, magic=None):
-        """Lệnh mới có được phép không. Trả None nếu được, ngược lại câu giải thích.
-        magic trong BOT_MAGICS (bot): bỏ qua luật số lệnh / ngày và thua liên tiếp, vẫn giữ lỗ ngày và rủi ro mỗi lệnh."""
+    def check_order_locked(self, sym, buy, vol, price, sl, info=None):
+        """Lệnh mới có được phép không. Trả None nếu được, ngược lại câu giải thích."""
         s = self.stats_locked()
         cfg = s["cfg"]
         if not cfg["on"]:
             return None
-        bot = magic in BOT_MAGICS
-        if bot and s["day_hit"] and s["lock"] != "day":
-            return self._why(dict(s, lock="day"))
-        if s["why"] and not (bot and s["lock"] == "streak"):
+        if s["why"]:
             return s["why"]
-        if not bot and cfg.get("max_orders") and s["used"] >= cfg["max_orders"]:
+        if cfg.get("max_orders") and s["used"] >= cfg["max_orders"]:
             return (f"Hôm nay đã vào {s['entered']} lệnh" + (f", đang đặt {s['pending_n']} lệnh chờ" if s["pending_n"] else "")
                     + f": đủ tối đa {cfg['max_orders']} lệnh một ngày. VPS không nhận lệnh mới tới " + vn_text(s["day"]["end"]) + " (giờ VN)."
                     + (" Huỷ bớt lệnh chờ thì đặt được lệnh khác." if s["pending_n"] else ""))
