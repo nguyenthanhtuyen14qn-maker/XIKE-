@@ -286,7 +286,6 @@ Mặc định **bật**, khung **M30**, mức **46%**, lọc EMA 34/80 sát nhau
 - cột đang thấp dần so với cột trước (lực yếu đi);
 - và % cột tụt về mức đặt trở xuống.
 
-**Dãy số % báo thêm** (tuỳ chọn, mỗi phía một ô, mặc định trống): gõ các số % muốn báo, cách nhau dấu phẩy, khoảng thì dùng gạch ngang, vd `50, 55-58`. Khi có dãy số, VPS báo khi cột thấp dần và **hoặc** tụt về ≤ mức đặt (như trên), **hoặc** % cột vừa đóng trúng một số trong dãy (đợt MACD đã từng có cột cao hơn số đó). Mỗi đợt MACD vẫn chỉ báo một lần (lần đạt đầu tiên). Muốn chỉ dùng dãy số thì đặt mức ≤ là **0**. Để trống cả hai ô dãy số thì giống hệt luật gốc. Tin báo ghi rõ "trúng số 55% trong dãy số …" khi báo theo dãy số.
 
 **Lọc chỗ EMA 34 / EMA 80 đi sát nhau** (giá đi ngang): lúc lực yếu về mức đặt mà hai EMA cách nhau dưới **0,5 × ATR14** thì bỏ qua, không báo cả đợt MACD đó. Tự chỉnh mức (x ATR, 0 = không lọc) và chu kỳ ATR ở thẻ 📉 Lực MACD, hoặc chạm chỉ báo "Lực MACD yếu" trên biểu đồ (lưu là gửi luôn lên VPS, nhãn vẽ lại ngay).
 
@@ -297,7 +296,7 @@ Mặc định **bật**, khung **M30**, mức **46%**, lọc EMA 34/80 sát nhau
 Mỗi đợt MACD (từ lúc MACD cắt đường tín hiệu tới lần cắt sau) chỉ báo một lần. Thông báo có % cột, đỉnh của đợt, số nến cột thấp dần, gợi ý (chốt bớt / dời SL lệnh đang lời) và 📋 bảng tín hiệu.
 
 ## 🤖 Bot Lực MACD
-Bot vào lệnh theo đúng tín hiệu **📉 Lực MACD yếu** ở trên: cùng luật, cùng khung nến, mức ≤ %, dãy số % và bộ lọc EMA đã đặt ở thẻ 📉 Lực MACD. Lực bán yếu thì **MUA**, lực mua yếu thì **BÁN**, vào ngay khi nến đóng (giá thị trường). Tắt thông báo Lực MACD thì bot vẫn chạy. Chỉnh trong app: ⚙️ Cài đặt → 🔔 Cảnh báo → nút **🤖 Bot MACD**, hoặc chạm dòng "🤖 Bot MACD" ở màn Hệ thống.
+Bot vào lệnh theo đúng tín hiệu **📉 Lực MACD yếu** ở trên: cùng luật, cùng khung nến, mức ≤ % và bộ lọc EMA đã đặt ở thẻ 📉 Lực MACD. Lực bán yếu thì **MUA**, lực mua yếu thì **BÁN**, vào ngay khi nến đóng (giá thị trường). Tắt thông báo Lực MACD thì bot vẫn chạy. Chỉnh trong app: ⚙️ Cài đặt → 🔔 Cảnh báo → nút **🤖 Bot MACD**, hoặc chạm dòng "🤖 Bot MACD" ở màn Hệ thống.
 
 - **Chế độ** mặc định **Giả lập**: bot ghi lệnh và lời / lỗ giả định theo giá Mua / Bán thật, **không đặt lệnh**. Kết quả (số lệnh, tỉ lệ thắng, tổng giá, tổng R) hiện trong thẻ. Chọn **Bật thật** thì phải bấm 💾 Lưu hai lần trong 8 giây (và quét vân tay nếu bật khoá app).
 - **SL / TP** theo ATR của khung báo ở nến tín hiệu: mặc định SL **1,5 × ATR14**, TP **2 × ATR14** (TP 0 = không đặt TP). Ví dụ ATR 6 giá: SL cách 9 giá, TP cách 12 giá.

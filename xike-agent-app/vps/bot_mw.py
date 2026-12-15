@@ -1,5 +1,5 @@
 """🤖 Bot Lực MACD trên VPS: vào lệnh theo đúng tín hiệu "📉 Lực MACD yếu" của canh_bao (cùng luật, cùng cài đặt trong thẻ
-📉 Lực MACD: khung nến (mặc định M30), mức ≤ %, dãy số %, lọc EMA 34/80 và vùng EMA).
+📉 Lực MACD: khung nến (mặc định M30), mức ≤ %, lọc EMA 34/80 và vùng EMA).
 
 - Tín hiệu BUY (lực bán yếu) thì MUA, SELL (lực mua yếu) thì BÁN, vào ngay khi nến khung báo đóng (giá thị trường).
 - SL cách giá vào sl_atr × ATR (mặc định 1,5 × ATR14 của khung báo, tính ở nến tín hiệu), TP cách tp_atr × ATR (mặc định 2 × ATR).
@@ -330,8 +330,6 @@ class MwBot:
         except Exception:
             when = ""
         name = ("lực bán" if side > 0 else "lực mua") + " MACD yếu còn " + str(pw["pct"]) + "% (đỉnh đợt " + str(res.get("peak", 0)) + "%"
-        if res.get("by_set"):
-            name += ", trúng dãy số"
         name += ") · " + tf + " " + (when or "nến vừa đóng")
         self.pending = {"sym": sym, "tf": tf, "bar": int(bars[idx][0]), "side": side, "pct": int(pw["pct"]), "atr": atr,
                         "close": float(bars[idx][4]), "name": name, "at": time.time()}

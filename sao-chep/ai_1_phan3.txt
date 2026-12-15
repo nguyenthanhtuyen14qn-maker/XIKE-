@@ -253,25 +253,19 @@ function openEditor(uid) {
   if (!inst) return;
   const def = IND_BY_ID[inst.id];
   editUid = uid;
-  if (def.mw) Object.assign(inst.p, { pctb: MW_CFG.pctb, pcts: MW_CFG.pcts, sb: MW_CFG.sb, ss: MW_CFG.ss, ema: MW_CFG.ema, atr: MW_CFG.atr, zone: MW_CFG.zone !== false ? 1 : 0, trend: MW_CFG.trend !== false ? 1 : 0 });   // hiện đúng cài đặt đang dùng (VPS)
+  if (def.mw) Object.assign(inst.p, { pctb: MW_CFG.pctb, pcts: MW_CFG.pcts, ema: MW_CFG.ema, atr: MW_CFG.atr, zone: MW_CFG.zone !== false ? 1 : 0, trend: MW_CFG.trend !== false ? 1 : 0 });   // hiện đúng cài đặt đang dùng (VPS)
   const box = $(&#x27;edFields&#x27;);
   box.textContent = &#x27;&#x27;;
   for (const f of def.params) {
     const lb = document.createElement(&#x27;label&#x27;);
     lb.textContent = f.label;
     const inp = document.createElement(&#x27;input&#x27;);
-    if (f.text) {
-      inp.type = &#x27;text&#x27;;
-      inp.placeholder = &#x27;vd 50, 55-58&#x27;;
-      inp.autocomplete = &#x27;off&#x27;;
-    } else {
-      inp.type = &#x27;number&#x27;;
-      inp.inputMode = f.float ? &#x27;decimal&#x27; : &#x27;numeric&#x27;;
-      inp.min = String(f.min);
-      inp.max = String(f.max);
-      inp.step = f.float ? &#x27;0.01&#x27; : &#x27;1&#x27;;
-    }
-    inp.value = String(inst.p[f.k] == null ? &#x27;&#x27; : inst.p[f.k]);
+    inp.type = &#x27;number&#x27;;
+    inp.inputMode = f.float ? &#x27;decimal&#x27; : &#x27;numeric&#x27;;
+    inp.min = String(f.min);
+    inp.max = String(f.max);
+    inp.step = f.float ? &#x27;0.01&#x27; : &#x27;1&#x27;;
+    inp.value = String(inst.p[f.k]);
     inp.dataset.k = f.k;
     lb.appendChild(inp);
     box.appendChild(lb);
@@ -285,24 +279,14 @@ function saveEditor() {
   const inst = S.inds.find(x =&gt; x.uid === editUid);
   if (!inst) { showSheetView(&#x27;lib&#x27;); return; }
   const def = IND_BY_ID[inst.id];
-  const ins = Array.from($(&#x27;edFields&#x27;).querySelectorAll(&#x27;input&#x27;));
-  for (const inp of ins) {                              // ô dãy số % gõ sai: báo, chưa lưu
-    const f = def.params.find(x =&gt; x.k === inp.dataset.k);
-    if (f &amp;&amp; f.text &amp;&amp; !mwParseSet(inp.value)) {
-      $(&#x27;edNote&#x27;).textContent = &#x27;&quot;&#x27; + inp.value + &#x27;&quot; chưa đúng: gõ các số % từ 0 đến 100, cách nhau dấu phẩy, khoảng thì dùng gạch ngang (vd 50, 55-58); để trống nếu không dùng.&#x27;;
-      inp.focus();
-      return;
-    }
-  }
-  for (const inp of ins) {
+  for (const inp of Array.from($(&#x27;edFields&#x27;).querySelectorAll(&#x27;input&#x27;))) {
     const f = def.params.find(x =&gt; x.k === inp.dataset.k);
     if (f) inst.p[f.k] = cleanParam(f, inp.value);
   }
-  if (def.mw) for (const k of [&#x27;pctb&#x27;, &#x27;pcts&#x27;]) if (inst.p[k] &gt; 0 &amp;&amp; inst.p[k] &lt; 5) inst.p[k] = 5;   // VPS nhận 0 (tắt) hoặc 5–95
   touchInds();
   say(&#x27;Đã áp dụng cài đặt &#x27; + def.label(inst.p) + &#x27;.&#x27;);
   showSheetView(&#x27;lib&#x27;);
-  if (def.mw) mwPush({ pct_buy: inst.p.pctb, pct_sell: inst.p.pcts, set_buy: inst.p.sb, set_sell: inst.p.ss, ema: inst.p.ema, atr: inst.p.atr, zone: Number(inst.p.zone) === 1, trend: Number(inst.p.trend) === 1 });
+  if (def.mw) mwPush({ pct_buy: inst.p.pctb, pct_sell: inst.p.pcts, ema: inst.p.ema, atr: inst.p.atr, zone: Number(inst.p.zone) === 1, trend: Number(inst.p.trend) === 1 });
 }
 
 function resetEditor() {
