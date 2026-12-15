@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-15T07:22:46Z">
+<meta name="xike-build" content="2026-12-15T13:35:13Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -4131,6 +4131,7 @@ function fmtTs(t, mode) {
   const hm = pad2(d.getUTCHours()) + &#x27;:&#x27; + pad2(d.getUTCMinutes());
   const dm = pad2(d.getUTCDate()) + &#x27;/&#x27; + pad2(d.getUTCMonth() + 1);
   if (mode === &#x27;hm&#x27;) return hm;
+  if (mode === &#x27;hms&#x27;) return hm + &#x27;:&#x27; + pad2(d.getUTCSeconds());
   if (mode === &#x27;dm&#x27;) return dm;
   if (mode === &#x27;dhm&#x27;) return dm + &#x27; &#x27; + hm;
   return dm + &#x27;/&#x27; + d.getUTCFullYear() + &#x27; &#x27; + hm;
@@ -11803,7 +11804,7 @@ async function ordersRefresh() {
 
 /* ===== Cảnh báo về điện thoại (ntfy), cài đặt trong thẻ Cảnh báo ===== */
 const AL_KEY = &#x27;xike-ntfy-v1&#x27;;   // tên kênh và máy chủ ntfy, dùng để tự nhận địa chỉ VPS mới
-let alCfg = null, alAt = 0, alBusy = false;
+let alCfg = null, alAt = 0, alBusy = false, alGotAt = 0;   // alGotAt: lần cuối app lấy được dữ liệu từ VPS (giây)
 function newsViewOn() {
   try { return !!(XK_HOST &amp;&amp; XK_HOST.getElementById(&#x27;view-news&#x27;).classList.contains(&#x27;on&#x27;)); } catch (err) { return false; }
 }
@@ -12098,6 +12099,11 @@ function newsActNote(e) {
   else if (e.gold &gt; 0) s += &#x27; → thường làm USD yếu đi, vàng dễ tăng&#x27;;
   return s;
 }
+// Tin đã ra chưa có số: đang chờ nguồn nào (lịch MT5 thường vài giây; quá 1 phút VPS hỏi thêm TradingView)
+function newsWait(e) {
+  const c = alCfg || {};
+  return &#x27;đang chờ số thực tế&#x27; + (c.news_act_at &amp;&amp; c.news_act_at &gt;= e.t ? &#x27; (lịch MT5 chưa có, đã hỏi thêm TradingView lúc &#x27; + fmtTs(c.news_act_at, &#x27;hms&#x27;) + &#x27;)&#x27; : &#x27;&#x27;);
+}
 function newsRender() {
   if (!alCfg || !$(&#x27;alNews&#x27;)) return;
   const n = alCfg.news || {};
@@ -12132,7 +12138,7 @@ function newsRender() {
           (newsSrc(nx) ? &#x27; · &#x27; + newsSrc(nx) : &#x27;&#x27;) + &#x27;. Vài phút đầu giá có thể giật mạnh hai chiều: chờ nến đóng rồi hãy tính.&#x27;);
       } else {
         mk(&#x27;nn-sub&#x27;, (nx.forecast ? &#x27;Dự báo &#x27; + nx.forecast : &#x27;Chưa có dự báo&#x27;) + (nx.previous ? &#x27; · kỳ trước &#x27; + nx.previous : &#x27;&#x27;) +
-          (nx.t &lt;= now &amp;&amp; (nx.forecast || nx.previous) ? &#x27; · đang chờ số thực tế...&#x27; : &#x27;&#x27;) + &#x27;. Giá vàng có thể nhảy mạnh: cân nhắc không vào lệnh mới quanh giờ này.&#x27;);
+          (nx.t &lt;= now &amp;&amp; (nx.forecast || nx.previous) ? &#x27; · &#x27; + newsWait(nx) + &#x27;...&#x27; : &#x27;&#x27;) + &#x27;. Giá vàng có thể nhảy mạnh: cân nhắc không vào lệnh mới quanh giờ này.&#x27;);
       }
     }
   }
@@ -12161,7 +12167,7 @@ function newsRender() {
     }
     r.querySelector(&#x27;.ni-sub&#x27;).textContent = e.country + (e.impact === &#x27;High&#x27; ? &#x27; · tin mạnh&#x27; : &#x27; · tin vừa&#x27;) + (e.forecast ? &#x27; · dự báo &#x27; + e.forecast : &#x27;&#x27;) + (e.previous ? &#x27; · kỳ trước &#x27; + e.previous : &#x27;&#x27;) +
       (newsSrc(e) ? &#x27; · &#x27; + newsSrc(e) : &#x27;&#x27;);
-    r.querySelector(&#x27;.ni-when&#x27;).textContent = left(e.t) + (!e.actual &amp;&amp; e.t &lt;= now &amp;&amp; e.t &gt; now - 6 * 3600 &amp;&amp; (e.forecast || e.previous) ? &#x27; · đang chờ số thực tế&#x27; : &#x27;&#x27;);
+    r.querySelector(&#x27;.ni-when&#x27;).textContent = left(e.t) + (!e.actual &amp;&amp; e.t &lt;= now &amp;&amp; e.t &gt; now - 6 * 3600 &amp;&amp; (e.forecast || e.previous) ? &#x27; · &#x27; + newsWait(e) : &#x27;&#x27;);
     box.appendChild(r);
   }
   if (!list.length) { const p = document.createElement(&#x27;p&#x27;); p.className = &#x27;note&#x27;; p.textContent = alCfg.news_err ? &#x27;&#x27; : &#x27;Không có tin nào khớp trong 7 ngày tới.&#x27;; if (p.textContent) box.appendChild(p); }
@@ -12177,8 +12183,9 @@ function newsSrcStat() {
     : c.news_act_at ? &#x27; Dự phòng TradingView hỏi lần cuối lúc &#x27; + fmtTs(c.news_act_at, &#x27;hm&#x27;) + &#x27;.&#x27; : &#x27;&#x27;;
   if (!(&#x27;news_act_at&#x27; in c)) return &#x27; Cập nhật VPS để có số thực tế khi tin ra.&#x27;;
   if (!(&#x27;news_cal_at&#x27; in c)) return tv.replace(&#x27; Dự phòng TradingView hỏi&#x27;, &#x27; Số thực tế: TradingView, hỏi&#x27;) + &#x27; Cập nhật VPS để lấy số nhanh hơn từ lịch MT5.&#x27;;
-  if (c.news_cal_live) return &#x27; Số thực tế: lịch MT5 (XikeLich đang chạy, &#x27; + c.news_cal_n + &#x27; tin, ghi lúc &#x27; + fmtTs(c.news_cal_at, &#x27;hm&#x27;) + &#x27;)&#x27; +
-    (c.news_cal_shift ? &#x27;, đã tự chỉnh lệch giờ &#x27; + (c.news_cal_shift / 3600).toFixed(2).replace(/\.?0+$/, &#x27;&#x27;) + &#x27; giờ&#x27; : &#x27;&#x27;) + &#x27;.&#x27;;
+  if (c.news_cal_live) return &#x27; Số thực tế: lịch MT5 (XikeLich đang chạy, &#x27; + c.news_cal_n + &#x27; tin, ghi lúc &#x27; + fmtTs(c.news_cal_at, &#x27;hms&#x27;) + &#x27;)&#x27; +
+    (c.news_cal_shift ? &#x27;, đã tự chỉnh lệch giờ &#x27; + (c.news_cal_shift / 3600).toFixed(2).replace(/\.?0+$/, &#x27;&#x27;) + &#x27; giờ&#x27; : &#x27;&#x27;) + &#x27;.&#x27; +
+    (alGotAt ? &#x27; App lấy lúc &#x27; + fmtTs(alGotAt, &#x27;hms&#x27;) + &#x27;.&#x27; : &#x27;&#x27;);
   return (c.news_cal_at ? &#x27; ⚠️ XikeLich trong MT5 không chạy từ &#x27; + fmtTs(c.news_cal_at, &#x27;dhm&#x27;) + (c.news_cal_err ? &#x27; (lỗi lịch MT5 &#x27; + c.news_cal_err + &#x27;)&#x27; : &#x27;&#x27;)
     : &#x27; ⚠️ Chưa bật XikeLich trong MT5&#x27;) + &#x27;: đang dùng TradingView (chậm hơn). Bật: MT5 → Ctrl+N → Dịch vụ → chuột phải XikeLich → Add Service.&#x27; + tv;
 }
@@ -12224,6 +12231,7 @@ async function alLoad(force) {
   alAt = Date.now();
   try {
     alCfg = await acctGet(c.base, c.token, &#x27;/alerts&#x27;);
+    alGotAt = Date.now() / 1000;
     alRemember();
     alRender();
     shLoad();
@@ -12278,7 +12286,7 @@ function alBind() {
     const now = Date.now() / 1000, hot = ((alCfg &amp;&amp; alCfg.news_list) || []).some(e =&gt; !e.actual &amp;&amp; (e.forecast || e.previous) &amp;&amp; e.t &gt;= now - 600 &amp;&amp; e.t &lt;= now + 60);
     if (now - newsLoadAt &lt; (hot ? 5 : 30)) return;
     newsLoadAt = now;
-    alLoad(false); if (alCfg) newsRender();
+    alLoad(hot); if (alCfg) newsRender();          // hot: bỏ qua giới hạn 30 giây của alLoad
   }, 5000);
   if ($(&#x27;alApp&#x27;)) {
     alAppSync(false);

@@ -1740,8 +1740,8 @@ class Alerts:
     def _fetch_actuals(self, n):
         """Số liệu thực tế cho tin đã ra mà chưa có số.
         1) Lịch MT5 (dịch vụ XikeLich): đọc file mỗi khi file đổi, lúc ra tin thì 1 giây / lần, thường có số sau vài giây.
-        2) Dự phòng TradingView: khi chưa bật XikeLich, hoặc tin đã ra 2,5 phút mà lịch MT5 vẫn chưa có số:
-           45 giây / lần trong 30 phút đầu (tin bạn theo dõi), 5 phút / lần tới 6 giờ, sau đó 1 giờ / lần (tới 7 ngày)."""
+        2) Dự phòng TradingView: khi chưa bật XikeLich, hoặc tin đã ra 1 phút mà lịch MT5 vẫn chưa có số (tin bạn theo dõi):
+           30 giây / lần trong 10 phút đầu, 45 giây / lần tới 30 phút, 5 phút / lần tới 6 giờ, sau đó 1 giờ / lần (tới 7 ngày)."""
         now = time.time()
         got = []
         cal = self._read_cal()
@@ -1755,11 +1755,14 @@ class Alerts:
             if got:
                 self.news = news
                 self._save_news()
-        pend = [e for e in self._pending(now) if now - e["t"] >= (150 if live else 20)]
+        want = {id(e) for e in self._news_wanted(n)}
+        # XikeLich đang chạy: tin bạn theo dõi chờ 1 phút (lịch MT5 thường có số sau vài giây), tin khác chờ 2,5 phút
+        pend = [e for e in self._pending(now) if now - e["t"] >= (20 if not live else 60 if id(e) in want else 150)]
         if not pend:
             return got
-        want = {id(e) for e in self._news_wanted(n)}
-        if any(id(e) in want and now - e["t"] <= 1800 for e in pend):
+        if any(id(e) in want and now - e["t"] <= 600 for e in pend):
+            gap = 30
+        elif any(id(e) in want and now - e["t"] <= 1800 for e in pend):
             gap = 45
         elif any(now - e["t"] <= 6 * 3600 for e in pend):
             gap = 300
