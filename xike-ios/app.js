@@ -1,6 +1,6 @@
 // =====================================================================
 // XI KE (iPhone) - giao diện HUD viễn tưởng chạy như app trên màn hình chính
-// Đồng hồ, lõi AI XI KE, cá voi ánh sao, dòng hội thoại, dock, danh sách ứng dụng,
+// Đồng hồ, lõi AI XI KE, cá voi ánh sao, rồng đôi, dòng hội thoại, dock, danh sách ứng dụng,
 // ra lệnh giọng nói, trợ lý AI (Gemini / Claude) và trợ lý Gemini tên SOPHIA.
 // iPhone không cho thay màn hình chính, nên XI KE là một web app thêm vào màn hình chính.
 // =====================================================================
@@ -8,7 +8,7 @@
 
 // ---------------- Cài đặt (lưu trong máy) ----------------
 const DEF = {
-  name: "chỉ huy", theme: 0, whale: true, hudIcons: true, anim: true,
+  name: "chỉ huy", theme: 0, whale: true, dragons: true, hudIcons: true, anim: true,
   aiProvider: "off", aiKeyGemini: "", aiKeyClaude: "",
   aiModelGemini: XikeAgent.DEFAULT_GEMINI, aiModelClaude: XikeAgent.DEFAULT_CLAUDE, aiSpeak: true,
   geminiName: "SOPHIA", holdGemini: false,
@@ -159,8 +159,12 @@ function whaleTap(x, y) {
   whale.tgtY = Math.max(-H * 0.45, Math.min(H * 0.45, y - whale.baseY));
   return false;
 }
+// Rồng đôi bay đuổi nhau (dragons.js)
+const dragons = XikeDragons.make();
+let dragonsOn = prefs.dragons;
 function drawFx(t, dt) {
   const c = fxc; c.setTransform(DPR, 0, 0, DPR, 0, 0); c.clearRect(0, 0, W, H);
+  if (dragonsOn) XikeDragons.draw(dragons, c, t, W, H, A);
   // Tia nước khi chạm cá voi
   const q = whale.sw / 400;
   if (t < whale.spout) {
@@ -315,6 +319,7 @@ function applyLook() {
   document.body.classList.toggle("plain", !prefs.hudIcons);
   whaleImg.src = prefs.whale ? "whale.webp" : "";
   if (!prefs.whale) whale.start = -1;
+  dragonsOn = prefs.dragons;
 }
 
 let drawerOpen = false;
@@ -490,7 +495,7 @@ document.addEventListener("touchend", e => {
     else if (drawerOpen && dy > 0 && document.getElementById("grid").scrollTop <= 0 && touch.target.closest("#grid,#dhead,#bar")) closeDrawer();
   } else if (!drawerOpen && !inSheet && Math.abs(dx) < 10 && Math.abs(dy) < 10 && touch.target.closest("#home") &&
              !touch.target.closest(".tile,#orb") && performance.now() - touch.t < 400) {
-    whaleTap(p.clientX, p.clientY);
+    if (!(dragonsOn && XikeDragons.tap(dragons, p.clientX, p.clientY))) whaleTap(p.clientX, p.clientY);
   }
   touch = null;
 }, { passive: true });
@@ -574,6 +579,7 @@ function showLook() {
   menu("◐  GIAO DIỆN", [
     ["Khung HUD quanh biểu tượng: " + onOff(prefs.hudIcons), () => { prefs.hudIcons = !prefs.hudIcons; applyLook(); showLook(); }],
     ["Cá voi ánh sao: " + onOff(prefs.whale), () => { prefs.whale = !prefs.whale; applyLook(); showLook(); }],
+    ["Rồng đôi bay đuổi nhau: " + onOff(prefs.dragons), () => { prefs.dragons = !prefs.dragons; applyLook(); showLook(); }],
     ["Màu giao diện: " + THEMES[prefs.theme][0], () => menu("Màu giao diện", THEMES.map((t, i) => [t[0], () => { prefs.theme = i; applyTheme(); showLook(); }]))],
   ]);
 }

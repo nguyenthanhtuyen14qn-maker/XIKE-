@@ -76,6 +76,9 @@ class HudBackground(ctx: Context) : View(ctx) {
     /** Cá voi ánh sao bơi ở lớp nền (null = tắt). */
     var whale: WhaleLayer? = null
         set(v) { field = v; invalidate() }
+    /** Rồng đôi bay đuổi nhau ở lớp nền (null = tắt). */
+    var dragons: DragonPair? = null
+        set(v) { field = v; invalidate() }
     /** Chế độ tiết kiệm pin: ẩn cá voi, vẽ thưa hơn (~15 hình/giây). */
     var lowPower = false
         set(v) { field = v; invalidate() }
@@ -126,6 +129,7 @@ class HudBackground(ctx: Context) : View(ctx) {
 
         // Cá voi ánh sao (lớp nền, phía sau lõi)
         if (!lowPower) whale?.draw(c, t, w, h)
+        if (!lowPower) dragons?.draw(c, t, w, h)
 
         // Tia quét chạy từ trên xuống
         val period = 7f

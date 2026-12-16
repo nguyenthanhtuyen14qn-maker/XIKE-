@@ -37,6 +37,8 @@ object SharedHud {
     @Volatile var spin = false
     /** Cá voi đang bơi trên hình nền (để launcher chuyển lượt chạm tới). */
     @Volatile var whale: WhaleLayer? = null
+    /** Rồng đôi đang bay trên hình nền. */
+    @Volatile var dragons: DragonPair? = null
     /** Hình nền động đang chạy (đã vẽ ít nhất một khung). */
     @Volatile var engineDrawing = false
 
@@ -80,8 +82,10 @@ class XikeScene(private val ctx: Context, private val w: Int, private val h: Int
 
     /** Bật/tắt cá voi theo cài đặt của launcher. */
     fun syncWhale() {
-        val want = LauncherPrefs(ctx).whale
+        val p = LauncherPrefs(ctx)
+        val want = p.whale
         if (want != (bg.whale != null)) bg.whale = if (want) WhaleLayer(ctx) else null
+        if (p.dragons != (bg.dragons != null)) bg.dragons = if (p.dragons) DragonPair() else null
     }
 
     /** Lõi đổi màu theo pin (đọc lại mỗi lần gọi). */
@@ -89,6 +93,7 @@ class XikeScene(private val ctx: Context, private val w: Int, private val h: Int
 
     /** Cá voi của cảnh này (để nhận chạm từ launcher). */
     val whale: WhaleLayer? get() = bg.whale
+    val dragons: DragonPair? get() = bg.dragons
 
     /** Chế độ tiết kiệm pin: ẩn cá voi. */
     var lowPower: Boolean
@@ -169,7 +174,7 @@ class XikeWallpaperService : WallpaperService() {
                     // Đổi màu / bật tắt cá voi trong launcher thì hình nền theo ngay
                     val prefs = LauncherPrefs(this@XikeWallpaperService)
                     if (theme != prefs.theme) rebuild() else if (frameNo % 30 == 0) { sc.syncWhale(); sc.syncBattery() }
-                    if (!isPreview) SharedHud.whale = scene?.whale
+                    if (!isPreview) { SharedHud.whale = scene?.whale; SharedHud.dragons = scene?.dragons }
                 }
                 frameNo++
                 if (!saver || frameNo % 4 == 0) drawFrame()
@@ -219,7 +224,7 @@ class XikeWallpaperService : WallpaperService() {
             visible = false
             choreo.removeFrameCallback(frame)
             runCatching { unregisterReceiver(lockReceiver) }
-            if (!isPreview) { SharedHud.engineDrawing = false; SharedHud.whale = null }
+            if (!isPreview) { SharedHud.engineDrawing = false; SharedHud.whale = null; SharedHud.dragons = null }
             super.onDestroy()
         }
 

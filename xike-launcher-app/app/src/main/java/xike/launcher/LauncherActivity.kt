@@ -106,6 +106,9 @@ class LauncherPrefs(ctx: Context) {
     var whale: Boolean
         get() = p.getBoolean("whale", true)
         set(v) { p.edit().putBoolean("whale", v).apply() }
+    var dragons: Boolean
+        get() = p.getBoolean("dragons", true)
+        set(v) { p.edit().putBoolean("dragons", v).apply() }
     var showWallpaper: Boolean
         get() = p.getBoolean("wallpaper", false)
         set(v) { p.edit().putBoolean("wallpaper", v).apply() }
@@ -394,6 +397,7 @@ class LauncherActivity : Activity() {
         hudBg = HudBackground(this).apply {
             bgAlpha = if (prefs.showWallpaper) 150 else 255
             if (prefs.whale) whale = WhaleLayer(this@LauncherActivity)
+            if (prefs.dragons) dragons = DragonPair()
         }
         root.addView(hudBg, FrameLayout.LayoutParams(-1, -1))
 
@@ -419,9 +423,13 @@ class LauncherActivity : Activity() {
             override fun onSingleTapUp(e: MotionEvent): Boolean {
                 // Chạm vùng trống ở màn hình chính: gọi cá voi / chạm cá voi để nó phun nước
                 if (drawerOpen || lowPower || isOnControl(home, e.rawX, e.rawY)) return false
-                if (wallpaperMode) { SharedHud.whale?.onTap(e.rawX, e.rawY); return false }
+                if (wallpaperMode) {
+                    if (SharedHud.dragons?.onTap(e.rawX, e.rawY) != true) SharedHud.whale?.onTap(e.rawX, e.rawY)
+                    return false
+                }
                 val loc = IntArray(2).also { hudBg.getLocationOnScreen(it) }
-                hudBg.whale?.onTap(e.rawX - loc[0], e.rawY - loc[1])
+                val x = e.rawX - loc[0]; val y = e.rawY - loc[1]
+                if (hudBg.dragons?.onTap(x, y) != true) hudBg.whale?.onTap(x, y)
                 return false
             }
             override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
@@ -1617,6 +1625,10 @@ class LauncherActivity : Activity() {
                 prefs.whale = !prefs.whale
                 if (!wallpaperMode) hudBg.whale = if (prefs.whale) WhaleLayer(this) else null
             },
+            "Rồng đôi bay đuổi nhau: ${onOff(prefs.dragons)}" to {
+                prefs.dragons = !prefs.dragons
+                if (!wallpaperMode) hudBg.dragons = if (prefs.dragons) DragonPair() else null
+            },
             "Nhìn xuyên hình nền điện thoại: ${onOff(prefs.showWallpaper)}" to {
                 prefs.showWallpaper = !prefs.showWallpaper
                 hudBg.bgAlpha = if (prefs.showWallpaper) 150 else 255
@@ -1656,6 +1668,9 @@ class LauncherActivity : Activity() {
             "Cá voi ánh sao: ${onOff(prefs.whale)}" to {
                 prefs.whale = !prefs.whale
                 if (!wallpaperMode) hudBg.whale = if (prefs.whale) WhaleLayer(this) else null },
+            "Rồng đôi bay đuổi nhau: ${onOff(prefs.dragons)}" to {
+                prefs.dragons = !prefs.dragons
+                if (!wallpaperMode) hudBg.dragons = if (prefs.dragons) DragonPair() else null },
             "Nhìn xuyên hình nền điện thoại: ${onOff(prefs.showWallpaper)}" to {
                 prefs.showWallpaper = !prefs.showWallpaper
                 hudBg.bgAlpha = if (prefs.showWallpaper) 150 else 255 },
@@ -1994,8 +2009,11 @@ class LauncherActivity : Activity() {
         orb.ghost = mode
         hudBg.visibility = if (mode) View.INVISIBLE else View.VISIBLE
         // Cá voi do hình nền vẽ thì launcher không vẽ thêm con nữa
-        if (mode) hudBg.whale = null
-        else if (prefs.whale && hudBg.whale == null) hudBg.whale = WhaleLayer(this)
+        if (mode) { hudBg.whale = null; hudBg.dragons = null }
+        else {
+            if (prefs.whale && hudBg.whale == null) hudBg.whale = WhaleLayer(this)
+            if (prefs.dragons && hudBg.dragons == null) hudBg.dragons = DragonPair()
+        }
         if (changed) setAnimating(true)
         orb.post { publishOrb() }
     }
