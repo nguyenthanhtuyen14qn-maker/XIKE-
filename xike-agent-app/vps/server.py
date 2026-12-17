@@ -339,6 +339,15 @@ def history():
             t["exit_vi"] = bao_cao.EXIT_VI.get(t["exit"], "")
             if BOT is not None:
                 t["why"] = BOT.why_of(d.position_id)
+        if o is not None and getattr(o, "magic", 0) == BOT_MR_MAGIC_ID:     # 🤖 lệnh của Bot MACD + RSI: lý do vào / ra
+            import bao_cao
+            t = trades[-1]
+            t["bot"] = t["bot_mr"] = True
+            t["exit"] = bao_cao.exit_kind({"reason": t["reason"], "cmt": str(getattr(d, "comment", "") or ""), "pin": t["price_in"],
+                                           "pout": t["price_out"], "side": 1 if t["side"] == "BUY" else -1})
+            t["exit_vi"] = bao_cao.EXIT_VI.get(t["exit"], "")
+            if BOT_MR is not None:
+                t["why"] = BOT_MR.why_of(d.position_id)
         if o is not None and getattr(o, "magic", 0) == BOT_DC_MAGIC_ID:     # 🤖 lệnh của Bot đảo chiều: lý do vào / ra
             import bao_cao
             t = trades[-1]
@@ -952,7 +961,7 @@ def vps_cancel(ticket):
 
 
 def vps_open(sym, buy, vol, sl, tp, comment="XIKE bot dao chieu", magic=None):
-    """🤖 Bot mở lệnh thị trường (Bot giao dịch XIKE magic 14015, Bot đảo chiều magic 14018): cùng kiểm tra như /order (lot tối đa,
+    """🤖 Bot mở lệnh thị trường (Bot giao dịch XIKE 14015, Bot đảo chiều 14018, Bot MACD + RSI 14019): cùng kiểm tra như /order (lot tối đa,
     SL/TP đúng phía, khoảng cách tối thiểu, 🛡️ Bảo vệ tài khoản). Lệnh mang magic của bot để phân biệt với lệnh bấm tay.
     Trả (thành công, chữ, ticket)."""
     magic = int(magic or BOT_DC_MAGIC_ID)
@@ -1151,6 +1160,26 @@ def bot_cfg():
         return err(str(e) or "Dữ liệu không hợp lệ")
 
 
+BOT_MR = None                    # bot_mr.MrBot: 🤖 Bot MACD + RSI (chế độ MT5)
+BOT_MR_MAGIC_ID = 14019          # = bot_mr.BOT_MAGIC (lệnh của Bot MACD + RSI)
+
+
+@app.route("/bot_mr", methods=["GET", "POST"])
+def bot_mr_cfg():
+    """🤖 Bot MACD + RSI (magic 14019): MACD vừa cắt và Stoch RSI cùng chiều thì vào lệnh, SL / TP cố định theo giá.
+    GET: cài đặt, trạng thái, nhật ký, lệnh đang mở, thống kê thật và giả lập.
+    POST: mode (off / paper / live), risk_pct, tf, win, sl, tp, flip, max_day (0 = không giới hạn), max_spread, news_stop, trail;
+    stop = tắt bot và đóng mọi lệnh của bot; reset_paper = xoá thống kê giả lập."""
+    if BOT_MR is None:
+        return err("Bot MACD + RSI chỉ có ở chế độ MT5", 501)
+    if request.method == "GET":
+        return ok(BOT_MR.public())
+    try:
+        return ok(BOT_MR.update(body()))
+    except (TypeError, ValueError) as e:
+        return err(str(e) or "Dữ liệu không hợp lệ")
+
+
 BOT_DC = None                    # bot_dc.DcBot: 🤖 Bot đảo chiều (chế độ MT5)
 BOT_DC_MAGIC_ID = 14018          # = bot_dc.BOT_MAGIC (lệnh của Bot đảo chiều)
 
@@ -1276,6 +1305,8 @@ def backup():
         data["bot"] = BOT.backup()
     if BOT_DC is not None:
         data["bot_dc"] = BOT_DC.backup()
+    if BOT_MR is not None:
+        data["bot_mr"] = BOT_MR.backup()
     out["data"] = data
     return ok(out)
 
@@ -1320,6 +1351,13 @@ def restore():
             done.append("bot")
         except (TypeError, ValueError) as e:
             errs.append("Bot giao dịch · " + (str(e) or "không hợp lệ"))
+    if BOT_MR is not None and isinstance(d.get("bot_mr"), dict):
+        try:
+            mode = d["bot_mr"].get("mode")
+            BOT_MR.restore(dict(d["bot_mr"], mode="paper" if mode == "live" else mode))   # bot đặt lệnh thật: khôi phục ở GIẢ LẬP
+            done.append("bot_mr")
+        except (TypeError, ValueError) as e:
+            errs.append("Bot MACD + RSI · " + (str(e) or "không hợp lệ"))
     if BOT_DC is not None and isinstance(d.get("bot_dc"), dict):
         try:
             mode = d["bot_dc"].get("mode")
@@ -1354,7 +1392,7 @@ def restore():
 
 
 def main():
-    global EXN, ALERTS, AI, GUARD, SHOTS, BOT_DC, BOT
+    global EXN, ALERTS, AI, GUARD, SHOTS, BOT_DC, BOT, BOT_MR
     if len(TOKEN) < 24:
         raise SystemExit("Đặt biến XIKE_TOKEN dài ít nhất 24 ký tự trước khi chạy.")
     if MODE == "exness":
@@ -1401,6 +1439,13 @@ def main():
         print("Bot đảo chiều:", {"off": "đang tắt (bật trong app: Cài đặt → Cảnh báo → 🤖 Bot đảo chiều)",
                                "paper": "đang chạy GIẢ LẬP (không đặt lệnh thật)" + BOT_DC._cfg_text(),
                                "live": "ĐANG BẬT, đặt lệnh thật" + BOT_DC._cfg_text()}[BOT_DC.cfg["mode"]])
+        import bot_mr
+        BOT_MR = bot_mr.MrBot(mt5, LOCK, sorted(ALLOWED), os.path.dirname(os.path.abspath(__file__)),
+                              alerts=ALERTS, guard=GUARD, opener=vps_open, closer=vps_close)
+        BOT_MR.start()
+        print("Bot MACD + RSI:", {"off": "đang tắt (bật trong app: Cài đặt → Cảnh báo → 🤖 Bot MACD + RSI)",
+                                 "paper": "đang chạy GIẢ LẬP (không đặt lệnh thật)" + BOT_MR._cfg_text(),
+                                 "live": "ĐANG BẬT, đặt lệnh thật" + BOT_MR._cfg_text()}[BOT_MR.cfg["mode"]])
         import ai_vps
         AI = ai_vps.VpsAI(mt5, LOCK, sorted(ALLOWED), os.path.dirname(os.path.abspath(__file__)), ALERTS)
         AI.start()

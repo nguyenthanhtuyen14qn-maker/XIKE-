@@ -2028,7 +2028,7 @@ class Alerts:
             on = self.cfg.get("positions", True)
         for t, p in now.items():
             if t not in self._pos:
-                if on and p["magic"] != bao_cao.BOT_DC_MAGIC:      # 🤖 Bot đảo chiều tự báo lúc vào lệnh (kèm lý do, rủi ro)
+                if on and p["magic"] not in (bao_cao.BOT_DC_MAGIC, bao_cao.BOT_MR_MAGIC):   # 🤖 Bot đảo chiều / MACD + RSI tự báo lúc vào
                     self.push("XIKE: mở lệnh " + p["side"] + " " + p["symbol"],
                               f"{p['volume']} lot giá {_fmt(p['price'])} · SL {_fmt(p['sl']) or '—'} · TP {_fmt(p['tp']) or '—'} · #{t}"
                               + self._sig_block(p["symbol"]),
@@ -2746,7 +2746,7 @@ class Alerts:
             return
         changed = bool(gone)
         for p in ps:
-            if getattr(p, "magic", 0) == bao_cao.BOT_DC_MAGIC:   # 🤖 Bot đảo chiều có tự dời SL riêng (thẻ Bot), không dùng tự dời SL chung
+            if getattr(p, "magic", 0) in (bao_cao.BOT_DC_MAGIC, bao_cao.BOT_MR_MAGIC):   # 🤖 bot có tự dời SL riêng (thẻ Bot), không dùng tự dời SL chung
                 continue
             side = "BUY" if p.type == m.POSITION_TYPE_BUY else "SELL"
             rec = self._trail.get(p.ticket)
@@ -2812,7 +2812,7 @@ class Alerts:
         if not ps or not wc.get("on"):
             return
         for p in ps:
-            if getattr(p, "magic", 0) == bao_cao.BOT_DC_MAGIC:   # 🤖 lệnh của Bot đảo chiều: bot tự báo, không nhắc sắp chạm TP / quay đầu
+            if getattr(p, "magic", 0) in (bao_cao.BOT_DC_MAGIC, bao_cao.BOT_MR_MAGIC):   # 🤖 lệnh bot: bot tự báo, không nhắc sắp chạm TP / quay đầu
                 continue
             side = "BUY" if p.type == m.POSITION_TYPE_BUY else "SELL"
             w = self.watch.setdefault(p.ticket, {})

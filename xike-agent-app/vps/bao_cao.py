@@ -22,7 +22,8 @@ EXIT_VI = {"tp": "chạm TP", "sl": "chạm SL", "be": "SL hoà vốn", "ai": "A
            "flip": "đảo lệnh", "stop": "tắt bot", "manual": "đóng tay", "so": "sàn cắt", "other": "khác"}
 BOT_MAGIC = 14015         # lệnh của 🤖 Bot giao dịch XIKE (bot_xike.BOT_MAGIC)
 BOT_DC_MAGIC = 14018      # lệnh của 🤖 Bot đảo chiều (bot_dc.BOT_MAGIC)
-BOTS = ((BOT_MAGIC, "🤖 Bot XIKE"), (BOT_DC_MAGIC, "🤖 Bot đảo chiều"))
+BOT_MR_MAGIC = 14019      # lệnh của 🤖 Bot MACD + RSI (bot_mr.BOT_MAGIC)
+BOTS = ((BOT_MAGIC, "🤖 Bot XIKE"), (BOT_DC_MAGIC, "🤖 Bot đảo chiều"), (BOT_MR_MAGIC, "🤖 Bot MACD + RSI"))
 MAX_BYTES = 3800          # ntfy nhận tối đa 4096 byte mỗi tin
 
 
@@ -93,7 +94,7 @@ def fetch(mt5, lock, frm, to, off):
 
 def exit_kind(t):
     """Lệnh đóng vì đâu: tp / sl / be (SL đã dời về giá vào) / ai (AI của Bot XIKE đóng) / kq (Bot XIKE: Kết quả đổi ngược) / weekend /
-    flip (Bot đảo chiều đảo lệnh) / stop (tắt bot) / manual / so / other."""
+    flip (Bot đảo chiều / Bot MACD + RSI đảo lệnh) / stop (tắt bot) / manual / so / other."""
     r, c = t.get("reason", -1), (t.get("cmt") or "").lower()
     if r == REASON_TP:
         return "tp"
@@ -106,10 +107,10 @@ def exit_kind(t):
         return "weekend"
     if "ai dong" in c:
         return "ai"
-    if "dc bot dao" in c:
-        return "flip"
     if "dao chieu" in c:
         return "kq"
+    if "bot dao" in c:                                  # "XIKE DC bot dao" / "XIKE MR bot dao"
+        return "flip"
     if "bot dung" in c:
         return "stop"
     if r in (0, 1, 2):                                  # đóng trên điện thoại / máy tính / web

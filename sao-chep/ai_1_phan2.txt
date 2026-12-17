@@ -1,41 +1,3 @@
-/* Bảng chỉ báo kiểu bottom sheet */
-.scrim { position: fixed; inset: 0; z-index: 20; background: rgba(0, 0, 0, .6); }
-.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 21; display: flex; flex-direction: column; max-height: 82vh; background: var(--panel); border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; box-shadow: 0 -10px 30px rgba(0, 0, 0, .45); }
-.grip { flex: 0 0 auto; width: 40px; height: 4px; margin: 8px auto 0; border-radius: 2px; background: var(--line); }
-.sheet-head { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 8px 12px 10px; border-bottom: 1px solid var(--line); }
-.sheet-head h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 20px/1.1 var(--f-display); letter-spacing: .04em; }
-.icon-btn { width: 34px; height: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; }
-.icon-btn svg { display: block; }
-.sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 10px 12px 18px; }
-#indSearch { width: 100%; font: 500 14px/1.2 var(--f-ui); color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
-.chips { display: flex; gap: 6px; margin: 10px 0 2px; overflow-x: auto; scrollbar-width: none; }
-.chips::-webkit-scrollbar { display: none; }
-.chip { padding: 6px 11px; border-radius: 16px; font-size: 12px; }
-.sect { margin: 14px 0 4px; font: 600 11px/1 var(--f-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-.ilist { list-style: none; margin: 0; padding: 0; }
-.irow { display: flex; align-items: center; gap: 10px; padding: 6px 2px; border-bottom: 1px solid var(--line); }
-.ibody { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 6px 0; border: 0; border-radius: 0; background: none; text-align: left; color: inherit; }
-.ibody &gt; div { min-width: 0; }
-.iname { font: 600 14px/1.3 var(--f-ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.icode { margin-left: 6px; font: 500 11px/1 var(--f-num); color: var(--muted); }
-.idesc { margin-top: 3px; font: 400 12px/1.4 var(--f-ui); color: var(--muted); }
-.iswatch { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 3px; }
-.iactions { flex: 0 0 auto; display: flex; gap: 2px; }
-.sig-open { width: 100%; margin-bottom: 10px; padding: 10px; color: #f2b04a; border-color: rgba(242, 176, 74, .5); }
-.empty { margin: 18px 0; text-align: center; font-size: 13px; color: var(--muted); }
-.fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
-.fields label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
-.ed-actions { display: flex; gap: 8px; margin-top: 16px; }
-.ed-actions button { flex: 1 1 0; padding: 10px 6px; }
-/* Bản vẽ: ô tìm kiếm và lưới công cụ xu hướng */
-#drawSearch { width: 100%; font: 500 14px/1.2 var(--f-ui); color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
-.dgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
-.dtool { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 84px; padding: 8px 6px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: 500 12px/1.25 var(--f-ui); text-align: center; }
-.dtool svg { flex: none; }
-.dtool.on { border-color: #f2b04a; color: #f2b04a; }
-/* Đang vẽ: dòng chỉ báo trên chú giải không chặn chạm; ở chế độ xem vẫn bấm để sửa */
-body.drawing #legend [data-uid] { pointer-events: none; cursor: default; }
-
 /* Nút BUY/SELL trên từng dòng chỉ báo (ƒx Chỉ báo → Đang dùng) */
 .icon-btn.sig-tag { width: auto; min-width: 66px; padding: 0 8px; font: 700 11.5px/1 var(--f-ui); letter-spacing: .2px; color: var(--muted); }
 .icon-btn.sig-tag.on { background: rgba(232, 184, 74, .16); border-color: var(--accent); color: var(--accent); }
@@ -713,6 +675,114 @@ async function dcBacktest(o) {
     const q = typeof ordQuote === &#x27;function&#x27; ? ordQuote() : null;
     const spread = q &amp;&amp; q.live &amp;&amp; q.ask &gt; q.bid &amp;&amp; q.ask - q.bid &lt; 2 ? q.ask - q.bid : 0.3;
     return dcBtRun(bars, o, spread, tf);
+  } catch (err) {
+    return { error: &#x27;Chưa thống kê được: &#x27; + ((err &amp;&amp; err.message) || err) };
+  }
+}
+// ===== 🤖 Bot MACD + RSI: tín hiệu (VPS: bot_mr.mr_scan) + thống kê quá khứ (thẻ Bot gọi fw().mrBacktest) =====
+// Stoch RSI cùng chiều: đang mua / mua mạnh (1, 2) = Mua; đang bán / bán mạnh (-1, -2) = Bán (giống Kết quả XIKE)
+const mrDir = x =&gt; (x === 1 || x === 2 ? 1 : x === -1 || x === -2 ? -1 : 0);
+function mrStates(bars) { const sr = stochRsiCalc(closesOf(bars), 14, 14, 3, 3); return srState(sr.k); }
+// Nến đã đóng j: MACD cắt gần nhất trong win nến (MACD chưa cắt lại) và Stoch RSI cùng chiều ở j, lần đầu kể từ nến cắt.
+// Trả { side, cross, ago, sst } hoặc null.
+function mrScan(h, st, j, win) {
+  if (!(j &gt;= 1 &amp;&amp; j &lt; h.length)) return null;
+  for (let c = j; c &gt;= Math.max(1, j - (win | 0)); c--) {
+    const h1 = h[c], h0 = h[c - 1];
+    if (!(Number.isFinite(h1) &amp;&amp; Number.isFinite(h0))) return null;
+    const side = h1 &gt; 0 &amp;&amp; h0 &lt;= 0 ? 1 : h1 &lt; 0 &amp;&amp; h0 &gt;= 0 ? -1 : 0;
+    if (!side) continue;
+    if (mrDir(st[j]) !== side) return null;
+    for (let q = c; q &lt; j; q++) if (mrDir(st[q]) === side) return null;
+    return { side, cross: c, ago: j - c, sst: st[j] };
+  }
+  return null;
+}
+// Chạy đúng luật bot trên nến: vào ở giá đóng nến tín hiệu (MUA ở giá Mua = giá Bán + spread), SL / TP cách giá vào sl / tp giá,
+// mỗi lúc 1 lệnh, tín hiệu ngược thì đảo lệnh (hoặc bỏ qua). SL / TP xét theo cao / thấp từng nến sau; một nến chạm cả hai thì
+// tính SL (thận trọng); mở cửa nhảy qua SL / TP thì khớp ở giá mở. Không vào ở nến ngay trước giờ nghỉ (như VPS). Tự dời SL như VPS.
+function mrBtRun(bars, o, spread, tf) {
+  const N = bars.length, tfSec = (TFS.find(t =&gt; t.id === tf) || {}).sec || 1800;
+  const sld = Number(o.sl) || 20, tpd = Number(o.tp) || 20, win = Math.max(0, Math.min(10, Number(o.win) | 0)), flip = o.flip !== false, sp = spread;
+  const h = dcHist(bars), st = mrStates(bars), sigs = new Map();
+  for (let j = 1; j &lt; N - 1; j++) { const r = mrScan(h, st, j, win); if (r) sigs.set(j, r); }
+  const tr = o.trail &amp;&amp; o.trail.on ? o.trail : null, s1 = tr &amp;&amp; tr.s1 &amp;&amp; tr.s1.on ? tr.s1 : null, s2 = tr &amp;&amp; tr.s2 &amp;&amp; tr.s2.on ? tr.s2 : null;
+  const trades = [];
+  let pos = null, ambig = 0, nearClose = 0, sameKeep = 0, oppSkip = 0, moved = 0;
+  const close = (out, why, i) =&gt; {
+    if (why === &#x27;sl&#x27; &amp;&amp; pos.tn) why = &#x27;trail&#x27;;
+    const pts = pos.side &gt; 0 ? out - pos.pin : pos.pin - out;
+    trades.push({ side: pos.side, tin: pos.t, tout: bars[i].t, pin: pos.pin, pout: out, pts, r: pts / pos.dist, exit: why, held: i - pos.i });
+    pos = null;
+  };
+  for (let i = 1; i &lt; N; i++) {
+    const b = bars[i];
+    if (pos &amp;&amp; i &gt; pos.i) {
+      if (pos.side &gt; 0) {
+        if (b.o &lt;= pos.sl) close(b.o, &#x27;sl&#x27;, i);
+        else if (b.o &gt;= pos.tp) close(b.o, &#x27;tp&#x27;, i);
+        else {
+          const hs = b.l &lt;= pos.sl, ht = b.h &gt;= pos.tp;
+          if (hs &amp;&amp; ht) ambig++;
+          if (hs) close(pos.sl, &#x27;sl&#x27;, i); else if (ht) close(pos.tp, &#x27;tp&#x27;, i);
+        }
+      } else {
+        const oA = b.o + sp;
+        if (oA &gt;= pos.sl) close(oA, &#x27;sl&#x27;, i);
+        else if (oA &lt;= pos.tp) close(oA, &#x27;tp&#x27;, i);
+        else {
+          const hs = b.h + sp &gt;= pos.sl, ht = b.l + sp &lt;= pos.tp;
+          if (hs &amp;&amp; ht) ambig++;
+          if (hs) close(pos.sl, &#x27;sl&#x27;, i); else if (ht) close(pos.tp, &#x27;tp&#x27;, i);
+        }
+      }
+      if (pos &amp;&amp; tr) {
+        const g = pos.side, dTp = Math.abs(pos.tp - pos.pin), best = g &gt; 0 ? b.h : b.l + sp, pct = g * (best - pos.pin) / dTp * 100;
+        let nsl = null, n = 0;
+        if (s1 &amp;&amp; pct &gt;= Number(s1.at)) { nsl = pos.pin - g * pos.dist * Number(s1.sl) / 100; n = 1; }
+        if (s2 &amp;&amp; pct &gt;= Number(s2.at)) { nsl = pos.pin + g * dTp * Number(s2.lock) / 100; n = 2; }
+        if (nsl !== null &amp;&amp; (g &gt; 0 ? nsl &gt; pos.sl + 1e-9 : nsl &lt; pos.sl - 1e-9)) { pos.sl = nsl; if (!pos.tn) moved++; pos.tn = n; }
+      }
+    }
+    const sg = sigs.get(i);
+    if (!sg || i &gt; N - 2) continue;
+    const d = sg.side;
+    if (pos &amp;&amp; pos.side === d) { sameKeep++; continue; }
+    if (pos &amp;&amp; !flip) { oppSkip++; continue; }
+    if (pos) close(pos.side &gt; 0 ? b.c : b.c + sp, &#x27;flip&#x27;, i);
+    if (bars[i + 1].t - (b.t + tfSec) &gt; 600) { nearClose++; continue; }
+    const pin = d &gt; 0 ? b.c + sp : b.c;
+    pos = { side: d, pin, sl: d &gt; 0 ? pin - sld : pin + sld, tp: d &gt; 0 ? pin + tpd : pin - tpd, dist: sld, i, t: b.t };
+  }
+  let open = null;
+  if (pos) {
+    const last = bars[N - 1], px = pos.side &gt; 0 ? last.c : last.c + sp, pts = pos.side &gt; 0 ? px - pos.pin : pos.pin - px;
+    open = { side: pos.side, tin: pos.t, pin: pos.pin, sl: pos.sl, tp: pos.tp, pts, r: pts / pos.dist };
+  }
+  const stt = { n: trades.length, w: 0, net: 0, r: 0, gain: 0, loss: 0, by: {}, streak: 0, dd: 0 };
+  let run = 0, eq = 0, top = 0;
+  for (const t of trades) {
+    stt.net += t.pts; stt.r += t.r;
+    if (t.pts &gt; 0) { stt.w++; stt.gain += t.r; run = 0; } else { stt.loss -= t.r; run++; stt.streak = Math.max(stt.streak, run); }
+    eq += t.r; top = Math.max(top, eq); stt.dd = Math.max(stt.dd, top - eq);
+    const g = stt.by[t.exit] || (stt.by[t.exit] = { n: 0, r: 0 });
+    g.n++; g.r += t.r;
+  }
+  return Object.assign(stt, {
+    pf: stt.loss &gt; 0 ? stt.gain / stt.loss : null, from: bars[0].t, to: bars[N - 1].t, bars: N, tf, signals: sigs.size,
+    ambig, nearClose, sameKeep, oppSkip, moved, spread: sp, open, last: trades.slice(-8).reverse(), rs: trades.map(t =&gt; t.r), trades,
+    cfg: { sl: sld, tp: tpd, win, flip, trail: tr ? { s1, s2 } : null }
+  });
+}
+async function mrBacktest(o) {
+  try {
+    o = o || {};
+    const tf = TFS.some(t =&gt; t.id === o.tf) ? o.tf : &#x27;M30&#x27;;
+    const bars = await dcBtBars(tf);
+    if (!bars || bars.length &lt; 300) return { error: &#x27;Chưa có đủ nến &#x27; + tf + &#x27; để thống kê (cần biểu đồ đã tải nến từ VPS). Thử lại sau vài giây.&#x27; };
+    const q = typeof ordQuote === &#x27;function&#x27; ? ordQuote() : null;
+    const spread = q &amp;&amp; q.live &amp;&amp; q.ask &gt; q.bid &amp;&amp; q.ask - q.bid &lt; 2 ? q.ask - q.bid : 0.3;
+    return mrBtRun(bars, o, spread, tf);
   } catch (err) {
     return { error: &#x27;Chưa thống kê được: &#x27; + ((err &amp;&amp; err.message) || err) };
   }
@@ -3489,5 +3559,29 @@ function openEditor(uid) {
   $(&#x27;edNote&#x27;).textContent = def.desc + (def.params.length ? &#x27;&#x27; : &#x27; Chỉ báo này không có tham số để chỉnh.&#x27;);
   $(&#x27;edReset&#x27;).hidden = !def.params.length;
   showSheetView(&#x27;edit&#x27;, def.label(inst.p));
+}
+
+function saveEditor() {
+  const inst = S.inds.find(x =&gt; x.uid === editUid);
+  if (!inst) { showSheetView(&#x27;lib&#x27;); return; }
+  const def = IND_BY_ID[inst.id];
+  for (const inp of Array.from($(&#x27;edFields&#x27;).querySelectorAll(&#x27;input&#x27;))) {
+    const f = def.params.find(x =&gt; x.k === inp.dataset.k);
+    if (f) inst.p[f.k] = cleanParam(f, inp.value);
+  }
+  touchInds();
+  say(&#x27;Đã áp dụng cài đặt &#x27; + def.label(inst.p) + &#x27;.&#x27;);
+  showSheetView(&#x27;lib&#x27;);
+  if (def.mw) mwPush({ pct_buy: inst.p.pctb, pct_sell: inst.p.pcts, ema: inst.p.ema, atr: inst.p.atr, zone: Number(inst.p.zone) === 1, trend: Number(inst.p.trend) === 1 });
+}
+
+function resetEditor() {
+  const inst = S.inds.find(x =&gt; x.uid === editUid);
+  if (!inst) return;
+  const def = IND_BY_ID[inst.id];
+  for (const inp of Array.from($(&#x27;edFields&#x27;).querySelectorAll(&#x27;input&#x27;))) {
+    const f = def.params.find(x =&gt; x.k === inp.dataset.k);
+    if (f) inp.value = String(f.def);
+  }
 }
 

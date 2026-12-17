@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-17T14:02:57Z">
+<meta name="xike-build" content="2026-12-17T14:16:00Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1124,6 +1124,7 @@ html:not(.scifi) .hm-ring, html:not(.scifi) .hm-glow { display: none; }
     <p id="hmSrc" class="hm-src">Đang chờ biểu đồ XIKE…</p>
     <button type="button" id="hmBot" class="hm-bot" hidden></button>
     <button type="button" id="hmBotDc" class="hm-bot" hidden></button>
+    <button type="button" id="hmBotMr" class="hm-bot" hidden></button>
 
     <div class="hm-panel">
       <h2>Tín hiệu chỉ báo <small id="hmTf"></small></h2>
@@ -3891,4 +3892,42 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .note { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
 
 .statusline { padding: 4px 10px; font-family: var(--f-tv) !important; background: var(--panel); border-top: 1px solid var(--line); font: 500 11px/1.2 var(--f-num); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Bảng chỉ báo kiểu bottom sheet */
+.scrim { position: fixed; inset: 0; z-index: 20; background: rgba(0, 0, 0, .6); }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 21; display: flex; flex-direction: column; max-height: 82vh; background: var(--panel); border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; box-shadow: 0 -10px 30px rgba(0, 0, 0, .45); }
+.grip { flex: 0 0 auto; width: 40px; height: 4px; margin: 8px auto 0; border-radius: 2px; background: var(--line); }
+.sheet-head { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 8px 12px 10px; border-bottom: 1px solid var(--line); }
+.sheet-head h2 { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 20px/1.1 var(--f-display); letter-spacing: .04em; }
+.icon-btn { width: 34px; height: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; }
+.icon-btn svg { display: block; }
+.sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 10px 12px 18px; }
+#indSearch { width: 100%; font: 500 14px/1.2 var(--f-ui); color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.chips { display: flex; gap: 6px; margin: 10px 0 2px; overflow-x: auto; scrollbar-width: none; }
+.chips::-webkit-scrollbar { display: none; }
+.chip { padding: 6px 11px; border-radius: 16px; font-size: 12px; }
+.sect { margin: 14px 0 4px; font: 600 11px/1 var(--f-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.ilist { list-style: none; margin: 0; padding: 0; }
+.irow { display: flex; align-items: center; gap: 10px; padding: 6px 2px; border-bottom: 1px solid var(--line); }
+.ibody { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 6px 0; border: 0; border-radius: 0; background: none; text-align: left; color: inherit; }
+.ibody &gt; div { min-width: 0; }
+.iname { font: 600 14px/1.3 var(--f-ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.icode { margin-left: 6px; font: 500 11px/1 var(--f-num); color: var(--muted); }
+.idesc { margin-top: 3px; font: 400 12px/1.4 var(--f-ui); color: var(--muted); }
+.iswatch { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 3px; }
+.iactions { flex: 0 0 auto; display: flex; gap: 2px; }
+.sig-open { width: 100%; margin-bottom: 10px; padding: 10px; color: #f2b04a; border-color: rgba(242, 176, 74, .5); }
+.empty { margin: 18px 0; text-align: center; font-size: 13px; color: var(--muted); }
+.fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.fields label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
+.ed-actions { display: flex; gap: 8px; margin-top: 16px; }
+.ed-actions button { flex: 1 1 0; padding: 10px 6px; }
+/* Bản vẽ: ô tìm kiếm và lưới công cụ xu hướng */
+#drawSearch { width: 100%; font: 500 14px/1.2 var(--f-ui); color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.dgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
+.dtool { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 84px; padding: 8px 6px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: 500 12px/1.25 var(--f-ui); text-align: center; }
+.dtool svg { flex: none; }
+.dtool.on { border-color: #f2b04a; color: #f2b04a; }
+/* Đang vẽ: dòng chỉ báo trên chú giải không chặn chạm; ở chế độ xem vẫn bấm để sửa */
+body.drawing #legend [data-uid] { pointer-events: none; cursor: default; }
 

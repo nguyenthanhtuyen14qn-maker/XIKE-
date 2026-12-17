@@ -8,7 +8,7 @@ Luật (mỗi mức đặt 0 = tắt luật đó):
 - risk_pct: một lệnh nếu chạm SL không được lỗ quá risk_pct % số dư.
 - max_orders: một ngày vào tối đa max_orders lệnh (lệnh đã vào hôm nay + lệnh chờ đang đặt). Đủ số thì không nhận lệnh mới.
 - (đã bỏ luật giờ cấm 18h–22h: khoá "block" trong tệp cũ được giữ nhưng không còn tác dụng)
-🤖 Bot đảo chiều (magic trong BOT_MAGICS): lệnh của bot không tính vào max_orders và streak (hai luật này dành cho lệnh bấm tay),
+🤖 Bot đảo chiều, 🤖 Bot MACD + RSI (magic trong BOT_MAGICS): lệnh của bot không tính vào max_orders và streak (hai luật này dành cho lệnh bấm tay),
 nhưng lời / lỗ của bot vẫn tính vào day_pct: lỗ ngày chạm mức thì cả bot lẫn lệnh tay cùng nghỉ. Bot vẫn qua luật risk_pct.
 Lệnh mới bắt buộc có SL (đã có sẵn ở /order). Nới SL ra xa cũng bị kiểm tra như lệnh mới.
 
@@ -30,7 +30,7 @@ OLD_DEFAULT = {"day_pct": 5.0, "risk_pct": 2.0}   # mặc định của bản đ
 # Luật bạn chọn (SL 20 giá, mỗi lệnh 10% tài khoản, 1 ngày tối đa 5 lệnh, lỗ ngày chạm 10% thì nghỉ): tệp cũ đổi sang một lần
 RULE3 = {"day_pct": 10.0, "risk_pct": 10.0, "max_orders": 5}
 VER = 3
-BOT_MAGICS = (14018,)             # 🤖 Bot đảo chiều (bot_dc.BOT_MAGIC)
+BOT_MAGICS = (14018, 14019)       # 🤖 Bot đảo chiều (bot_dc.BOT_MAGIC), 🤖 Bot MACD + RSI (bot_mr.BOT_MAGIC)
 LIMITS = {"day_pct": (0.5, 30.0), "risk_pct": (0.1, 10.0), "streak": (1, 20), "max_orders": (1, 50)}
 
 

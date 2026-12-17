@@ -323,6 +323,15 @@ Chỉnh trong app: ⚙️ Cài đặt → 🔔 Cảnh báo → nút **🤖 Bot �
 **📊 thống kê quá khứ** chạy đúng luật trên nến khung đã chọn (khoảng 5000 nến), kết quả giả lập và nhật ký. Bật thật: chọn "Bật thật",
 bấm 💾 Lưu hai lần trong 8 giây (và quét vân tay nếu bật khoá app). 🛑 tắt bot và đóng mọi lệnh bot đang giữ.
 
+## 🤖 Bot MACD + RSI
+Mặc định chạy **GIẢ LẬP** (không đặt lệnh). Luật (khung **M30**, chỉnh được): **MACD vừa cắt** đường tín hiệu và **Stoch RSI cùng chiều**
+(đang mua / mua mạnh khi MACD cắt lên → **MUA**; đang bán / bán mạnh khi MACD cắt xuống → **BÁN**, Stoch RSI hiểu như thẻ Kết quả) thì vào
+lệnh ngay khi nến đóng. **SL 20 giá, TP 20 giá** từ giá vào. Tuỳ chọn "Chờ Stoch RSI theo kịp" 1–5 nến sau khi MACD cắt (mặc định cùng nến);
+mỗi lần MACD cắt vào tối đa 1 lệnh. Lot theo **% rủi ro** bạn nhập (mặc định 1%), giới hạn bởi 🛡️ Bảo vệ tài khoản; lệnh bot magic **14019**
+(ghi chú "XIKE bot MACD RSI"), không tính vào số lệnh / ngày và thua liên tiếp của lệnh tay. Mỗi lúc 1 lệnh; tín hiệu ngược chiều thì đảo lệnh
+(chỉnh "Giữ lệnh cũ" để lệnh chạy tới SL / TP). Chỉnh trong app: ⚙️ Cài đặt → 🔔 Cảnh báo → nút **🤖 Bot MACD + RSI**; thẻ có
+**📊 thống kê quá khứ** cùng luật, kết quả giả lập, nhật ký. Bật thật: chọn "Bật thật", bấm 💾 Lưu hai lần trong 8 giây (và quét vân tay).
+
 ## 📉 Báo khi lực mua / bán MACD yếu đi
 Mặc định **bật**, khung **M30**, mức **46%**, lọc EMA 34/80 sát nhau **0,5 ATR**. Trên biểu đồ, chỉ báo "Lực MACD yếu đi" vẽ BUY (lực bán yếu) / SELL (lực mua yếu) theo cùng luật, **chỉ tính trên khung đã chọn** (mặc định M30, trùng đúng các lần VPS báo). Xem khung khác thì tín hiệu M30 vẫn hiện trên khung đó với nhãn "BUY M30" / "SELL M30": khung nhỏ hơn (1m, 5m, 15m) đặt vào cây nến cuối của nến M30 (lúc nến M30 đóng) để xem giá ở khung nhỏ; khung lớn hơn đặt vào cây nến chứa nến M30 đó. Mức % chỉnh riêng cho lực mua (→ SELL) và lực bán (→ BUY). Chỉnh trong app: ⚙️ Cài đặt → 🔔 Cảnh báo → nút **📉 Lực MACD**.
 
