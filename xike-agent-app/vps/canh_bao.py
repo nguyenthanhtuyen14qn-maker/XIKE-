@@ -2061,15 +2061,17 @@ class Alerts:
                 reason = "chạm TP"
             elif last.reason == getattr(m, "DEAL_REASON_SO", -1):
                 reason = "bị cắt (stop out)"
-            try:                                         # lý do thật: VPS tự đóng trước cuối tuần, SL hoà vốn
+            try:                                         # lý do thật: bot / VPS tự đóng (AI, Kết quả đổi ngược...), SL hoà vốn
                 import bao_cao
                 k = bao_cao.exit_kind({"reason": int(getattr(last, "reason", -1)), "cmt": str(getattr(last, "comment", "") or ""),
                                        "pin": float(p.get("price") or 0), "pout": float(last.price or 0),
                                        "side": 1 if p.get("side") == "BUY" else -1})
-                if k in ("be", "weekend"):
+                if k in ("be", "ai", "kq", "flip", "stop", "weekend"):
                     reason = bao_cao.EXIT_VI[k]
             except Exception:
                 pass
+        if p.get("magic") == 14015:                      # lệnh của 🤖 Bot giao dịch XIKE (bot_xike.BOT_MAGIC)
+            reason = "bot " + reason
         price = (" giá " + _fmt(last.price)) if last is not None else ""
         sign = "+" if net >= 0 else ""
         if self.on_close:

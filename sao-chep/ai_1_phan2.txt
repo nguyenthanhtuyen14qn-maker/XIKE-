@@ -1,175 +1,3 @@
-<!-- BIỂU ĐỒ XAUUSD: chạy trong khung riêng, không lẫn với code của app -->
-<section id="view-chart" class="view">
-  <!-- Biểu đồ XIKE: nến, chỉ báo, vẽ, AI và giá đặt lệnh -->
-  <div class="chart-stage" id="chartStage">
-    <iframe id="xauFrame" class="xau-frame" title="Biểu đồ XAUUSD" srcdoc="&lt;!DOCTYPE html&gt;
-&lt;html lang=&quot;vi&quot;&gt;
-&lt;head&gt;
-&lt;meta charset=&quot;utf-8&quot;&gt;
-&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;
-&lt;title&gt;XAUUSD Chart&lt;/title&gt;
-&lt;script&gt;try { if (localStorage.getItem(&quot;xike-skin-v1&quot;) !== &quot;classic&quot;) document.documentElement.classList.add(&quot;scifi&quot;); } catch (e) { document.documentElement.classList.add(&quot;scifi&quot;); }&lt;/script&gt;
-&lt;link rel=&quot;preconnect&quot; href=&quot;https://fonts.gstatic.com&quot; crossorigin&gt;
-&lt;link rel=&quot;stylesheet&quot; href=&quot;https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&amp;family=Barlow+Condensed:wght@600;700&amp;family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap&quot;&gt;
-&lt;style&gt;
-/* Terminal giao dịch toàn màn hình: một biểu đồ nến, số giá lớn là thứ duy nhất nổi bật.
-   Chỉ báo chọn ở bảng dưới, kiểu Trung tâm phân tích của TradingView. */
-:root {
-  --bg: #000000;
-  --panel: #000000;
-  --line: #2a2e39;
-  --text: #d1d4dc;
-  --muted: #787b86;
-  --accent: #e8b84a;        /* vàng XIKE cho nút/tab đang chọn (đường chỉ báo vẫn giữ màu riêng) */
-  --up: #089981;            /* mặc định: xanh = tăng, đỏ = giảm */
-  --down: #f23645;
-  --ok: #089981;            /* trạng thái: ổn / lỗi (không đổi theo kiểu màu) */
-  --bad: #f23645;
-  --f-tv: -apple-system, BlinkMacSystemFont, &quot;Trebuchet MS&quot;, Roboto, Ubuntu, sans-serif;
-  --f-display: &quot;Barlow Condensed&quot;, &quot;Arial Narrow&quot;, Arial, sans-serif;
-  --f-ui: &quot;IBM Plex Sans&quot;, system-ui, -apple-system, &quot;Segoe UI&quot;, Roboto, Arial, sans-serif;
-  --f-num: &quot;IBM Plex Mono&quot;, ui-monospace, Menlo, Consolas, monospace;
-}
-*, *::before, *::after { box-sizing: border-box; }
-[hidden] { display: none !important; }
-html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden; color-scheme: dark; }
-body { font: 400 13px/1.4 var(--f-ui); -webkit-font-smoothing: antialiased; -webkit-user-select: none; user-select: none; }
-input { -webkit-user-select: text; user-select: text; }
-#app { position: relative; height: 100%; display: flex; flex-direction: column; }
-/* ===== Giao diện kiểu TradingView ===== */
-body { font-family: var(--f-tv); }
-.topbar { gap: 10px !important; padding: 8px 10px 6px !important; }
-.symbol { font: 600 17px/1.15 var(--f-tv) !important; letter-spacing: 0 !important; }
-.symbol small { margin-top: 3px !important; font: 400 11.5px/1.2 var(--f-tv) !important; letter-spacing: 0 !important; }
-#px { font: 600 21px/1 var(--f-tv) !important; font-variant-numeric: tabular-nums; }
-#chg { margin-top: 3px !important; font: 500 12px/1 var(--f-tv) !important; font-variant-numeric: tabular-nums; }
-.toolbar { gap: 2px !important; padding: 3px 6px !important; }
-.toolbar button, .topbar button, .dtb button { border: 0 !important; border-radius: 4px; background: transparent; color: var(--text); font: 500 13px/1 var(--f-tv); }
-.toolbar button { padding: 8px 8px; }
-.toolbar button:hover, .dtb button:hover { background: #1e222d; }
-.toolbar button.on, .dtb button.on { background: rgba(232, 184, 74, .16) !important; color: #e8b84a !important; }
-.toolbar .seg { border: 0 !important; gap: 0; }
-.toolbar .seg button + button { border-left: 0 !important; }
-.toolbar .seg button.on { background: #1e1d24 !important; color: #ffffff !important; font-weight: 700; border-radius: 6px; }
-.toolbar .badge { background: #e8b84a; color: #111111; }
-.toolbar .fx { font: italic 600 14px/1 Georgia, &quot;Times New Roman&quot;, serif; }
-.toolbar .sep { background: var(--line); }
-.toolbar button svg { display: block; }
-#bType { padding: 6px 7px; }
-/* Thanh công cụ vẽ bên trái như TradingView (ẩn bằng nút ✏️ Ẩn vẽ) */
-#wrap { display: flex; }
-.dtb { flex: none; width: 40px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0; border-right: 1px solid var(--line); background: var(--bg); overflow-y: auto; scrollbar-width: none; }
-.dtb::-webkit-scrollbar { display: none; }
-.dtb button { width: 32px; height: 32px; padding: 0; display: flex; align-items: center; justify-content: center; flex: none; }
-.dtb .dsep { width: 22px; height: 1px; flex: none; background: var(--line); margin: 2px 0; }
-body.nodtb .dtb { display: none; }
-#plot { position: relative; flex: 1 1 auto; min-width: 0; }
-
-.topbar { display: flex; align-items: center; gap: 12px; padding: 10px 12px 8px; background: var(--panel); border-bottom: 1px solid var(--line); }
-.symbol { font: 700 22px/1 var(--f-display); letter-spacing: .05em; min-width: 0; }
-.symbol small { display: block; margin-top: 4px; font: 500 10px/1 var(--f-num); letter-spacing: .06em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
-.readout { margin-left: auto; text-align: right; }
-#px { font: 700 34px/1 var(--f-display); letter-spacing: .01em; color: var(--text); }
-#chg { margin-top: 4px; font: 500 11px/1 var(--f-num); color: var(--muted); }
-
-.toolbar { display: flex; align-items: center; gap: 6px; padding: 6px 8px; background: var(--panel); border-bottom: 1px solid var(--line); overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
-.toolbar::-webkit-scrollbar { display: none; }
-.sep { flex: 0 0 auto; width: 1px; height: 18px; background: var(--line); }
-button { font: 500 12px/1 var(--f-ui); color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; cursor: pointer; flex: 0 0 auto; }
-button:hover { border-color: var(--muted); }
-button.on { background: var(--accent); border-color: var(--accent); color: #111111; }
-button:disabled { opacity: .35; cursor: default; }
-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.seg { display: inline-flex; flex: 0 0 auto; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
-.seg button { border: 0; border-radius: 0; padding: 7px 8px; background: transparent; }
-.seg button + button { border-left: 1px solid var(--line); }
-.seg button.on { background: var(--accent); }
-.seg button.wait { animation: tfWait .9s ease-in-out infinite; box-shadow: inset 0 -2px 0 var(--accent); }
-@keyframes tfWait { 50% { opacity: .45; } }
-@media (prefers-reduced-motion: reduce) { .seg button.wait { animation: none; } }
-.ind-btn { display: inline-flex; align-items: center; gap: 6px; }
-.badge { min-width: 18px; padding: 3px 5px; border-radius: 9px; background: var(--accent); color: #111111; font: 600 10px/1 var(--f-num); text-align: center; }
-.danger { color: var(--bad); border-color: rgba(239, 100, 113, .45); }
-
-#wrap { position: relative; flex: 1; min-height: 0; }
-#cv { position: absolute; left: 0; top: 0; display: block; touch-action: none; -webkit-touch-callout: none; }
-#legend { position: absolute; left: 6px; top: 4px; right: 70px; bottom: 26px; z-index: 1; pointer-events: none; font: 400 12px/1.55 var(--f-tv); font-variant-numeric: tabular-nums; color: var(--text); text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg); }
-#legend .lg { display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; }
-#legend .lg b { color: var(--text); font-weight: 400; }
-#legend .lg .k { color: var(--text); }
-#legend .lg .sym { font-weight: 600; }
-#legend .lg .src { color: var(--muted); }
-#legend .plg { position: absolute; left: 0; right: 0; }
-#legend .sw { display: none; }
-#legend [data-uid] { pointer-events: auto; cursor: pointer; }
-/* Nút thu gọn / mở thông số chỉ báo, kiểu TradingView */
-#legend .lg-tog { pointer-events: auto; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 22px; margin-top: 2px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: rgba(0, 0, 0, .6); color: var(--text); cursor: pointer; }
-#legend .lg-tog svg { display: block; }
-#legend .lg-max { position: absolute; top: 0; right: 0; z-index: 2; pointer-events: auto; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: rgba(0, 0, 0, .7); color: var(--text); cursor: pointer; }
-#legend .lg-max svg { display: block; }
-#legend.maxd .plg { right: 38px; }
-#legend.maxd &gt; .lg:nth-child(-n+2) { margin-right: 38px; }
-
-#settings { display: grid; gap: 10px; padding: 12px; background: var(--panel); border-top: 1px solid var(--line); }
-/* Cài đặt có khung cuộn: phần tài khoản MT5 không làm biểu đồ quá thấp */
-#settings { max-height: 45vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
-.acct { display: grid; gap: 8px; }
-.acct-title { margin: 4px 0 0; font: 700 16px/1.2 var(--f-display); letter-spacing: .04em; color: var(--text); }
-.acct-row { display: flex; gap: 8px; }
-.acct-row button { flex: 1 1 0; }
-.acct-bridges { display: grid; gap: 4px; }
-.acct-br-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); font-size: 12px; }
-.acct-br-row span { flex: none; color: var(--muted); }
-.acct-br-row b { min-width: 0; font: 600 12px/1.3 var(--f-num); color: var(--muted); text-align: right; overflow-wrap: anywhere; }
-.acct-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.acct-grid &gt; div { display: flex; flex-direction: column; gap: 3px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
-.acct-grid span { font-size: 11px; color: var(--muted); }
-.acct-grid b { font: 600 14px/1.2 var(--f-num); color: var(--text); overflow-wrap: anywhere; }
-.acct-sub { margin: 6px 0 0; font: 600 13px/1.2 var(--f-ui); color: var(--text); }
-.acct-pos { display: grid; gap: 4px; max-height: 18vh; overflow-y: auto; }
-.acct-pos-row { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; font: 500 12px/1.4 var(--f-num); overflow-wrap: anywhere; }
-/* Nguồn dữ liệu (Twelve Data, OANDA) trong Cài đặt */
-#feed { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
-.ord-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.fd-msg { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); }
-.fd-msg.err { border-color: rgba(239, 100, 113, .6); color: #fecaca; }
-.fd-msg.ok { border-color: rgba(43, 179, 154, .6); color: #bbf7d0; }
-.vchk { flex-direction: row !important; align-items: center; gap: 8px !important; color: var(--text) !important; font-size: 13px !important; }
-.vchk input { width: 18px !important; height: 18px; margin: 0; padding: 0 !important; }
-.td-sel { font: 500 14px/1 var(--f-num); color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 8px; width: 100%; }
-/* Khung đặt lệnh ngay dưới biểu đồ: tắt sẵn, phải bật và bấm xác nhận lần hai mới gửi */
-#trade { display: grid; gap: 8px; padding: 8px 10px 10px; background: var(--panel); border-top: 1px solid var(--line); max-height: 46vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
-#trade input { font: 500 14px/1 var(--f-num); color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; width: 100%; min-width: 0; }
-.tr-row { display: flex; gap: 8px; align-items: center; }
-.tr-sym { flex: 1 1 0; }
-.tr-lot { flex: 1.3 1 0; display: flex; min-width: 0; }
-.tr-lot input { text-align: center; border-radius: 0 !important; border-left: 0 !important; border-right: 0 !important; }
-.tr-lot button { flex: none; width: 38px; padding: 0; font: 600 18px/1 var(--f-ui); }
-.tr-lot button:first-child { border-radius: 8px 0 0 8px; }
-.tr-lot button:last-child { border-radius: 0 8px 8px 0; }
-.tr-on { flex: none; display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text); }
-.tr-on input { width: 18px !important; height: 18px; margin: 0; padding: 0 !important; }
-.tr-f { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--muted); }
-.tr-side { display: flex; gap: 8px; }
-.tr-side button { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px; }
-.tr-side b { font: 700 16px/1 var(--f-ui); }
-.tr-side small { font: 500 11px/1 var(--f-num); opacity: .85; }
-#ordBuy { color: var(--up); border-color: rgba(43, 179, 154, .55); }
-#ordSell { color: var(--down); border-color: rgba(239, 100, 113, .55); }
-#ordBuy.arm { background: var(--up); color: #04140f; }
-#ordSell.arm { background: var(--down); color: #1d0508; }
-.tr-more summary { cursor: pointer; font-size: 12px; color: var(--muted); padding: 2px 0; }
-.tr-more[open] summary { margin-bottom: 8px; }
-.tr-more .note { margin-top: 8px; }
-.ord-msg.ok { color: var(--ok); }
-.ord-msg.err { color: var(--bad); }
-.acct-pos-row .ord-close { float: right; margin: -3px -4px 0 8px; padding: 4px 8px; font-size: 11px; }
-#settings label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
-#settings input, .fields input { font: 500 14px/1 var(--f-num); color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; width: 100%; }
-.note { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
-
-.statusline { padding: 4px 10px; font-family: var(--f-tv) !important; background: var(--panel); border-top: 1px solid var(--line); font: 500 11px/1.2 var(--f-num); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
 /* Bảng chỉ báo kiểu bottom sheet */
 .scrim { position: fixed; inset: 0; z-index: 20; background: rgba(0, 0, 0, .6); }
 .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 21; display: flex; flex-direction: column; max-height: 82vh; background: var(--panel); border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; box-shadow: 0 -10px 30px rgba(0, 0, 0, .45); }
@@ -3386,5 +3214,280 @@ function renderActive() {
     li.append(sw, body, acts);
     list.appendChild(li);
   }
+}
+
+/* ===== Chấm điểm tín hiệu BUY/SELL =====
+   Mỗi tín hiệu: vào ở giá đóng cửa nến có tín hiệu, ĐÚNG nếu giá đi theo hướng tín hiệu k ATR trước khi đi ngược k ATR,
+   SAI nếu đi ngược trước (cùng một nến chạm cả hai mốc thì tính SAI cho chắc), quá H nến chưa chạm mốc nào thì bỏ ra ngoài. */
+const SC_KEY = &#x27;xike-score-v1&#x27;, SC_TFS = [&#x27;M5&#x27;, &#x27;M15&#x27;, &#x27;M30&#x27;, &#x27;H1&#x27;, &#x27;H4&#x27;], SC_MIN_BARS = 150, SC_MIN_SIG = 20;
+let SC = { k: 1, h: 20 }, scSeq = 0, scSel = &#x27;&#x27;;
+try {
+  const v = JSON.parse(localStorage.getItem(SC_KEY) || &#x27;null&#x27;);
+  if (v &amp;&amp; [0.5, 1, 2].includes(Number(v.k)) &amp;&amp; [10, 20, 50].includes(Number(v.h))) SC = { k: Number(v.k), h: Number(v.h) };
+} catch (err) { /* dùng mặc định */ }
+const scMemo = new Map();
+function scBarsKey(bars) { const b = bars[bars.length - 1]; return bars.length + &#x27;|&#x27; + (b ? b.t + &#x27;|&#x27; + b.c : &#x27;&#x27;); }
+function scRemember(key, make) {
+  if (scMemo.has(key)) return scMemo.get(key);
+  if (scMemo.size &gt; 400) scMemo.clear();
+  const v = make();
+  scMemo.set(key, v);
+  return v;
+}
+function scAtr(bars) {
+  const N = bars.length, tr = NAN_ARR(N);
+  for (let i = 0; i &lt; N; i++) {
+    tr[i] = i === 0 ? bars[0].h - bars[0].l
+      : Math.max(bars[i].h - bars[i].l, Math.abs(bars[i].h - bars[i - 1].c), Math.abs(bars[i].l - bars[i - 1].c));
+  }
+  return rma(tr, 14);
+}
+// Các dòng cần chấm: mỗi chỉ báo có nút BUY/SELL; EMA 34/80 tách 2 loại tín hiệu (cắt nhau, hồi về EMA)
+function scRows() {
+  const rows = [];
+  for (const inst of S.inds) {
+    const tg = SIG_TOGGLES[inst.id], def = IND_BY_ID[inst.id];
+    if (!tg || !inst.p || !def) continue;
+    for (const t of tg) {
+      const p = Object.assign({}, inst.p);
+      for (const x of tg) p[x.k] = x.k === t.k ? 1 : 0;   // bật đúng loại tín hiệu cần chấm, kể cả khi nhãn đang tắt
+      rows.push({ uid: inst.uid, key: inst.uid + &#x27;:&#x27; + t.k, id: inst.id, p, color: def.color,
+        label: def.label(inst.p) + (tg.length &gt; 1 ? (t.k === &#x27;cross&#x27; ? &#x27; · cắt nhau&#x27; : &#x27; · hồi về EMA&#x27;) : &#x27;&#x27;) });
+    }
+  }
+  return rows;
+}
+function scScore(bars, marks, atr, k, H) {
+  const N = bars.length, r = { n: 0, w: 0, l: 0, x: 0, wait: 0, bw: 0, bl: 0, sw: 0, sl: 0 };
+  for (const m of marks) {
+    const i = Number.isFinite(m.at) ? m.at : m.i;
+    if (!(i &gt;= 0 &amp;&amp; i &lt; N)) continue;
+    const a = atr[i], e = bars[i].c;
+    if (!(a &gt; 0) || !Number.isFinite(e)) continue;
+    r.n++;
+    const up = !!m.up, tg = up ? e + k * a : e - k * a, st = up ? e - k * a : e + k * a;
+    let res = 0;
+    for (let j = i + 1, end = Math.min(N - 1, i + H); j &lt;= end; j++) {
+      const b = bars[j];
+      if (up ? b.l &lt;= st : b.h &gt;= st) { res = -1; break; }
+      if (up ? b.h &gt;= tg : b.l &lt;= tg) { res = 1; break; }
+    }
+    if (!res &amp;&amp; i + H &gt; N - 1) { r.wait++; continue; }   // tín hiệu gần đây, chưa đủ nến để kết luận
+    if (res &gt; 0) { r.w++; if (up) r.bw++; else r.sw++; }
+    else if (res &lt; 0) { r.l++; if (up) r.bl++; else r.sl++; }
+    else r.x++;
+  }
+  return r;
+}
+function scForBars(tf, bars, rows) {
+  const bk = tf + &#x27;|&#x27; + scBarsKey(bars), out = {};
+  const atr = scRemember(&#x27;atr|&#x27; + bk, () =&gt; scAtr(bars));
+  for (const r of rows) {
+    out[r.key] = scRemember(bk + &#x27;|&#x27; + SC.k + &#x27;|&#x27; + SC.h + &#x27;|&#x27; + r.id + JSON.stringify(r.p), () =&gt; {
+      let marks = [];
+      try { marks = IND_BY_ID[r.id].calc(bars, r.p).marks || []; } catch (err) { marks = []; }
+      return scScore(bars, marks, atr, SC.k, SC.h);
+    });
+  }
+  return out;
+}
+const scDone = r =&gt; r.w + r.l;
+const scPct = r =&gt; (scDone(r) ? Math.round(r.w / scDone(r) * 100) : null);
+const scTone = r =&gt; (scDone(r) &lt; SC_MIN_SIG ? &#x27;few&#x27; : scPct(r) &gt;= 55 ? &#x27;good&#x27; : scPct(r) &lt;= 45 ? &#x27;bad&#x27; : &#x27;&#x27;);
+// Điểm của khung đang xem (dùng cho danh sách Đang dùng và bảng tín hiệu của app)
+function scNow() {
+  if (!hasData) return null;
+  const bars = series(S.tf).bars;
+  if (bars.length &lt; SC_MIN_BARS) return null;
+  const rows = scRows();
+  return { rows, res: scForBars(S.tf, bars, rows) };
+}
+function scShort(r) {
+  const p = scPct(r);
+  return p === null ? &#x27;chưa có tín hiệu đủ nến&#x27; : p + &#x27;% đúng · &#x27; + scDone(r) + &#x27; tín hiệu&#x27; + (scDone(r) &lt; SC_MIN_SIG ? &#x27; (ít)&#x27; : &#x27;&#x27;);
+}
+function xikeScoreNow() {
+  const s = scNow();
+  if (!s) return null;
+  return { k: SC.k, h: SC.h, tf: S.tf, rows: s.rows.map(r =&gt; {
+    const x = s.res[r.key], t = scTone(x);
+    return { label: r.label, text: scShort(x), tone: t === &#x27;good&#x27; ? &#x27;up&#x27; : t === &#x27;bad&#x27; ? &#x27;down&#x27; : &#x27;&#x27; };
+  }) };
+}
+// Nến của từng khung: nguồn VPS tải thẳng khung đó (có cả khung nhỏ), nguồn khác gộp từ nến đang có
+async function scBarsFor(tf) {
+  const def = TFS.find(t =&gt; t.id === tf);
+  if (!def || !hasData) return null;
+  if (def.sec === baseSec) return series(tf).bars;
+  if (vpsLive()) {
+    const hit = VPS_TF_CACHE[tf];
+    if (hit &amp;&amp; Date.now() - hit.at &lt; VPS_TF_KEEP &amp;&amp; hit.bars.length &gt;= 1000) return hit.bars;
+    return await vpsTfGet(tf, VPS_TF_N);
+  }
+  return def.sec &gt; baseSec ? series(tf).bars : null;
+}
+function scOpen() {
+  showSheetView(&#x27;score&#x27;);
+  scRender();
+}
+function scSetOpts() {
+  for (const b of $(&#x27;scK&#x27;).querySelectorAll(&#x27;button&#x27;)) b.classList.toggle(&#x27;on&#x27;, Number(b.dataset.k) === SC.k);
+  for (const b of $(&#x27;scH&#x27;).querySelectorAll(&#x27;button&#x27;)) b.classList.toggle(&#x27;on&#x27;, Number(b.dataset.h) === SC.h);
+  $(&#x27;scHow&#x27;).textContent = &#x27;Mỗi tín hiệu tính ĐÚNG nếu sau đó giá đi theo hướng tín hiệu &#x27; + SC.k + &#x27; ATR trước khi đi ngược &#x27; + SC.k +
+    &#x27; ATR, trong tối đa &#x27; + SC.h + &#x27; nến. Hai mốc cách đều nhau nên 50% là ngang tung đồng xu. Chưa tính phí, spread và trượt giá.&#x27;;
+}
+async function scRender() {
+  const seq = ++scSeq, box = $(&#x27;scTable&#x27;);
+  scSetOpts();
+  box.textContent = &#x27;&#x27;;
+  $(&#x27;scDetail&#x27;).textContent = &#x27;&#x27;;
+  $(&#x27;scMsg&#x27;).textContent = &#x27;&#x27;;
+  if (!hasData) { $(&#x27;scMsg&#x27;).textContent = &#x27;Chưa có nến. Tải nến ở ⚙️ Cài đặt → Dữ liệu trước.&#x27;; return; }
+  const rows = scRows();
+  if (!rows.length) { $(&#x27;scMsg&#x27;).textContent = &#x27;Chưa có chỉ báo nào có tín hiệu BUY/SELL. Thêm TRIX, MACD, Stoch RSI, Gann Fan hoặc EMA 34/80 ở danh sách chỉ báo.&#x27;; return; }
+  const vps = vpsLive();
+  const ids = SC_TFS.concat(SC_TFS.includes(S.tf) ? [] : [S.tf]).map(id =&gt; TFS.find(t =&gt; t.id === id)).filter(Boolean)
+    .sort((a, b) =&gt; a.sec - b.sec).map(t =&gt; t.id);
+  const avail = ids.filter(id =&gt; vps || TFS.find(t =&gt; t.id === id).sec &gt;= baseSec);
+  const miss = ids.filter(id =&gt; !avail.includes(id));
+  box.style.setProperty(&#x27;--n&#x27;, String(avail.length));
+  const head = document.createElement(&#x27;div&#x27;);
+  head.className = &#x27;sc-row head&#x27;;
+  head.appendChild(document.createElement(&#x27;span&#x27;));
+  for (const id of avail) {
+    const s = document.createElement(&#x27;span&#x27;);
+    s.textContent = tfLabel(id);
+    if (id === S.tf) s.className = &#x27;cur&#x27;;
+    head.appendChild(s);
+  }
+  box.appendChild(head);
+  const cells = {};
+  for (const r of rows) {
+    const line = document.createElement(&#x27;div&#x27;);
+    line.className = &#x27;sc-row&#x27;;
+    const nm = document.createElement(&#x27;div&#x27;);
+    nm.className = &#x27;sc-name&#x27;;
+    const sw = document.createElement(&#x27;i&#x27;);
+    sw.style.background = r.color;
+    nm.append(sw, document.createTextNode(r.label));
+    line.appendChild(nm);
+    for (const id of avail) {
+      const c = document.createElement(&#x27;button&#x27;);
+      c.type = &#x27;button&#x27;;
+      c.className = &#x27;sc-cell&#x27; + (id === S.tf ? &#x27; cur&#x27; : &#x27;&#x27;);
+      c.innerHTML = &#x27;&lt;b&gt;…&lt;/b&gt;&lt;small&gt;&amp;nbsp;&lt;/small&gt;&#x27;;
+      c.disabled = true;
+      cells[r.key + &#x27;@&#x27; + id] = c;
+      line.appendChild(c);
+    }
+    box.appendChild(line);
+  }
+  const notes = [];
+  if (miss.length) notes.push(&#x27;Khung &#x27; + miss.map(tfLabel).join(&#x27;, &#x27;) + &#x27; nhỏ hơn khung nến đang tải (&#x27; + tfLabel((TFS.find(t =&gt; t.sec === baseSec) || {}).id || S.tf) + &#x27;), nên chưa chấm được. Dùng nguồn VPS, hoặc tải nến khung nhỏ hơn ở ⚙️ Cài đặt → Dữ liệu.&#x27;);
+  for (const id of avail) {
+    let bars = null, err = &#x27;&#x27;;
+    try { bars = await scBarsFor(id); } catch (e) { err = e.message || &#x27;lỗi không rõ&#x27;; }
+    if (seq !== scSeq) return;
+    let res = null;
+    if (bars &amp;&amp; bars.length &gt;= SC_MIN_BARS) {
+      try { res = scForBars(id, bars, rows); } catch (e) { err = e.message || &#x27;lỗi không rõ&#x27;; }
+    }
+    if (!res) notes.push(tfLabel(id) + &#x27;: &#x27; + (err ? &#x27;không tải được nến (&#x27; + err + &#x27;)&#x27; : &#x27;chỉ có &#x27; + (bars ? bars.length : 0) + &#x27; nến, cần ít nhất &#x27; + SC_MIN_BARS + &#x27;.&#x27;));
+    for (const r of rows) {
+      const c = cells[r.key + &#x27;@&#x27; + id];
+      if (!res) { c.innerHTML = &#x27;&lt;b&gt;—&lt;/b&gt;&lt;small&gt;&amp;nbsp;&lt;/small&gt;&#x27;; c.classList.add(&#x27;few&#x27;); continue; }
+      const x = res[r.key], p = scPct(x);
+      c.disabled = false;
+      c.classList.add(...(scTone(x) ? [scTone(x)] : []));
+      c.querySelector(&#x27;b&#x27;).textContent = p === null ? &#x27;—&#x27; : p + &#x27;%&#x27;;
+      c.querySelector(&#x27;small&#x27;).textContent = scDone(x) + &#x27; lần&#x27;;
+      const from = fmtTs(bars[0].t, &#x27;dhm&#x27;), to = fmtTs(bars[bars.length - 1].t, &#x27;dhm&#x27;);
+      c.addEventListener(&#x27;click&#x27;, () =&gt; {
+        for (const o of box.querySelectorAll(&#x27;.sc-cell.sel&#x27;)) o.classList.remove(&#x27;sel&#x27;);
+        c.classList.add(&#x27;sel&#x27;);
+        scSel = r.key + &#x27;@&#x27; + id;
+        const bp = x.bw + x.bl ? Math.round(x.bw / (x.bw + x.bl) * 100) + &#x27;% (&#x27; + (x.bw + x.bl) + &#x27;)&#x27; : &#x27;—&#x27;;
+        const sp = x.sw + x.sl ? Math.round(x.sw / (x.sw + x.sl) * 100) + &#x27;% (&#x27; + (x.sw + x.sl) + &#x27;)&#x27; : &#x27;—&#x27;;
+        $(&#x27;scDetail&#x27;).textContent = r.label + &#x27; · &#x27; + tfLabel(id) + &#x27;: &#x27; + x.n + &#x27; tín hiệu, &#x27; + x.w + &#x27; đúng, &#x27; + x.l + &#x27; sai&#x27; +
+          (x.x ? &#x27;, &#x27; + x.x + &#x27; quá &#x27; + SC.h + &#x27; nến chưa chạm mốc nào&#x27; : &#x27;&#x27;) + (x.wait ? &#x27;, &#x27; + x.wait + &#x27; tín hiệu mới chưa đủ nến&#x27; : &#x27;&#x27;) +
+          &#x27;. BUY đúng &#x27; + bp + &#x27; · SELL đúng &#x27; + sp + &#x27;. Nến từ &#x27; + from + &#x27; đến &#x27; + to + &#x27; (&#x27; + bars.length + &#x27; nến).&#x27; +
+          (scDone(x) &lt; SC_MIN_SIG ? &#x27; Dưới &#x27; + SC_MIN_SIG + &#x27; tín hiệu: chưa đủ để tin.&#x27; : &#x27;&#x27;) +
+          (r.id === &#x27;gann_fan&#x27; ? &#x27; Gann Fan được chấm từ nến có tín hiệu (MACD cắt trong hoặc ngay sau vùng đi ngang).&#x27; : &#x27;&#x27;);
+      });
+      if (scSel === r.key + &#x27;@&#x27; + id) c.click();
+    }
+    await new Promise(ok =&gt; setTimeout(ok, 0));   // nhường máy vẽ lại giữa các khung
+  }
+  if (seq !== scSeq) return;
+  if (!$(&#x27;scDetail&#x27;).textContent) $(&#x27;scDetail&#x27;).textContent = &#x27;Chạm vào một ô để xem chi tiết: số tín hiệu đúng / sai, BUY và SELL riêng.&#x27;;
+  $(&#x27;scMsg&#x27;).textContent = notes.join(&#x27; &#x27;);
+}
+function scBind() {
+  for (const b of $(&#x27;scK&#x27;).querySelectorAll(&#x27;button&#x27;)) b.addEventListener(&#x27;click&#x27;, () =&gt; { SC.k = Number(b.dataset.k); scSave(); scRender(); });
+  for (const b of $(&#x27;scH&#x27;).querySelectorAll(&#x27;button&#x27;)) b.addEventListener(&#x27;click&#x27;, () =&gt; { SC.h = Number(b.dataset.h); scSave(); scRender(); });
+  $(&#x27;bScore&#x27;).addEventListener(&#x27;click&#x27;, scOpen);
+}
+function scSave() { try { localStorage.setItem(SC_KEY, JSON.stringify(SC)); } catch (err) { /* bỏ qua */ } }
+
+function openSheet() {
+  $(&#x27;indSearch&#x27;).value = libQuery;
+  $(&#x27;scrim&#x27;).hidden = false;
+  $(&#x27;sheet&#x27;).hidden = false;
+  showSheetView(&#x27;lib&#x27;);
+}
+
+function closeSheet() {
+  $(&#x27;sheet&#x27;).hidden = true;
+  $(&#x27;scrim&#x27;).hidden = true;
+  editUid = null;
+}
+
+function openEditorSheet(uid) {
+  $(&#x27;indSearch&#x27;).value = libQuery;
+  $(&#x27;scrim&#x27;).hidden = false;
+  $(&#x27;sheet&#x27;).hidden = false;
+  openEditor(uid);
+}
+
+function showSheetView(which, title) {
+  const lib = which === &#x27;lib&#x27;, score = which === &#x27;score&#x27;;
+  if (!score) scSeq++;   // rời bảng chấm điểm: bỏ lượt chấm đang chạy
+  $(&#x27;libView&#x27;).hidden = !lib;
+  $(&#x27;editView&#x27;).hidden = lib || score;
+  $(&#x27;scoreView&#x27;).hidden = !score;
+  $(&#x27;sheetBack&#x27;).hidden = lib;
+  $(&#x27;sheetTitle&#x27;).textContent = lib ? &#x27;Chỉ báo&#x27; : score ? &#x27;Chấm điểm tín hiệu&#x27; : (title || &#x27;Cài đặt chỉ báo&#x27;);
+  if (lib) {
+    editUid = null;
+    renderActive();
+    renderLib();
+  }
+}
+
+function openEditor(uid) {
+  const inst = S.inds.find(x =&gt; x.uid === uid);
+  if (!inst) return;
+  const def = IND_BY_ID[inst.id];
+  editUid = uid;
+  if (def.mw) Object.assign(inst.p, { pctb: MW_CFG.pctb, pcts: MW_CFG.pcts, ema: MW_CFG.ema, atr: MW_CFG.atr, zone: MW_CFG.zone !== false ? 1 : 0, trend: MW_CFG.trend !== false ? 1 : 0 });   // hiện đúng cài đặt đang dùng (VPS)
+  const box = $(&#x27;edFields&#x27;);
+  box.textContent = &#x27;&#x27;;
+  for (const f of def.params) {
+    const lb = document.createElement(&#x27;label&#x27;);
+    lb.textContent = f.label;
+    const inp = document.createElement(&#x27;input&#x27;);
+    inp.type = &#x27;number&#x27;;
+    inp.inputMode = f.float ? &#x27;decimal&#x27; : &#x27;numeric&#x27;;
+    inp.min = String(f.min);
+    inp.max = String(f.max);
+    inp.step = f.float ? &#x27;0.01&#x27; : &#x27;1&#x27;;
+    inp.value = String(inst.p[f.k]);
+    inp.dataset.k = f.k;
+    lb.appendChild(inp);
+    box.appendChild(lb);
+  }
+  $(&#x27;edNote&#x27;).textContent = def.desc + (def.params.length ? &#x27;&#x27; : &#x27; Chỉ báo này không có tham số để chỉnh.&#x27;);
+  $(&#x27;edReset&#x27;).hidden = !def.params.length;
+  showSheetView(&#x27;edit&#x27;, def.label(inst.p));
 }
 
