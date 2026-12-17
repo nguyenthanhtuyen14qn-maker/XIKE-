@@ -2019,7 +2019,8 @@ class Alerts:
         with self.lock:
             ps = m.positions_get() or ()
         now = {p.ticket: {"symbol": p.symbol, "side": "BUY" if p.type == m.POSITION_TYPE_BUY else "SELL",
-                          "volume": p.volume, "price": p.price_open, "sl": p.sl, "tp": p.tp, "time": int(p.time)} for p in ps}
+                          "volume": p.volume, "price": p.price_open, "sl": p.sl, "tp": p.tp, "time": int(p.time),
+                          "magic": int(getattr(p, "magic", 0) or 0)} for p in ps}
         if self._pos is None:         # lần đầu: chỉ ghi nhận, không báo lệnh cũ
             self._pos = now
             return
@@ -2027,7 +2028,7 @@ class Alerts:
             on = self.cfg.get("positions", True)
         for t, p in now.items():
             if t not in self._pos:
-                if on:
+                if on and p["magic"] != bao_cao.BOT_DC_MAGIC:      # 🤖 Bot đảo chiều tự báo lúc vào lệnh (kèm lý do, rủi ro)
                     self.push("XIKE: mở lệnh " + p["side"] + " " + p["symbol"],
                               f"{p['volume']} lot giá {_fmt(p['price'])} · SL {_fmt(p['sl']) or '—'} · TP {_fmt(p['tp']) or '—'} · #{t}"
                               + self._sig_block(p["symbol"]),
@@ -2743,6 +2744,8 @@ class Alerts:
             return
         changed = bool(gone)
         for p in ps:
+            if getattr(p, "magic", 0) == bao_cao.BOT_DC_MAGIC:   # 🤖 Bot đảo chiều có tự dời SL riêng (thẻ Bot), không dùng tự dời SL chung
+                continue
             side = "BUY" if p.type == m.POSITION_TYPE_BUY else "SELL"
             rec = self._trail.get(p.ticket)
             if rec is None:
@@ -2807,6 +2810,8 @@ class Alerts:
         if not ps or not wc.get("on"):
             return
         for p in ps:
+            if getattr(p, "magic", 0) == bao_cao.BOT_DC_MAGIC:   # 🤖 lệnh của Bot đảo chiều: bot tự báo, không nhắc sắp chạm TP / quay đầu
+                continue
             side = "BUY" if p.type == m.POSITION_TYPE_BUY else "SELL"
             w = self.watch.setdefault(p.ticket, {})
             pct = tp_progress(side, p.price_open, p.tp, p.price_current)

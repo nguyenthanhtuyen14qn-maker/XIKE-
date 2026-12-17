@@ -115,7 +115,8 @@ class TradeShots:
         pos = {"ticket": ticket, "symbol": sym, "type": side, "volume": vol, "price_open": float(p["price"]),
                "sl": float(p.get("sl") or 0), "tp": float(p.get("tp") or 0), "profit": 0.0, "price_current": float(p["price"])}
         mk = {"in": {"t": t_in}, "out": None}
-        name = ("Mua " if side == "BUY" else "Bán ") + f"{vol:g} {sym} #{ticket}"
+        bot = p.get("magic") == 14018                   # lệnh của 🤖 Bot đảo chiều (bot_dc.BOT_MAGIC)
+        name = ("🤖 Bot đảo chiều · " if bot else "") + ("Mua " if side == "BUY" else "Bán ") + f"{vol:g} {sym} #{ticket}"
         if kind == "in":
             mk["caption"] = "Lúc vào · " + name + " · " + tf
         else:

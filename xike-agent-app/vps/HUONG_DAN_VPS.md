@@ -289,6 +289,21 @@ Một đợt cùng chiều (MACD và Stoch RSI giữ cùng một hướng) chỉ
 Thẻ Kết quả trên màn Hệ thống hiện dải màu cùng bậc (vàng / cam / hồng tím nhấp nháy). Chỉnh trong app: ⚙️ Cài đặt → 🔔 Cảnh báo → nút **⚡ Đặc biệt**
 (bật / tắt, khung nến, báo từ bậc 2, 3 hoặc 4). Đây chỉ là các chỉ báo cùng chiều, chưa phải lệnh: kiểm tra tin mạnh và SL trước khi vào.
 
+## 🤖 Bot đảo chiều
+Mặc định chạy **GIẢ LẬP** (ghi lệnh và lời / lỗ giả định theo giá thật, không đặt lệnh). Luật (khung **M30**, chỉnh được):
+- Giá chạy một đợt **hơn 50 giá** (MUA: giảm từ đỉnh xuống đáy; BÁN: tăng từ đáy lên đỉnh), rồi **MACD cắt** đường tín hiệu:
+  cắt lên thì **MUA**, cắt xuống thì **BÁN**, vào ngay khi nến cắt đóng. Đáy = cây nến thấp nhất từ lúc MACD cắt xuống tới nến cắt lên;
+  đỉnh = cây nến cao nhất từ đầu đợt MACD tăng trước đó tới cây nến đáy (BÁN ngược lại).
+- **SL** cách cây nến thấp nhất của đợt **20 giá** (BÁN: trên cây nến cao nhất), **TP** cách giá vào **50 giá**.
+  Tuỳ chọn "Bỏ khi SL xa hơn" (mặc định 0 = vẫn vào đúng luật).
+- Lot theo **% rủi ro** bạn nhập (mặc định 1% số dư mất nếu chạm SL), không vượt mức rủi ro mỗi lệnh của 🛡️ Bảo vệ tài khoản.
+  Lệnh bot có magic **14018** (ghi chú "XIKE bot dao chieu"), không tính vào số lệnh / ngày và thua liên tiếp của lệnh tay, vẫn theo lỗ ngày.
+- Mỗi lúc 1 lệnh; tín hiệu ngược chiều thì đóng lệnh cũ, vào lệnh mới. Có tin mạnh sắp ra / vừa ra thì đứng ngoài.
+
+Chỉnh trong app: ⚙️ Cài đặt → 🔔 Cảnh báo → nút **🤖 Bot đảo chiều** (hoặc chạm dòng trạng thái bot ở màn Hệ thống). Thẻ có
+**📊 thống kê quá khứ** chạy đúng luật trên nến khung đã chọn (khoảng 5000 nến), kết quả giả lập và nhật ký. Bật thật: chọn "Bật thật",
+bấm 💾 Lưu hai lần trong 8 giây (và quét vân tay nếu bật khoá app). 🛑 tắt bot và đóng mọi lệnh bot đang giữ.
+
 ## 📉 Báo khi lực mua / bán MACD yếu đi
 Mặc định **bật**, khung **M30**, mức **46%**, lọc EMA 34/80 sát nhau **0,5 ATR**. Trên biểu đồ, chỉ báo "Lực MACD yếu đi" vẽ BUY (lực bán yếu) / SELL (lực mua yếu) theo cùng luật, **chỉ tính trên khung đã chọn** (mặc định M30, trùng đúng các lần VPS báo). Xem khung khác thì tín hiệu M30 vẫn hiện trên khung đó với nhãn "BUY M30" / "SELL M30": khung nhỏ hơn (1m, 5m, 15m) đặt vào cây nến cuối của nến M30 (lúc nến M30 đóng) để xem giá ở khung nhỏ; khung lớn hơn đặt vào cây nến chứa nến M30 đó. Mức % chỉnh riêng cho lực mua (→ SELL) và lực bán (→ BUY). Chỉnh trong app: ⚙️ Cài đặt → 🔔 Cảnh báo → nút **📉 Lực MACD**.
 

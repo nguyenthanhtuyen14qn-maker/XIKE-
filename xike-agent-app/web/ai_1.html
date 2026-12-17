@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-17T03:25:00Z">
+<meta name="xike-build" content="2026-12-17T04:38:10Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -416,6 +416,25 @@ html.scifi .vd-combo { border-radius: 3px; font-family: var(--hud-font); }
 .cb-mini.t4 { color: #ff3df2; border-color: rgba(255, 61, 242, .8); }
 .cb-tier { display: block; padding: 6px 10px; border: 1px solid; border-radius: 6px; font-size: 12.5px; font-weight: 700; }
 .cb-tier span { display: block; font-weight: 500; color: var(--muted); }
+.bot-stats { margin-top: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.bot-stats[hidden] { display: none; }
+.bot-stats .bs { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
+.bot-stats .bs b { display: block; font-size: 11px; font-weight: 500; color: var(--muted); letter-spacing: .04em; }
+.bot-stats .bs .v { font-size: 17px; font-weight: 700; margin-top: 2px; }
+.bot-stats .bs .v.up { color: var(--buy); } .bot-stats .bs .v.dn { color: var(--sell); }
+.bot-stats .bs small { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.bot-stats .bs-why { grid-column: 1 / -1; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.bot-log { list-style: none; margin: 8px 0 0; padding: 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.bot-log li { padding: 5px 0; border-top: 1px dashed var(--line); }
+.bot-log li.bot-in { color: var(--buy); }
+.bot-log li.bot-out { color: var(--text); }
+.bot-log li.bot-err { color: var(--sell); }
+.bot-log li.bot-skip { color: var(--amber, #ffc857); }
+.hm-bot { display: block; margin: -4px auto 12px; max-width: 100%; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px;
+  background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; line-height: 1.4; text-align: center; cursor: pointer; }
+.hm-bot[hidden] { display: none; }
+.hm-bot.on { color: var(--buy); border-color: rgba(0, 240, 160, .45); }
+.hm-bot.hold { color: var(--text); border-color: var(--cyan, #2ee6ff); }
 .vd-htf .lb { color: var(--muted); font-weight: 600; }
 .vd-htf b { padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; font-weight: 700; color: var(--muted); }
 .vd-htf b.up { color: var(--up); border-color: color-mix(in srgb, var(--up) 45%, var(--line)); }
@@ -1094,6 +1113,7 @@ html:not(.scifi) .hm-ring, html:not(.scifi) .hm-glow { display: none; }
       <div class="hm-mid"><small>XAUUSD</small><b id="hmPx">—</b><span id="hmBA">Mua —</span></div>
     </div>
     <p id="hmSrc" class="hm-src">Đang chờ biểu đồ XIKE…</p>
+    <button type="button" id="hmBotDc" class="hm-bot" hidden></button>
 
     <div class="hm-panel">
       <h2>Tín hiệu chỉ báo <small id="hmTf"></small></h2>
@@ -4439,6 +4459,144 @@ function mweakCalc(bars) {
   const b = bars[last.i];
   return out(head + (last.w.dir &lt; 0 ? &#x27;BUY · lực bán&#x27; : &#x27;SELL · lực mua&#x27;) + &#x27; yếu về &#x27; + last.w.pct + &#x27;% (đỉnh đợt &#x27; + last.peak + &#x27;%) lúc nến &#x27; + MW_CFG.tf + &#x27; &#x27; + fmtTs(b.t, &#x27;hm&#x27;)
     + &#x27; (giá đóng &#x27; + b.c.toFixed(2) + &#x27;)&#x27; + lv + sk, shown);
+}
+// ===== 🤖 Bot đảo chiều: tín hiệu (VPS: bot_dc.dc_scan) + thống kê quá khứ (thẻ Bot trong Cài đặt gọi fw().dcBacktest) =====
+// Cột MACD (12, 26, 9) = đường MACD − đường tín hiệu (VPS: bot_dc.macd_hist)
+function dcHist(bars) {
+  const c = closesOf(bars), m = macdLineArr(c, 12, 26), sg = ema(m, 9), N = c.length, h = NAN_ARR(N);
+  for (let i = 0; i &lt; N; i++) if (Number.isFinite(m[i]) &amp;&amp; Number.isFinite(sg[i])) h[i] = m[i] - sg[i];
+  return h;
+}
+// Nến đã đóng j: MACD cắt lên (hist ≤ 0 → &gt; 0) sau đợt GIẢM &gt; leg giá → MUA; cắt xuống sau đợt TĂNG &gt; leg giá → BÁN.
+// Đáy (MUA) = cây nến thấp nhất từ đầu đợt MACD giảm vừa hết tới nến cắt; đỉnh = cây nến cao nhất từ đầu đợt MACD tăng trước đó
+// tới cây nến đáy. BÁN ngược lại. Trả { side, ext (đặt SL ngoài mức này), iext, top, bot, leg, s, p } hoặc null.
+const DC_LOOK = 400;
+function dcScan(bars, h, j, leg) {
+  if (!(j &gt;= 2 &amp;&amp; j &lt; bars.length)) return null;
+  const h1 = h[j], h0 = h[j - 1];
+  if (!(Number.isFinite(h1) &amp;&amp; Number.isFinite(h0))) return null;
+  const side = h1 &gt; 0 &amp;&amp; h0 &lt;= 0 ? 1 : h1 &lt; 0 &amp;&amp; h0 &gt;= 0 ? -1 : 0;
+  if (!side) return null;
+  const lim = Math.max(1, j - DC_LOOK);
+  let s = j - 1;
+  while (s - 1 &gt;= lim &amp;&amp; Number.isFinite(h[s - 1]) &amp;&amp; (side &gt; 0 ? h[s - 1] &lt; 0 : h[s - 1] &gt; 0)) s--;
+  let p = s - 1;
+  if (p &lt; lim) return null;
+  while (p - 1 &gt;= lim &amp;&amp; Number.isFinite(h[p - 1]) &amp;&amp; (side &gt; 0 ? h[p - 1] &gt; 0 : h[p - 1] &lt; 0)) p--;
+  let ie = s, top, bot;
+  if (side &gt; 0) {
+    for (let k = s; k &lt;= j; k++) if (bars[k].l &lt; bars[ie].l) ie = k;
+    bot = bars[ie].l; top = -Infinity;
+    for (let k = p; k &lt;= ie; k++) top = Math.max(top, bars[k].h);
+  } else {
+    for (let k = s; k &lt;= j; k++) if (bars[k].h &gt; bars[ie].h) ie = k;
+    top = bars[ie].h; bot = Infinity;
+    for (let k = p; k &lt;= ie; k++) bot = Math.min(bot, bars[k].l);
+  }
+  const size = top - bot;
+  if (!(size &gt; leg)) return null;
+  return { side, ext: side &gt; 0 ? bot : top, iext: ie, top, bot, leg: size, s, p };
+}
+// Nến khung tf để thống kê: đang xem đúng khung thì dùng luôn; VPS thì lấy nến nhớ / tải 5000 nến khung đó; nguồn khác gộp nến
+async function dcBtBars(tf) {
+  if (!hasData) return null;
+  if (S.tf === tf) { const b = series(tf).bars; if (b &amp;&amp; b.length &gt;= 1500) return b; }
+  if (vpsLive()) return vpsTfGet(tf, VPS_TF_N);
+  const def = TFS.find(t =&gt; t.id === tf);
+  return def &amp;&amp; def.sec &gt;= baseSec ? series(tf).bars : null;
+}
+// Chạy đúng luật bot trên nến: vào ở giá đóng nến MACD cắt (MUA ở giá Mua = giá Bán + spread), SL = đáy − sl_buf (BÁN: đỉnh + sl_buf),
+// TP = giá vào ± tp; mỗi lúc 1 lệnh, tín hiệu ngược thì đảo lệnh (hoặc bỏ qua). SL / TP xét theo cao / thấp từng nến sau; một nến chạm
+// cả hai thì tính chạm SL (thận trọng); mở cửa nhảy qua SL / TP thì khớp ở giá mở. Không vào ở nến ngay trước giờ nghỉ (như VPS).
+// Tự dời SL (o.trail, cùng cách tính với VPS): giá tốt nhất của nến đi đủ % quãng tới TP thì SL mới có hiệu lực từ nến sau.
+function dcBtRun(bars, o, spread, tf) {
+  const N = bars.length, tfSec = (TFS.find(t =&gt; t.id === tf) || {}).sec || 1800;
+  const leg = Number(o.leg) || 50, buf = Number.isFinite(Number(o.sl_buf)) ? Number(o.sl_buf) : 20, tpd = Number(o.tp) || 50;
+  const maxSl = Number(o.max_sl) || 0, flip = o.flip !== false, sp = spread;
+  const h = dcHist(bars), sigs = new Map();
+  for (let j = 2; j &lt; N - 1; j++) { const r = dcScan(bars, h, j, leg); if (r) sigs.set(j, r); }
+  const tr = o.trail &amp;&amp; o.trail.on ? o.trail : null, s1 = tr &amp;&amp; tr.s1 &amp;&amp; tr.s1.on ? tr.s1 : null, s2 = tr &amp;&amp; tr.s2 &amp;&amp; tr.s2.on ? tr.s2 : null;
+  const trades = [];
+  let pos = null, ambig = 0, nearClose = 0, sameKeep = 0, oppSkip = 0, moved = 0, farSl = 0, badSl = 0;
+  const close = (out, why, i) =&gt; {
+    if (why === &#x27;sl&#x27; &amp;&amp; pos.tn) why = &#x27;trail&#x27;;
+    const pts = pos.side &gt; 0 ? out - pos.pin : pos.pin - out;
+    trades.push({ side: pos.side, tin: pos.t, tout: bars[i].t, pin: pos.pin, pout: out, pts, r: pts / pos.dist, exit: why, held: i - pos.i, dist: pos.dist, leg: pos.leg });
+    pos = null;
+  };
+  for (let i = 1; i &lt; N; i++) {
+    const b = bars[i];
+    if (pos &amp;&amp; i &gt; pos.i) {
+      if (pos.side &gt; 0) {
+        if (b.o &lt;= pos.sl) close(b.o, &#x27;sl&#x27;, i);
+        else if (b.o &gt;= pos.tp) close(b.o, &#x27;tp&#x27;, i);
+        else {
+          const hs = b.l &lt;= pos.sl, ht = b.h &gt;= pos.tp;
+          if (hs &amp;&amp; ht) ambig++;
+          if (hs) close(pos.sl, &#x27;sl&#x27;, i); else if (ht) close(pos.tp, &#x27;tp&#x27;, i);
+        }
+      } else {
+        const oA = b.o + sp;
+        if (oA &gt;= pos.sl) close(oA, &#x27;sl&#x27;, i);
+        else if (oA &lt;= pos.tp) close(oA, &#x27;tp&#x27;, i);
+        else {
+          const hs = b.h + sp &gt;= pos.sl, ht = b.l + sp &lt;= pos.tp;
+          if (hs &amp;&amp; ht) ambig++;
+          if (hs) close(pos.sl, &#x27;sl&#x27;, i); else if (ht) close(pos.tp, &#x27;tp&#x27;, i);
+        }
+      }
+      if (pos &amp;&amp; tr) {
+        const g = pos.side, dTp = Math.abs(pos.tp - pos.pin), best = g &gt; 0 ? b.h : b.l + sp, pct = g * (best - pos.pin) / dTp * 100;
+        let nsl = null, n = 0;
+        if (s1 &amp;&amp; pct &gt;= Number(s1.at)) { nsl = pos.pin - g * pos.dist * Number(s1.sl) / 100; n = 1; }
+        if (s2 &amp;&amp; pct &gt;= Number(s2.at)) { nsl = pos.pin + g * dTp * Number(s2.lock) / 100; n = 2; }
+        if (nsl !== null &amp;&amp; (g &gt; 0 ? nsl &gt; pos.sl + 1e-9 : nsl &lt; pos.sl - 1e-9)) { pos.sl = nsl; if (!pos.tn) moved++; pos.tn = n; }
+      }
+    }
+    const sg = sigs.get(i);
+    if (!sg || i &gt; N - 2) continue;
+    const d = sg.side;
+    if (pos &amp;&amp; pos.side === d) { sameKeep++; continue; }
+    if (pos &amp;&amp; !flip) { oppSkip++; continue; }
+    if (pos) close(pos.side &gt; 0 ? b.c : b.c + sp, &#x27;flip&#x27;, i);
+    if (bars[i + 1].t - (b.t + tfSec) &gt; 600) { nearClose++; continue; }   // nến tín hiệu đóng lúc thị trường nghỉ: bot không vào
+    const pin = d &gt; 0 ? b.c + sp : b.c, sl = d &gt; 0 ? sg.ext - buf : sg.ext + buf, dist = d &gt; 0 ? pin - sl : sl - pin;
+    if (!(dist &gt; 0)) { badSl++; continue; }
+    if (maxSl &amp;&amp; dist &gt; maxSl) { farSl++; continue; }
+    pos = { side: d, pin, sl, tp: d &gt; 0 ? pin + tpd : pin - tpd, dist, i, t: b.t, leg: sg.leg };
+  }
+  let open = null;
+  if (pos) {
+    const last = bars[N - 1], px = pos.side &gt; 0 ? last.c : last.c + sp, pts = pos.side &gt; 0 ? px - pos.pin : pos.pin - px;
+    open = { side: pos.side, tin: pos.t, pin: pos.pin, sl: pos.sl, tp: pos.tp, pts, r: pts / pos.dist };
+  }
+  const st = { n: trades.length, w: 0, net: 0, r: 0, gain: 0, loss: 0, by: {}, streak: 0, dd: 0, avgSl: 0, maxSl: 0, avgLeg: 0 };
+  let run = 0, eq = 0, top = 0;
+  for (const t of trades) {
+    st.net += t.pts; st.r += t.r; st.avgSl += t.dist / trades.length; st.maxSl = Math.max(st.maxSl, t.dist); st.avgLeg += t.leg / trades.length;
+    if (t.pts &gt; 0) { st.w++; st.gain += t.r; run = 0; } else { st.loss -= t.r; run++; st.streak = Math.max(st.streak, run); }
+    eq += t.r; top = Math.max(top, eq); st.dd = Math.max(st.dd, top - eq);
+    const g = st.by[t.exit] || (st.by[t.exit] = { n: 0, r: 0 });
+    g.n++; g.r += t.r;
+  }
+  return Object.assign(st, {
+    pf: st.loss &gt; 0 ? st.gain / st.loss : null, from: bars[0].t, to: bars[N - 1].t, bars: N, tf, signals: sigs.size,
+    ambig, nearClose, sameKeep, oppSkip, moved, farSl, badSl, spread: sp, open, last: trades.slice(-8).reverse(), rs: trades.map(t =&gt; t.r), trades,
+    cfg: { leg, sl_buf: buf, tp: tpd, max_sl: maxSl, flip, trail: tr ? { s1, s2 } : null }
+  });
+}
+async function dcBacktest(o) {
+  try {
+    o = o || {};
+    const tf = TFS.some(t =&gt; t.id === o.tf) ? o.tf : &#x27;M30&#x27;;
+    const bars = await dcBtBars(tf);
+    if (!bars || bars.length &lt; 300) return { error: &#x27;Chưa có đủ nến &#x27; + tf + &#x27; để thống kê (cần biểu đồ đã tải nến từ VPS). Thử lại sau vài giây.&#x27; };
+    const q = typeof ordQuote === &#x27;function&#x27; ? ordQuote() : null;
+    const spread = q &amp;&amp; q.live &amp;&amp; q.ask &gt; q.bid &amp;&amp; q.ask - q.bid &lt; 2 ? q.ask - q.bid : 0.3;
+    return dcBtRun(bars, o, spread, tf);
+  } catch (err) {
+    return { error: &#x27;Chưa thống kê được: &#x27; + ((err &amp;&amp; err.message) || err) };
+  }
 }
 // Vì sao nến i (khung báo Lực MACD) có / không có nhãn BUY / SELL: đi lại đúng luật của mweakCalc (VPS: canh_bao.mweak_scan)
 function mwExplain(bars, i) {
@@ -13444,7 +13602,7 @@ else xkBoot();
     </div>
 
     <div class="set-pane" data-pane="alert" hidden>
-    <div class="al-nav" role="navigation" aria-label="Các mục cảnh báo"><button type="button" data-card="alertsCard">🔔 Kênh</button><button type="button" data-card="alc-gmail">📧 Gmail</button><button type="button" data-card="alc-sig">📈 Tín hiệu</button><button type="button" data-card="alc-watch">🛰️ Lệnh chạy</button><button type="button" data-card="alc-vd">🧭 Kết quả</button><button type="button" data-card="alc-cb">⚡ Đặc biệt</button><button type="button" data-card="alc-mw">📉 Lực MACD</button><button type="button" data-card="alc-wk">⏰ Cuối tuần</button><button type="button" data-card="alc-rp">📊 Báo cáo</button><button type="button" data-card="alc-shot">📸 Ảnh lệnh</button><button type="button" data-card="alc-health">🩺 Sự cố</button><button type="button" data-card="alc-ai">🤖 AI VPS</button><button type="button" data-card="alc-price">🎯 Giá</button></div>
+    <div class="al-nav" role="navigation" aria-label="Các mục cảnh báo"><button type="button" data-card="alertsCard">🔔 Kênh</button><button type="button" data-card="alc-gmail">📧 Gmail</button><button type="button" data-card="alc-sig">📈 Tín hiệu</button><button type="button" data-card="alc-watch">🛰️ Lệnh chạy</button><button type="button" data-card="alc-vd">🧭 Kết quả</button><button type="button" data-card="alc-cb">⚡ Đặc biệt</button><button type="button" data-card="alc-botdc">🤖 Bot đảo chiều</button><button type="button" data-card="alc-mw">📉 Lực MACD</button><button type="button" data-card="alc-wk">⏰ Cuối tuần</button><button type="button" data-card="alc-rp">📊 Báo cáo</button><button type="button" data-card="alc-shot">📸 Ảnh lệnh</button><button type="button" data-card="alc-health">🩺 Sự cố</button><button type="button" data-card="alc-ai">🤖 AI VPS</button><button type="button" data-card="alc-price">🎯 Giá</button></div>
     <div class="card al-card" id="alertsCard">
       <h2>🔔 Cảnh báo về điện thoại</h2>
       <p class="hint">VPS tự theo dõi và gửi thông báo qua app <b>ntfy</b> (miễn phí trên CH Play), kể cả khi app XIKE đang tắt. Cài ntfy → bấm <b>+</b> → nhập đúng <b>tên kênh</b> dưới đây → Subscribe. Giữ kín tên kênh như mật khẩu.</p>
@@ -13612,6 +13770,50 @@ else xkBoot();
         <button type="button" id="aiRun" class="btn">▶️ Phân tích ngay</button>
       </div>
       <p class="note" id="aiStat">AI trên VPS: chưa tải.</p>
+    </div>
+    <div class="card al-card" id="alc-botdc">
+      <h2>🤖 Bot đảo chiều</h2>
+      <p class="hint">Luật của bạn, trên nến khung đã chọn (mặc định M30): giá chạy một đợt <b>hơn 50 giá</b> (giảm từ đỉnh xuống đáy, hoặc tăng từ đáy lên đỉnh), rồi <b>MACD cắt</b> đường tín hiệu thì vào lệnh ngay khi nến cắt đóng: <b>cắt lên → MUA</b>, <b>cắt xuống → BÁN</b>. <b>SL</b> cách cây nến thấp nhất của đợt 20 giá (BÁN: trên cây nến cao nhất), <b>TP</b> cách giá vào 50 giá. Mỗi lúc 1 lệnh; tín hiệu ngược chiều thì đóng lệnh cũ và vào lệnh mới. Lệnh của bot có mã riêng (magic 14018, ghi chú "XIKE bot dao chieu") nên không lẫn với lệnh tay.</p>
+      <p class="note warn">⚠️ Luật này chưa được chứng minh là có lãi. SL đặt theo đáy / đỉnh nên có lúc xa hơn TP (thua 1 lệnh mất nhiều hơn thắng 1 lệnh). Chạy <b>Giả lập</b>, xem 📊 thống kê quá khứ và kết quả giả lập bên dưới rồi mới chọn Bật thật. Bật thật là đặt lệnh bằng tiền thật trên MT5 của VPS.</p>
+      <div class="al-sig">
+        <div class="al-news-opt">
+          <label>Chế độ<select id="bdMode"><option value="off">Tắt</option><option value="paper" selected>Giả lập</option><option value="live">Bật thật</option></select></label>
+          <label>Rủi ro mỗi lệnh (% số dư)<input id="bdRisk" type="number" min="0.1" max="10" step="0.1" value="1" inputmode="decimal"></label>
+          <label>Khung nến<select id="bdTf"><option value="M5">M5</option><option value="M15">M15</option><option value="M30" selected>M30</option><option value="H1">H1</option><option value="H4">H4</option></select></label>
+        </div>
+        <div class="al-news-opt">
+          <label>Đợt chạy hơn (giá)<input id="bdLeg" type="number" min="5" max="500" step="1" value="50" inputmode="decimal"></label>
+          <label>SL cách đáy / đỉnh (giá)<input id="bdSlBuf" type="number" min="0" max="200" step="1" value="20" inputmode="decimal"></label>
+          <label>TP (giá)<input id="bdTp" type="number" min="5" max="500" step="1" value="50" inputmode="decimal"></label>
+        </div>
+        <div class="al-news-opt">
+          <label>Bỏ khi SL xa hơn (giá, 0 = không)<input id="bdMaxSl" type="number" min="0" max="500" step="1" value="0" inputmode="decimal"></label>
+          <label>Tín hiệu ngược chiều<select id="bdFlip"><option value="1" selected>Đảo lệnh</option><option value="0">Giữ lệnh cũ</option></select></label>
+          <label>Tối đa mỗi ngày<select id="bdMax"><option value="0" selected>Vô hạn</option><option value="2">2 lệnh</option><option value="3">3 lệnh</option><option value="5">5 lệnh</option><option value="10">10 lệnh</option></select></label>
+          <label>Spread tối đa (giá, 0 = tắt)<input id="bdSpread" type="number" min="0" max="20" step="0.1" value="1" inputmode="decimal"></label>
+        </div>
+        <label class="vchk"><input type="checkbox" id="bdNews" checked> Không vào lệnh khi có tin kinh tế mạnh sắp ra / vừa ra (lệnh đang giữ vẫn giữ)</label>
+        <label class="vchk"><input type="checkbox" id="bdTrOn"> 🛡️ Tự dời SL cho lệnh của bot (SL chỉ dời về phía an toàn)</label>
+        <label class="vchk"><input type="checkbox" id="bdTrS1"> Bước 1: giảm rủi ro</label>
+        <div class="al-news-opt al-watch-opt">
+          <label>Khi giá đi được (% quãng tới TP)<input id="bdTrS1At" type="number" min="10" max="95" step="0.1" value="50" inputmode="decimal"></label>
+          <label>SL còn (% khoảng SL ban đầu, 0 = hoà vốn)<input id="bdTrS1Sl" type="number" min="0" max="90" step="0.1" value="50" inputmode="decimal"></label>
+        </div>
+        <label class="vchk"><input type="checkbox" id="bdTrS2" checked> Bước 2: khoá lãi</label>
+        <div class="al-news-opt al-watch-opt">
+          <label>Khi giá đi được (% quãng tới TP)<input id="bdTrS2At" type="number" min="10" max="99" step="0.1" value="66.7" inputmode="decimal"></label>
+          <label>SL lên khoá lãi (% quãng tới TP)<input id="bdTrS2Lock" type="number" min="0" max="89" step="0.1" value="33.3" inputmode="decimal"></label>
+        </div>
+        <p class="hint">Ví dụ đợt giảm từ 3715 xuống đáy 3615, MACD cắt lên khi giá đóng 3650: MUA ~3650, SL 3595 (đáy − 20), TP 3700. Lot tự tính để chạm SL thì mất đúng % rủi ro đã đặt, không vượt mức rủi ro mỗi lệnh của 🛡️ Bảo vệ tài khoản; tài khoản nhỏ mà lot nhỏ nhất đã vượt mức thì bot bỏ qua và ghi lý do. Lệnh bot <b>không tính</b> vào giới hạn số lệnh / ngày và thua liên tiếp của lệnh tay, nhưng vẫn theo <b>lỗ ngày</b>. <b>Giả lập</b>: vào / ra theo giá Mua / Bán thật, chỉ ghi kết quả giả định, không đặt lệnh.</p>
+      </div>
+      <div class="row">
+        <button type="button" id="bdSave" class="btn">💾 Lưu</button>
+        <button type="button" id="bdStop" class="btn">🛑 Tắt và đóng lệnh của bot</button>
+      </div>
+      <p class="note" id="bdStat">Bot đảo chiều: chưa tải.</p>
+      <div class="bot-stats" id="bdBt" hidden></div>
+      <div class="bot-stats" id="bdStats" hidden></div>
+      <ul class="bot-log" id="bdLog"></ul>
     </div>
     <div class="card al-card" id="alc-price">
       <h2>🎯 Giá chạm mức</h2>
@@ -14208,7 +14410,7 @@ function setTab(name) {
   try { localStorage.setItem(SET_KEY, name); } catch (e) { /* bỏ qua */ }
   const sc = document.querySelector("#view-settings .scroll");
   if (sc) sc.scrollTop = 0;
-  if (name === "alert") { try { const f = fw(); if (f && typeof f.aiLoad === "function") f.aiLoad(); } catch (e) { /* bỏ qua */ } }
+  if (name === "alert") { try { const f = fw(); if (f && typeof f.aiLoad === "function") f.aiLoad(); } catch (e) { /* bỏ qua */ } try { if (window.BDC) window.BDC.load(); } catch (e) { /* bỏ qua */ } }
   if (name === "rules" && !rulesLoaded) loadRules();
   if (name === "update") updOpen();
   const chip = document.querySelector('#view-settings .set-tabs button[data-set="' + name + '"]');
@@ -16908,8 +17110,305 @@ function bind() {
   });
 }
 
+// ===== 🤖 Bot đảo chiều trên VPS (GET / POST /bot_dc): thẻ riêng trong Cài đặt → Cảnh báo + dòng trạng thái ở màn Hệ thống =====
+// Dùng lại hàm kết nối của khung biểu đồ XIKE (fw()): vpsConn, acctGet, ordPost, secCheck, dcBacktest.
+var BDC = (() => {
+  let data = null, busy = false, dirty = false, armT = 0, armSig = "", stopT = 0, seq = 0;
+  const FORM = ["bdMode", "bdRisk", "bdTf", "bdLeg", "bdSlBuf", "bdTp", "bdMaxSl", "bdFlip", "bdMax", "bdSpread", "bdNews", "bdTrOn", "bdTrS1", "bdTrS1At", "bdTrS1Sl", "bdTrS2", "bdTrS2At", "bdTrS2Lock"];
+  const EXIT = { tp: "chạm TP", sl: "chạm SL", trail: "SL đã dời", flip: "đảo lệnh", stop: "tắt bot", be: "SL hoà vốn", weekend: "trước cuối tuần", manual: "đóng tay", so: "sàn cắt", other: "khác" };
+  const el = (id) => document.getElementById(id);
+  const num = (id) => Number(String(el(id).value).replace(",", "."));
+  const sg = (v, d) => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(d == null ? 2 : d);
+  const pad = (n) => String(n).padStart(2, "0");
+  const hm = (t) => { const d = new Date(t * 1000); return pad(d.getHours()) + ":" + pad(d.getMinutes()); };
+  const dhm = (t) => { const d = new Date(t * 1000); return pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + " " + hm(t); };
+  const say = (t, kind) => { const n = el("bdStat"); if (!n) return; n.textContent = t; n.className = "note" + (kind ? " " + kind : ""); };
+  const link = () => {
+    try { const w = fw(), c = w && typeof w.vpsConn === "function" ? w.vpsConn() : null; return c ? { w, c } : null; } catch (e) { return null; }
+  };
+  const fail = (e) => /50[01]|404|chưa có cổng|not found/i.test((e && e.message) || "")
+    ? "Bot đảo chiều cần cầu nối VPS bản mới: chạy lại cai_dat.ps1 trên VPS rồi mở lại XIKE Bridge."
+    : ((e && e.message) || "Lỗi không rõ.");
+
+  function put(id, v) {
+    const n = el(id);
+    if (!n) return;
+    const s = String(v);
+    if (n.tagName === "SELECT" && !Array.from(n.options).some((o) => o.value === s)) {
+      const o = document.createElement("option");
+      o.value = s;
+      o.textContent = s + (id === "bdMax" ? " lệnh" : "");
+      n.appendChild(o);
+    }
+    n.value = s;
+  }
+  function readForm() {
+    return {
+      mode: el("bdMode").value, risk_pct: num("bdRisk"), tf: el("bdTf").value, leg: num("bdLeg"), sl_buf: num("bdSlBuf"), tp: num("bdTp"),
+      max_sl: num("bdMaxSl") || 0, flip: el("bdFlip").value === "1", max_day: num("bdMax") || 0, max_spread: num("bdSpread") || 0, news_stop: el("bdNews").checked,
+      trail: { on: el("bdTrOn").checked, s1: { on: el("bdTrS1").checked, at: num("bdTrS1At"), sl: num("bdTrS1Sl") },
+               s2: { on: el("bdTrS2").checked, at: num("bdTrS2At"), lock: num("bdTrS2Lock") } }
+    };
+  }
+  function check(b) {
+    if (!(b.risk_pct >= 0.1 && b.risk_pct <= 10)) return "Rủi ro mỗi lệnh phải từ 0,1% đến 10% số dư.";
+    if (!(b.leg >= 5 && b.leg <= 500)) return "Đợt chạy tối thiểu phải từ 5 đến 500 giá.";
+    if (!(b.sl_buf >= 0 && b.sl_buf <= 200)) return "SL cách đáy / đỉnh phải từ 0 đến 200 giá.";
+    if (!(b.tp >= 5 && b.tp <= 500)) return "TP phải từ 5 đến 500 giá.";
+    if (!(b.max_sl === 0 || (b.max_sl >= 5 && b.max_sl <= 500))) return "SL tối đa phải từ 5 đến 500 giá (0 = không giới hạn).";
+    if (!(b.max_spread >= 0 && b.max_spread <= 20)) return "Spread tối đa phải từ 0 đến 20 giá.";
+    const t = b.trail;                                   // cùng kiểm tra với VPS (canh_bao._trail_cfg)
+    if (t) {
+      if (t.s1.on && !(t.s1.at >= 10 && t.s1.at <= 95)) return "Tự dời SL · bước 1: mức kích hoạt phải từ 10% tới 95% quãng TP.";
+      if (t.s1.on && !(t.s1.sl >= 0 && t.s1.sl <= 90)) return "Tự dời SL · bước 1: SL còn lại phải từ 0% (hoà vốn) tới 90% khoảng SL ban đầu.";
+      if (t.s2.on && !(t.s2.at >= 10 && t.s2.at <= 99)) return "Tự dời SL · bước 2: mức kích hoạt phải từ 10% tới 99% quãng TP.";
+      if (t.s2.on && !(t.s2.lock >= 0 && t.s2.lock <= t.s2.at - 10)) return "Tự dời SL · bước 2: mức khoá lãi phải thấp hơn mức kích hoạt ít nhất 10%.";
+      if (t.s1.on && t.s2.on && !(t.s2.at > t.s1.at)) return "Tự dời SL: bước 2 phải kích hoạt xa hơn bước 1.";
+    }
+    return "";
+  }
+  const trailText = (t) => !t || !t.on ? "" : " · tự dời SL" + (t.s1 && t.s1.on ? ": " + t.s1.at + "% quãng TP → SL còn " + t.s1.sl + "%" : "") +
+    (t.s2 && t.s2.on ? (t.s1 && t.s1.on ? "; " : ": ") + t.s2.at + "% → khoá lãi " + t.s2.lock + "%" : "");
+  const ruleText = (c) => "khung " + c.tf + " · đợt chạy > " + c.leg + " giá rồi MACD cắt · SL " + c.sl_buf + " giá ngoài đáy / đỉnh đợt · TP " + c.tp + " giá" +
+    (c.max_sl ? " · bỏ khi SL xa hơn " + c.max_sl + " giá" : "") + " · rủi ro " + c.risk_pct + "%/lệnh" +
+    (c.flip ? " · tín hiệu ngược thì đảo lệnh" : " · đang có lệnh thì bỏ qua tín hiệu mới") + trailText(c.trail);
+
+  // ----- vẽ -----
+  const tile = (name, s, unit, extra) => {
+    const d = document.createElement("div"), b = document.createElement("b"), v = document.createElement("div"), sm = document.createElement("small");
+    d.className = "bs";
+    b.textContent = name;
+    v.className = "v" + (s && s.n ? (s.net >= 0 ? " up" : " dn") : "");
+    v.textContent = s && s.n ? sg(s.net) + (unit || "") : "—";
+    sm.textContent = s && s.n ? s.n + " lệnh · thắng " + s.w + " (" + Math.round(s.w * 100 / s.n) + "%)" + (extra || "") : "chưa có lệnh đóng";
+    d.append(b, v, sm);
+    return d;
+  };
+  const why = (text) => { const d = document.createElement("div"); d.className = "bs-why"; d.textContent = text; return d; };
+  const byText = (by, unit) => Object.entries(by || {}).sort((a, b) => b[1].n - a[1].n)
+    .map(([k, v]) => (EXIT[k] || k) + " " + v.n + " (" + sg(v.net) + (unit || "") + ")").join(" · ");
+  function renderStats() {
+    const box = el("bdStats");
+    if (!box || !data) return;
+    box.textContent = "";
+    const p = data.paper || {}, st = data.stats || {}, real = !st.error && st.d30 && st.d30.n > 0;
+    const showPaper = p.n > 0 || (data.cfg && data.cfg.mode === "paper");
+    if (showPaper) box.append(tile("🧪 Giả lập hôm nay", p.today, " giá"), tile("🧪 Giả lập tổng", p, " giá", p.n ? " · " + sg(p.r || 0) + "R" : ""));
+    if (real) box.append(tile("🤖 Lệnh thật tuần này", st.week || { n: 0 }), tile("Lệnh thật 30 ngày", st.d30));
+    if (showPaper && p.n) {
+      box.append(why("Giả lập · cách đóng: " + byText(p.by, " giá") + ". 1R = khoảng SL của lệnh; tổng R dương là luật đang có lãi. Vào ở giá Mua / Bán thật, chưa tính trượt giá và phí."));
+      const ls = (p.last || []).slice().reverse().slice(0, 5);
+      if (ls.length) box.append(why("Gần nhất: " + ls.map((x) => (x.side > 0 ? "Mua " : "Bán ") + Number(x.pin).toFixed(2) + "→" + Number(x.pout).toFixed(2) + " " + sg(x.pts) + " (" + (EXIT[x.exit] || x.exit) + ", " + dhm(x.t) + ")").join(" · ")));
+    }
+    if (real) box.append(why("Lệnh thật 30 ngày · cách đóng: " + byText(st.d30.by)));
+    box.hidden = !box.childNodes.length;
+  }
+  function renderChip() {
+    const b = el("hmBotDc");
+    if (!b || !data || !data.cfg) return;
+    const c = data.cfg, ps = data.positions || [], po = data.paper_open;
+    let t = "🤖 Bot đảo chiều";
+    if (c.mode === "off") t += " đang tắt";
+    else {
+      t += c.mode === "paper" ? " · giả lập" : " · bật thật";
+      if (ps.length) t += " · giữ " + (ps[0].type === "BUY" ? "Mua " : "Bán ") + ps[0].volume + " lot " + sg(Number(ps[0].profit));
+      else if (po) t += " · giữ lệnh giả lập " + (po.side > 0 ? "Mua" : "Bán");
+      else t += data.feed === "stale" ? " · ⏸ chưa có giá mới" : " · chờ tín hiệu " + (data.sig_tf || "M30");
+      const p = data.paper || {}, w = data.stats && data.stats.week;
+      if (c.mode === "paper" && p.n) t += " · tổng " + sg(p.r || 0) + "R";
+      else if (c.mode === "live" && w && w.n) t += " · tuần " + sg(w.net);
+    }
+    b.textContent = t;
+    b.className = "hm-bot" + (c.mode !== "off" ? (ps.length || po ? " hold" : " on") : "");
+    b.hidden = false;
+  }
+  function render() {
+    if (!data || !data.cfg || !el("bdMode")) return;
+    const c = data.cfg, ps = data.positions || [], po = data.paper_open;
+    if (!dirty) {
+      put("bdMode", c.mode); put("bdRisk", c.risk_pct); put("bdTf", c.tf); put("bdLeg", c.leg); put("bdSlBuf", c.sl_buf); put("bdTp", c.tp);
+      put("bdMaxSl", c.max_sl || 0); put("bdFlip", c.flip ? "1" : "0"); put("bdMax", c.max_day); put("bdSpread", c.max_spread);
+      el("bdNews").checked = !!c.news_stop;
+      const t = c.trail || { on: false, s1: { on: false, at: 50, sl: 50 }, s2: { on: true, at: 66.7, lock: 33.3 } };   // VPS bản cũ chưa có tự dời SL
+      el("bdTrOn").checked = !!t.on; el("bdTrS1").checked = !!(t.s1 && t.s1.on); el("bdTrS2").checked = !!(t.s2 && t.s2.on);
+      put("bdTrS1At", t.s1.at); put("bdTrS1Sl", t.s1.sl); put("bdTrS2At", t.s2.at); put("bdTrS2Lock", t.s2.lock);
+    }
+    let t = c.mode === "live" ? "🟢 ĐANG BẬT, đặt lệnh thật" : c.mode === "paper" ? "🧪 Đang chạy GIẢ LẬP (không đặt lệnh thật)" : "Đang tắt";
+    if (c.mode !== "off") {
+      t += " · " + ruleText(c);
+      if (c.mode === "live") t += " · hôm nay " + (data.today || 0) + (c.max_day ? "/" + c.max_day : "") + " lệnh";
+      if (ps.length) t += " · đang giữ " + ps.map((p) => (p.type === "BUY" ? "Mua " : "Bán ") + p.volume + " lot #" + p.ticket + " (" + sg(Number(p.profit)) + ")").join(", ");
+      else if (po) t += " · đang giữ lệnh giả lập " + (po.side > 0 ? "Mua" : "Bán") + " từ " + Number(po.pin).toFixed(2) + " (SL " + Number(po.sl).toFixed(2) + (po.tp ? " · TP " + Number(po.tp).toFixed(2) : "") + ")";
+      else t += " · chưa có lệnh, chờ tín hiệu";
+      if (data.feed === "stale") t += " · ⏸ chưa có giá mới (thị trường nghỉ hoặc mất kết nối)";
+      else if (data.feed === "mt5") t += " · ⚠️ MT5 trên VPS chưa sẵn sàng";
+    }
+    if (data.busy) t += " · " + data.busy + "…";
+    if (data.guard_risk && c.risk_pct > data.guard_risk) t += " · rủi ro bị giới hạn " + data.guard_risk + "% theo Bảo vệ tài khoản";
+    if (c.mode !== "off" && data.last_sig) t += " · tín hiệu gần nhất " + dhm(data.last_sig.t) + ": " + (data.last_sig.side > 0 ? "MUA" : "BÁN") + " (" + data.last_sig.name + ")";
+    say(t, c.mode === "live" ? "ok" : "");
+    renderStats();
+    renderChip();
+    btWant(false);
+    const ul = el("bdLog");
+    if (ul) {
+      ul.textContent = "";
+      for (const e of (data.log || []).slice().reverse().slice(0, 10)) {
+        const li = document.createElement("li");
+        li.className = "bot-" + (e.kind || "info");
+        li.textContent = dhm(e.t) + " · " + e.text;
+        ul.appendChild(li);
+      }
+    }
+  }
+
+  // ----- 📊 thống kê quá khứ: luật bot chạy trên nến khung đã chọn (fw().dcBacktest, cùng luật với VPS bot_dc.dc_scan) -----
+  let btT = 0, btSeq = 0, btKey = "", btAt = 0;
+  const btWant = (force) => { clearTimeout(btT); btT = setTimeout(() => btRun(force), force ? 50 : 600); };
+  async function btRun(force) {
+    const box = el("bdBt");
+    if (!box) return;
+    let w = null;
+    try { w = fw(); } catch (e) { w = null; }
+    const src = dirty || !data || !data.cfg ? readForm() : data.cfg;
+    if (check(src)) return;
+    if (!w || typeof w.dcBacktest !== "function") { box.textContent = ""; box.append(why("📊 Thống kê quá khứ: đang chờ biểu đồ XIKE tải xong…")); box.hidden = false; return; }
+    const key = JSON.stringify([src.tf, src.leg, src.sl_buf, src.tp, src.max_sl, src.flip, src.risk_pct, src.trail]);
+    if (!force && key === btKey && Date.now() - btAt < 60000) return;
+    btKey = key;
+    btAt = Date.now();
+    const my = ++btSeq;
+    const r = await w.dcBacktest({ tf: src.tf, leg: src.leg, sl_buf: src.sl_buf, tp: src.tp, max_sl: src.max_sl, flip: src.flip, trail: src.trail });
+    if (my !== btSeq) return;
+    btRender(r, Number(src.risk_pct) || 1);
+  }
+  function btRender(r, risk) {
+    const box = el("bdBt");
+    if (!box) return;
+    box.textContent = "";
+    if (!r || r.error) { box.append(why("📊 Thống kê quá khứ: " + ((r && r.error) || "chưa có kết quả."))); box.hidden = false; btKey = ""; return; }
+    const d0 = new Date(r.from * 1000), dd = (d) => pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + "/" + d.getFullYear();
+    const days = Math.round((r.to - r.from) / 86400);
+    const t1 = tile("📊 Quá khứ · " + r.n + " lệnh", r.n ? { n: r.n, w: r.w, net: r.r } : null, "R", r.n ? " · " + sg(r.net) + " giá" : "");
+    // % tài khoản: mỗi lệnh rủi ro risk% của số dư lúc vào (như bot thật), lời / lỗ dồn vào số dư cho lệnh sau
+    let eq = 1, pk = 1, ddp = 0;
+    for (const x of r.rs || []) { eq *= Math.max(0, 1 + x * risk / 100); pk = Math.max(pk, eq); ddp = Math.max(ddp, (pk - eq) / pk); if (eq <= 0) break; }
+    const pctAll = (eq - 1) * 100, ddPct = ddp * 100;
+    const t2 = tile("Nếu rủi ro " + risk + "%/lệnh", r.n ? { n: r.n, w: r.w, net: pctAll } : null, "%", "");
+    const sm2 = t2.querySelector("small");
+    if (sm2 && r.n) sm2.textContent = (eq <= 0 ? "cháy tài khoản" : "sụt tối đa −" + ddPct.toFixed(1) + "%") + " · thua liền tối đa " + r.streak + " lệnh";
+    box.append(t1, t2);
+    const by = Object.entries(r.by || {}).sort((a, b) => b[1].n - a[1].n).map(([k, v]) => (EXIT[k] || k) + " " + v.n + " (" + sg(v.r) + "R)").join(" · ");
+    box.append(why("Từ " + dd(d0) + " (" + days + " ngày, " + r.bars + " nến " + r.tf + ", " + r.signals + " lần MACD cắt sau đợt > " + r.cfg.leg + " giá): " + (r.n ? by + (r.pf != null ? " · hệ số lợi nhuận " + r.pf.toFixed(2) : "") : "chưa có lệnh nào") +
+      (r.sameKeep ? " · " + r.sameKeep + " tín hiệu cùng chiều lệnh đang giữ" : "") + (r.oppSkip ? " · bỏ " + r.oppSkip + " tín hiệu ngược (đang tắt đảo lệnh)" : "") +
+      (r.nearClose ? " · bỏ " + r.nearClose + " tín hiệu lúc thị trường nghỉ" : "") + (r.farSl ? " · bỏ " + r.farSl + " tín hiệu SL xa hơn " + r.cfg.max_sl + " giá" : "") + "."));
+    if (r.n) box.append(why("SL trung bình cách giá vào " + r.avgSl.toFixed(1) + " giá (xa nhất " + r.maxSl.toFixed(1) + "), TP " + r.cfg.tp + " giá: " + (r.avgSl > r.cfg.tp ? "thua 1 lệnh trung bình mất nhiều hơn thắng 1 lệnh, cần thắng trên " + Math.round(r.avgSl / (r.avgSl + r.cfg.tp) * 100) + "% mới có lãi." : "cần thắng trên " + Math.round(r.avgSl / (r.avgSl + r.cfg.tp) * 100) + "% mới có lãi.") + " Đợt chạy trung bình " + r.avgLeg.toFixed(0) + " giá."));
+    if (r.open) box.append(why("Lệnh còn mở tới nến cuối: " + (r.open.side > 0 ? "Mua" : "Bán") + " từ " + r.open.pin.toFixed(2) + " (SL " + r.open.sl.toFixed(2) + (r.open.tp ? " · TP " + r.open.tp.toFixed(2) : "") + ") đang " + sg(r.open.r) + "R, chưa tính vào thống kê."));
+    if (r.last && r.last.length) box.append(why("Gần nhất: " + r.last.slice(0, 5).map((x) => (x.side > 0 ? "Mua " : "Bán ") + dhm(x.tin) + " → " + sg(x.r) + "R (" + (EXIT[x.exit] || x.exit) + ")").join(" · ")));
+    box.append(why("Cùng luật với bot trên VPS: vào ở giá đóng nến MACD cắt, SL " + r.cfg.sl_buf + " giá ngoài đáy / đỉnh đợt, TP " + r.cfg.tp + " giá" +
+      (r.cfg.flip ? " · đảo lệnh" : "") + (r.cfg.trail ? " · tự dời SL (dời SL " + r.moved + " lệnh, SL mới có hiệu lực từ nến sau)" : "") + ", spread " + r.spread.toFixed(2) + " giá. Một nến chạm cả SL lẫn TP thì tính SL" + (r.ambig ? " (" + r.ambig + " lần)" : "") +
+      ". % tài khoản tính theo số dư lúc vào từng lệnh. Chưa tính lọc tin, lọc spread, lỗ ngày, trượt giá. Quá khứ không đảm bảo tương lai."));
+    box.hidden = false;
+  }
+
+  // ----- gọi VPS -----
+  async function load() {
+    const l = link();
+    if (!l || busy || !el("bdMode")) return;
+    const my = ++seq;
+    try {
+      const d = await l.w.acctGet(l.c.base, l.c.token, "/bot_dc");
+      if (my !== seq) return;
+      data = d;
+      render();
+    } catch (e) {
+      if (my === seq) say(fail(e), "warn");
+    }
+  }
+  async function post(body) {
+    const l = link();
+    if (!l) { say("Chưa kết nối VPS: vào mục 🏦 Tài khoản trước.", "err"); return false; }
+    if (busy) return false;
+    busy = true;
+    seq++;
+    try { data = await l.w.ordPost(l.c.base, l.c.token, "/bot_dc", body); render(); return true; }
+    catch (e) { say(fail(e), "err"); return false; }
+    finally { busy = false; }
+  }
+  async function save() {
+    if (busy) return;
+    const b = readForm(), bad = check(b);
+    if (bad) { say(bad, "err"); return; }
+    const goingLive = b.mode === "live" && !(data && data.cfg && data.cfg.mode === "live");
+    if (goingLive) {
+      // Bật bot đặt lệnh thật: bấm Lưu hai lần trong 8 giây (và quét vân tay nếu bật khoá app)
+      const sig = JSON.stringify(b);
+      if (!armT || armSig !== sig) {
+        clearTimeout(armT);
+        armSig = sig;
+        armT = setTimeout(() => { armT = 0; armSig = ""; }, 8000);
+        say("⚠️ Bot sẽ tự ĐẶT LỆNH THẬT trên MT5 của VPS: rủi ro " + b.risk_pct + "% số dư mỗi lệnh, khung " + b.tf + ", SL " + b.sl_buf + " giá ngoài đáy / đỉnh đợt, TP " + b.tp + " giá, " + (b.max_day ? "tối đa " + b.max_day + " lệnh mỗi ngày" : "không giới hạn số lệnh") + ". Bấm 💾 Lưu lần nữa trong 8 giây để bật.", "warn");
+        return;
+      }
+      clearTimeout(armT);
+      armT = 0;
+      armSig = "";
+      const l = link();
+      if (!l || typeof l.w.secCheck !== "function") { say("Chưa kết nối VPS hoặc biểu đồ XIKE chưa sẵn sàng: thử lại sau vài giây.", "err"); return; }
+      if (!(await l.w.secCheck("Bật Bot đảo chiều đặt lệnh thật", say))) return;
+    }
+    if (await post(b)) {
+      dirty = false;
+      render();
+      if (goingLive) say("Đã bật bot thật: chờ lần MACD cắt kế tiếp sau đợt chạy đủ lớn. Vào / thoát lệnh đều báo về điện thoại.", "ok");
+      else if (b.mode === "paper") say("Đã lưu: bot chạy GIẢ LẬP, chưa đặt lệnh thật. Kết quả hiện ở các ô bên dưới.", "ok");
+      else if (b.mode === "off") say("Đã tắt bot. Lệnh thật bot đang giữ (nếu có) vẫn giữ SL / TP; muốn đóng luôn thì bấm 🛑.", "ok");
+    }
+  }
+  async function stop() {
+    if (busy) return;
+    if (!stopT) {
+      stopT = setTimeout(() => { stopT = 0; }, 8000);
+      say("Bấm 🛑 lần nữa trong 8 giây để TẮT bot và ĐÓNG mọi lệnh bot đang giữ.", "warn");
+      return;
+    }
+    clearTimeout(stopT);
+    stopT = 0;
+    if (await post({ stop: true })) {
+      dirty = false;
+      render();
+      say(data.log && data.log.length ? data.log[data.log.length - 1].text : "Đã tắt bot.", "ok");
+    }
+  }
+  function open() {
+    openSettings("alert");
+    setTimeout(() => { const b = document.querySelector('.al-nav button[data-card="alc-botdc"]'); if (b) b.click(); }, 250);
+  }
+  function bind() {
+    if (!el("bdMode")) return;
+    el("bdSave").addEventListener("click", save);
+    el("bdStop").addEventListener("click", stop);
+    for (const id of FORM) {
+      const n = el(id);
+      if (n) n.addEventListener(n.type === "checkbox" || n.tagName === "SELECT" ? "change" : "input", () => { dirty = true; btWant(false); });
+    }
+    const chip = el("hmBotDc");
+    if (chip) chip.addEventListener("click", open);
+    setTimeout(load, 6000);
+    setInterval(() => {
+      if (document.hidden) return;
+      const card = el("alc-botdc");
+      if ((card && card.offsetParent !== null) || (data && data.cfg && data.cfg.mode !== "off")) load();
+    }, 15000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && data && data.cfg && data.cfg.mode !== "off") setTimeout(load, 1500); });
+  }
+  return { load, bind, open };
+})();
+
+
 bind();
 hmBind();
+BDC.bind();
 loadChat().then(loadSettings);
 </script>
 </body>

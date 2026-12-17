@@ -751,6 +751,144 @@ function mweakCalc(bars) {
   return out(head + (last.w.dir &lt; 0 ? &#x27;BUY · lực bán&#x27; : &#x27;SELL · lực mua&#x27;) + &#x27; yếu về &#x27; + last.w.pct + &#x27;% (đỉnh đợt &#x27; + last.peak + &#x27;%) lúc nến &#x27; + MW_CFG.tf + &#x27; &#x27; + fmtTs(b.t, &#x27;hm&#x27;)
     + &#x27; (giá đóng &#x27; + b.c.toFixed(2) + &#x27;)&#x27; + lv + sk, shown);
 }
+// ===== 🤖 Bot đảo chiều: tín hiệu (VPS: bot_dc.dc_scan) + thống kê quá khứ (thẻ Bot trong Cài đặt gọi fw().dcBacktest) =====
+// Cột MACD (12, 26, 9) = đường MACD − đường tín hiệu (VPS: bot_dc.macd_hist)
+function dcHist(bars) {
+  const c = closesOf(bars), m = macdLineArr(c, 12, 26), sg = ema(m, 9), N = c.length, h = NAN_ARR(N);
+  for (let i = 0; i &lt; N; i++) if (Number.isFinite(m[i]) &amp;&amp; Number.isFinite(sg[i])) h[i] = m[i] - sg[i];
+  return h;
+}
+// Nến đã đóng j: MACD cắt lên (hist ≤ 0 → &gt; 0) sau đợt GIẢM &gt; leg giá → MUA; cắt xuống sau đợt TĂNG &gt; leg giá → BÁN.
+// Đáy (MUA) = cây nến thấp nhất từ đầu đợt MACD giảm vừa hết tới nến cắt; đỉnh = cây nến cao nhất từ đầu đợt MACD tăng trước đó
+// tới cây nến đáy. BÁN ngược lại. Trả { side, ext (đặt SL ngoài mức này), iext, top, bot, leg, s, p } hoặc null.
+const DC_LOOK = 400;
+function dcScan(bars, h, j, leg) {
+  if (!(j &gt;= 2 &amp;&amp; j &lt; bars.length)) return null;
+  const h1 = h[j], h0 = h[j - 1];
+  if (!(Number.isFinite(h1) &amp;&amp; Number.isFinite(h0))) return null;
+  const side = h1 &gt; 0 &amp;&amp; h0 &lt;= 0 ? 1 : h1 &lt; 0 &amp;&amp; h0 &gt;= 0 ? -1 : 0;
+  if (!side) return null;
+  const lim = Math.max(1, j - DC_LOOK);
+  let s = j - 1;
+  while (s - 1 &gt;= lim &amp;&amp; Number.isFinite(h[s - 1]) &amp;&amp; (side &gt; 0 ? h[s - 1] &lt; 0 : h[s - 1] &gt; 0)) s--;
+  let p = s - 1;
+  if (p &lt; lim) return null;
+  while (p - 1 &gt;= lim &amp;&amp; Number.isFinite(h[p - 1]) &amp;&amp; (side &gt; 0 ? h[p - 1] &gt; 0 : h[p - 1] &lt; 0)) p--;
+  let ie = s, top, bot;
+  if (side &gt; 0) {
+    for (let k = s; k &lt;= j; k++) if (bars[k].l &lt; bars[ie].l) ie = k;
+    bot = bars[ie].l; top = -Infinity;
+    for (let k = p; k &lt;= ie; k++) top = Math.max(top, bars[k].h);
+  } else {
+    for (let k = s; k &lt;= j; k++) if (bars[k].h &gt; bars[ie].h) ie = k;
+    top = bars[ie].h; bot = Infinity;
+    for (let k = p; k &lt;= ie; k++) bot = Math.min(bot, bars[k].l);
+  }
+  const size = top - bot;
+  if (!(size &gt; leg)) return null;
+  return { side, ext: side &gt; 0 ? bot : top, iext: ie, top, bot, leg: size, s, p };
+}
+// Nến khung tf để thống kê: đang xem đúng khung thì dùng luôn; VPS thì lấy nến nhớ / tải 5000 nến khung đó; nguồn khác gộp nến
+async function dcBtBars(tf) {
+  if (!hasData) return null;
+  if (S.tf === tf) { const b = series(tf).bars; if (b &amp;&amp; b.length &gt;= 1500) return b; }
+  if (vpsLive()) return vpsTfGet(tf, VPS_TF_N);
+  const def = TFS.find(t =&gt; t.id === tf);
+  return def &amp;&amp; def.sec &gt;= baseSec ? series(tf).bars : null;
+}
+// Chạy đúng luật bot trên nến: vào ở giá đóng nến MACD cắt (MUA ở giá Mua = giá Bán + spread), SL = đáy − sl_buf (BÁN: đỉnh + sl_buf),
+// TP = giá vào ± tp; mỗi lúc 1 lệnh, tín hiệu ngược thì đảo lệnh (hoặc bỏ qua). SL / TP xét theo cao / thấp từng nến sau; một nến chạm
+// cả hai thì tính chạm SL (thận trọng); mở cửa nhảy qua SL / TP thì khớp ở giá mở. Không vào ở nến ngay trước giờ nghỉ (như VPS).
+// Tự dời SL (o.trail, cùng cách tính với VPS): giá tốt nhất của nến đi đủ % quãng tới TP thì SL mới có hiệu lực từ nến sau.
+function dcBtRun(bars, o, spread, tf) {
+  const N = bars.length, tfSec = (TFS.find(t =&gt; t.id === tf) || {}).sec || 1800;
+  const leg = Number(o.leg) || 50, buf = Number.isFinite(Number(o.sl_buf)) ? Number(o.sl_buf) : 20, tpd = Number(o.tp) || 50;
+  const maxSl = Number(o.max_sl) || 0, flip = o.flip !== false, sp = spread;
+  const h = dcHist(bars), sigs = new Map();
+  for (let j = 2; j &lt; N - 1; j++) { const r = dcScan(bars, h, j, leg); if (r) sigs.set(j, r); }
+  const tr = o.trail &amp;&amp; o.trail.on ? o.trail : null, s1 = tr &amp;&amp; tr.s1 &amp;&amp; tr.s1.on ? tr.s1 : null, s2 = tr &amp;&amp; tr.s2 &amp;&amp; tr.s2.on ? tr.s2 : null;
+  const trades = [];
+  let pos = null, ambig = 0, nearClose = 0, sameKeep = 0, oppSkip = 0, moved = 0, farSl = 0, badSl = 0;
+  const close = (out, why, i) =&gt; {
+    if (why === &#x27;sl&#x27; &amp;&amp; pos.tn) why = &#x27;trail&#x27;;
+    const pts = pos.side &gt; 0 ? out - pos.pin : pos.pin - out;
+    trades.push({ side: pos.side, tin: pos.t, tout: bars[i].t, pin: pos.pin, pout: out, pts, r: pts / pos.dist, exit: why, held: i - pos.i, dist: pos.dist, leg: pos.leg });
+    pos = null;
+  };
+  for (let i = 1; i &lt; N; i++) {
+    const b = bars[i];
+    if (pos &amp;&amp; i &gt; pos.i) {
+      if (pos.side &gt; 0) {
+        if (b.o &lt;= pos.sl) close(b.o, &#x27;sl&#x27;, i);
+        else if (b.o &gt;= pos.tp) close(b.o, &#x27;tp&#x27;, i);
+        else {
+          const hs = b.l &lt;= pos.sl, ht = b.h &gt;= pos.tp;
+          if (hs &amp;&amp; ht) ambig++;
+          if (hs) close(pos.sl, &#x27;sl&#x27;, i); else if (ht) close(pos.tp, &#x27;tp&#x27;, i);
+        }
+      } else {
+        const oA = b.o + sp;
+        if (oA &gt;= pos.sl) close(oA, &#x27;sl&#x27;, i);
+        else if (oA &lt;= pos.tp) close(oA, &#x27;tp&#x27;, i);
+        else {
+          const hs = b.h + sp &gt;= pos.sl, ht = b.l + sp &lt;= pos.tp;
+          if (hs &amp;&amp; ht) ambig++;
+          if (hs) close(pos.sl, &#x27;sl&#x27;, i); else if (ht) close(pos.tp, &#x27;tp&#x27;, i);
+        }
+      }
+      if (pos &amp;&amp; tr) {
+        const g = pos.side, dTp = Math.abs(pos.tp - pos.pin), best = g &gt; 0 ? b.h : b.l + sp, pct = g * (best - pos.pin) / dTp * 100;
+        let nsl = null, n = 0;
+        if (s1 &amp;&amp; pct &gt;= Number(s1.at)) { nsl = pos.pin - g * pos.dist * Number(s1.sl) / 100; n = 1; }
+        if (s2 &amp;&amp; pct &gt;= Number(s2.at)) { nsl = pos.pin + g * dTp * Number(s2.lock) / 100; n = 2; }
+        if (nsl !== null &amp;&amp; (g &gt; 0 ? nsl &gt; pos.sl + 1e-9 : nsl &lt; pos.sl - 1e-9)) { pos.sl = nsl; if (!pos.tn) moved++; pos.tn = n; }
+      }
+    }
+    const sg = sigs.get(i);
+    if (!sg || i &gt; N - 2) continue;
+    const d = sg.side;
+    if (pos &amp;&amp; pos.side === d) { sameKeep++; continue; }
+    if (pos &amp;&amp; !flip) { oppSkip++; continue; }
+    if (pos) close(pos.side &gt; 0 ? b.c : b.c + sp, &#x27;flip&#x27;, i);
+    if (bars[i + 1].t - (b.t + tfSec) &gt; 600) { nearClose++; continue; }   // nến tín hiệu đóng lúc thị trường nghỉ: bot không vào
+    const pin = d &gt; 0 ? b.c + sp : b.c, sl = d &gt; 0 ? sg.ext - buf : sg.ext + buf, dist = d &gt; 0 ? pin - sl : sl - pin;
+    if (!(dist &gt; 0)) { badSl++; continue; }
+    if (maxSl &amp;&amp; dist &gt; maxSl) { farSl++; continue; }
+    pos = { side: d, pin, sl, tp: d &gt; 0 ? pin + tpd : pin - tpd, dist, i, t: b.t, leg: sg.leg };
+  }
+  let open = null;
+  if (pos) {
+    const last = bars[N - 1], px = pos.side &gt; 0 ? last.c : last.c + sp, pts = pos.side &gt; 0 ? px - pos.pin : pos.pin - px;
+    open = { side: pos.side, tin: pos.t, pin: pos.pin, sl: pos.sl, tp: pos.tp, pts, r: pts / pos.dist };
+  }
+  const st = { n: trades.length, w: 0, net: 0, r: 0, gain: 0, loss: 0, by: {}, streak: 0, dd: 0, avgSl: 0, maxSl: 0, avgLeg: 0 };
+  let run = 0, eq = 0, top = 0;
+  for (const t of trades) {
+    st.net += t.pts; st.r += t.r; st.avgSl += t.dist / trades.length; st.maxSl = Math.max(st.maxSl, t.dist); st.avgLeg += t.leg / trades.length;
+    if (t.pts &gt; 0) { st.w++; st.gain += t.r; run = 0; } else { st.loss -= t.r; run++; st.streak = Math.max(st.streak, run); }
+    eq += t.r; top = Math.max(top, eq); st.dd = Math.max(st.dd, top - eq);
+    const g = st.by[t.exit] || (st.by[t.exit] = { n: 0, r: 0 });
+    g.n++; g.r += t.r;
+  }
+  return Object.assign(st, {
+    pf: st.loss &gt; 0 ? st.gain / st.loss : null, from: bars[0].t, to: bars[N - 1].t, bars: N, tf, signals: sigs.size,
+    ambig, nearClose, sameKeep, oppSkip, moved, farSl, badSl, spread: sp, open, last: trades.slice(-8).reverse(), rs: trades.map(t =&gt; t.r), trades,
+    cfg: { leg, sl_buf: buf, tp: tpd, max_sl: maxSl, flip, trail: tr ? { s1, s2 } : null }
+  });
+}
+async function dcBacktest(o) {
+  try {
+    o = o || {};
+    const tf = TFS.some(t =&gt; t.id === o.tf) ? o.tf : &#x27;M30&#x27;;
+    const bars = await dcBtBars(tf);
+    if (!bars || bars.length &lt; 300) return { error: &#x27;Chưa có đủ nến &#x27; + tf + &#x27; để thống kê (cần biểu đồ đã tải nến từ VPS). Thử lại sau vài giây.&#x27; };
+    const q = typeof ordQuote === &#x27;function&#x27; ? ordQuote() : null;
+    const spread = q &amp;&amp; q.live &amp;&amp; q.ask &gt; q.bid &amp;&amp; q.ask - q.bid &lt; 2 ? q.ask - q.bid : 0.3;
+    return dcBtRun(bars, o, spread, tf);
+  } catch (err) {
+    return { error: &#x27;Chưa thống kê được: &#x27; + ((err &amp;&amp; err.message) || err) };
+  }
+}
 // Vì sao nến i (khung báo Lực MACD) có / không có nhãn BUY / SELL: đi lại đúng luật của mweakCalc (VPS: canh_bao.mweak_scan)
 function mwExplain(bars, i) {
   if (!MW_CFG.on || S.tf !== MW_CFG.tf || i &lt; 1) return null;
@@ -3171,5 +3309,82 @@ function renderLib() {
     list.appendChild(li);
   }
   $(&#x27;libEmpty&#x27;).hidden = count &gt; 0;
+}
+
+function renderActive() {
+  const list = $(&#x27;activeList&#x27;);
+  list.textContent = &#x27;&#x27;;
+  let scs = null;
+  try { scs = scNow(); } catch (err) { scs = null; }
+  $(&#x27;activeBox&#x27;).hidden = S.inds.length === 0;
+  for (const inst of S.inds) {
+    const def = IND_BY_ID[inst.id];
+    const li = document.createElement(&#x27;li&#x27;);
+    li.className = &#x27;irow&#x27;;
+    const sw = document.createElement(&#x27;span&#x27;);
+    sw.className = &#x27;iswatch&#x27;;
+    sw.style.background = def.color;
+    const body = document.createElement(&#x27;button&#x27;);
+    body.type = &#x27;button&#x27;;
+    body.className = &#x27;ibody&#x27;;
+    const txt = document.createElement(&#x27;div&#x27;);
+    const nm = document.createElement(&#x27;div&#x27;);
+    nm.className = &#x27;iname&#x27;;
+    nm.textContent = def.label(inst.p);
+    const sub = document.createElement(&#x27;div&#x27;);
+    sub.className = &#x27;idesc&#x27;;
+    sub.textContent = def.name + (inst.on ? &#x27;&#x27; : &#x27; · đang ẩn&#x27;);
+    txt.append(nm, sub);
+    // Điểm tín hiệu ở khung đang xem; chạm để mở bảng chấm điểm đủ các khung
+    const mine = scs ? scs.rows.filter(r =&gt; r.uid === inst.uid) : [];
+    if (mine.length) {
+      const sc = document.createElement(&#x27;div&#x27;);
+      sc.className = &#x27;iscore&#x27;;
+      const parts = mine.map(r =&gt; {
+        const x = scs.res[r.key], pc = scPct(x), t = scTone(x);
+        const sp = document.createElement(&#x27;span&#x27;);
+        sp.className = t;
+        sp.textContent = (mine.length &gt; 1 ? (/:cross$/.test(r.key) ? &#x27;cắt nhau &#x27; : &#x27;hồi về EMA &#x27;) : &#x27;&#x27;) +
+          (pc === null ? &#x27;—&#x27; : pc + &#x27;% đúng&#x27;) + &#x27; · &#x27; + scDone(x) + &#x27; tín hiệu&#x27;;
+        return sp;
+      });
+      sc.append(&#x27;🎯 &#x27;);
+      parts.forEach((sp, k) =&gt; { if (k) sc.append(&#x27; | &#x27;); sc.append(sp); });
+      sc.append(&#x27; (&#x27; + tfLabel(S.tf) + &#x27;)&#x27;);
+      sc.addEventListener(&#x27;click&#x27;, e =&gt; { e.stopPropagation(); scOpen(); });
+      txt.appendChild(sc);
+    }
+    body.appendChild(txt);
+    body.addEventListener(&#x27;click&#x27;, () =&gt; openEditor(inst.uid));
+    const acts = document.createElement(&#x27;div&#x27;);
+    acts.className = &#x27;iactions&#x27;;
+    const eye = iconBtn(inst.on ? &#x27;eye&#x27; : &#x27;eyeO&#x27;, inst.on ? &#x27;Ẩn chỉ báo&#x27; : &#x27;Hiện chỉ báo&#x27;);
+    eye.addEventListener(&#x27;click&#x27;, () =&gt; { inst.on = !inst.on; touchInds(); });
+    const ed = iconBtn(&#x27;sliders&#x27;, &#x27;Cài đặt chỉ báo&#x27;);
+    ed.addEventListener(&#x27;click&#x27;, () =&gt; openEditor(inst.uid));
+    const rm = iconBtn(&#x27;x&#x27;, &#x27;Xóa khỏi biểu đồ&#x27;);
+    rm.addEventListener(&#x27;click&#x27;, () =&gt; removeInd(inst.uid));
+    // Chỉ báo có nhãn tín hiệu: nút BUY/SELL bật / tắt nhãn của riêng chỉ báo này
+    if (SIG_TOGGLES[inst.id] &amp;&amp; inst.p) {
+      const on = sigInstOn(inst);
+      const sg = document.createElement(&#x27;button&#x27;);
+      sg.type = &#x27;button&#x27;;
+      sg.className = &#x27;icon-btn sig-tag&#x27; + (on ? &#x27; on&#x27; : &#x27;&#x27;);
+      sg.textContent = &#x27;BUY/SELL&#x27;;
+      sg.title = on ? &#x27;Ẩn nhãn BUY / SELL của chỉ báo này&#x27; : &#x27;Hiện nhãn BUY / SELL của chỉ báo này&#x27;;
+      sg.setAttribute(&#x27;aria-pressed&#x27;, on ? &#x27;true&#x27; : &#x27;false&#x27;);
+      sg.addEventListener(&#x27;click&#x27;, () =&gt; {
+        const turnOn = !sigInstOn(inst);
+        for (const t of SIG_TOGGLES[inst.id]) inst.p[t.k] = turnOn ? 1 : 0;
+        legendKey = &#x27;&#x27;;
+        touchInds();
+        renderActive();
+      });
+      acts.append(sg);
+    }
+    acts.append(eye, ed, rm);
+    li.append(sw, body, acts);
+    list.appendChild(li);
+  }
 }
 

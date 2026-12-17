@@ -18,8 +18,9 @@ SESSIONS = (("phiên Á", 5, 14), ("phiên Âu", 14, 19), ("phiên Mỹ", 19, 24
 REVENGE_MIN = 15          # vào lại trong ngần này phút sau lệnh thua
 BUSY_DAY = 10             # từng này lệnh một ngày trở lên là quá tay
 REASON_SL, REASON_TP, REASON_SO = 4, 5, 6
-EXIT_VI = {"tp": "chạm TP", "sl": "chạm SL", "be": "SL hoà vốn", "weekend": "trước cuối tuần", "manual": "đóng tay",
-           "so": "sàn cắt", "other": "khác"}
+EXIT_VI = {"tp": "chạm TP", "sl": "chạm SL", "be": "SL hoà vốn", "weekend": "trước cuối tuần", "flip": "đảo lệnh", "stop": "tắt bot",
+           "manual": "đóng tay", "so": "sàn cắt", "other": "khác"}
+BOT_DC_MAGIC = 14018      # lệnh của 🤖 Bot đảo chiều (bot_dc.BOT_MAGIC)
 MAX_BYTES = 3800          # ntfy nhận tối đa 4096 byte mỗi tin
 
 
@@ -89,7 +90,7 @@ def fetch(mt5, lock, frm, to, off):
 
 
 def exit_kind(t):
-    """Lệnh đóng vì đâu: tp / sl / be (SL đã dời về giá vào) / weekend / manual / so / other."""
+    """Lệnh đóng vì đâu: tp / sl / be (SL đã dời về giá vào) / weekend / flip (bot đảo lệnh) / stop (tắt bot) / manual / so / other."""
     r, c = t.get("reason", -1), (t.get("cmt") or "").lower()
     if r == REASON_TP:
         return "tp"
@@ -100,9 +101,41 @@ def exit_kind(t):
         return "so"
     if "cuoi tuan" in c:
         return "weekend"
+    if "bot dao" in c:
+        return "flip"
+    if "bot dung" in c:
+        return "stop"
     if r in (0, 1, 2):                                  # đóng trên điện thoại / máy tính / web
         return "manual"
     return "manual" if "close" in c else "other"
+
+
+def is_bot(t, magic=BOT_DC_MAGIC):
+    return t.get("magic") == magic
+
+
+def bot_stats(trades, magic=BOT_DC_MAGIC):
+    """Thống kê lệnh của bot: số lệnh, thắng, lãi/lỗ, theo cách đóng, 5 lệnh gần nhất."""
+    bt = [t for t in trades if is_bot(t, magic)]
+    out = {"n": len(bt), "w": sum(1 for t in bt if t["net"] > 0), "net": round(sum(t["net"] for t in bt), 2), "by": {}}
+    for t in bt:
+        k = exit_kind(t)
+        b = out["by"].setdefault(k, {"n": 0, "net": 0.0})
+        b["n"] += 1
+        b["net"] = round(b["net"] + t["net"], 2)
+    out["last"] = [{"id": t["id"], "side": t["side"], "vol": t["vol"], "net": t["net"], "tin": t["tin"], "tout": t["tout"],
+                    "exit": exit_kind(t)} for t in bt[-5:]]
+    return out
+
+
+def bot_lines(trades, cur, magic=BOT_DC_MAGIC, name="🤖 Bot đảo chiều"):
+    """Mục bot trong báo cáo tuần (rỗng nếu tuần này bot không có lệnh nào đóng)."""
+    s = bot_stats(trades, magic)
+    if not s["n"]:
+        return []
+    return [name + ": " + str(s["n"]) + " lệnh · thắng " + str(s["w"]) + "/" + str(s["n"]) + " · " + _m(s["net"]) + cur,
+            "Cách đóng: " + " · ".join(EXIT_VI.get(k, k) + " " + str(v["n"]) + " (" + _m(v["net"]) + ")"
+                                       for k, v in sorted(s["by"].items(), key=lambda x: -x[1]["n"]))]
 
 
 def xike_at(mt5, lock, trades, off, tf, tf_sec, dirs_fn, warm, now=None):
@@ -278,6 +311,17 @@ def build(trades, prev, balance, currency, cash, ws, to, xk, tf="M15"):
     L.append(" · ".join(x for x in (_group_line("Mua", buys) if buys else "", _group_line("Bán", sells) if sells else "") if x))
     if s["dd"] > 0:
         L.append("Sụt giảm lớn nhất trong tuần: " + _m(-s["dd"]) + cur)
+    bl = bot_lines(trades, cur)
+    if bl:                                              # lệnh bot có mục riêng; phần phân tích bên dưới chỉ xét lệnh bấm tay
+        L.append("")
+        L.extend(bl)
+        trades = [t for t in trades if not is_bot(t)]
+        L.append("")
+        if not trades:
+            L.append("Tuần này không có lệnh bấm tay nào đóng.")
+            return title, "\n".join(L)
+        s2 = summary(trades)
+        L.append("✋ Lệnh bấm tay: " + str(s2["n"]) + " lệnh · thắng " + str(s2["w"]) + "/" + str(s2["n"]) + " · " + _m(s2["net"]) + cur)
     best = max(trades, key=lambda t: t["net"])
     worst = min(trades, key=lambda t: t["net"])
     L.append("")
