@@ -500,6 +500,9 @@ def default_config():
         "health": {"on": True},                          # báo khi MT5 mất kết nối, tắt Algo Trading, giá đứng yên...
         # báo khi Kết quả XIKE (giống bảng Chỉ báo XIKE trong app) vừa đổi sang MUA / BÁN trên nến vừa đóng
         "verdict": {"on": False, "tf": "M30", "block": True, "news": True, "rule": 3},
+        # ⚡ cảnh báo đặc biệt khi các chỉ báo cùng chiều trên nến vừa đóng: MACD + Stoch RSI (bậc 2), thêm TRIX hoặc EMA 34/80 (bậc 3),
+        # cả 4 (bậc 4). min: báo từ bậc này trở lên. Mỗi đợt cùng chiều chỉ báo khi lên bậc cao hơn.
+        "combo": {"on": True, "tf": "M30", "min": 2},
         # 📉 lực mua / lực bán theo cột MACD đang yếu đi (cột thấp dần) và tụt về pct % trở xuống: báo một lần mỗi đợt MACD
         # ema: bỏ qua khi EMA 34 và EMA 80 đi sát nhau (cách nhau dưới ema × ATR, giá đi ngang); 0 = không lọc; atr: chu kỳ ATR
         # zone: không BUY khi cả cây nến nằm trên vùng EMA 34–80, không SELL khi cả cây nến nằm dưới vùng
@@ -991,6 +994,20 @@ def verdict_dirs(bars, detail_from=None):
     return dirs, info
 
 
+COMBO_LOOK = {2: ("⚡", "zap", 3), 3: ("⚡⚡", "fire", 4), 4: ("⚡⚡⚡", "rotating_light", 5)}   # bậc -> (dấu tiêu đề, biểu tượng ntfy, mức ưu tiên)
+
+
+def combo_tier(al):
+    """⚡ Cảnh báo đặc biệt (giống comboOf trong app). al = [EMA 34/80, MACD, TRIX, Stoch RSI] (1 Mua / -1 Bán / 0 chưa có chiều).
+    MACD và Stoch RSI cùng chiều: bậc 2; thêm TRIX và / hoặc EMA 34/80 cùng chiều đó: bậc 3; cả 4 cùng chiều: bậc 4.
+    Trả (hướng, bậc, tên các chỉ báo cùng chiều); chưa đủ thì (0, 0, [])."""
+    e, m, t, r = (list(al or []) + [0, 0, 0, 0])[:4]
+    if not m or r != m:
+        return 0, 0, []
+    parts = ["MACD", "Stoch RSI"] + (["TRIX"] if t == m else []) + (["EMA 34/80"] if e == m else [])
+    return m, len(parts), parts
+
+
 def atr_n(bars, n=14):
     """ATR chu kỳ n (Wilder / RMA), giống atr14 khi n = 14."""
     tr = []
@@ -1230,6 +1247,10 @@ class Alerts:
         self._vd_last = {}        # (mã, khung) -> (kết quả cuối cùng, hướng chỉ báo, lý do đứng ngoài, MẠNH)
         self._vd_leg = {}                           # (mã, khung) -> [hướng MACD, đã báo MUA/BÁN, đã báo MẠNH trong đợt này]
         self.verdict_now = {}     # mã -> kết quả gần nhất để app hiện
+        self._cb_at = 0.0
+        self._cb_bar = {}         # ⚡ (mã, khung) -> nến đã xét
+        self._cb_run = {}         # ⚡ (mã, khung) -> đợt cùng chiều {dir, max (bậc cao nhất đã báo), on (nến cùng chiều gần nhất)}
+        self.combo_now = {}       # ⚡ mã -> bậc trên nến vừa đóng (app hiện)
         self._mw_bar = {}         # (mã, khung) -> nến đã xét cho báo lực MACD yếu đi
         self._mw_state = {}       # (mã, khung) -> {"wave": giờ nến đầu đợt MACD, "sent": đã báo trong đợt}
         self.mweak_now = {}       # mã -> lực MACD trên nến vừa đóng để app hiện
@@ -1338,6 +1359,7 @@ class Alerts:
         out["week_close"] = week_close(now)
         out["week_open"] = week_open(now)
         out["verdict_now"] = dict(self.verdict_now)
+        out["combo_now"] = dict(self.combo_now)
         out["mweak_now"] = dict(self.mweak_now)
         out.setdefault("mweak", dict(default_config()["mweak"]))
         out["mweak"].setdefault("ema", default_config()["mweak"]["ema"])
@@ -1439,6 +1461,21 @@ class Alerts:
                 self._vd_bar.clear()
                 self._vd_last.clear()
                 self._vd_leg.clear()
+            cbo = body.get("combo")
+            if isinstance(cbo, dict):
+                w = c.setdefault("combo", default_config()["combo"])
+                if "on" in cbo:
+                    w["on"] = bool(cbo["on"])
+                if cbo.get("tf") in TF_SEC and cbo["tf"] != "D1":
+                    w["tf"] = cbo["tf"]
+                if "min" in cbo:
+                    v = int(cbo["min"])
+                    if v not in (2, 3, 4):
+                        raise ValueError("Bậc cảnh báo đặc biệt phải là 2, 3 hoặc 4")
+                    w["min"] = v
+                self._cb_bar.clear()
+                self._cb_run.clear()
+                self.combo_now = {}
             mw = body.get("mweak")
             if isinstance(mw, dict):
                 w = c.setdefault("mweak", default_config()["mweak"])
@@ -1569,7 +1606,7 @@ class Alerts:
                 errs.append(name + ": " + (str(e) or "không hợp lệ")[:160])
 
         nobid = lambda s: None                                           # noqa: E731
-        for k in ("signals", "positions", "trail", "watch", "news", "health", "verdict", "mweak", "weekend", "report"):
+        for k in ("signals", "positions", "trail", "watch", "news", "health", "verdict", "combo", "mweak", "weekend", "report"):
             if k in cfg:
                 part(k, lambda k=k: self.update({k: cfg[k]}, nobid))
         pw = re.sub(r"\s+", "", str(mail_pass or ""))
@@ -1906,6 +1943,9 @@ class Alerts:
         if time.time() - self._vd_at > 10:
             self._vd_at = time.time()
             self._check_verdict()
+        if time.time() - self._cb_at > 10:
+            self._cb_at = time.time()
+            self._check_combo()
         if time.time() - self._mw_at > 10:
             self._mw_at = time.time()
             self._check_mweak()
@@ -2200,6 +2240,81 @@ class Alerts:
                     continue                             # cùng đợt MACD, chỉ đứng ngoài 1–2 nến (1 chỉ báo nhấp nháy) rồi về lại: không báo lại
                 leg[1] = True
                 self._verdict_push(sym, tf, bars, idx, dirs, d, final, prev, tk, bool(strong))
+
+    def _check_combo(self):
+        """⚡ Cảnh báo đặc biệt trên nến vừa đóng: MACD và Stoch RSI cùng chiều (bậc 2), thêm TRIX / EMA 34/80 cùng chiều (bậc 3),
+        cả 4 cùng chiều (bậc 4). Một đợt cùng chiều (MACD và Stoch RSI giữ cùng một hướng) chỉ báo khi lên bậc cao hơn bậc đã báo,
+        từ bậc đặt trong app. Lệch 1–2 nến rồi về lại cùng chiều vẫn tính là đợt cũ (không báo lại)."""
+        with self.cfg_lock:
+            w = dict(self.cfg.get("combo") or {})
+        if not w.get("on"):
+            self.combo_now = {}
+            return
+        tf = w.get("tf", "M30")
+        lo = int(w.get("min", 2) or 2)
+        if tf not in TF_SEC:
+            return
+        m = self.mt5
+        for sym in self.symbols:
+            key = (sym, tf)
+            with self.lock:
+                head = m.copy_rates_from_pos(sym, getattr(m, "TIMEFRAME_" + tf), 0, 2)
+            if head is None or len(head) < 2:
+                continue
+            closed = int(head[0]["time"])
+            if self._cb_bar.get(key) == closed:
+                continue
+            with self.lock:
+                rates = m.copy_rates_from_pos(sym, getattr(m, "TIMEFRAME_" + tf), 0, 1000)
+            if rates is None or len(rates) < BT_WARM + 50:
+                self._cb_bar[key] = closed
+                continue
+            bars = [(int(r["time"]), float(r["open"]), float(r["high"]), float(r["low"]), float(r["close"])) for r in rates]
+            if bars[-2][0] != closed:
+                continue                                 # nến mới vừa mở giữa hai lần đọc: lần sau đọc lại
+            idx = len(bars) - 2
+            self._cb_bar[key] = closed
+            _dirs, info = verdict_dirs(bars, detail_from=idx)
+            d = info.get(idx) or {}
+            side, tier, parts = combo_tier(d.get("al"))
+            self.combo_now[sym] = {"tf": tf, "bar": bars[idx][0], "dir": side, "tier": tier, "parts": parts, "t": int(time.time())}
+            run = self._cb_run.get(key)
+            if run is None:                              # lần đầu sau khi mở: chỉ ghi nhận, không báo điều đang diễn ra
+                self._cb_run[key] = {"dir": side, "max": tier, "on": closed if side else 0}
+                continue
+            if not side:
+                continue
+            if run["dir"] != side or closed - run["on"] > 3 * TF_SEC[tf]:
+                run = self._cb_run[key] = {"dir": side, "max": 0, "on": closed}
+            run["on"] = closed
+            if tier > run["max"] and tier >= lo:
+                run["max"] = tier
+                self._combo_push(sym, tf, bars, idx, d, side, tier, parts)
+
+    def _combo_push(self, sym, tf, bars, idx, d, side, tier, parts):
+        buy = side > 0
+        word = "MUA" if buy else "BÁN"
+        icon, tag, pr = COMBO_LOOK[tier]
+        al = list(d.get("al") or [0, 0, 0, 0])
+        arrow = lambda x: "▲" if x > 0 else "▼" if x < 0 else "–"     # noqa: E731
+        state = " · ".join(n + " " + arrow(al[i]) for i, n in ((1, "MACD"), (3, "Stoch RSI"), (2, "TRIX"), (0, "EMA 34/80")))
+        miss = [n for i, n in ((2, "TRIX"), (0, "EMA 34/80")) if al[i] != side]
+        lines = ["Nến " + tf + " " + self._when(bars[idx][0])[4:] + " đóng " + _fmt(bars[idx][4]) + ".",
+                 ("Cả 4 chỉ báo" if tier == 4 else str(tier) + "/4 chỉ báo") + " cùng " + ("Mua" if buy else "Bán") + ": " + " + ".join(parts) + ".",
+                 state + "."]
+        if miss:
+            lines.append("Chưa cùng chiều: " + ", ".join(miss) + ("" if tier < 3 else " (lên đủ 4 sẽ báo tiếp)") + ".")
+        kk = d.get("k", math.nan)
+        lines.append("Stoch RSI" + (" K " + str(round(kk)) if _fin(kk) else "") + " " + sr_text(d.get("sst", 0), d.get("srun", 1)) + ".")
+        pw = d.get("pow")
+        if pw:
+            lines.append(pow_word(pw["pct"]) + ": cột MACD cao hơn " + str(pw["pct"]) + "% số cột trong " + str(MACD_PCT_N) + " nến gần nhất.")
+        lines.append("Cảnh báo đặc biệt chỉ cho biết các chỉ báo cùng chiều, chưa phải lệnh: kiểm tra tin mạnh và SL trước khi vào.")
+        tab = sig_table(bars, idx, tf, self._when(bars[idx][0]), info=d)
+        if tab:
+            lines += ["", tab]
+        title = icon + " XIKE ĐẶC BIỆT " + tf + ": " + ("CẢ 4 CÙNG " + word if tier == 4 else " + ".join(parts) + " cùng " + word) + " · " + sym
+        self.push(title, "\n".join(lines), pr, tag)
 
     def _check_mweak(self):
         """📉 Lực mua / bán theo cột MACD (giống "cột X% · lực ... yếu đi" trong bảng tín hiệu): trên nến vừa đóng, cột đang thấp dần

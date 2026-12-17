@@ -279,6 +279,16 @@ Mỗi khi nến của khung đã chọn đóng mà Kết quả vừa đổi sang
 
 Nếu bật tuỳ chọn tin mạnh thì không báo từ 30 phút trước tới 15 phút sau tin mạnh (Kết quả là ĐỨNG NGOÀI). Không còn luật giờ cấm 18h–22h. Mỗi đợt MACD cùng một phía báo tối đa **hai lần**: một lần khi Kết quả đổi sang MUA / BÁN, một lần khi Stoch RSI vừa vượt 80 / xuống 20 cùng chiều thành **MUA MẠNH / BÁN MẠNH** (nếu hai việc xảy ra cùng nến thì chỉ một tin "Kết quả đổi sang MUA MẠNH"). K ra vào vùng nhiều lần trong cùng đợt thì không báo lại. Trong cùng đợt MACD, Kết quả lỡ về ĐỨNG NGOÀI vì 1 chỉ báo lệch chiều rồi quay lại thì không báo lại (trừ khi lý do là tin mạnh). Kết quả đổi về ĐỨNG NGOÀI thì không báo. Chỉ là gợi ý: tự kiểm tra trước khi vào lệnh.
 
+## ⚡ Cảnh báo đặc biệt: chỉ báo cùng chiều
+Mặc định **bật**, khung **M30**, báo **từ bậc 2**. Trên nến vừa đóng:
+- **⚡ Bậc 2**: MACD và Stoch RSI cùng chiều (báo thường, biểu tượng ⚡).
+- **⚡⚡ Bậc 3**: thêm TRIX hoặc EMA 34/80 cùng chiều đó (báo mức cao, biểu tượng 🔥).
+- **⚡⚡⚡ Bậc 4**: cả 4 cùng chiều: MACD, Stoch RSI, TRIX, EMA 34/80 (báo khẩn, biểu tượng 🚨).
+
+Một đợt cùng chiều (MACD và Stoch RSI giữ cùng một hướng) chỉ báo khi lên bậc cao hơn bậc đã báo; lệch 1–2 nến rồi về lại vẫn tính đợt cũ.
+Thẻ Kết quả trên màn Hệ thống hiện dải màu cùng bậc (vàng / cam / hồng tím nhấp nháy). Chỉnh trong app: ⚙️ Cài đặt → 🔔 Cảnh báo → nút **⚡ Đặc biệt**
+(bật / tắt, khung nến, báo từ bậc 2, 3 hoặc 4). Đây chỉ là các chỉ báo cùng chiều, chưa phải lệnh: kiểm tra tin mạnh và SL trước khi vào.
+
 ## 📉 Báo khi lực mua / bán MACD yếu đi
 Mặc định **bật**, khung **M30**, mức **46%**, lọc EMA 34/80 sát nhau **0,5 ATR**. Trên biểu đồ, chỉ báo "Lực MACD yếu đi" vẽ BUY (lực bán yếu) / SELL (lực mua yếu) theo cùng luật, **chỉ tính trên khung đã chọn** (mặc định M30, trùng đúng các lần VPS báo). Xem khung khác thì tín hiệu M30 vẫn hiện trên khung đó với nhãn "BUY M30" / "SELL M30": khung nhỏ hơn (1m, 5m, 15m) đặt vào cây nến cuối của nến M30 (lúc nến M30 đóng) để xem giá ở khung nhỏ; khung lớn hơn đặt vào cây nến chứa nến M30 đó. Mức % chỉnh riêng cho lực mua (→ SELL) và lực bán (→ BUY). Chỉnh trong app: ⚙️ Cài đặt → 🔔 Cảnh báo → nút **📉 Lực MACD**.
 

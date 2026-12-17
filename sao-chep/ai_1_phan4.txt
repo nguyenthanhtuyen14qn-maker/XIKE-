@@ -1741,6 +1741,16 @@ function alExtraRender() {
         : !(&#x27;al&#x27; in vn) ? &#x27;Cầu nối VPS còn bản cũ (chưa theo quy tắc MACD, TRIX, Stoch RSI cùng chiều): chạy lại cai_dat.ps1 rồi mở lại XIKE Bridge.&#x27;
         : &#x27;Nến &#x27; + vn.tf + &#x27; đóng gần nhất (&#x27; + alWhen(vn.bar) + &#x27;): &#x27; + word(vn.final) + (vn.final &amp;&amp; vn.strong ? &#x27; MẠNH&#x27; : &#x27;&#x27;) + &#x27; · &#x27; + [&#x27;EMA 34/80 (xu hướng)&#x27;, &#x27;MACD&#x27;, &#x27;TRIX&#x27;, &#x27;Stoch RSI&#x27;].map((n, j) =&gt; n + (vn.al[j] &gt; 0 ? &#x27; ▲&#x27; : vn.al[j] &lt; 0 ? &#x27; ▼&#x27; : &#x27; –&#x27;)).join(&#x27; &#x27;)
           + (Number.isFinite(vn.pct) ? &#x27; · cột MACD &#x27; + vn.pct + &#x27;%&#x27; : &#x27;&#x27;) + (vn.stand ? &#x27; · đứng ngoài vì &#x27; + vn.stand : &#x27;&#x27;) + &#x27;. Chỉ báo khi đổi sang MUA / BÁN và khi lên MUA MẠNH / BÁN MẠNH.&#x27;;
+  if ($(&#x27;alCb&#x27;)) {                                // ⚡ cảnh báo đặc biệt (VPS: combo)
+    const c = alCfg.combo, cn = alCfg.combo_now &amp;&amp; Object.values(alCfg.combo_now)[0];
+    for (const id of [&#x27;alCb&#x27;, &#x27;alCbTf&#x27;, &#x27;alCbMin&#x27;]) $(id).disabled = !c;
+    if (c) { $(&#x27;alCb&#x27;).checked = !!c.on; $(&#x27;alCbTf&#x27;).value = c.tf || &#x27;M30&#x27;; $(&#x27;alCbMin&#x27;).value = String(c.min || 2); }
+    $(&#x27;alCbStat&#x27;).textContent = !c ? &#x27;Cầu nối VPS còn bản cũ: chạy lại cai_dat.ps1 trên VPS để có cảnh báo đặc biệt.&#x27;
+      : !c.on ? &#x27;Đang tắt. Bật để VPS báo khi MACD và Stoch RSI cùng chiều (bậc 2), thêm TRIX / EMA 34/80 (bậc 3), cả 4 (bậc 4).&#x27;
+        : !cn ? &#x27;Đang bật: VPS tính ở lần đóng nến &#x27; + (c.tf || &#x27;M30&#x27;) + &#x27; kế tiếp.&#x27;
+          : &#x27;Nến &#x27; + cn.tf + &#x27; đóng gần nhất (&#x27; + alWhen(cn.bar) + &#x27;): &#x27; + (cn.tier ? &#x27;⚡&#x27;.repeat(cn.tier - 1) + &#x27; bậc &#x27; + cn.tier + &#x27; · &#x27; + cn.parts.join(&#x27; + &#x27;) + &#x27; cùng &#x27; + (cn.dir &gt; 0 ? &#x27;Mua&#x27; : &#x27;Bán&#x27;)
+            : &#x27;chưa có (MACD và Stoch RSI chưa cùng chiều)&#x27;) + &#x27;. Mỗi đợt cùng chiều chỉ báo khi lên bậc cao hơn&#x27; + ((c.min || 2) &gt; 2 ? &#x27;, từ bậc &#x27; + c.min : &#x27;&#x27;) + &#x27;.&#x27;;
+  }
   if (alCfg.mweak) mwSetCfg(alCfg.mweak);
   if ($(&#x27;alMw&#x27;)) {
     const mw = alCfg.mweak || { on: true, tf: &#x27;M30&#x27;, pct: 46, ema: 0.5 }, mn = alCfg.mweak_now &amp;&amp; Object.values(alCfg.mweak_now)[0];
@@ -1859,6 +1869,13 @@ async function shPost(body, okText) {
 function alExtraBind() {
   emBind();
   rpBind();
+  if ($(&#x27;alCb&#x27;)) {
+    const cbBody = () =&gt; ({ combo: { on: $(&#x27;alCb&#x27;).checked, tf: $(&#x27;alCbTf&#x27;).value, min: Number($(&#x27;alCbMin&#x27;).value) } });
+    const tierTxt = { 2: &#x27;từ bậc 2 (MACD + Stoch RSI)&#x27;, 3: &#x27;từ bậc 3 (thêm TRIX hoặc EMA 34/80)&#x27;, 4: &#x27;chỉ khi cả 4 cùng chiều&#x27; };
+    for (const id of [&#x27;alCb&#x27;, &#x27;alCbTf&#x27;, &#x27;alCbMin&#x27;]) {
+      $(id).addEventListener(&#x27;change&#x27;, () =&gt; alPost(cbBody(), $(&#x27;alCb&#x27;).checked ? &#x27;Đã lưu: cảnh báo đặc biệt khung &#x27; + $(&#x27;alCbTf&#x27;).value + &#x27;, &#x27; + tierTxt[$(&#x27;alCbMin&#x27;).value] + &#x27;.&#x27; : &#x27;Đã tắt cảnh báo đặc biệt.&#x27;));
+    }
+  }
   if (!$(&#x27;alVd&#x27;)) return;
   const vdBody = () =&gt; ({ verdict: { on: $(&#x27;alVd&#x27;).checked, tf: $(&#x27;alVdTf&#x27;).value, block: false, news: $(&#x27;alVdNews&#x27;).checked } });
   for (const id of [&#x27;alVd&#x27;, &#x27;alVdTf&#x27;, &#x27;alVdNews&#x27;]) {
@@ -2769,5 +2786,33 @@ function xkBarFrom(o) {
   b.h = Math.max(b.h, b.o, b.c);
   b.l = Math.min(b.l, b.o, b.c);
   return b;
+}
+
+let XK_SAVE_LAZY = false, xkSavedAt = 0;
+let xkSaveT = 0;
+function xkSaveBars() {
+  if (!XK_APP) return;
+  if (XK_SAVE_LAZY &amp;&amp; Date.now() - xkSavedAt &lt; 30000) return;
+  if (!xkSaveT) xkSaveT = setTimeout(xkSaveNow, 1500);   // ghi sau khi vẽ xong: chuyển khung không phải chờ ghi bộ nhớ
+}
+function xkSaveNow() {
+  clearTimeout(xkSaveT);
+  xkSaveT = 0;
+  xkSavedAt = Date.now();
+  if (!hasData) return;
+  try { localStorage.setItem(XK_STORE, JSON.stringify({ sec: baseSec, name: baseName, bars: BASE.slice(-XK_KEEP) })); }
+  catch (err) { /* hết bộ nhớ: biểu đồ vẫn chạy, chỉ không lưu được */ }
+}
+document.addEventListener(&#x27;visibilitychange&#x27;, () =&gt; { if (document.hidden &amp;&amp; xkSaveT) xkSaveNow(); });   // app ẩn: ghi ngay
+
+function xkLoadBars() {
+  try {
+    const v = JSON.parse(localStorage.getItem(XK_STORE) || &#x27;null&#x27;);
+    if (v &amp;&amp; !/^Live/.test(String(v.name || &#x27;Live&#x27;))) { localStorage.removeItem(XK_STORE); return false; }   // nến Demo / file cũ: bỏ
+    const bars = v &amp;&amp; Array.isArray(v.bars) ? v.bars.map(xkBarFrom).filter(Boolean) : [];
+    if (!bars.length) return false;
+    setBase(bars, v.name || &#x27;Live XAUUSD&#x27;);
+    return hasData;
+  } catch (err) { return false; }
 }
 
