@@ -1972,7 +1972,7 @@ function renderSignals() {
   body.textContent = "";
   tfs.textContent = "";
   let r = null;
-  try { r = w && w.xikeReadout ? w.xikeReadout() : null; } catch (e) { r = { error: e.message }; }
+  try { r = w && w.xikeReadout ? w.xikeReadout({ follow: true }) : null; } catch (e) { r = { error: e.message }; }
   if (!r || r.error) {
     $("sigSrc").textContent = "";
     const p = document.createElement("p");
@@ -2004,6 +2004,7 @@ function renderSignals() {
     body.appendChild(d);
   };
   const sub = (t) => { const h = document.createElement("div"); h.className = "sig-sub"; h.textContent = t; body.appendChild(h); };
+  if (r.vdMain) body.appendChild(vdMainLine(r.vdMain));
   if (r.verdict) body.appendChild(verdictCard(r.verdict));
   else if (r.vdNote) { const p = document.createElement("p"); p.className = "note info"; p.textContent = r.vdNote; body.appendChild(p); }
   if (r.verdict && r.tf !== r.verdict.tf) sub("Số liệu khung đang xem " + r.tf + " (Kết quả ở trên tính trên khung " + r.verdict.tf + ")");
@@ -2029,6 +2030,23 @@ function renderSignals() {
   }
 }
 // Chữ Kết quả: MUA / BÁN (MẠNH) hoặc ĐỨNG NGOÀI (MACD, TRIX, Stoch RSI chưa cùng chiều, sắp có tin mạnh)
+// Xem khung khác M30: một dòng Kết quả khung chính M30 (VPS báo và AI phân tích theo khung này), kèm bậc ⚡ nếu có
+function vdMainLine(v) {
+  const d = document.createElement("div"), b = document.createElement("b"), cb = comboOf(v.al);
+  d.className = "vd-main";
+  d.append("Khung chính " + v.tf + " (VPS báo, AI phân tích): ");
+  b.className = v.final === "BUY" ? "up" : v.final === "SELL" ? "down" : "wait";
+  b.textContent = vdWord(v);
+  d.appendChild(b);
+  if (cb) {
+    const s = document.createElement("span");
+    s.className = "cb-mini t" + cb.n;
+    s.textContent = "⚡".repeat(cb.n - 1) + " " + cb.n + "/4 " + (cb.d > 0 ? "Mua" : "Bán");
+    d.appendChild(s);
+  }
+  d.append(" · nến đóng " + v.at);
+  return d;
+}
 function vdWord(v) {
   if (v.final === "BUY" || v.final === "SELL") return (v.final === "BUY" ? "MUA" : "BÁN") + (v.strong ? " MẠNH" : "");
   return "ĐỨNG NGOÀI";
@@ -2520,7 +2538,7 @@ function hmPrice() {
 function hmRender() {
   const w = fw();
   let r = null;
-  try { r = w && w.xikeReadout ? w.xikeReadout() : null; } catch (e) { r = { error: e.message }; }
+  try { r = w && w.xikeReadout ? w.xikeReadout({ follow: true }) : null; } catch (e) { r = { error: e.message }; }
   const live = hmPrice();
   const ok = !!(r && !r.error);
   const src = ok ? r.src || "" : "";
@@ -2568,6 +2586,7 @@ function hmRender() {
     let card = null;
     try { card = verdictCard(r.verdict); } catch (e) { card = null; }
     vdBt = keep;
+    if (r.vdMain) body.appendChild(vdMainLine(r.vdMain));
     if (card) {
       const bt = card.querySelector(".bt");
       if (bt) bt.remove();

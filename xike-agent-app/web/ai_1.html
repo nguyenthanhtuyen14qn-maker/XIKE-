@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-17T02:22:13Z">
+<meta name="xike-build" content="2026-12-17T03:25:00Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -409,6 +409,11 @@ html.scifi .rp-text { border-color: var(--hud-line); border-radius: 4px; backgro
 @media (prefers-reduced-motion: reduce) { .vd-combo.t4 { animation: none; } }
 html.scifi .vd-combo { border-radius: 3px; font-family: var(--hud-font); }
 .cb-legend { display: grid; gap: 6px; margin: 10px 0 4px; }
+.vd-main { margin: 8px 0 10px; padding: 7px 10px; border: 1px dashed var(--line); border-radius: 6px; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+.vd-main b { font-weight: 800; } .vd-main b.up { color: var(--up); } .vd-main b.down { color: var(--down); } .vd-main b.wait { color: var(--amber, #ffb020); }
+.vd-main .cb-mini { display: inline-block; margin-left: 6px; padding: 0 6px; border: 1px solid; border-radius: 4px; font-weight: 700; font-size: 12px; }
+.cb-mini.t2 { color: #ffe14d; border-color: rgba(255, 225, 77, .55); } .cb-mini.t3 { color: #ff8a3d; border-color: rgba(255, 138, 61, .7); }
+.cb-mini.t4 { color: #ff3df2; border-color: rgba(255, 61, 242, .8); }
 .cb-tier { display: block; padding: 6px 10px; border: 1px solid; border-radius: 6px; font-size: 12.5px; font-weight: 700; }
 .cb-tier span { display: block; font-weight: 500; color: var(--muted); }
 .vd-htf .lb { color: var(--muted); font-weight: 600; }
@@ -10347,7 +10352,11 @@ function ordRiskMoney(entry, sl) {
   const per = symSpec &amp;&amp; symSpec.tick_size &gt; 0 ? dist / symSpec.tick_size * (symSpec.tick_value_loss || symSpec.tick_value) : dist * 100;
   return vol * per;
 }
-function xikeReadout() {
+// opt.follow: Kết quả tính trên đúng khung đang xem (bảng Chỉ báo XIKE, màn Hệ thống) và kèm Kết quả khung chính M30 (vdMain).
+// Không có follow (gói gửi AI): Kết quả luôn trên khung M30 như quy tắc của bạn.
+let XK_MAIN = { k: &#x27;&#x27;, v: null };
+function xikeReadout(opt) {
+  const follow = !!(opt &amp;&amp; opt.follow);
   if (!hasData) return { error: &#x27;Chưa có nến. Kết nối nguồn dữ liệu (Twelve Data hoặc OANDA) ở tab Cài đặt.&#x27; };
   const bars = series(S.tf).bars, N = bars.length;
   if (N &lt; 100) return { error: &#x27;Cần ít nhất 100 nến &#x27; + S.tf + &#x27; (đang có &#x27; + N + &#x27;).&#x27; };
@@ -10379,17 +10388,28 @@ function xikeReadout() {
     if (g &amp;&amp; g.levels &amp;&amp; g.levels.length) gann = { info: g.info, levels: g.levels.map(lv =&gt; ({ t: lv.text, v: f(lv.v, 2) })) };
     else if (g &amp;&amp; g.info) gann = { info: g.info, levels: [] };
   } catch (err) { gann = null; }
-  // Kết quả luôn tính trên khung M30 (quy tắc của bạn), dù biểu đồ đang xem khung nào
-  let verdict = null, vdNote = &#x27;&#x27;;
-  const vb = xkVdBars();
+  // Kết quả: bảng Chỉ báo XIKE / màn Hệ thống tính trên khung đang xem; gói gửi AI luôn tính trên khung M30 (quy tắc của bạn)
+  const vtf = follow ? S.tf : VD_TF;
+  let verdict = null, vdNote = &#x27;&#x27;, vdMain = null;
+  const vb = vtf === S.tf ? bars : xkVdBars();
   if (vb &amp;&amp; vb.length &gt;= 100) {
     let gv = graw;
-    if (S.tf !== VD_TF) { try { gv = gInst ? gannAutoCalc(vb, gInst.p) : null; } catch (err) { gv = null; } }
-    try { verdict = xkVerdict(vb, gv, VD_TF); } catch (err) { verdict = null; }
-  } else vdNote = vpsLive() ? &#x27;Đang tải nến &#x27; + VD_TF + &#x27; để tính Kết quả… (vài giây)&#x27; : &#x27;Kết quả tính trên khung &#x27; + VD_TF + &#x27;: nguồn giá đang dùng chưa có đủ nến &#x27; + VD_TF + &#x27;. Chọn khung &#x27; + VD_TF + &#x27; hoặc nhỏ hơn.&#x27;;
-  if (verdict) { try { verdict.htf = xkHtfAgree(VD_TF); } catch (err) { verdict.htf = null; } }
+    if (S.tf !== vtf) { try { gv = gInst ? gannAutoCalc(vb, gInst.p) : null; } catch (err) { gv = null; } }
+    try { verdict = xkVerdict(vb, gv, vtf); } catch (err) { verdict = null; }
+  } else if (follow) vdNote = &#x27;Cần ít nhất 100 nến &#x27; + vtf + &#x27; để tính Kết quả.&#x27;;
+  else vdNote = vpsLive() ? &#x27;Đang tải nến &#x27; + VD_TF + &#x27; để tính Kết quả… (vài giây)&#x27; : &#x27;Kết quả tính trên khung &#x27; + VD_TF + &#x27;: nguồn giá đang dùng chưa có đủ nến &#x27; + VD_TF + &#x27;. Chọn khung &#x27; + VD_TF + &#x27; hoặc nhỏ hơn.&#x27;;
+  if (verdict) { try { verdict.htf = xkHtfAgree(vtf); } catch (err) { verdict.htf = null; } }
+  // Xem khung khác M30: kèm Kết quả khung chính M30 (VPS báo và AI phân tích theo khung này), tính lại khi nến M30 đổi
+  if (follow &amp;&amp; S.tf !== VD_TF) {
+    const mb = xkVdBars();
+    if (mb &amp;&amp; mb.length &gt;= 100) {
+      const lb = mb[mb.length - 1], pb = mb[mb.length - 2], k = mb.length + &#x27;:&#x27; + lb.t + &#x27;:&#x27; + lb.c + &#x27;:&#x27; + pb.t + &#x27;:&#x27; + pb.c;
+      if (XK_MAIN.k !== k) { let mv = null; try { mv = xkVerdict(mb, null, VD_TF); } catch (err) { mv = null; } XK_MAIN = { k, v: mv }; }
+      vdMain = XK_MAIN.v;
+    }
+  }
   return {
-    tf: S.tf, src: baseName, rows, verdict, vdNote, vdTf: VD_TF,
+    tf: S.tf, src: baseName, rows, verdict, vdNote, vdTf: vtf, vdMain,
     marks: marks.slice(0, 6).map(m =&gt; ({ t: m.t, up: m.up, when: fmtTs(bars[m.i].t, &#x27;dhm&#x27;), ago: N - 1 - m.i })),
     // Nguồn VPS: khung nào cũng tải được nến thật (giống nút khung của biểu đồ), nguồn khác chỉ gộp lên khung lớn hơn
     gann, pat: (() =&gt; { try { const pi = S.inds.find(x =&gt; x.id === &#x27;pattern&#x27; &amp;&amp; x.on); return pi ? instResult(pi).info : &#x27;&#x27;; } catch (err) { return &#x27;&#x27;; } })(),
@@ -14995,7 +15015,7 @@ function renderSignals() {
   body.textContent = "";
   tfs.textContent = "";
   let r = null;
-  try { r = w && w.xikeReadout ? w.xikeReadout() : null; } catch (e) { r = { error: e.message }; }
+  try { r = w && w.xikeReadout ? w.xikeReadout({ follow: true }) : null; } catch (e) { r = { error: e.message }; }
   if (!r || r.error) {
     $("sigSrc").textContent = "";
     const p = document.createElement("p");
@@ -15027,6 +15047,7 @@ function renderSignals() {
     body.appendChild(d);
   };
   const sub = (t) => { const h = document.createElement("div"); h.className = "sig-sub"; h.textContent = t; body.appendChild(h); };
+  if (r.vdMain) body.appendChild(vdMainLine(r.vdMain));
   if (r.verdict) body.appendChild(verdictCard(r.verdict));
   else if (r.vdNote) { const p = document.createElement("p"); p.className = "note info"; p.textContent = r.vdNote; body.appendChild(p); }
   if (r.verdict && r.tf !== r.verdict.tf) sub("Số liệu khung đang xem " + r.tf + " (Kết quả ở trên tính trên khung " + r.verdict.tf + ")");
@@ -15052,6 +15073,23 @@ function renderSignals() {
   }
 }
 // Chữ Kết quả: MUA / BÁN (MẠNH) hoặc ĐỨNG NGOÀI (MACD, TRIX, Stoch RSI chưa cùng chiều, sắp có tin mạnh)
+// Xem khung khác M30: một dòng Kết quả khung chính M30 (VPS báo và AI phân tích theo khung này), kèm bậc ⚡ nếu có
+function vdMainLine(v) {
+  const d = document.createElement("div"), b = document.createElement("b"), cb = comboOf(v.al);
+  d.className = "vd-main";
+  d.append("Khung chính " + v.tf + " (VPS báo, AI phân tích): ");
+  b.className = v.final === "BUY" ? "up" : v.final === "SELL" ? "down" : "wait";
+  b.textContent = vdWord(v);
+  d.appendChild(b);
+  if (cb) {
+    const s = document.createElement("span");
+    s.className = "cb-mini t" + cb.n;
+    s.textContent = "⚡".repeat(cb.n - 1) + " " + cb.n + "/4 " + (cb.d > 0 ? "Mua" : "Bán");
+    d.appendChild(s);
+  }
+  d.append(" · nến đóng " + v.at);
+  return d;
+}
 function vdWord(v) {
   if (v.final === "BUY" || v.final === "SELL") return (v.final === "BUY" ? "MUA" : "BÁN") + (v.strong ? " MẠNH" : "");
   return "ĐỨNG NGOÀI";
@@ -15543,7 +15581,7 @@ function hmPrice() {
 function hmRender() {
   const w = fw();
   let r = null;
-  try { r = w && w.xikeReadout ? w.xikeReadout() : null; } catch (e) { r = { error: e.message }; }
+  try { r = w && w.xikeReadout ? w.xikeReadout({ follow: true }) : null; } catch (e) { r = { error: e.message }; }
   const live = hmPrice();
   const ok = !!(r && !r.error);
   const src = ok ? r.src || "" : "";
@@ -15591,6 +15629,7 @@ function hmRender() {
     let card = null;
     try { card = verdictCard(r.verdict); } catch (e) { card = null; }
     vdBt = keep;
+    if (r.vdMain) body.appendChild(vdMainLine(r.vdMain));
     if (card) {
       const bt = card.querySelector(".bt");
       if (bt) bt.remove();
