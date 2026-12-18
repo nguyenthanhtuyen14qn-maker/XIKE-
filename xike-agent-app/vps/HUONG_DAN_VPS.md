@@ -222,6 +222,12 @@ Lỗi `HTTP 429` có hai loại, VPS tự phân biệt:
 - **Quá giới hạn mỗi phút** (nhiều lượt gọi cùng lúc, hay gặp lúc nến H1 / H4 đóng): VPS chờ đúng số giây Gemini yêu cầu rồi gọi lại.
 - **Hết lượt miễn phí trong ngày**: VPS ghi "hết lượt miễn phí hôm nay" và không gọi model đó nữa tới khoảng 15:00 giờ VN (Google mở lượt mới). Gặp thường xuyên thì chọn model dự phòng khác (vd bản flash-lite, nhiều lượt hơn), giảm số lần phân tích của AI trên VPS, hoặc bật trả phí cho khoá Gemini.
 
+## 🔑 Đổi token sang chuỗi dễ gõ tay
+Không dán được token từ VPS sang điện thoại (app báo "Sai token")? Chạy trong PowerShell (Admin) trên VPS:
+`iwr -useb https://raw.githubusercontent.com/nguyenthanhtuyen14qn-maker/XIKE-/claude/new-session-seevus/xike-agent-app/vps/doi_token.ps1 | iex`
+Script tạo token mới chỉ có chữ thường và số (bỏ l, o, i, 0, 1), chia 6 nhóm 5 ký tự, ghi vào chay.bat + TOKEN.txt và mở lại
+XIKE Bridge. Gõ token đó (cả dấu gạch ngang) vào app: Cài đặt → Tài khoản → ô Token → Lưu và kết nối. Không chụp màn hình token.
+
 ## 🧠 AI Agent: trợ lý có bộ công cụ, tự lấy số liệu trên VPS
 Mở app → tab **AI** → nút **🧠 Agent VPS**. Hỏi bằng lời thường ("H1 với H4 đang thế nào?", "lệnh của tôi nên giữ không?",
 "hôm nay tôi thua vì sao?"). Agent tự chọn công cụ, gọi nhiều bước rồi mới trả lời; app hiện từng bước Agent đang làm:
