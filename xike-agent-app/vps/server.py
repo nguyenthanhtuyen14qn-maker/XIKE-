@@ -1111,6 +1111,22 @@ def agent_ask():
         return err(str(e) or "Dữ liệu không hợp lệ", 409 if "đang trả lời" in str(e) else 400)
 
 
+@app.route("/agent/chat", methods=["GET", "POST"])
+def agent_chat():
+    """💬 Chat AI của app khi chọn bộ não Claude. POST {history, image, mime, extra} -> {id}; GET ?id= -> {done, text, model | error}."""
+    if AGENT is None:
+        return err("AI Agent chỉ có ở chế độ MT5", 501)
+    if request.method == "GET":
+        c = AGENT.chat_get(str(request.args.get("id", ""))[:20])
+        if c is None:
+            return err("Không thấy câu hỏi này (VPS vừa chạy lại?): gửi lại", 404)
+        return ok(dict(c, ok=True))
+    try:
+        return ok({"ok": True, "id": AGENT.chat_start(body())})
+    except (TypeError, ValueError) as e:
+        return err(str(e) or "Dữ liệu không hợp lệ", 400)
+
+
 # ===== 💾 Sao lưu / khôi phục cài đặt: chuyển sang VPS mới =====
 HERE = os.path.dirname(os.path.abspath(__file__))
 MAY_PATH = os.path.join(HERE, "may_vps.json")     # mã riêng của máy này + máy mới cài chưa có cài đặt
@@ -1304,6 +1320,8 @@ def main():
         AGENT = agent_vps.Agent(mt5, LOCK, sorted(ALLOWED), os.path.dirname(os.path.abspath(__file__)), ALERTS, AI, GUARD, srv_offset_cached)
         ALERTS.on_push = AGENT.on_alert
         ALERTS.report_extra = AGENT.journal_week
+        AI.brain_fn = lambda: AGENT.cfg.get("brain")      # 🤖 AI trên VPS dùng chung bộ não chọn ở 🧠 AI Agent
+        AI.claude_fn = AGENT.claude_analyze
         AGENT.start()
         print("🧠 AI Agent: bộ não", "Claude (" + AGENT.cfg["c_model"] + ")" if AGENT.cfg["brain"] == "claude" else "Gemini",
               "· khoá Claude:", "có" if AGENT.claude_key else "chưa có", "· trực 24/7:", "bật" if (AGENT.cfg.get("watch") or {}).get("on") else "tắt")

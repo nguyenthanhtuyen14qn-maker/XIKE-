@@ -19,6 +19,17 @@ import nao_ai
 
 VN = timezone(timedelta(hours=7))
 KEEP_CHAT = 80              # số tin giữ lại trong cuộc trò chuyện
+# 💬 Chat AI của app khi chọn bộ não Claude (giống lời dặn của Chat AI trên điện thoại)
+CHAT_SYSTEM = """Bạn là trợ lý phân tích kỹ thuật XAUUSD (vàng) cho một trader Việt Nam.
+Luôn trả lời bằng tiếng Việt, văn bản thuần, không dùng Markdown (không dùng **, #, bảng).
+Khi có ảnh biểu đồ: chỉ dùng các con số đọc được trên ảnh. Chỗ nào không đọc rõ thì nói là không đọc được, không bịa số.
+Áp dụng đúng các quy tắc người dùng đã dạy. Nếu điều kiện chưa đủ thì nói rõ là chưa có tín hiệu, không ép ra lệnh.
+Quy ước pip theo nhật ký của người dùng: 1 pip = 0.1 giá vàng, giá chạy 10 giá (10 USD) là 100 pip.
+1 lot = 100 oz: giá chạy 1 giá thì 1 lot lãi hoặc lỗ 100 USD.
+Khi nêu khoảng cách SL, TP hãy ghi cả số giá và số pip, ví dụ 10 giá (100 pip)."""
+# 🤖 AI trên VPS khi chọn bộ não Claude (lời dặn chi tiết nằm trong câu hỏi)
+VPS_SYSTEM = "Bạn là AI phân tích vàng (XAUUSD) chạy trên VPS của một trader Việt Nam. Trả lời bằng tiếng Việt, làm đúng định dạng câu hỏi yêu cầu."
+CHAT_KEEP = 20              # số câu trả lời Chat AI giữ trên VPS để app lấy về
 KEEP_MEM = 40               # số điều ghi nhớ tối đa
 HIST_TURNS = 12             # số tin cũ gửi kèm mỗi lần hỏi (chỉ phần chữ)
 HIST_CHARS = 2500           # mỗi tin cũ cắt còn chừng này chữ
@@ -216,6 +227,7 @@ class Agent:
         self.journal = {}             # Nhật Ký gấp thếp app gửi lên: {at, data}
         self.usage = {}               # ngày (giờ VN) -> token / tiền đã dùng
         self._warned = {}
+        self._chats = {}                    # 💬 Chat AI qua VPS (Claude): mã -> {done, text | error}
         self._cool, self._pos_at = {}, 0.0
         self.calls = {"day": "", "n": 0}
         self.claude_key = ""
@@ -502,6 +514,96 @@ class Agent:
             if m and m not in seen:
                 seen.append(m)
         return nao_ai.GeminiBrain(self.ai.key if self.ai else "", seen, on_call=on_call, spent=spent, on_usage=self.on_usage)
+
+    # ----- 🧠 Một bộ não cho mọi phần AI: AI trên VPS và 💬 Chat AI cũng dùng Claude khi chọn Claude -----
+    def use_claude(self):
+        return self.cfg.get("brain") == "claude"
+
+    def claude_once(self, system, user_text, turns=None, images=None):
+        """Gọi Claude một lượt (không công cụ) bằng khoá + model + mức suy nghĩ của Agent. Tiền tính chung hạn mức mỗi ngày.
+        Trả (chữ, model). Lỗi: nao_ai.BrainError / BrainBusy / BrainQuota (chữ tiếng Việt)."""
+        cfg = dict(self.cfg)
+
+        def on_call():
+            cap = float(cfg.get("usd_day_max") or 0)
+            with self.lk:
+                spent = self._uday()[1]["usd"]
+            if cap > 0 and spent >= cap:
+                raise nao_ai.BrainQuota("Đã tới hạn mức tiền Claude hôm nay (≈ " + format(cap, "g") + " $, đổi trong Cài đặt → 🧠 AI Agent)")
+        brain = nao_ai.ClaudeBrain(self.claude_key, cfg["c_model"], cfg["effort"], on_call=on_call, on_usage=self.on_usage)
+        r = brain.run(system, list(turns or []), user_text, [], None, images=images)
+        return r["text"], r["model"]
+
+    def claude_analyze(self, prompt, img_b64):
+        """🤖 AI trên VPS hỏi Claude: câu hỏi đầy đủ + ảnh biểu đồ JPEG. Trả (chữ, model)."""
+        return self.claude_once(VPS_SYSTEM, prompt, images=[{"mime": "image/jpeg", "data": img_b64}] if img_b64 else None)
+
+    def _chat_system(self, extra):
+        import ai_vps
+        xk, _n = ai_vps.xike_rules()
+        rules, size = [], 0
+        for r in (list(self.ai.rules) if self.ai is not None else []):
+            t = str(r.get("text", "")).strip()[:2500]
+            if not t or size + len(t) > 20000:
+                break
+            rules.append(t)
+            size += len(t)
+        s = CHAT_SYSTEM
+        if xk:
+            s += "\n\nQUY TẮC GIAO DỊCH XIKE (luôn áp dụng):\n" + xk
+        s += ("\n\nCÁC QUY TẮC NGƯỜI DÙNG ĐÃ DẠY:" + "".join("\n\n[" + str(i + 1) + "] " + t for i, t in enumerate(rules))) if rules else "\n\nNgười dùng chưa dạy quy tắc nào."
+        if extra:
+            s += "\n\n" + str(extra)[:8000]
+        return s
+
+    def chat_start(self, body):
+        """💬 Chat AI của app khi chọn Claude: {history: [{role: user|model, text}], image (base64), mime, extra}.
+        Chạy nền (Claude có thể mất tới 1–2 phút); trả mã để app hỏi chat_get. Ném ValueError nếu dữ liệu sai."""
+        if not self.claude_key:
+            raise ValueError("Chưa có khoá Claude trên VPS: dán khoá trong Cài đặt → 🧠 AI Agent")
+        hist = [h for h in (body.get("history") or []) if isinstance(h, dict) and str(h.get("text", "")).strip()][-12:]
+        while hist and hist[0].get("role") == "model":
+            hist.pop(0)
+        if not hist or hist[-1].get("role") == "model":
+            raise ValueError("Chưa có nội dung để gửi")
+        turns = []
+        for h in hist:                                   # gộp các tin liền nhau cùng một bên (Claude cần hỏi / đáp xen kẽ)
+            role = "agent" if h.get("role") == "model" else "user"
+            if turns and turns[-1]["role"] == role:
+                turns[-1]["text"] += "\n\n" + str(h["text"])[:20000]
+            else:
+                turns.append({"role": role, "text": str(h["text"])[:20000]})
+        text = turns.pop()["text"][:30000]
+        images = None
+        if body.get("image"):
+            img = self._image(body["image"])
+            images = [img]
+            text += "\n\n(Ảnh biểu đồ cần phân tích ở trên.)"
+        system = self._chat_system(body.get("extra") or "")
+        cid = "c" + secrets.token_hex(5)
+        with self.lk:
+            self._chats[cid] = {"t": time.time(), "done": False}
+            for k in sorted(self._chats, key=lambda x: self._chats[x]["t"])[:-CHAT_KEEP]:
+                self._chats.pop(k, None)
+
+        def work():
+            try:
+                out, model = self.claude_once(system, text, turns, images)
+                res = {"done": True, "text": out, "model": model}
+            except nao_ai.BrainError as e:
+                res = {"done": True, "error": str(e)}
+            except Exception as e:
+                res = {"done": True, "error": "Claude lỗi: " + str(e)[:200]}
+            with self.lk:
+                if cid in self._chats:
+                    self._chats[cid].update(res)
+        threading.Thread(target=work, name="xike-chat", daemon=True).start()
+        return cid
+
+    def chat_get(self, cid):
+        with self.lk:
+            c = self._chats.get(str(cid))
+            return dict(c) if c else None
 
     @staticmethod
     def _image(data):

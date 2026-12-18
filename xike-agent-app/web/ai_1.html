@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-18T12:57:52Z">
+<meta name="xike-build" content="2026-12-18T13:56:02Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -187,6 +187,17 @@ label select { margin-top: 4px; }
 .ag-switch button { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface);
   color: var(--muted); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
 .ag-switch button.on { color: var(--text); border-color: var(--gold); background: var(--raised); }
+.brain-mini { flex: none; display: flex; align-items: center; gap: 6px; padding: 4px 10px 2px; font-size: 12px; color: var(--muted); }
+.brain-mini button { padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 600; }
+.brain-mini button.on { color: var(--text); border-color: var(--gold); background: var(--raised); }
+.brain-mini em { font-style: normal; font-size: 11px; color: var(--muted); }
+.brain-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 6px; }
+.brain-pick .bp { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text); text-align: left; min-height: 96px; }
+.brain-pick .bp b { font-size: 16px; }
+.brain-pick .bp small { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
+.brain-pick .bp em { font-style: normal; font-size: 11px; color: var(--muted); line-height: 1.35; margin-top: auto; }
+.brain-pick .bp.on { border-color: var(--gold); background: var(--raised); box-shadow: 0 0 0 1px var(--gold) inset; }
+.brain-pick .bp.on b::after { content: " ✓"; color: var(--gold); }
 .ag-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .ag-head { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
 .ag-steps { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }
@@ -4212,6 +4223,9 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   <div class="ag-switch" role="tablist" aria-label="Chế độ AI">
     <button type="button" id="agTabChat" class="on" role="tab" aria-selected="true">💬 Chat AI</button>
     <button type="button" id="agTabAgent" role="tab" aria-selected="false">🧠 Agent VPS</button>
+  </div>
+  <div class="brain-mini" id="brainMini" role="radiogroup" aria-label="Bộ não AI cho mọi phần">
+    <span>Bộ não</span><button type="button" data-b="gemini" role="radio">Gemini</button><button type="button" data-b="claude" role="radio">Claude</button><em id="brainMiniNote"></em>
   </div>
   <div id="log" class="log"></div>
   <div class="composer" id="chatComposer">
@@ -13197,13 +13211,13 @@ function aiRender() {
   if (document.activeElement !== $(&#x27;aiFallback&#x27;)) $(&#x27;aiFallback&#x27;).value = c.fallback || &#x27;&#x27;;
   $(&#x27;aiKey&#x27;).placeholder = aiCfg.has_key ? &#x27;Khoá trên VPS: đã có (…&#x27; + (aiCfg.key_tail || &#x27;&#x27;) + &#x27;). Dán khoá mới để thay&#x27; : &#x27;Chưa có khoá: dán khoá Gemini (AIza... hoặc AQ....)&#x27;;
   const last = aiCfg.last ? &#x27; · lần cuối &#x27; + fmtTs(aiCfg.last, &#x27;dhm&#x27;) : &#x27;&#x27;;
-  const st = (c.on ? &#x27;Đang bật&#x27; : &#x27;Đang tắt&#x27;) + &#x27; · hôm nay &#x27; + (aiCfg.today || 0) + &#x27;/&#x27; + (c.day_max || 20) + &#x27; lần&#x27; + last +
+  const st = (c.on ? &#x27;Đang bật&#x27; : &#x27;Đang tắt&#x27;) + (aiCfg.brain ? &#x27; · bộ não &#x27; + (aiCfg.brain === &#x27;claude&#x27; ? &#x27;Claude&#x27; : &#x27;Gemini&#x27;) + &#x27; (chọn ở 🧠 AI Agent)&#x27; : &#x27;&#x27;) + &#x27; · hôm nay &#x27; + (aiCfg.today || 0) + &#x27;/&#x27; + (c.day_max || 20) + &#x27; lần&#x27; + last +
     &#x27; · &#x27; + (aiCfg.rules_count ? aiCfg.rules_count + &#x27; quy tắc trên VPS&#x27; : &#x27;chưa gửi quy tắc&#x27;) + (aiCfg.xike_rules ? &#x27; + &#x27; + aiCfg.xike_rules + &#x27; quy tắc XIKE có sẵn&#x27; : &#x27;&#x27;) + (aiCfg.busy ? &#x27; · &#x27; + aiCfg.busy + &#x27;...&#x27; : &#x27;&#x27;);
   const old = !(&#x27;macd&#x27; in c) ? &#x27;VPS còn bản cũ (phân tích khi chạm EMA): chạy lại cai_dat.ps1 trên VPS để chuyển sang MACD / TRIX cắt&#x27;
     : !(&#x27;srsi&#x27; in c) ? &#x27;VPS chưa có tuỳ chọn Stoch RSI: chạy lại cai_dat.ps1 trên VPS&#x27;
     : !(&#x27;force&#x27; in c) ? &#x27;VPS chưa có tuỳ chọn Lực MACD: chạy lại cai_dat.ps1 trên VPS&#x27; : &#x27;&#x27;;
   const warn = [aiCfg.last_error ? &#x27;Lỗi gần nhất: &#x27; + aiCfg.last_error : &#x27;&#x27;, old].filter(Boolean);
-  aiSay(warn.length ? st + &#x27; · ⚠️ &#x27; + warn.join(&#x27; · ⚠️ &#x27;) : st, warn.length ? &#x27;warn&#x27; : (c.on &amp;&amp; aiCfg.has_key ? &#x27;ok&#x27; : &#x27;&#x27;));
+  aiSay(warn.length ? st + &#x27; · ⚠️ &#x27; + warn.join(&#x27; · ⚠️ &#x27;) : st, warn.length ? &#x27;warn&#x27; : (c.on &amp;&amp; (aiCfg.has_key || aiCfg.brain === &#x27;claude&#x27;) ? &#x27;ok&#x27; : &#x27;&#x27;));
 }
 async function aiLoad() {
   const c = vpsConn();
@@ -14085,7 +14099,7 @@ else xkBoot();
     </div>
 
     <div class="set-pane" data-pane="alert" hidden>
-    <div class="al-nav" role="navigation" aria-label="Các mục cảnh báo"><button type="button" data-card="alertsCard">🔔 Kênh</button><button type="button" data-card="alc-gmail">📧 Gmail</button><button type="button" data-card="alc-sig">📈 Tín hiệu</button><button type="button" data-card="alc-watch">🛰️ Lệnh chạy</button><button type="button" data-card="alc-vd">🧭 Kết quả</button><button type="button" data-card="alc-cb">⚡ Đặc biệt</button><button type="button" data-card="alc-mw">📉 Lực MACD</button><button type="button" data-card="alc-wk">⏰ Cuối tuần</button><button type="button" data-card="alc-rp">📊 Báo cáo</button><button type="button" data-card="alc-shot">📸 Ảnh lệnh</button><button type="button" data-card="alc-health">🩺 Sự cố</button><button type="button" data-card="alc-ai">🤖 AI VPS</button><button type="button" data-card="alc-agent">🧠 Agent</button><button type="button" data-card="alc-price">🎯 Giá</button></div>
+    <div class="al-nav" role="navigation" aria-label="Các mục cảnh báo"><button type="button" data-card="alertsCard">🔔 Kênh</button><button type="button" data-card="alc-gmail">📧 Gmail</button><button type="button" data-card="alc-sig">📈 Tín hiệu</button><button type="button" data-card="alc-watch">🛰️ Lệnh chạy</button><button type="button" data-card="alc-vd">🧭 Kết quả</button><button type="button" data-card="alc-cb">⚡ Đặc biệt</button><button type="button" data-card="alc-mw">📉 Lực MACD</button><button type="button" data-card="alc-wk">⏰ Cuối tuần</button><button type="button" data-card="alc-rp">📊 Báo cáo</button><button type="button" data-card="alc-shot">📸 Ảnh lệnh</button><button type="button" data-card="alc-health">🩺 Sự cố</button><button type="button" data-card="alc-ai">🤖 AI VPS</button><button type="button" data-card="alc-agent" data-tab="agent">🧠 Agent ›</button><button type="button" data-card="alc-price">🎯 Giá</button></div>
     <div class="card al-card" id="alertsCard">
       <h2>🔔 Cảnh báo về điện thoại</h2>
       <p class="hint">VPS tự theo dõi và gửi thông báo qua app <b>ntfy</b> (miễn phí trên CH Play), kể cả khi app XIKE đang tắt. Cài ntfy → bấm <b>+</b> → nhập đúng <b>tên kênh</b> dưới đây → Subscribe. Giữ kín tên kênh như mật khẩu.</p>
@@ -14254,11 +14268,34 @@ else xkBoot();
       </div>
       <p class="note" id="aiStat">AI trên VPS: chưa tải.</p>
     </div>
+    <div class="card al-card" id="alc-price">
+      <h2>🎯 Giá chạm mức</h2>
+      <p class="hint">VPS báo khi giá chạm mức bạn đặt (lên tới hoặc xuống tới), kể cả khi tắt app.</p>
+      <div class="row">
+        <input id="alLevel" type="text" inputmode="decimal" placeholder="Mức giá, vd 3680" class="al-in">
+        <input id="alNote" type="text" maxlength="60" placeholder="Ghi chú" class="al-in">
+        <button type="button" id="alAdd" class="btn gold">Thêm</button>
+      </div>
+      <div class="acct-pos" id="alList"></div>
+    </div>
+
+    </div>
+
+    <div class="set-pane" data-pane="agent" hidden>
+    <div class="card" id="aiBrainCard">
+      <h2>🧠 Bộ não AI</h2>
+      <p class="hint">Một lựa chọn cho cả 3 phần: <b>🧠 Agent VPS</b>, <b>🤖 AI trên VPS</b> (tự phân tích khi MACD / TRIX cắt) và <b>💬 Chat AI</b>. Đổi nhanh được ở tab AI.</p>
+      <div class="brain-pick" role="radiogroup" aria-label="Bộ não AI">
+        <button type="button" class="bp" id="bpGemini" data-b="gemini" role="radio" aria-checked="false"><b>Gemini</b><small>Miễn phí, có giới hạn lượt mỗi ngày</small><em id="bpGemSt"></em></button>
+        <button type="button" class="bp" id="bpClaude" data-b="claude" role="radio" aria-checked="false"><b>Claude</b><small>Trả phí theo lượt, suy luận và đọc ảnh tốt hơn</small><em id="bpClSt"></em></button>
+      </div>
+      <p class="note" id="bpStat">Đang đọc lựa chọn trên VPS…</p>
+    </div>
     <div class="card al-card" id="alc-agent">
       <h2>🧠 AI Agent</h2>
-      <p class="hint">Trợ lý trong tab AI → 🧠 Agent VPS. Agent tự lấy số liệu trên VPS (nến, chỉ báo XIKE các khung, ảnh biểu đồ, tin tức, tài khoản, 🛡️ Bảo vệ, lệnh đang mở, lịch sử, báo cáo, quy tắc) để trả lời, suy nghĩ nhiều bước và nhớ điều bạn dặn. Agent không tự đặt, sửa hay đóng lệnh: chỉ soạn <b>đề xuất</b>, bạn bấm ✅ và quét vân tay thì app mới gửi sang MT5 (vẫn qua 🛡️ Bảo vệ). Bộ não Gemini dùng khoá của 🤖 AI VPS (miễn phí, có giới hạn lượt mỗi ngày); Claude dùng khoá Claude riêng (trả phí).</p>
+      <p class="hint">Trợ lý trong tab AI → 🧠 Agent VPS. Agent tự lấy số liệu trên VPS (nến, chỉ báo XIKE các khung, ảnh biểu đồ, tin tức, tài khoản, 🛡️ Bảo vệ, lệnh đang mở, lịch sử, báo cáo, quy tắc) để trả lời, suy nghĩ nhiều bước và nhớ điều bạn dặn. Agent không tự đặt, sửa hay đóng lệnh: chỉ soạn <b>đề xuất</b>, bạn bấm ✅ và quét vân tay thì app mới gửi sang MT5 (vẫn qua 🛡️ Bảo vệ). Chọn Gemini / Claude ở thẻ <b>🧠 Bộ não AI</b> phía trên. Gemini dùng khoá của 🤖 AI VPS (miễn phí, có giới hạn lượt mỗi ngày); Claude dùng khoá Claude bên dưới (trả phí), chung cho Agent, AI trên VPS và Chat AI, tính chung hạn mức tiền mỗi ngày.</p>
       <div class="al-news-opt">
-        <label>Bộ não<select id="agBrain"><option value="gemini">Gemini</option><option value="claude">Claude</option></select></label>
+        <label hidden>Bộ não<select id="agBrain"><option value="gemini">Gemini</option><option value="claude">Claude</option></select></label>
         <label>Tối đa mỗi ngày<select id="agDay"><option value="50">50 lần</option><option value="150" selected>150 lần</option><option value="400">400 lần</option><option value="1000">1000 lần</option></select></label>
         <label>Số bước mỗi câu<select id="agSteps"><option value="4">4 bước</option><option value="8" selected>8 bước</option><option value="12">12 bước</option></select></label>
       </div>
@@ -14319,17 +14356,6 @@ else xkBoot();
       </div>
       <p class="note" id="agStat">AI Agent: chưa tải.</p>
     </div>
-    <div class="card al-card" id="alc-price">
-      <h2>🎯 Giá chạm mức</h2>
-      <p class="hint">VPS báo khi giá chạm mức bạn đặt (lên tới hoặc xuống tới), kể cả khi tắt app.</p>
-      <div class="row">
-        <input id="alLevel" type="text" inputmode="decimal" placeholder="Mức giá, vd 3680" class="al-in">
-        <input id="alNote" type="text" maxlength="60" placeholder="Ghi chú" class="al-in">
-        <button type="button" id="alAdd" class="btn gold">Thêm</button>
-      </div>
-      <div class="acct-pos" id="alList"></div>
-    </div>
-
     </div>
 
     <div class="set-pane" data-pane="rules" hidden>
@@ -14378,13 +14404,13 @@ else xkBoot();
       <label>Khoá Supabase (sb_secret_...)
         <input id="sKey" type="password" autocomplete="off" spellcheck="false">
       </label>
-      <label>AI dùng để trả lời và phân tích
+      <label hidden>AI dùng để trả lời và phân tích
         <select id="provider">
           <option value="gemini">Gemini (Google)</option>
           <option value="claude">Claude (Anthropic)</option>
         </select>
       </label>
-      <p class="hint">Claude không tạo được vector, nên quy tắc vẫn cần khoá Gemini.</p>
+      <p class="hint">Chọn Gemini hay Claude cho mọi phần AI ở tab <b>🧠 AI Agent</b>. Khi chọn Claude, 💬 Chat AI gửi qua VPS bằng khoá Claude trên VPS. Khoá Gemini trên máy vẫn cần để tìm quy tắc.</p>
       <details class="models">
         <summary>Model AI</summary>
         <label>Model chính
@@ -14452,6 +14478,7 @@ else xkBoot();
     <button type="button" data-set="data">📈 Dữ liệu</button>
     <button type="button" data-set="acct">🏦 Tài khoản</button>
     <button type="button" data-set="alert">🔔 Cảnh báo</button>
+    <button type="button" data-set="agent">🧠 AI Agent</button>
     <button type="button" data-set="rules">📚 Quy tắc</button>
     <button type="button" data-set="keys">🔑 Khoá AI</button>
     <button type="button" data-set="check">🔍 Kiểm tra</button>
@@ -14906,7 +14933,7 @@ const VIEWS = ["home", "journal", "chart", "pos", "chat", "news", "settings"];
 let current = "home";
 
 // Tab Cài đặt chia 4 mục: Dữ liệu, Tài khoản, Cảnh báo, Khoá AI. Nhớ mục đang mở.
-const SET_TABS = ["data", "acct", "alert", "rules", "keys", "check", "sql", "update"], SET_KEY = "xike-set-tab";
+const SET_TABS = ["data", "acct", "alert", "agent", "rules", "keys", "check", "sql", "update"], SET_KEY = "xike-set-tab";
 function setTab(name) {
   if (!SET_TABS.includes(name)) name = "data";
   for (const p of document.querySelectorAll("#view-settings .set-pane")) p.hidden = p.dataset.pane !== name;
@@ -14914,7 +14941,8 @@ function setTab(name) {
   try { localStorage.setItem(SET_KEY, name); } catch (e) { /* bỏ qua */ }
   const sc = document.querySelector("#view-settings .scroll");
   if (sc) sc.scrollTop = 0;
-  if (name === "alert") { try { const f = fw(); if (f && typeof f.aiLoad === "function") f.aiLoad(); } catch (e) { /* bỏ qua */ } if (typeof AGT !== "undefined") AGT.cardLoad(); }
+  if (name === "alert") { try { const f = fw(); if (f && typeof f.aiLoad === "function") f.aiLoad(); } catch (e) { /* bỏ qua */ } }
+  if ((name === "alert" || name === "agent") && typeof AGT !== "undefined") AGT.cardLoad();
   if (name === "rules" && !rulesLoaded) loadRules();
   if (name === "update") updOpen();
   const chip = document.querySelector('#view-settings .set-tabs button[data-set="' + name + '"]');
@@ -15246,7 +15274,7 @@ function show(name) {
 // ===== BIỂU ĐỒ XIKE (giao diện kiểu TradingView) =====
 function fw() { try { return $("xauFrame").contentWindow; } catch (e) { return null; } }
 
-// 🧠 AI Agent trên VPS: Chat Agent (tab AI → 🧠 Agent VPS) + thẻ cài đặt (Cài đặt → Cảnh báo → 🧠 Agent).
+// 🧠 AI Agent trên VPS: Chat Agent (tab AI → 🧠 Agent VPS) + thẻ cài đặt (Cài đặt → 🧠 AI Agent, cùng thẻ chọn bộ não chung).
 // Cuộc trò chuyện lưu trên VPS (mở trên máy nào cũng thấy); app chỉ gửi câu hỏi rồi hỏi tiến trình mỗi giây.
 var AGT = (() => {
   const TAB_KEY = "xike-ai-tab";
@@ -15657,7 +15685,7 @@ var AGT = (() => {
   function cardRender() {
     if (!st) return;
     const c = st.cfg || {};
-    $("agBrain").value = c.brain || "gemini";
+    $("agBrain").value = wantBrain || c.brain || "gemini";
     const pick = (id, v) => { const sel = $(id); if (![...sel.options].some((o) => o.value === String(v))) { const o = document.createElement("option"); o.value = String(v); o.textContent = String(v); sel.appendChild(o); } sel.value = String(v); };
     pick("agDay", c.day_max || 150);
     pick("agSteps", c.steps || 8);
@@ -15716,8 +15744,8 @@ var AGT = (() => {
     if (document.activeElement !== $("agGModel")) $("agGModel").value = c.g_model || "";
     $("agGModel").placeholder = (st.g_models || []).join(", ") || "model của 🤖 AI VPS";
     $("agKey").placeholder = st.has_claude ? "Khoá trên VPS: đã có (…" + (st.claude_tail || "") + "). Dán khoá mới để thay" : "Chưa có khoá: dán khoá Claude (sk-ant-...)";
-    $("agClaudeBox").hidden = c.brain !== "claude";
-    $("agGBox").hidden = c.brain === "claude";
+    $("agClaudeBox").hidden = $("agBrain").value !== "claude";
+    $("agGBox").hidden = $("agBrain").value === "claude";
     const mem = $("agMem");
     mem.textContent = "";
     const h = document.createElement("div");
@@ -15739,11 +15767,70 @@ var AGT = (() => {
       row.appendChild(del);
       mem.appendChild(row);
     }
+    brainUi();
+    if (wantBrain === "claude" && !st.has_claude) { say("Dán khoá Claude (sk-ant-...) vào ô Khoá Claude bên dưới rồi bấm 💾 Lưu để chuyển mọi phần AI sang Claude.", "warn"); return; }
     const ready = c.brain === "claude" ? st.has_claude : st.has_gemini;
     say((c.brain === "claude" ? "Bộ não Claude " + (c.c_model || "") : "Bộ não Gemini" + ((st.g_models || []).length ? " (" + st.g_models.join(", ") + ")" : "")) +
       " · hôm nay " + (st.today || 0) + "/" + (c.day_max || 150) + " lần gọi" +
       (ready ? "" : " · ⚠️ " + (c.brain === "claude" ? "chưa có khoá Claude" : "chưa có khoá Gemini (nhập trong thẻ 🤖 AI VPS)")), ready ? "ok" : "warn");
   }
+  // ----- 🧠 Bộ não chung: Gemini / Claude cho Agent, AI trên VPS, Chat AI -----
+  const BRAIN_KEY = "xike-ai-brain";
+  let wantBrain = "";                 // bấm Claude khi VPS chưa có khoá: chờ dán khoá + Lưu
+  function curBrain() { return (st && st.cfg && st.cfg.brain) || (() => { try { return localStorage.getItem(BRAIN_KEY) || "gemini"; } catch (e) { return "gemini"; } })(); }
+  function brainUi() {
+    const b = curBrain(), c = (st && st.cfg) || {};
+    try { localStorage.setItem(BRAIN_KEY, b); } catch (e) { /* bỏ qua */ }
+    for (const el of document.querySelectorAll("#aiBrainCard .bp, #brainMini button")) {
+      const onb = el.dataset.b === b;
+      el.classList.toggle("on", onb);
+      el.setAttribute("aria-checked", onb ? "true" : "false");
+    }
+    if ($("bpGemSt")) $("bpGemSt").textContent = st ? (st.has_gemini ? "Khoá Gemini: có" + ((st.g_models || []).length ? " · " + st.g_models[0] : "") : "Chưa có khoá Gemini (nhập ở 🔔 Cảnh báo → 🤖 AI trên VPS)") : "";
+    const ut = (st && st.usage && st.usage.today) || {};
+    if ($("bpClSt")) $("bpClSt").textContent = st ? (st.has_claude ? "Khoá Claude: có · " + (c.c_model || "") + " · hôm nay ≈ " + (ut.usd || 0).toFixed(2) + " $" + (c.usd_day_max ? " / " + c.usd_day_max + " $" : "") : "Chưa có khoá Claude: dán ở ô Khoá Claude bên dưới") : "";
+    if ($("bpStat")) {
+      $("bpStat").textContent = !st ? "Chưa đọc được lựa chọn trên VPS." : "Đang dùng " + (b === "claude" ? "Claude " + (c.c_model || "") : "Gemini") + " cho 🧠 Agent, 🤖 AI trên VPS và 💬 Chat AI.";
+      $("bpStat").className = "note" + (st ? " ok" : "");
+    }
+    if ($("brainMiniNote")) $("brainMiniNote").textContent = b === "claude" ? (c.c_model || "").replace("claude-", "") : "";
+  }
+  async function setBrain(b) {
+    if (b !== "claude") wantBrain = "";
+    if (b === curBrain() && st) { cardRender(); return; }
+    if (b === "claude" && st && !st.has_claude) {
+      wantBrain = "claude";
+      const pane = document.querySelector('#view-settings .set-pane[data-pane="agent"]');
+      if (!pane || pane.hidden || current !== "settings") { if (typeof openSettings === "function") openSettings("agent"); }
+      cardRender();
+      try { $("agKey").focus(); $("agKey").scrollIntoView({ block: "center" }); } catch (e) { /* bỏ qua */ }
+      return;
+    }
+    try {
+      st = await post("/agent", { brain: b });
+      cardRender();
+      say("Đã chuyển mọi phần AI sang " + (b === "claude" ? "Claude " + ((st.cfg || {}).c_model || "") : "Gemini") + ".", "ok");
+    } catch (e) { say(vpsErr(e), "err"); if ($("bpStat")) { $("bpStat").textContent = vpsErr(e); $("bpStat").className = "note err"; } }
+  }
+  // Chat AI qua VPS (Claude): gửi câu hỏi, hỏi lại tới khi có câu trả lời (tối đa 3 phút)
+  async function chatViaVps(p) {
+    let r;
+    try { r = await post("/agent/chat", p); } catch (e) { throw new Error(vpsErr(e)); }
+    const t0 = Date.now();
+    while (Date.now() - t0 < 180000) {
+      await new Promise((ok) => setTimeout(ok, 2000));
+      let x;
+      try { x = await get("/agent/chat?id=" + encodeURIComponent(r.id)); } catch (e) { if (/404/.test(e.message || "")) throw new Error("VPS vừa chạy lại, câu hỏi bị mất: gửi lại."); continue; }
+      if (x && x.done) {
+        if (x.error) throw new Error(x.error);
+        return x;
+      }
+    }
+    throw new Error("Claude trả lời quá lâu (hơn 3 phút): thử lại.");
+  }
+  window.agtBrain = curBrain;
+  window.agtChat = chatViaVps;
+
   async function cardLoad() {
     if (!$("agBrain")) return;
     try { st = await get("/agent"); cardRender(); journalSync(false); } catch (e) { say(vpsErr(e), "warn"); }
@@ -15761,8 +15848,9 @@ var AGT = (() => {
     try {
       st = await post("/agent", body);
       $("agKey").value = "";
+      wantBrain = "";
       cardRender();
-      say("Đã lưu: Agent dùng " + (body.brain === "claude" ? "Claude " + body.c_model : "Gemini") + ".", "ok");
+      say("Đã lưu: Agent, AI trên VPS và Chat AI dùng " + (body.brain === "claude" ? "Claude " + body.c_model : "Gemini") + ".", "ok");
     } catch (e) { say(vpsErr(e), "err"); }
   }
   async function clearChat() {
@@ -15779,6 +15867,9 @@ var AGT = (() => {
       b.addEventListener("click", () => send(q));
       $("agQuick").appendChild(b);
     }
+    for (const el of document.querySelectorAll("#aiBrainCard .bp, #brainMini button")) el.addEventListener("click", () => setBrain(el.dataset.b));
+    brainUi();
+    setTimeout(() => { if (conn() && !st) cardLoad(); }, 3000);     // đọc lựa chọn bộ não ngay khi mở app (Chat AI cần biết)
     $("agTabChat").addEventListener("click", () => tab(false));
     $("agTabAgent").addEventListener("click", () => tab(true));
     $("agSend").addEventListener("click", () => send($("agMsg").value));
@@ -17569,7 +17660,7 @@ async function send(analyze) {
   while (recent.length && recent[0].role !== "user") recent.shift();
 
   try {
-    const r = await api("chat", {
+    const r = await chatAsk({
       history: recent,
       imageB64: image ? image.b64 : "",
       imageMime: image ? image.mime : "",
@@ -17609,6 +17700,14 @@ async function send(analyze) {
   }
 }
 
+// 💬 Chat AI: bộ não Gemini thì hỏi ngay trên máy (kèm quy tắc tìm theo câu hỏi); Claude thì gửi qua VPS (khoá Claude trên VPS)
+async function chatAsk(p) {
+  const b = (window.agtBrain && window.agtBrain()) || "gemini";
+  if (b !== "claude" || !window.agtChat) return api("chat", p);
+  const r = await window.agtChat({ history: p.history, image: p.imageB64 || "", mime: p.imageMime || "", extra: p.extraContext || "" });
+  return { text: r.text, model: r.model, rules: [], note: "" };
+}
+
 // Nhận gói dữ liệu từ biểu đồ (nút 🤖 AI), gửi số liệu cho AI, vẽ kết quả lên ảnh biểu đồ đúng thang giá
 async function sendLive(snap, focus) {
   if (chatBusy) { show("chat"); hint("AI đang trả lời câu trước, đợi xong rồi bấm lại."); return; }
@@ -17632,7 +17731,7 @@ async function sendLive(snap, focus) {
   const recent = history.slice(-12).map((h) => ({ role: h.role, text: h.text }));
   while (recent.length && recent[0].role !== "user") recent.shift();
   try {
-    const r = await api("chat", {
+    const r = await chatAsk({
       history: recent, imageB64: "", imageMime: "", analyze: true,
       query: (focus && focus.query) || note || ANALYZE_QUERY, extraContext: extra
     });
@@ -18012,7 +18111,7 @@ async function saveSettings() {
       embedModel: $("mEmbed").value.trim(),
       claudeKey: $("cKey").value.trim(),
       claudeModel: $("cModel").value.trim(),
-      provider: $("provider").value
+      provider: "gemini"
     });
     applySettings(s);
     showNote("setIntro", "");
@@ -18118,7 +18217,11 @@ function bind() {
   setInterval(updAuto, 10 * 60e3);
   // 📲 APK mới: kiểm tra cùng nhịp với trang (tối đa 1 giờ một lần)
   for (const b of document.querySelectorAll(".al-nav button")) {
-    b.addEventListener("click", () => { const c = document.getElementById(b.dataset.card); if (c) c.scrollIntoView({ behavior: "smooth", block: "start" }); });
+    b.addEventListener("click", () => {
+      if (b.dataset.tab) setTab(b.dataset.tab);          // thẻ nằm ở tab khác (🧠 Agent ở tab 🧠 AI Agent): chuyển tab rồi cuộn tới
+      const c = document.getElementById(b.dataset.card);
+      if (c) setTimeout(() => c.scrollIntoView({ behavior: "smooth", block: "start" }), b.dataset.tab ? 50 : 0);
+    });
   }
   $("apkBarGo").addEventListener("click", apkDownload);
   $("apkGet").addEventListener("click", apkDownload);

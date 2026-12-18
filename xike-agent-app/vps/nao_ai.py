@@ -248,7 +248,7 @@ class ClaudeBrain(Brain):
         try:
             return client.beta.messages.create(**kw)
         except anthropic.AuthenticationError:
-            raise BrainError("Claude từ chối khoá (khoá sai hoặc đã bị thu hồi): kiểm tra khoá Claude trong thẻ 🧠 AI Agent")
+            raise BrainError("Claude từ chối khoá (khoá sai hoặc đã bị thu hồi): kiểm tra khoá Claude trong Cài đặt → 🧠 AI Agent")
         except anthropic.PermissionDeniedError as e:
             raise BrainError("Khoá Claude không có quyền dùng model " + self.model + ": " + str(getattr(e, "message", e))[:160])
         except anthropic.NotFoundError:
@@ -273,7 +273,7 @@ class ClaudeBrain(Brain):
 
     def run(self, system, turns, user_text, tools, exec_tool, on_step=None, max_steps=8, images=None):
         if not self.key:
-            raise BrainError("Chưa có khoá Claude trên VPS: nhập trong Cài đặt → Cảnh báo → 🧠 AI Agent")
+            raise BrainError("Chưa có khoá Claude trên VPS: nhập trong Cài đặt → 🧠 AI Agent")
         anthropic, client = self._client()
         messages = [{"role": "assistant" if t["role"] == "agent" else "user", "content": t["text"]} for t in turns]
         if images:

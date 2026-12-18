@@ -227,6 +227,8 @@ class VpsAI:
         self.cfg_lock = threading.Lock()
         self.cfg, self.rules, self.rules_at = default_config(), [], 0
         self.key = ""
+        self.brain_fn = None          # () -> "claude" | "gemini": bộ não chung chọn trong app (🧠 AI Agent)
+        self.claude_fn = None         # (câu hỏi, ảnh base64) -> (chữ, model): gọi Claude qua Agent (chung khoá, chung hạn mức tiền)
         self.items = []
         self.busy = ""                # đang làm gì (hiện trong app)
         self.last_error = ""
@@ -275,7 +277,7 @@ class VpsAI:
         out.update({
             "has_key": bool(self.key), "key_tail": self.key[-4:] if len(self.key) > 8 else "",
             "rules_count": len(self.rules), "rules_at": self.rules_at, "xike_rules": xike_rules()[1],
-            "busy": self.busy, "last_error": self.last_error, "today": self.today_count(),
+            "busy": self.busy, "last_error": self.last_error, "today": self.today_count(), "brain": self._brain(),
             "last": self.items[-1]["t"] if self.items else 0,
         })
         return out
@@ -395,9 +397,28 @@ class VpsAI:
         self._run(sym, tf, bars, reasons)                # mỗi nến đóng xét một lần (self._bar), không cần giãn cách
 
     # ----- một lần phân tích -----
+    def _brain(self):
+        try:
+            return "claude" if self.brain_fn and self.claude_fn and self.brain_fn() == "claude" else "gemini"
+        except Exception:
+            return "gemini"
+
+    def _ask_ai(self, prompt, img_b64):
+        """Hỏi bộ não đang chọn: Claude (qua Agent) hoặc Gemini. Lỗi tạm thời của Claude đổi sang GeminiBusy để hẹn thử lại."""
+        if self._brain() != "claude":
+            return self._gemini(prompt, img_b64)
+        import nao_ai
+        self.busy = "AI đang phân tích (Claude)"
+        try:
+            return self.claude_fn(prompt, img_b64)
+        except nao_ai.BrainBusy as e:
+            raise GeminiBusy(str(e))
+        except nao_ai.BrainError as e:
+            raise RuntimeError(str(e))
+
     def _run(self, sym, tf, bars, reasons, manual=False, again=False):
         import chup_bieu_do
-        if not self.key:
+        if not self.key and self._brain() != "claude":
             self._error_once("Chưa có khoá Gemini trên VPS: nhập trong app, Cài đặt → Cảnh báo → AI trên VPS")
             return
         try:
@@ -453,7 +474,7 @@ class VpsAI:
             prompt = self._prompt(reasons, snap["text"])
             self.busy = "AI đang phân tích " + tf
             img_b64 = snap["image"].split(",", 1)[1]
-            text, model = self._gemini(prompt, img_b64)
+            text, model = self._ask_ai(prompt, img_b64)
         finally:
             self.busy = ""
         return snap, img_b64, text, model

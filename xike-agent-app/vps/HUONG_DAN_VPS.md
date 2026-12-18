@@ -378,6 +378,14 @@ Xem ảnh ở đâu:
 
 Ảnh lưu trong `C:\xike\vps\anh_lenh`, giữ 45 ngày.
 
+## 🧠 Bộ não AI chung (Gemini hoặc Claude)
+Trong app: ⚙️ Cài đặt → tab **🧠 AI Agent** → thẻ **🧠 Bộ não AI** có 2 nút **Gemini** / **Claude** (đổi nhanh ở tab AI, nút gạt "Bộ não"). Một lựa chọn áp dụng cho cả 3 phần:
+- **🧠 Agent VPS**: như trước.
+- **🤖 AI trên VPS** (tự phân tích khi MACD / TRIX cắt): chọn Claude thì VPS hỏi Claude (kèm ảnh biểu đồ) thay Gemini.
+- **💬 Chat AI**: chọn Claude thì app gửi câu hỏi qua VPS (`POST /agent/chat`, app hỏi lại `GET /agent/chat?id=` tới khi có câu trả lời), lời dặn kèm quy tắc XIKE + quy tắc riêng trên VPS + Nhật Ký nếu bật; chọn Gemini thì vẫn hỏi Gemini ngay trên điện thoại như cũ.
+
+Khoá Claude chỉ cần dán một lần ở thẻ 🧠 AI Agent (lưu trên VPS). Mọi lần gọi Claude (Agent, AI trên VPS, Chat AI) tính chung **hạn mức tiền mỗi ngày**; tới hạn mức thì cả 3 phần tạm dừng tới 0:00 giờ VN. Thẻ 🧠 AI Agent đã chuyển từ tab 🔔 Cảnh báo sang tab riêng **🧠 AI Agent**.
+
 ## 📓 Lô theo bậc và 📈 Đường vốn (Nhật Ký)
 - **Lô theo bậc:** khung Đặt lệnh có ô **📓 Lô theo bậc Nhật Ký** (mặc định bật). Bật thì lô tự điền = lô của bậc hiện tại (vốn bậc × % vốn ÷ (TP × 100), giống Nhật Ký), bậc tính theo số dư MT5 nếu Nhật Ký bật "lấy từ số dư". 🛡️ Bảo vệ tài khoản vẫn là giới hạn cứng: lô bậc vượt mức rủi ro thì tự giảm và ghi rõ SL tối đa để đủ lô bậc. Agent soạn đề xuất cũng dùng lô bậc (trừ khi bạn nói rõ lot hoặc % rủi ro). Tắt ô này thì quay về tính lô theo ô Rủi ro %.
 - **Tự ghi kết quả ngày:** Nhật Ký (tab 📓 trong app) có ô **🔄 Tự ghi kết quả mỗi ngày từ MT5** (mặc định bật). Ngày giao dịch tính từ 5h sáng tới 5h sáng hôm sau (giờ VN, giống 🛡️), lệnh đóng lúc 1–4h sáng vẫn thuộc ngày hôm trước. Mở app (hoặc app đang mở, 10 phút kiểm tra một lần) là ngày đã xong mà chưa ghi được tự ghi lãi / lỗ (đã gồm swap, phí) kèm ảnh lệnh; ngày đã ghi tay thì giữ nguyên. Bản Nhật Ký mở trong tab AI Cloud không tự ghi để khỏi trùng. Cần VPS có `GET /history` (đã có từ lâu).
