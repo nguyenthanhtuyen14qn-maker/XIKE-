@@ -169,7 +169,7 @@ class XikeWidget : AppWidgetProvider() {
             v.setTextViewText(show, text)
         }
 
-        // Đồng thuận nhiều khung: "H1 MUA ✓  H4 BÁN ✗" (ĐN = đứng ngoài), mỗi chữ đúng màu; VPS bản cũ không gửi htf thì ẩn
+        // Đồng thuận nhiều khung: "H1 MUA ✓  H4 BÁN ✗", mỗi chữ đúng màu; VPS bản cũ không gửi htf thì ẩn
         private fun htfLine(v: RemoteViews, vd: JSONObject?, f: Int) {
             val arr = vd?.optJSONArray("htf")
             if (arr == null || arr.length() == 0) {
@@ -186,7 +186,7 @@ class XikeWidget : AppWidgetProvider() {
                     d == null -> "…"
                     d > 0 -> "MUA"
                     d < 0 -> "BÁN"
-                    else -> "ĐN"                      // đứng ngoài: viết gọn để dòng luôn đủ chỗ cho cả H1 và H4
+                    else -> "ĐỨNG NGOÀI"
                 }
                 val mark = if (f != 0 && d != null) (if (d == f) " ✓" else if (d == -f) " ✗" else "") else ""
                 if (k > 0) add("  ", C_MUTED)
