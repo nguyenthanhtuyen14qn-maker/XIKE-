@@ -262,6 +262,17 @@ từng lệnh (thuận / ngược / vào khi đứng ngoài). Agent nhận xét 
 thứ Sáu: điểm kỷ luật 0-10, lệnh tốt / tệ nhất, so với kế hoạch gấp thếp, lỗi lặp lại, 1-3 việc cho ngày mai) và **tổng kết tuần**
 (thứ Bảy 09:00); lỗi lặp lại nhiều lần thì tự ghi nhớ thành "Bài học". Ngày không có lệnh thì không tổng kết. Nút **🎓 Thử tổng kết ngay**
 và nút hỏi nhanh **🎓 Huấn luyện hôm nay** trong Chat.
+**📊 Thống kê quá khứ:** công cụ thong_ke_qua_khu (tỉ lệ thắng trong ~2500 nến với SL / TP cho trước, gom theo Kết quả XIKE lúc vào:
+cùng hướng / đứng ngoài / ngược) và mỗi đề xuất lệnh mới tự kèm dòng "📊 Quá khứ (M30, khi Kết quả XIKE cùng hướng): thắng X% / N lần ·
+hoà vốn cần Y%" (xanh khi hơn hoà vốn 5% trở lên, đỏ khi thấp hơn hoà vốn).
+**💰 Lượt / tiền:** thẻ Agent hiện hôm nay đã gọi AI bao nhiêu lần, token Gemini, tiền Claude ước tính (giá theo bảng của model, chỉ để
+ước tính) và mấy ngày trước; báo về điện thoại khi dùng 80% / hết lượt mỗi ngày và khi tiền Claude tới 80% / 100% **hạn mức tiền mỗi ngày**
+(mặc định 3 $, chọn 1 / 3 / 10 / 30 $ hoặc không giới hạn); tới hạn mức thì Agent tạm dừng tới 0:00 giờ VN.
+**📸 Gửi ảnh:** nút 📎 Ảnh trong Chat Agent: gửi ảnh biểu đồ (TradingView, MT5...) kèm câu hỏi hoặc không; Agent đọc ảnh rồi đối chiếu số liệu
+thật trên VPS. Ảnh chỉ gửi cho AI ở câu hỏi đó; VPS cất một ảnh nhỏ để hiện lại trong Chat.
+**🔕 Chỉ nhận bản tin Agent** (mục Trực 24/7, mặc định tắt): cảnh báo gốc của các sự kiện Agent trực (⚡, Kết quả, tin, lệnh quay đầu, lệnh đóng)
+không gửi nữa, chỉ nhận bản tin Agent; Agent lỗi / hết lượt / quá giới hạn / quá hạn hay tin sắp ra mà không có lệnh thì vẫn gửi cảnh báo gốc.
+Các cảnh báo khác (sự cố VPS, cuối tuần, giá chạm mức, Bảo vệ, dời SL...) vẫn gửi như cũ.
 Cuộc trò chuyện lưu trên VPS (agent.json): mở app trên điện thoại nào cũng thấy. Sao lưu cài đặt có cả phần Agent (và khoá Claude, đã mã hoá).
 
 ## 🩺 Báo sự cố VPS / MT5

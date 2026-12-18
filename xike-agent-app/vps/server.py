@@ -1061,7 +1061,8 @@ AGENT = None                     # agent_vps.Agent: 🧠 AI Agent có bộ công
 def agent_cfg():
     """🧠 AI Agent. GET: cài đặt, trí nhớ, cuộc trò chuyện, lượt đang chạy (?after=<mã tin>: chỉ tin mới hơn).
     POST: brain (gemini | claude), g_model, c_model, effort, day_max, steps, claude_key (chỉ ghi), mem_del, mem_clear, clear_chat,
-    props, risk_pct, prop_ttl, prop_reject, prop_result, watch {on, combo, combo_min, verdict, news, pos, brief1, brief2, per_hour, per_day}, brief_now."""
+    props, risk_pct, prop_ttl, prop_reject, prop_result, usd_day_max, journal, review_now, brief_now,
+    watch {on, combo, combo_min, verdict, news, pos, closed, only_agent, brief1, brief2, review, week, per_hour, per_day}."""
     if AGENT is None:
         return err("AI Agent chỉ có ở chế độ MT5", 501)
     if request.method == "GET":
@@ -1074,11 +1075,12 @@ def agent_cfg():
 
 @app.post("/agent/ask")
 def agent_ask():
-    """Hỏi Agent: {text}. Trả mã tin câu hỏi; app hỏi GET /agent?after=... để xem các bước và câu trả lời."""
+    """Hỏi Agent: {text, image (ảnh data URL, tuỳ chọn), thumb (ảnh nhỏ để hiện trong Chat)}. Trả mã tin câu hỏi; app hỏi GET /agent?after=... để xem các bước và câu trả lời."""
     if AGENT is None:
         return err("AI Agent chỉ có ở chế độ MT5", 501)
     try:
-        qid = AGENT.ask(str(body().get("text", "")), "app")
+        b = body()
+        qid = AGENT.ask(str(b.get("text", "")), "app", image=b.get("image") or None, thumb=b.get("thumb") or None)
         return ok({"ok": True, "id": qid, "run": AGENT.public()["run"]})
     except (TypeError, ValueError) as e:
         return err(str(e) or "Dữ liệu không hợp lệ", 409 if "đang trả lời" in str(e) else 400)

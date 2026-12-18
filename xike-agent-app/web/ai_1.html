@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-18T07:09:14Z">
+<meta name="xike-build" content="2026-12-18T07:32:04Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -219,6 +219,10 @@ label select { margin-top: 4px; }
 .ag-prop .ag-prop-act .btn { padding: 8px 12px; font-size: 13.5px; }
 .ag-prop .ag-prop-exp { font-size: 12px; color: var(--muted); }
 .ag-prop .ag-prop-st { font-size: 13px; margin-top: 8px; }
+.ag-prop .ag-prop-stat { font-size: 13px; margin-top: 6px; padding: 6px 8px; border-radius: 8px; background: rgba(255, 255, 255, .04); }
+.ag-prop .ag-prop-stat.good { color: var(--ok); }
+.ag-prop .ag-prop-stat.bad { color: #fca5a5; }
+.ag-use { font-size: 12.5px; color: var(--muted); margin: 6px 0; line-height: 1.5; }
 .ag-prop .ag-prop-st.ok { color: var(--ok); }
 .ag-prop .ag-prop-st.err { color: #fca5a5; }
 .attach { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 13px; color: var(--muted); }
@@ -3732,12 +3736,19 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     <div id="agLog" class="log" aria-live="polite"></div>
     <div class="composer">
       <div id="agQuick" class="ag-quick"></div>
+      <div id="agAttach" class="attach" hidden>
+        <img id="agAttachImg" alt="Ảnh gửi kèm cho Agent">
+        <span class="grow">Ảnh gửi kèm cho Agent</span>
+        <button id="agAttachX" class="link danger" type="button">Bỏ ảnh</button>
+      </div>
       <textarea id="agMsg" rows="2" placeholder="Hỏi Agent: tự xem nến, chỉ báo, tin, lệnh và lịch sử của bạn trên VPS rồi trả lời"></textarea>
       <div class="row">
+        <button id="agPick" class="tool" type="button" title="Gửi kèm ảnh biểu đồ (TradingView, MT5...)">📎 Ảnh</button>
         <span id="agInfo" class="ag-info"></span>
         <button id="agSend" class="btn gold push">Gửi</button>
       </div>
       <p id="agHint" class="composer-hint" hidden></p>
+      <input id="agFile" type="file" accept="image/*" hidden>
     </div>
   </div>
 </section>
@@ -13688,6 +13699,7 @@ else xkBoot();
         <div class="al-news-opt">
           <label>Model Claude<select id="agCModel"><option value="claude-opus-5-5">Opus 5.5</option><option value="claude-sonnet-5-5">Sonnet 5.5</option><option value="claude-haiku-5-5">Haiku 5.5</option><option value="claude-fable-5-2">Fable 5.2</option></select></label>
           <label>Mức suy nghĩ<select id="agEffort"><option value="low">Nhanh</option><option value="medium" selected>Vừa</option><option value="high">Kỹ</option></select></label>
+          <label>Hạn mức tiền / ngày<select id="agUsd"><option value="0">Không giới hạn</option><option value="1">1 $</option><option value="3" selected>3 $</option><option value="10">10 $</option><option value="30">30 $</option></select></label>
         </div>
         <p class="hint">Khoá Claude tạo ở console.anthropic.com (mục API Keys), trả phí theo lượt dùng: Opus 5.5 mặc định, Sonnet 5.5 rẻ hơn, Haiku 5.5 rẻ nhất, Fable 5.2 mạnh nhất và đắt nhất.</p>
       </div>
@@ -13695,6 +13707,7 @@ else xkBoot();
         <summary>Model Gemini cho Agent</summary>
         <label>Model (để trống = dùng model của 🤖 AI VPS)<input id="agGModel" list="chatModels" autocomplete="off" spellcheck="false"></label>
       </details>
+      <div id="agUse" class="ag-use"></div>
       <div class="ag-watch">
         <h3>🛰️ Trực 24/7</h3>
         <label class="vchk"><input type="checkbox" id="agWOn" checked> Agent tự thức dậy khi có sự kiện, xem số liệu rồi báo về điện thoại (kèm bản tin theo giờ)</label>
@@ -13703,6 +13716,7 @@ else xkBoot();
           <label class="vchk"><input type="checkbox" id="agWVerdict" checked> 🧭 Kết quả XIKE đổi chiều</label>
           <label class="vchk"><input type="checkbox" id="agWNews" checked> 📰 Tin mạnh vừa ra số liệu (và sắp ra khi đang có lệnh)</label>
           <label class="vchk"><input type="checkbox" id="agWPos" checked> 📂 Lệnh đang mở: gần SL, lời ≥ 1R mà SL chưa an toàn, không có SL, có thể quay đầu</label>
+          <label class="vchk"><input type="checkbox" id="agWOnly"> 🔕 Chỉ nhận bản tin Agent: không gửi cảnh báo gốc của các sự kiện trên (Agent lỗi, hết lượt hay quá giới hạn thì vẫn gửi cảnh báo gốc; Agent thấy không đáng báo thì im lặng)</label>
           <div class="al-news-opt">
             <label>⚡ từ bậc<select id="agWComboMin"><option value="2">bậc 2</option><option value="3" selected>bậc 3</option><option value="4">bậc 4</option></select></label>
             <label>Bản tin sáng<select id="agWB1"><option value="">Tắt</option><option value="06:30">06:30</option><option value="07:00">07:00</option><option value="07:30" selected>07:30</option><option value="08:30">08:30</option></select></label>
@@ -14706,7 +14720,15 @@ var AGT = (() => {
     const el = document.createElement("div");
     if (m.role === "user") {
       el.className = m.src === "watch" ? "msg ev" : "msg me";
-      el.textContent = m.src === "watch" ? m.text + " · " + hm(m.t) : m.text;
+      if (m.thumb) {
+        const im = document.createElement("img");
+        im.className = "thumb";
+        im.alt = "Ảnh gửi kèm";
+        im.src = m.thumb;
+        im.addEventListener("click", () => openViewer(m.thumb));
+        el.appendChild(im);
+      }
+      el.appendChild(document.createTextNode(m.src === "watch" ? m.text + " · " + hm(m.t) : m.text));
       return el;
     }
     el.className = "msg ai" + (m.err ? " err" : "");
@@ -14777,6 +14799,14 @@ var AGT = (() => {
     l.className = "ag-prop-l";
     l.innerHTML = propLines(p).join("<br>");
     box.appendChild(l);
+    if (p.stat && p.stat.p != null) {
+      const sx = document.createElement("div");
+      const pp = p.stat.p, be = p.stat.be || 0;
+      sx.className = "ag-prop-stat " + (pp >= be + 0.05 ? "good" : pp < be ? "bad" : "");
+      sx.textContent = "📊 Quá khứ (" + p.stat.tf + ", khi Kết quả XIKE cùng hướng" + (p.stat.r1 ? ", TP = 1R" : "") + "): thắng " + Math.round(pp * 100) + "% / " + p.stat.n +
+        " lần · hoà vốn cần " + Math.round(be * 100) + "%" + (p.stat.p_all != null ? " · mọi lúc " + Math.round(p.stat.p_all * 100) + "%" : "");
+      box.appendChild(sx);
+    }
     if (p.reason) {
       const why = document.createElement("div");
       why.className = "ag-prop-why";
@@ -14907,7 +14937,8 @@ var AGT = (() => {
     if (running()) log.appendChild(runEl(st.run));
     if (atBottom || sending) log.scrollTop = log.scrollHeight;
     const c = (st && st.cfg) || {};
-    $("agInfo").textContent = st ? (c.brain === "claude" ? "Claude " + (c.c_model || "") : "Gemini") + " · hôm nay " + (st.today || 0) + "/" + (c.day_max || 150) + " lần gọi" : "";
+    const usd = st && st.usage && st.usage.today ? st.usage.today.usd || 0 : 0;
+    $("agInfo").textContent = st ? (c.brain === "claude" ? "Claude " + (c.c_model || "") : "Gemini") + " · hôm nay " + (st.today || 0) + "/" + (c.day_max || 150) + " lần gọi" + (usd ? " · ≈ " + usd.toFixed(2) + " $" : "") : "";
     const busy = running() || sending;
     $("agSend").disabled = busy;
     for (const b of $("agQuick").querySelectorAll("button")) b.disabled = busy;
@@ -14959,17 +14990,24 @@ var AGT = (() => {
       if (running()) poll();
     } catch (e) { /* mất mạng: lần sau */ }
   }
+  let agImg = null;
+  function agAttach(img) {
+    agImg = img;
+    $("agAttach").hidden = !img;
+    $("agAttachImg").src = img ? img.thumb : "";
+  }
   async function send(text) {
     text = String(text || "").trim();
-    if (!text || sending) return;
+    if ((!text && !agImg) || sending) return;
     if (running()) { hint("Agent đang trả lời câu trước, chờ một chút."); return; }
     sending = true;
     hint("");
     render();
     try {
       if (!st) st = await get("/agent");
-      const r = await post("/agent/ask", { text });
+      const r = await post("/agent/ask", agImg ? { text, image: agImg.dataUrl, thumb: agImg.small } : { text });
       $("agMsg").value = "";
+      agAttach(null);
       st.run = r.run;
       const g = await get("/agent?after=" + encodeURIComponent(lastId));
       st.run = g.run; st.today = g.today; st.props = g.props || st.props;
@@ -15048,6 +15086,22 @@ var AGT = (() => {
     pick("agSteps", c.steps || 8);
     pick("agCModel", c.c_model || "claude-opus-5-5");
     $("agEffort").value = c.effort || "medium";
+    pick("agUsd", c.usd_day_max != null ? c.usd_day_max : 3);
+    const ug = st.usage || {}, ut = ug.today || {};
+    const kt = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n || 0));
+    const ue = $("agUse");
+    ue.textContent = "";
+    const ul = document.createElement("div");
+    ul.textContent = "💰 Hôm nay: " + (st.today || 0) + "/" + (c.day_max || 150) + " lần gọi AI" +
+      ((ut.g_in || ut.g_out) ? " · Gemini " + kt(ut.g_in) + " token vào / " + kt(ut.g_out) + " ra" : "") +
+      ((ut.c_in || ut.c_out) ? " · Claude ≈ " + (ut.usd || 0).toFixed(2) + " $" + (c.usd_day_max ? " / hạn mức " + c.usd_day_max + " $" : "") : "");
+    ue.appendChild(ul);
+    const old = (ug.days || []).slice(0, -1).reverse();
+    if (old.length) {
+      const dd = document.createElement("div");
+      dd.textContent = "Mấy ngày trước: " + old.map((x) => x.day.slice(8, 10) + "/" + x.day.slice(5, 7) + " " + ((x.c_in || x.c_out) ? "≈ " + (x.usd || 0).toFixed(2) + " $" : kt((x.g_in || 0) + (x.g_out || 0)) + " token")).join(" · ");
+      ue.appendChild(dd);
+    }
     $("agProps").checked = c.props !== false;
     pick("agRisk", c.risk_pct != null ? c.risk_pct : 1);
     pick("agTtl", c.prop_ttl || 10);
@@ -15064,6 +15118,7 @@ var AGT = (() => {
     pick("agWHour", wc.per_hour || 4);
     pick("agWDay", wc.per_day || 20);
     $("agWClosed").checked = wc.closed !== false;
+    $("agWOnly").checked = !!wc.only_agent;
     pick("agWReview", wc.review != null ? wc.review : "23:30");
     pick("agWWeek", wc.week != null ? wc.week : "09:00");
     jStat();
@@ -15118,11 +15173,11 @@ var AGT = (() => {
   }
   async function cardSave() {
     const body = { brain: $("agBrain").value, day_max: Number($("agDay").value), steps: Number($("agSteps").value),
-      c_model: $("agCModel").value, effort: $("agEffort").value, g_model: $("agGModel").value.trim(),
+      c_model: $("agCModel").value, effort: $("agEffort").value, g_model: $("agGModel").value.trim(), usd_day_max: Number($("agUsd").value),
       props: $("agProps").checked, risk_pct: Number($("agRisk").value), prop_ttl: Number($("agTtl").value),
       watch: { on: $("agWOn").checked, combo: $("agWCombo").checked, verdict: $("agWVerdict").checked, news: $("agWNews").checked, pos: $("agWPos").checked,
         combo_min: Number($("agWComboMin").value), brief1: $("agWB1").value, brief2: $("agWB2").value, per_hour: Number($("agWHour").value), per_day: Number($("agWDay").value),
-        closed: $("agWClosed").checked, review: $("agWReview").value, week: $("agWWeek").value } };
+        closed: $("agWClosed").checked, review: $("agWReview").value, week: $("agWWeek").value, only_agent: $("agWOnly").checked } };
     const key = $("agKey").value.trim();
     if (key) body.claude_key = key;
     if (body.brain === "claude" && !key && !(st && st.has_claude)) { say("Dán khoá Claude trước khi chọn bộ não Claude.", "err"); return; }
@@ -15150,6 +15205,18 @@ var AGT = (() => {
     $("agTabChat").addEventListener("click", () => tab(false));
     $("agTabAgent").addEventListener("click", () => tab(true));
     $("agSend").addEventListener("click", () => send($("agMsg").value));
+    $("agPick").addEventListener("click", () => $("agFile").click());
+    $("agFile").addEventListener("change", async (ev) => {
+      try {
+        const img = await takeImage(ev.target, 1600, 0.85);
+        if (!img) return;
+        img.small = (await shrink(img.dataUrl, 360, 0.7)).dataUrl;      // ảnh nhỏ cất trong cuộc trò chuyện trên VPS
+        agAttach(img);
+        hint("");
+      } catch (e) { hint(e.message || "Không đọc được ảnh."); }
+    });
+    $("agAttachX").addEventListener("click", () => agAttach(null));
+    $("agAttachImg").addEventListener("click", () => agImg && openViewer(agImg.dataUrl));
     $("agMsg").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send($("agMsg").value); } });
     $("agBrain").addEventListener("change", () => { if (st) { st.cfg = Object.assign({}, st.cfg, { brain: $("agBrain").value }); $("agClaudeBox").hidden = $("agBrain").value !== "claude"; $("agGBox").hidden = $("agBrain").value === "claude"; } });
     $("agSave").addEventListener("click", cardSave);

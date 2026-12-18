@@ -29,6 +29,8 @@ SYSTEM = """Bạn là 🧠 AI Agent của app AI XIKE: trợ lý giao dịch và
 Cách làm việc:
 - Luôn trả lời bằng tiếng Việt, ngắn gọn, đi thẳng vào ý; giờ giấc dùng giờ Việt Nam.
 - Cần số liệu thì gọi công cụ (gọi được nhiều công cụ trong một bước, nhiều bước liên tiếp). Chỉ dùng số liệu thật từ công cụ, không bịa số. Công cụ lỗi thì nói rõ phần nào chưa xem được.
+- Người dùng có thể gửi kèm ảnh (biểu đồ chụp từ app khác như TradingView, MT5): đọc ảnh, rồi đối chiếu với số liệu thật bằng công cụ; ảnh và số liệu VPS khác nhau thì nói rõ.
+- Trước khi khuyên hay soạn đề xuất vào lệnh, nên xem thong_ke_qua_khu (tỉ lệ thắng trong quá khứ với cùng SL / TP khi Kết quả XIKE cùng hướng) và so với tỉ lệ hoà vốn.
 - Chọn công cụ vừa đủ: câu hỏi nhanh về xu hướng thì chi_bao / nhieu_khung; chỉ chụp ảnh biểu đồ (xem_bieu_do, chậm) khi thật cần nhìn hình.
 - Quy tắc XIKE của người dùng: Kết quả MUA / BÁN khi MACD, TRIX và Stoch RSI cùng chiều trên nến đã đóng (EMA 34/80 chỉ tham khảo xu hướng); có tin mạnh thì đứng ngoài. Gọi quy_tac khi cần chi tiết hoặc quy tắc riêng của người dùng.
 {LENH}
@@ -72,6 +74,13 @@ TOOLS = [
     {"name": "bao_cao_giao_dich", "desc": "Báo cáo giao dịch N ngày gần nhất như báo cáo tuần: tổng kết, lỗi hay mắc kèm lời khuyên, "
                                           "vào lệnh thuận / ngược Kết quả XIKE, theo giờ, so với kỳ trước.",
      "params": {"so_ngay": {"type": "integer", "desc": "Số ngày, 1 đến 31 (mặc định 7)"}}},
+    {"name": "thong_ke_qua_khu", "desc": "Tỉ lệ thắng trong quá khứ (khoảng 2500 nến) nếu vào lệnh MUA / BÁN với SL, TP (tính bằng giá) cho trước, "
+                                         "gom theo Kết quả XIKE lúc vào: cùng hướng / đứng ngoài / ngược hướng; kèm tỉ lệ cần để hoà vốn.",
+     "params": {"huong": {"type": "string", "desc": "MUA hoặc BAN", "enum": ["MUA", "BAN"]},
+                "sl_gia": {"type": "number", "desc": "Khoảng cách SL tính bằng giá (ví dụ 20)"},
+                "tp_gia": {"type": "number", "desc": "Khoảng cách TP tính bằng giá; bỏ trống = bằng SL (1R)"},
+                "tf": {"type": "string", "desc": "Khung; bỏ trống = khung Kết quả XIKE (thường M30)", "enum": ["M5", "M15", "M30", "H1", "H4"]}},
+     "required": ["huong", "sl_gia"]},
     {"name": "nhat_ky_gap_thep", "desc": "Nhật Ký gấp thếp của người dùng (app gửi lên VPS): kế hoạch (vốn, % mỗi lệnh, TP, số ngày mỗi bậc, 10 bậc gấp đôi), "
                                          "đang ở bậc / ngày nào, lot và mục tiêu mỗi ngày của bậc, kết quả thắng / thua từng ngày gần đây, chuỗi thua, lỗ lớn nhất.",
      "params": {"so_ngay": {"type": "integer", "desc": "Số ngày gần nhất muốn xem, 1 đến 60 (mặc định 20)"}}},
@@ -121,7 +130,7 @@ LABEL = {
     "gia_hien_tai": "💲 Xem giá", "nen": "🕯️ Xem nến {tf}", "chi_bao": "📋 Đọc chỉ báo {tf}", "nhieu_khung": "🧭 So các khung",
     "xem_bieu_do": "📸 Chụp biểu đồ {tf}", "tin_tuc": "📰 Đọc lịch tin", "tai_khoan": "💰 Xem tài khoản",
     "lenh_dang_mo": "📂 Xem lệnh đang mở", "lich_su_lenh": "📜 Xem lịch sử {so_ngay} ngày", "bao_cao_giao_dich": "📊 Làm báo cáo {so_ngay} ngày",
-    "quy_tac": "📏 Đọc quy tắc", "nhat_ky_gap_thep": "📓 Đọc Nhật Ký gấp thếp", "ai_vps_gan_day": "🤖 Xem AI VPS phân tích", "ghi_nho": "📝 Ghi nhớ", "xoa_ghi_nho": "🗑️ Xoá ghi nhớ",
+    "quy_tac": "📏 Đọc quy tắc", "nhat_ky_gap_thep": "📓 Đọc Nhật Ký gấp thếp", "thong_ke_qua_khu": "📊 Thống kê quá khứ {huong}", "ai_vps_gan_day": "🤖 Xem AI VPS phân tích", "ghi_nho": "📝 Ghi nhớ", "xoa_ghi_nho": "🗑️ Xoá ghi nhớ",
     "de_xuat_lenh": "🧾 Soạn đề xuất lệnh {huong}", "de_xuat_sua_lenh": "🧾 Soạn đề xuất sửa #{ticket}",
     "de_xuat_dong_lenh": "🧾 Soạn đề xuất đóng #{ticket}", "de_xuat_huy_lenh_cho": "🧾 Soạn đề xuất huỷ #{ticket}",
 }
@@ -158,7 +167,8 @@ KEEP_WLOG = 40
 def watch_default():
     return {"on": True, "combo": True, "combo_min": 3, "verdict": True, "news": True, "pos": True,
             "brief1": "07:30", "brief2": "19:00", "per_hour": 4, "per_day": 20,
-            "closed": True, "review": "23:30", "week": "09:00"}
+            "closed": True, "review": "23:30", "week": "09:00",
+            "only_agent": False}      # 🔕 chỉ nhận bản tin Agent: cảnh báo gốc của sự kiện Agent trực không gửi (Agent không xử lý được thì vẫn gửi)
 
 
 def step_label(name, args):
@@ -182,6 +192,7 @@ def default_config():
         "risk_pct": 1.0,              # % rủi ro mặc định khi Agent tự tính lot cho đề xuất lệnh mới
         "prop_ttl": 10,               # đề xuất hết hạn sau bao nhiêu phút (giá đã chạy xa)
         "watch": watch_default(),     # 🛰️ trực 24/7: tự thức dậy theo sự kiện / bản tin theo giờ, báo về điện thoại
+        "usd_day_max": 3.0,           # Claude: dừng khi ước tính tiền hôm nay tới mức này (USD); 0 = không giới hạn
     }
 
 
@@ -203,6 +214,8 @@ class Agent:
         self._run_props = []          # mã các đề xuất soạn trong lượt đang chạy
         self.wq, self.wlog, self.wakes, self.briefs_done = [], [], [], {}
         self.journal = {}             # Nhật Ký gấp thếp app gửi lên: {at, data}
+        self.usage = {}               # ngày (giờ VN) -> token / tiền đã dùng
+        self._warned = {}
         self._cool, self._pos_at = {}, 0.0
         self.calls = {"day": "", "n": 0}
         self.claude_key = ""
@@ -235,6 +248,7 @@ class Agent:
         self.wakes = [float(x) for x in d.get("wakes") or [] if isinstance(x, (int, float))][-200:]
         self.briefs_done = d.get("briefs_done") if isinstance(d.get("briefs_done"), dict) else {}
         self.journal = d.get("journal") if isinstance(d.get("journal"), dict) else {}
+        self.usage = d.get("usage") if isinstance(d.get("usage"), dict) else {}
         self.chat = [m for m in d.get("chat") or [] if isinstance(m, dict) and m.get("id")][-KEEP_CHAT:]
         self.calls = d.get("calls") or {"day": "", "n": 0}
         self.props = [x for x in d.get("props") or [] if isinstance(x, dict) and x.get("id")][-KEEP_PROPS:]
@@ -243,7 +257,8 @@ class Agent:
     def _save(self):
         with self.lk:
             self._write(self.path, {"cfg": self.cfg, "mem": self.mem, "chat": self.chat, "calls": self.calls, "props": self.props,
-                                    "wlog": self.wlog, "wakes": self.wakes, "briefs_done": self.briefs_done, "journal": self.journal})
+                                    "wlog": self.wlog, "wakes": self.wakes, "briefs_done": self.briefs_done, "journal": self.journal,
+                                    "usage": self.usage})
 
     # ----- app đọc / sửa -----
     def _today(self):
@@ -268,7 +283,8 @@ class Agent:
                     "claude_models": list(nao_ai.CLAUDE_MODELS),
                     "watch_log": list(self.wlog[-15:]), "watch_queue": len(self.wq), "watch_today": self._wakes_today(),
                     "watch_hour": sum(1 for x in self.wakes if time.time() - x < 3600),
-                    "journal_at": self.journal.get("at", 0), "journal_days": len((self.journal.get("data") or {}).get("days") or [])}
+                    "journal_at": self.journal.get("at", 0), "journal_days": len((self.journal.get("data") or {}).get("days") or []),
+                    "usage": self._usage_view()}
 
     def _props_view(self):
         """Đề xuất gần đây (mới nhất sau cùng), đề xuất còn chờ mà quá hạn thì ghi là hết hạn."""
@@ -301,6 +317,12 @@ class Agent:
                 c["day_max"] = _int(body["day_max"], 10, 2000, c["day_max"])
             if "steps" in body:
                 c["steps"] = _int(body["steps"], 2, 15, c["steps"])
+            if "usd_day_max" in body:
+                try:
+                    v = float(body["usd_day_max"])
+                    c["usd_day_max"] = 0.0 if v <= 0 else max(0.0001, min(1000.0, round(v, 4)))     # 0 = không giới hạn
+                except (TypeError, ValueError):
+                    raise ValueError("Hạn mức tiền không hợp lệ")
             if "props" in body:
                 c["props"] = bool(body["props"])
             if "risk_pct" in body:
@@ -312,7 +334,7 @@ class Agent:
                 c["prop_ttl"] = _int(body["prop_ttl"], 2, 60, c["prop_ttl"])
             if isinstance(body.get("watch"), dict):
                 w, b = dict(c.get("watch") or watch_default()), body["watch"]
-                for k in ("on", "combo", "verdict", "news", "pos", "closed"):
+                for k in ("on", "combo", "verdict", "news", "pos", "closed", "only_agent"):
                     if k in b:
                         w[k] = bool(b[k])
                 if "combo_min" in b:
@@ -329,6 +351,8 @@ class Agent:
                     w["per_day"] = _int(b["per_day"], 1, 200, w["per_day"])
                 c["watch"] = w
                 if not w["on"]:
+                    for ev in self.wq:
+                        self._raw_push(ev)
                     self.wq = []
             if isinstance(body.get("journal"), dict):
                 self.journal = {"at": int(time.time()), "data": self._journal_clean(body["journal"])}
@@ -402,6 +426,53 @@ class Agent:
             self.chat = self.chat[-KEEP_CHAT:]
             self._save()
 
+    # ----- 💰 lượt / token / tiền -----
+    def _uday(self):
+        day = datetime.now(VN).strftime("%Y-%m-%d")
+        u = self.usage.get(day)
+        if u is None:
+            u = self.usage[day] = {"g_in": 0, "g_out": 0, "c_in": 0, "c_out": 0, "c_cr": 0, "c_cw": 0, "usd": 0.0}
+            for k in sorted(self.usage)[:-14]:
+                self.usage.pop(k, None)
+        return day, u
+
+    def on_usage(self, brain, model, tin, tout, cread, cwrite):
+        with self.lk:
+            _day, u = self._uday()
+            if brain == "gemini":
+                u["g_in"] += tin
+                u["g_out"] += tout
+            else:
+                u["c_in"] += tin
+                u["c_out"] += tout
+                u["c_cr"] += cread
+                u["c_cw"] += cwrite
+                cost = nao_ai.claude_cost(model, tin, tout, cread, cwrite)
+                if cost:
+                    u["usd"] = round(u["usd"] + cost, 6)
+        cap = float(self.cfg.get("usd_day_max") or 0)
+        if brain == "claude" and cap > 0 and u["usd"] >= 0.8 * cap:
+            self._warn_once("usd80" if u["usd"] < cap else "usd100", "XIKE 🧠 Agent: tiền Claude hôm nay ≈ " + format(u["usd"], ".2f") + " $ / hạn mức "
+                            + format(cap, "g") + " $", "Tới hạn mức thì Agent tạm dừng tới 0:00 giờ VN. Đổi hạn mức trong thẻ 🧠 Agent.")
+
+    def _warn_once(self, key, title, msg):
+        day = datetime.now(VN).strftime("%Y-%m-%d")
+        with self.lk:
+            got = self._warned.setdefault(day, set())
+            if key in got:
+                return
+            got.add(key)
+        if self.alerts is not None:
+            try:
+                self.alerts.push(title, msg, 3, "brain")
+            except Exception:
+                pass
+
+    def _usage_view(self):
+        _day, u = self._uday()
+        days = [dict(self.usage[k], day=k) for k in sorted(self.usage)[-7:]]
+        return {"today": dict(u), "days": days, "usd_day_max": self.cfg.get("usd_day_max", 0)}
+
     def brain(self):
         cfg = dict(self.cfg)
 
@@ -410,9 +481,16 @@ class Agent:
                 c = self._today()
                 if c["n"] >= cfg["day_max"]:
                     raise nao_ai.BrainQuota("Đã dùng hết " + str(cfg["day_max"]) + " lần gọi AI hôm nay (giới hạn trong thẻ 🧠 AI Agent)")
+                cap = float(cfg.get("usd_day_max") or 0)
+                if cfg["brain"] == "claude" and cap > 0 and self._uday()[1]["usd"] >= cap:
+                    raise nao_ai.BrainQuota("Đã tới hạn mức tiền Claude hôm nay (≈ " + format(cap, "g") + " $, đổi trong thẻ 🧠 AI Agent)")
                 c["n"] += 1
+                n = c["n"]
+            if n == int(cfg["day_max"] * 0.8) or n == cfg["day_max"]:
+                self._warn_once("calls" + str(n), "XIKE 🧠 Agent đã dùng " + str(n) + "/" + str(cfg["day_max"]) + " lần gọi AI hôm nay",
+                                "Hết lượt thì Agent (kể cả trực 24/7) tạm dừng tới 0:00 giờ VN. Đổi giới hạn trong thẻ 🧠 Agent.")
         if cfg["brain"] == "claude":
-            return nao_ai.ClaudeBrain(self.claude_key, cfg["c_model"], cfg["effort"], on_call=on_call)
+            return nao_ai.ClaudeBrain(self.claude_key, cfg["c_model"], cfg["effort"], on_call=on_call, on_usage=self.on_usage)
         models = [cfg["g_model"]] if cfg["g_model"] else []
         spent = None
         if self.ai is not None:
@@ -423,13 +501,43 @@ class Agent:
         for m in models:
             if m and m not in seen:
                 seen.append(m)
-        return nao_ai.GeminiBrain(self.ai.key if self.ai else "", seen, on_call=on_call, spent=spent)
+        return nao_ai.GeminiBrain(self.ai.key if self.ai else "", seen, on_call=on_call, spent=spent, on_usage=self.on_usage)
 
-    def ask(self, text, src="app"):
+    @staticmethod
+    def _image(data):
+        """Ảnh app gửi (data URL hoặc base64) -> {"mime", "data"}; kiểm tra đúng ảnh JPEG / PNG / WEBP, tối đa 5 MB."""
+        import base64
+        raw = str(data or "").strip()
+        mime = "image/jpeg"
+        m = re.match(r"data:(image/(?:jpeg|png|webp));base64,", raw)
+        if m:
+            mime, raw = m.group(1), raw[m.end():]
+        try:
+            b = base64.b64decode(raw, validate=True)
+        except Exception:
+            raise ValueError("Ảnh gửi lên không hợp lệ")
+        if len(b) > 5 * 1024 * 1024:
+            raise ValueError("Ảnh quá lớn (tối đa 5 MB)")
+        if b[:3] == b"\xff\xd8\xff":
+            mime = "image/jpeg"
+        elif b[:8] == b"\x89PNG\r\n\x1a\n":
+            mime = "image/png"
+        elif b[:4] == b"RIFF" and b[8:12] == b"WEBP":
+            mime = "image/webp"
+        else:
+            raise ValueError("Chỉ nhận ảnh JPEG, PNG hoặc WEBP")
+        return {"mime": mime, "data": base64.b64encode(b).decode("ascii")}
+
+    def ask(self, text, src="app", image=None, thumb=None):
         """Bắt đầu một lượt hỏi (chạy nền). Trả mã tin câu hỏi. Đang có lượt khác chạy thì báo lỗi."""
         text = str(text or "").strip()
+        images = [self._image(image)] if image else []
+        if images and not text:
+            text = "Xem ảnh biểu đồ này giúp tôi: đọc ảnh, đối chiếu số liệu thật trên VPS và cho nhận định."
         if not text:
             raise ValueError("Nhập câu hỏi cho Agent")
+        th = str(thumb or "")
+        th = th if images and th.startswith("data:image/") and len(th) <= 120000 else ""
         if len(text) > 4000:
             text = text[:4000]
         if not self._run_lock.acquire(blocking=False):
@@ -445,6 +553,10 @@ class Agent:
             with self.lk:
                 turns = [m for m in self.chat if m["role"] in ("user", "agent") and not m.get("err")][-HIST_TURNS:]
                 q = self._msg("user", text, src=src)
+                if images:
+                    q["img"] = True
+                    if th:
+                        q["thumb"] = th
                 self.chat.append(q)
                 self.chat = self.chat[-KEEP_CHAT:]
                 self.run = {"id": q["id"], "q": q["id"], "status": "running", "steps": [], "t0": time.time(), "brain": br.name, "error": ""}
@@ -452,13 +564,13 @@ class Agent:
         except Exception:
             self._run_lock.release()
             raise
-        threading.Thread(target=self._go, args=(br, turns, q), name="xike-agent", daemon=True).start()
+        threading.Thread(target=self._go, args=(br, turns, q, None, images), name="xike-agent", daemon=True).start()
         return q["id"]
 
-    def _go(self, br, turns, q, ev=None):
+    def _go(self, br, turns, q, ev=None, images=None):
         run = self.run
         try:
-            hist = [{"role": m["role"], "text": m["text"][:HIST_CHARS]} for m in turns]
+            hist = [{"role": m["role"], "text": m["text"][:HIST_CHARS] + (" [có gửi kèm ảnh]" if m.get("img") else "")} for m in turns]
             if hist and hist[0]["role"] == "agent":          # tin đầu phải là của người dùng
                 hist = hist[1:]
             if ev is None:
@@ -470,7 +582,10 @@ class Agent:
             elif ev["kind"] == "closed":
                 user = self._context() + "\n\n[CÂU HỎI]\n" + CLOSED_PROMPT + "\n\n[LỆNH] " + ev["title"] + ("\n" + ev["msg"][:800] if ev.get("msg") else "")
             else:
-                user = (self._context() + "\n\n[CÂU HỎI]\n" + WATCH_PROMPT + "\n\n[SỰ KIỆN] " + WATCH_KIND_VI.get(ev["kind"], ev["kind"])
+                only = (self.cfg.get("watch") or {}).get("only_agent")
+                user = (self._context() + "\n\n[CÂU HỎI]\n" + WATCH_PROMPT
+                        + ("\nNgười dùng đã tắt cảnh báo gốc, chỉ nhận tin từ bạn: chỉ BỎ QUA khi sự kiện thật sự không quan trọng." if only else "")
+                        + "\n\n[SỰ KIỆN] " + WATCH_KIND_VI.get(ev["kind"], ev["kind"])
                         + ": " + ev["title"] + ("\n" + ev["msg"][:1500] if ev.get("msg") else ""))
 
             def on_step(name, args):
@@ -482,7 +597,7 @@ class Agent:
             system = SYSTEM.replace("{LENH}", LENH_PROP if props_on else LENH_NO)
             tools = TOOLS + (TOOLS_PROP if props_on else [])
             steps = int(self.cfg["steps"]) if ev is None else min(int(self.cfg["steps"]), 8 if ev["kind"] in ("review", "week") else 6)
-            out = br.run(system, hist, user, tools, self.exec_tool, on_step=on_step, max_steps=steps)
+            out = br.run(system, hist, user, tools, self.exec_tool, on_step=on_step, max_steps=steps, images=images or None)
             a = self._msg("agent", out["text"], q=q["id"], model=out.get("model", ""), brain=br.name,
                           steps=[s["label"] for s in run["steps"]], dur=round(time.time() - run["t0"], 1))
             if self._run_props:
@@ -504,6 +619,7 @@ class Agent:
                 self._add(a)
             else:
                 self._wlog_add(ev, "lỗi", msg)
+                self._raw_push(ev)
         finally:
             self._run_lock.release()
 
@@ -548,16 +664,31 @@ class Agent:
         elif re.match(r"XIKE: (BUY|SELL) \S+ .+ · [+-]?\d", t):
             kind = "closed" if w.get("closed", True) else None
         if kind:
-            self._enqueue(kind, t, str(msg or ""))
+            got = self._enqueue(kind, t, str(msg or ""), raw=[t, str(msg or ""), priority, tags] if w.get("only_agent") else None)
+            return bool(got and w.get("only_agent"))         # True: canh_bao không gửi cảnh báo gốc, Agent gửi bản tin thay
+        return False
 
-    def _enqueue(self, kind, title, msg, key=None):
+    def _raw_push(self, ev):
+        """Chế độ chỉ nhận bản tin Agent: Agent không xử lý được sự kiện (lỗi, hết lượt, quá hạn...) thì gửi cảnh báo gốc."""
+        raw = ev.get("raw")
+        if not raw or self.alerts is None:
+            return
+        ev["raw"] = None
+        try:
+            self.alerts.push(raw[0], raw[1], raw[2], raw[3], via_agent=True)
+        except TypeError:
+            self.alerts.push(raw[0], raw[1], raw[2], raw[3])
+        except Exception:
+            pass
+
+    def _enqueue(self, kind, title, msg, key=None, raw=None):
         key = key or (kind + ":" + title[:90])
         now = time.time()
         with self.lk:
             if now - self._cool.get(key, 0) < WATCH_COOL.get(kind, 1200):
                 return False
             self._cool[key] = now
-            self.wq = [e for e in self.wq if e["key"] != key] + [{"kind": kind, "title": title, "msg": msg, "key": key, "t": now}]
+            self.wq = [e for e in self.wq if e["key"] != key] + [{"kind": kind, "title": title, "msg": msg, "key": key, "t": now, "raw": raw}]
             self.wq = self.wq[-10:]
         return True
 
@@ -591,7 +722,9 @@ class Agent:
         now = now or time.time()
         if not w.get("on"):
             with self.lk:
-                self.wq = []
+                old, self.wq = self.wq, []
+            for ev in old:
+                self._raw_push(ev)
             return
         self._brief_check(w)
         if now - self._pos_at >= 30:
@@ -607,10 +740,13 @@ class Agent:
                 return
             ev = self.wq.pop(0)
         if now - ev["t"] > 1200:
+            self._raw_push(ev)
             return self._wlog_add(ev, "quá hạn", "chờ quá 20 phút")
         if ev["kind"] == "news_soon" and not self._has_positions():
+            self._raw_push(ev)
             return self._wlog_add(ev, "bỏ qua", "không có lệnh đang mở")
         if ev["kind"] not in SCHEDULED and not self._rate_ok(w, now):
+            self._raw_push(ev)
             return self._wlog_add(ev, "giới hạn", "đủ " + str(w.get("per_hour")) + " lần / giờ hoặc " + str(w.get("per_day")) + " lần / ngày")
         self._watch_run(ev)
 
@@ -670,6 +806,7 @@ class Agent:
             br = self.brain()
             if (br.name == "claude" and not self.claude_key) or (br.name == "gemini" and not (self.ai and self.ai.key)):
                 self._run_lock.release()
+                self._raw_push(ev)
                 return self._wlog_add(ev, "lỗi", "chưa có khoá " + ("Claude" if br.name == "claude" else "Gemini"))
             with self.lk:
                 turns = [m for m in self.chat if m["role"] in ("user", "agent") and not m.get("err")][-6:]
@@ -683,6 +820,7 @@ class Agent:
                 self._save()
         except Exception as e:
             self._run_lock.release()
+            self._raw_push(ev)
             return self._wlog_add(ev, "lỗi", str(e)[:160])
         self._go(br, turns, q, ev)                       # chạy ngay trong luồng trực; _go tự mở khoá khi xong
 
@@ -1099,6 +1237,46 @@ class Agent:
             return {"text": "Đã xoá ghi nhớ " + str(id) if len(self.mem) < before else "Không có ghi nhớ mã " + str(id),
                     "error": len(self.mem) == before}
 
+    # ----- 📊 thống kê quá khứ: vào ở mọi nến với SL / TP cho trước, gom theo Kết quả XIKE lúc vào -----
+    def _vtf(self):
+        try:
+            v = ((self.alerts.cfg.get("verdict") or {}).get("tf")) if self.alerts is not None else None
+        except Exception:
+            v = None
+        return v if v in cb.TF_SEC and v != "D1" else "M30"
+
+    def _stats(self, buy, sl_d, tp_d, tf=None):
+        tf = tf if tf in cb.TF_SEC and tf not in ("M1", "D1") else self._vtf()
+        sym = self.symbols[0]
+        bars = self._bars(sym, tf, 2500)
+        if len(bars) < cb.BT_WARM + 200 or not (sl_d > 0 and tp_d > 0):
+            return None
+        dirs, _ = cb.verdict_dirs(bars)
+        with self.lock:
+            tk = self.mt5.symbol_info_tick(sym)
+        sp = (tk.ask - tk.bid) if tk is not None and tk.ask > tk.bid else 0.3
+        g = cb.win_sim(bars[:-1], [1.0] * (len(bars) - 1), dirs[:-1], 1 if buy else -1, sl_d, tp_d, sp)
+        w, n = sum(v["w"] for v in g.values()), sum(v["n"] for v in g.values())
+        return {"tf": tf, "bars": len(bars) - 1, "same": g[1], "flat": g[0], "against": g[-1],
+                "all": {"w": w, "n": n, "p": (w / n) if n else None}, "be": sl_d / (sl_d + tp_d)}
+
+    def t_thong_ke_qua_khu(self, huong, sl_gia, tp_gia=None, tf=None):
+        h = str(huong or "").strip().upper().replace("Á", "A")
+        if h not in ("MUA", "BAN", "BUY", "SELL"):
+            raise ValueError("huong phải là MUA hoặc BAN")
+        sl_d = self._num(sl_gia, "sl_gia")
+        tp_d = self._num(tp_gia, "tp_gia", False) or sl_d
+        st = self._stats(h in ("MUA", "BUY"), sl_d, tp_d, tf)
+        if not st:
+            raise ValueError("Chưa đủ nến để thống kê")
+        pc = lambda g: (format(g["p"] * 100, ".0f") + "% (" + str(g["w"]) + "/" + str(g["n"]) + " lần)") if g["n"] else "chưa có lần nào"
+        return {"text": "Thống kê " + str(st["bars"]) + " nến " + st["tf"] + ": vào " + ("MUA" if h in ("MUA", "BUY") else "BÁN") + " ở giá mở nến sau, SL "
+                        + format(sl_d, "g") + " giá, TP " + format(tp_d, "g") + " giá (giữ tối đa 100 nến, có tính spread):\n"
+                        + "• Khi Kết quả XIKE cùng hướng: thắng " + pc(st["same"]) + "\n"
+                        + "• Khi Kết quả XIKE đứng ngoài: thắng " + pc(st["flat"]) + "\n"
+                        + "• Khi Kết quả XIKE ngược hướng: thắng " + pc(st["against"]) + "\n"
+                        + "• Hoà vốn cần thắng " + format(st["be"] * 100, ".0f") + "% (chưa tính phí qua đêm). Quá khứ không bảo đảm tương lai."}
+
     # ----- đề xuất lệnh: chỉ soạn và lưu, KHÔNG gửi sang MT5 (app gửi khi người dùng bấm ✅ + quét vân tay) -----
     def _num(self, v, name, required=True):
         if v is None or v == "":
@@ -1202,14 +1380,24 @@ class Agent:
         if why:
             raise ValueError("🛡️ Bảo vệ tài khoản sẽ chặn lệnh này nên không soạn đề xuất: " + str(why))
         rr = abs(tp - price) / abs(price - sl) if tp else None
+        stat = None
+        try:
+            st = self._stats(buy, abs(price - sl), abs(tp - price) if tp else abs(price - sl))
+            if st:
+                stat = {"tf": st["tf"], "p": st["same"]["p"], "n": st["same"]["n"], "p_all": st["all"]["p"], "n_all": st["all"]["n"],
+                        "be": round(st["be"], 4), "r1": not tp}
+        except Exception:
+            stat = None
         side = "MUA" if buy else "BÁN"
         kname = {"market": "thị trường", "limit": "Limit", "stop": "Stop"}[kind]
         text = (side + " " + format(vol, ".2f") + " " + sym + " " + kname + (" giá " + format(price, ".2f") if kind != "market" else " (giá lúc soạn " + format(price, ".2f") + ")")
                 + " · SL " + format(sl, ".2f") + " · TP " + (format(tp, ".2f") if tp else "không") + " · rủi ro ≈ " + format(risk, ".2f") + " " + a.currency
-                + " (" + format(risk / bal * 100 if bal > 0 else 0, ".1f") + "%)" + note)
+                + " (" + format(risk / bal * 100 if bal > 0 else 0, ".1f") + "%)" + note
+                + ((" · quá khứ " + stat["tf"] + " khi XIKE cùng hướng thắng " + format(stat["p"] * 100, ".0f") + "% / " + str(stat["n"])
+                    + " lần (hoà vốn cần " + format(stat["be"] * 100, ".0f") + "%)") if stat and stat["p"] is not None else ""))
         x = self._new_prop("order", text, sym=sym, side="BUY" if buy else "SELL", otype=kind, price=round(price, 3), sl=sl, tp=tp, vol=vol,
                            risk=round(risk, 2), risk_pct=round(risk / bal * 100, 2) if bal > 0 else None, rr=round(rr, 2) if rr else None,
-                           cur=a.currency, reason=str(ly_do or "")[:300])
+                           cur=a.currency, reason=str(ly_do or "")[:300], stat=stat)
         return self._prop_reply(x)
 
     def _position(self, ticket):

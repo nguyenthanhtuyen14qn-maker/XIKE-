@@ -28,6 +28,17 @@ CLAUDE_DEFAULT = "claude-opus-5-5"
 _EFFORT_OK = ("claude-opus-5", "claude-sonnet-5", "claude-haiku-5", "claude-fable-5", "claude-mythos-5")
 _FALLBACK_OK = ("claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-fable-5-2", "claude-fable-5-1")
 EFFORTS = ("low", "medium", "high")
+# Giá Claude (USD / 1 triệu token): vào, ra, đọc bộ đệm. Ghi bộ đệm = 1.25 × giá vào. Chỉ để ước tính, giá thật xem trang Claude.
+CLAUDE_PRICE = {"claude-opus-5-5": (4.0, 20.0, 0.20), "claude-sonnet-5-5": (2.0, 10.0, 0.10), "claude-haiku-5-5": (0.10, 0.50, 0.01),
+                "claude-fable-5-2": (8.0, 40.0, 0.20), "claude-opus-4-8": (5.0, 25.0, 0.50), "claude-sonnet-5": (2.0, 10.0, 0.20)}
+
+
+def claude_cost(model, tin, tout, cread=0, cwrite=0):
+    """Ước tính tiền (USD) một lần gọi Claude; model lạ thì None."""
+    pr = CLAUDE_PRICE.get(str(model or ""))
+    if not pr:
+        return None
+    return (tin * pr[0] + tout * pr[1] + cread * pr[2] + cwrite * pr[0] * 1.25) / 1e6
 
 
 class BrainError(RuntimeError):
@@ -73,13 +84,22 @@ def _clip(s, n=20000):
 
 
 class Brain:
-    """Gốc chung: on_call() được gọi trước mỗi lần hỏi máy chủ AI (đếm lượt / chặn khi hết lượt trong ngày)."""
+    """Gốc chung: on_call() được gọi trước mỗi lần hỏi máy chủ AI (đếm lượt / chặn khi hết lượt trong ngày),
+    on_usage(brain, model, vào, ra, đọc đệm, ghi đệm) sau mỗi lần có số token."""
     name = ""
 
-    def __init__(self, on_call=None):
+    def __init__(self, on_call=None, on_usage=None):
         self.on_call = on_call or (lambda: None)
+        self.on_usage = on_usage or (lambda *a: None)
 
-    def run(self, system, turns, user_text, tools, exec_tool, on_step=None, max_steps=8):
+    def _usage(self, model, tin, tout, cread=0, cwrite=0):
+        try:
+            self.on_usage(self.name, model, int(tin or 0), int(tout or 0), int(cread or 0), int(cwrite or 0))
+        except Exception:
+            pass
+
+    def run(self, system, turns, user_text, tools, exec_tool, on_step=None, max_steps=8, images=None):
+        """images: [{"mime": "image/jpeg", "data": "<base64>"}] gửi kèm câu hỏi (ảnh biểu đồ người dùng chụp)."""
         raise NotImplementedError
 
 
@@ -87,8 +107,8 @@ class Brain:
 class GeminiBrain(Brain):
     name = "gemini"
 
-    def __init__(self, key, models, on_call=None, spent=None):
-        super().__init__(on_call)
+    def __init__(self, key, models, on_call=None, spent=None, on_usage=None):
+        super().__init__(on_call, on_usage)
         self.key = key
         self.models = [m for m in models if m]
         self.spent = spent if spent is not None else {}    # model -> lúc mở lại lượt (dùng chung với AI trên VPS)
@@ -139,11 +159,11 @@ class GeminiBrain(Brain):
                 raise BrainBusy("Không gọi được Gemini (mất mạng hoặc chờ quá lâu: " + str(e)[:80] + ")")
         raise BrainBusy("Gemini không trả lời")
 
-    def run(self, system, turns, user_text, tools, exec_tool, on_step=None, max_steps=8):
+    def run(self, system, turns, user_text, tools, exec_tool, on_step=None, max_steps=8, images=None):
         if not self.key:
             raise BrainError("Chưa có khoá Gemini trên VPS: nhập trong Cài đặt → Cảnh báo → 🤖 AI trên VPS")
         contents = [{"role": "model" if t["role"] == "agent" else "user", "parts": [{"text": t["text"]}]} for t in turns]
-        contents.append({"role": "user", "parts": [{"text": user_text}]})
+        contents.append({"role": "user", "parts": [{"text": user_text}] + [{"inlineData": {"mimeType": im["mime"], "data": im["data"]}} for im in images or []]})
         decl = [gemini_decl(s) for s in tools]
         now = time.time()
         models = [m for m in self.models if self.spent.get(m, 0) <= now]
@@ -171,6 +191,9 @@ class GeminiBrain(Brain):
                     raise BrainQuota("Gemini không dùng được: " + "; ".join(errs))
             else:
                 data = self._call(model, body, False)
+            um = data.get("usageMetadata") or {}
+            self._usage(model, um.get("promptTokenCount", 0), (um.get("candidatesTokenCount") or 0) + (um.get("thoughtsTokenCount") or 0),
+                        um.get("cachedContentTokenCount", 0), 0)
             cand = (data.get("candidates") or [{}])[0]
             content = cand.get("content") or {}
             parts = content.get("parts") or []
@@ -204,8 +227,8 @@ class GeminiBrain(Brain):
 class ClaudeBrain(Brain):
     name = "claude"
 
-    def __init__(self, key, model, effort="medium", on_call=None):
-        super().__init__(on_call)
+    def __init__(self, key, model, effort="medium", on_call=None, on_usage=None):
+        super().__init__(on_call, on_usage)
         self.key = key
         self.model = model or CLAUDE_DEFAULT
         self.effort = effort if effort in EFFORTS else "medium"
@@ -248,12 +271,16 @@ class ClaudeBrain(Brain):
         except anthropic.APIConnectionError as e:
             raise BrainBusy("Không gọi được Claude (mất mạng hoặc chờ quá lâu: " + str(e)[:80] + ")")
 
-    def run(self, system, turns, user_text, tools, exec_tool, on_step=None, max_steps=8):
+    def run(self, system, turns, user_text, tools, exec_tool, on_step=None, max_steps=8, images=None):
         if not self.key:
             raise BrainError("Chưa có khoá Claude trên VPS: nhập trong Cài đặt → Cảnh báo → 🧠 AI Agent")
         anthropic, client = self._client()
         messages = [{"role": "assistant" if t["role"] == "agent" else "user", "content": t["text"]} for t in turns]
-        messages.append({"role": "user", "content": user_text})
+        if images:
+            messages.append({"role": "user", "content": [{"type": "image", "source": {"type": "base64", "media_type": im["mime"], "data": im["data"]}}
+                                                         for im in images] + [{"type": "text", "text": user_text}]})
+        else:
+            messages.append({"role": "user", "content": user_text})
         ctools = [claude_tool(s) for s in tools]
         if ctools:
             ctools[-1] = dict(ctools[-1], cache_control={"type": "ephemeral"})   # bộ công cụ + lời dặn giống nhau mỗi lượt: lưu đệm cho rẻ
@@ -274,6 +301,10 @@ class ClaudeBrain(Brain):
                 kw["betas"] = ["server-side-fallback-2026-07-01"]
                 kw["fallbacks"] = "default"
             resp = self._create(anthropic, client, kw)
+            u = getattr(resp, "usage", None)
+            if u is not None:
+                self._usage(getattr(resp, "model", self.model) or self.model, getattr(u, "input_tokens", 0), getattr(u, "output_tokens", 0),
+                            getattr(u, "cache_read_input_tokens", 0) or 0, getattr(u, "cache_creation_input_tokens", 0) or 0)
             stop = resp.stop_reason
             if stop == "refusal":
                 raise BrainError("Claude từ chối trả lời câu này (bộ lọc an toàn). Hỏi lại cách khác.")

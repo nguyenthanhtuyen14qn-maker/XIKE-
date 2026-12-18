@@ -1694,11 +1694,12 @@ class Alerts:
         except queue.Full:
             self.mail_err = "Hàng đợi thư đầy: bỏ bớt thư"
 
-    def push(self, title, msg, priority=3, tags="", mail_all=False):
+    def push(self, title, msg, priority=3, tags="", mail_all=False, via_agent=False):
         hook = getattr(self, "on_push", None)              # 🧠 AI Agent trực 24/7: nhận bản sao cảnh báo để tự thức dậy (chỉ xếp hàng)
-        if hook is not None:
+        if hook is not None and not via_agent:
             try:
-                hook(title, msg, priority, tags)
+                if hook(title, msg, priority, tags) is True:   # chế độ chỉ nhận bản tin Agent: Agent gửi thay (lỗi thì Agent gửi lại bản gốc)
+                    return True
             except Exception:
                 pass
         self._mail(title, msg, priority, mail_all)
