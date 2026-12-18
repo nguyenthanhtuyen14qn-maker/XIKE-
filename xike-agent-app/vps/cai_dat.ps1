@@ -24,6 +24,14 @@ if (Test-Path "$vps\chay.bat") {
   if ($old -match '(?m)^set XIKE_TOKEN=(.+)$' -and $Matches[1] -notmatch 'DOI-CHUOI') { $oldTok = $Matches[1].Trim() }
   if ($old -match '(?m)^set XIKE_SYMBOLS=(.+)$') { $oldSym = $Matches[1].Trim() }
 }
+# Lan cap nhat truoc bi loi giua chung thi chay.bat da bi chep de bang ban mau: lay lai token tu TOKEN.txt, ma vang tu MA_VANG.txt
+if (-not $oldTok -and (Test-Path "$dir\TOKEN.txt")) {
+  $t = (Get-Content "$dir\TOKEN.txt" -Raw).Trim()
+  if ($t.Length -ge 24 -and $t -notmatch 'DOI-CHUOI') {
+    $oldTok = $t
+    if (Test-Path "$dir\MA_VANG.txt") { $s = (Get-Content "$dir\MA_VANG.txt" -Raw).Trim(); if ($s) { $oldSym = $s } }
+  }
+}
 
 Write-Host '[2/4] Dang tai cau noi XIKE...' -ForegroundColor Cyan
 Invoke-WebRequest $zip -OutFile "$dir\xike.zip" -UseBasicParsing
@@ -31,6 +39,14 @@ Expand-Archive "$dir\xike.zip" $dir -Force
 Copy-Item "$dir\XIKE--claude-new-session-seevus\xike-agent-app\vps\*" $vps -Recurse -Force
 # Trang bieu do XIKE cho AI tren VPS (Chrome chay ngam mo trang nay de chup bieu do)
 Copy-Item "$dir\XIKE--claude-new-session-seevus\xike-agent-app\web\ai_1.html" "$vps\xike_chart.html" -Force
+# Ghi lai ngay token + ma vang cu vao chay.bat vua chep: buoc sau co loi thi cau noi van giu token cu
+if ($oldTok) {
+  $b = Get-Content "$vps\chay.bat" -Raw
+  $b = $b -replace '(?m)^set XIKE_TOKEN=.*$', "set XIKE_TOKEN=$oldTok"
+  if ($oldSym) { $b = $b -replace '(?m)^set XIKE_SYMBOLS=.*$', "set XIKE_SYMBOLS=$oldSym" }
+  $b = $b -replace '(?m)^python server\.py', "`"$py`" server.py"
+  Set-Content "$vps\chay.bat" $b -Encoding Ascii
+}
 
 Write-Host '[3/4] Dang cai thu vien Python...' -ForegroundColor Cyan
 & $py -m pip install -q --disable-pip-version-check -r "$vps\requirements.txt"
@@ -51,6 +67,7 @@ $bat = $bat -replace '(?m)^set XIKE_SYMBOLS=.*$', "set XIKE_SYMBOLS=$sym"
 $bat = $bat -replace '(?m)^python server\.py', "`"$py`" server.py"
 Set-Content "$vps\chay.bat" $bat -Encoding Ascii
 Set-Content "$dir\TOKEN.txt" $tok -Encoding Ascii
+Set-Content "$dir\MA_VANG.txt" $sym -Encoding Ascii
 
 # Loi tat tren man hinh Desktop
 $ws = New-Object -ComObject WScript.Shell
