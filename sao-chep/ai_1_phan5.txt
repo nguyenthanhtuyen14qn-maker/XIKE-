@@ -1,193 +1,3 @@
-// Nhận một nến đã đóng từ app: cùng thời điểm thì thay nến cuối, mới hơn thì thêm vào cuối.
-function xkUpsertBar(o) {
-  const b = xkBarFrom(o);
-  if (!b) return false;
-  const step = Number(o.sec) || 0;
-  if (hasData &amp;&amp; step &amp;&amp; step !== baseSec) return false;     // khác khung đang vẽ: bỏ
-  const first = !hasData, n = BASE.length, last = n ? BASE[n - 1] : null;
-  if (!first &amp;&amp; last &amp;&amp; b.t &lt; last.t) return false;          // nến cũ hơn nến cuối: bỏ
-  const margin = first ? 4 : S.anchor - (n - 1);
-  const follow = first || (margin &gt;= -1 &amp;&amp; margin &lt;= 6);     // đang nhìn sát nến mới nhất thì giữ mép phải
-  if (first) {
-    BASE = [b]; baseSec = step || 60; baseName = &#x27;Live XAUUSD&#x27;; hasData = true;
-    const ok = TFS.filter(x =&gt; x.sec &gt;= baseSec);
-    if (ok.length &amp;&amp; !ok.some(x =&gt; x.id === S.tf)) S.tf = (ok.find(x =&gt; x.id === &#x27;M15&#x27;) || ok[0]).id;
-  } else if (last &amp;&amp; b.t === last.t) BASE[n - 1] = b;
-  else BASE.push(b);
-  cache = {}; dataGen += 1; legendKey = &#x27;&#x27;;
-  if (first) fitView();
-  else { if (follow) S.anchor = BASE.length - 1 + margin; clampAnchor(); }
-  xkSaveBars();
-  ordPrices();
-  updateTFButtons();
-  updateInfo();
-  say(&#x27;Live · &#x27; + BASE.length + &#x27; nến · nến mới nhất &#x27; + fmtTs(b.t, &#x27;dhm&#x27;));
-  schedule();
-  return true;
-}
-
-window.claude?.hot?.snapshot?.(snapshotState);
-function xkBoot() { window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {}); }
-if (XK_HOST &amp;&amp; XK_HOST.readyState === &#x27;loading&#x27;) XK_HOST.addEventListener(&#x27;DOMContentLoaded&#x27;, xkBoot);
-else xkBoot();
-&lt;/script&gt;
-&lt;/body&gt;
-&lt;/html&gt;
-"></iframe>
-  </div>
-  <div id="trBack" class="tr-back" hidden></div>
-  <div id="trade" class="trade sheet" hidden role="dialog" aria-label="Đặt lệnh">
-    <div class="sheet-head">
-      <span class="grab"></span>
-      <b id="trTitle">Đặt lệnh</b>
-      <label class="tr-on"><input type="checkbox" id="ordEnable"> Cho phép đặt lệnh</label>
-      <button type="button" id="trClose" class="mini" aria-label="Đóng">✕</button>
-    </div>
-    <div class="seg2" role="tablist" aria-label="Hướng lệnh">
-      <button type="button" id="trSell" class="sell">Bán<small id="trSellPx">—</small></button>
-      <button type="button" id="trBuy" class="buy on">Mua<small id="trBuyPx">—</small></button>
-    </div>
-    <div class="seg3" id="trKind" role="tablist" aria-label="Loại lệnh">
-      <button type="button" data-kind="market" class="on">Thị trường</button>
-      <button type="button" data-kind="limit">Limit</button>
-      <button type="button" data-kind="stop">Stop</button>
-    </div>
-    <select id="ordKind" hidden>
-      <option value="market">Thị trường</option>
-      <option value="limit">Limit (chờ giá tốt hơn)</option>
-      <option value="stop">Stop (chờ phá vỡ)</option>
-    </select>
-    <label class="tr-field" id="ordPxWrap" hidden><span>Giá đặt lệnh chờ <em id="ordPxInfo"></em></span>
-      <div class="stepper"><button type="button" id="ordPxDn" aria-label="Giảm giá">−</button><input id="ordPx" type="text" inputmode="decimal" placeholder="giá chờ"><button type="button" id="ordPxUp" aria-label="Tăng giá">+</button></div>
-    </label>
-    <div class="tr-field"><span>Số lượng (lô) <em id="ordVolInfo"></em></span>
-      <div class="stepper tr-lot"><button type="button" id="ordLotDn" aria-label="Giảm lot">−</button><input id="ordVol" type="text" inputmode="decimal" value="0.01" aria-label="Khối lượng (lot)"><button type="button" id="ordLotUp" aria-label="Tăng lot">+</button></div>
-      <div class="tr-risk">Rủi ro<input id="ordRisk" type="text" inputmode="decimal" value="10">% số dư<button type="button" id="ordCalc" class="tr-calc">🧮 Tính lô theo SL</button></div>
-    </div>
-    <p class="note" id="ordCalcMsg" hidden></p>
-    <div class="tr-two">
-      <label class="tr-field"><span>Dừng lỗ (SL) <em id="ordSlInfo"></em></span>
-        <div class="stepper"><button type="button" id="ordSlDn" aria-label="Giảm SL">−</button><input id="ordSl" type="text" inputmode="decimal" placeholder="bắt buộc"><button type="button" id="ordSlUp" aria-label="Tăng SL">+</button></div>
-      </label>
-      <label class="tr-field"><span>Chốt lời (TP) <em id="ordTpInfo"></em></span>
-        <div class="stepper"><button type="button" id="ordTpDn" aria-label="Giảm TP">−</button><input id="ordTp" type="text" inputmode="decimal" placeholder="tuỳ chọn"><button type="button" id="ordTpUp" aria-label="Tăng TP">+</button></div>
-      </label>
-    </div>
-    <div class="tr-follow"><span id="ordFollowTxt">SL / TP chạy theo giá</span><button type="button" id="ordSlMax" class="on">🛡️ SL 20 giá</button></div>
-    <p class="note warn" id="ordNews" hidden></p>
-    <p class="note" id="ordGuard" hidden></p>
-    <div class="wr" id="ordWin" hidden></div>
-    <p class="tr-sum-line" id="ordSum"></p>
-    <button type="button" id="ordBuy" class="tr-confirm" disabled><b>Mua</b><small id="ordBuyPx">—</small></button>
-    <button type="button" id="ordSell" class="tr-confirm" disabled hidden><b>Bán</b><small id="ordSellPx">—</small></button>
-    <p class="note ord-msg" id="ordMsg">Đặt lệnh đang tắt.</p>
-    <button type="button" id="trLink" class="tr-link"><b>🛡️ Tự dời SL</b><span id="trSum2">đang tắt</span><i>Chỉnh ›</i></button>
-    <button type="button" id="gdLink" class="tr-link gd-link"><b>🛡️ Bảo vệ tài khoản</b><span id="gdSum2">—</span><i>Chỉnh ›</i></button>
-    <details class="tr-more">
-      <summary>Tuỳ chọn</summary>
-      <div class="tr-row">
-        <label class="tr-f">Mã trên MT5<input id="ordSym" class="tr-sym" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" value="XAUUSD" aria-label="Mã (Exness Standard: XAUUSDm)" placeholder="XAUUSD hoặc XAUUSDm"></label>
-      </div>
-      <div class="tr-row">
-        <label class="tr-f">Ghi chú<input id="ordNote" type="text" autocomplete="off" maxlength="20" placeholder="XIKE"></label>
-      </div>
-      <label class="tr-on tr-lock"><input type="checkbox" id="ordLock" checked> 🔒 Quét vân tay trước khi gửi lệnh (muốn tắt cũng phải quét)</label>
-      <button type="button" id="ordMt5" class="tr-mt5">📲 Mở MT5 đặt lệnh tay</button>
-      <div id="mt5Help" class="mt5-help" hidden></div>
-      <p class="note">Lệnh gửi qua VPS (Cài đặt → Tài khoản). Khung này là bước xem lại: kiểm tra rồi bấm nút xác nhận một lần (kèm quét vân tay nếu bật khoá). Giá trên nút Bán/Mua là giá bid/ask trực tiếp từ MT5 khi có, giá khớp thật do MT5 quyết định.</p>
-    </details>
-  </div>
-  <div class="chart-actions trade-bar" role="toolbar" aria-label="Công cụ biểu đồ và đặt lệnh">
-    <button type="button" id="actAI" class="ic"><i>🤖</i>AI</button>
-    <button type="button" id="actInd" class="ic"><i>📊</i>Chỉ báo</button>
-    <button type="button" id="actDraw" class="ic"><i>✏️</i>Ẩn vẽ</button>
-    <button type="button" id="actOrd" hidden>💰 Đặt lệnh</button>
-    <button type="button" id="qSell" class="q sell"><b>Bán</b><small id="qSellPx">—</small></button>
-    <button type="button" id="qBuy" class="q buy"><b>Mua</b><small id="qBuyPx">—</small></button>
-  </div>
-  <!-- Bảng tín hiệu XIKE -->
-  <div id="sigSheet" class="sig-sheet" hidden>
-    <div class="sig-head">
-      <b>Chỉ báo XIKE</b>
-      <span id="sigSrc" class="sig-src"></span>
-      <button type="button" id="sigClose" class="mini">✕</button>
-    </div>
-    <div id="sigTfs" class="sig-tfs"></div>
-    <div id="sigBody" class="sig-body"></div>
-  </div>
-</section>
-
-<!-- VỊ THẾ: lệnh đang mở, lệnh chờ, lịch sử (kiểu Mitrade) -->
-<section id="view-pos" class="view">
-  <div class="pos-top">
-    <div class="pos-sum" id="posSum">
-      <div class="big"><span>Vốn (equity)</span><b id="psEq">—</b><em id="psPl"></em></div>
-      <div><span>Số dư</span><b id="psBal">—</b></div>
-      <div><span>Số dư khả dụng</span><b id="psFree">—</b></div>
-      <div><span>Ký quỹ</span><b id="psMg">—</b></div>
-      <div><span>Tỷ lệ ký quỹ</span><b id="psLvl">—</b></div>
-    </div>
-    <div class="ul-tabs pos-tabs" id="posTabs" role="tablist" aria-label="Loại lệnh">
-      <button type="button" data-pt="open" class="on">Mở<span id="posNOpen"></span></button>
-      <button type="button" data-pt="pend">Đang chờ xử lý<span id="posNPend"></span></button>
-      <button type="button" data-pt="hist">Lịch sử</button>
-    </div>
-  </div>
-  <div class="scroll">
-    <label class="pos-en"><input type="checkbox" id="posEnable"> Cho phép sửa / đóng lệnh từ đây</label>
-    <p class="note" id="posMsg" hidden></p>
-    <details class="tr-more tr-trail pos-trail gd-box" id="gdBox">
-      <summary>🛡️ Bảo vệ tài khoản <span id="gdSum" class="tr-sum">—</span></summary>
-      <div id="gdStat" class="gd-stat"></div>
-      <label class="tr-on"><input type="checkbox" id="gdOn" checked> Bật: VPS từ chối lệnh mới vượt luật (lệnh từ app và AI; lúc nóng đầu cũng không vượt được)</label>
-      <div class="tr-row">
-        <label class="tr-f">Lỗ tối đa trong ngày (% số dư đầu ngày)<input id="gdDay" type="text" inputmode="decimal" value="10"></label>
-        <label class="tr-f">Rủi ro mỗi lệnh tối đa (% số dư)<input id="gdRisk" type="text" inputmode="decimal" value="10"></label>
-      </div>
-      <div class="tr-row">
-        <label class="tr-f">Thua liên tiếp bao nhiêu lệnh thì nghỉ hết ngày<input id="gdStreak" type="text" inputmode="numeric" value="3"></label>
-        <label class="tr-f">Số lệnh tối đa một ngày<input id="gdMax" type="text" inputmode="numeric" value="5"></label>
-      </div>
-      <div class="tr-row"><button type="button" id="gdSave" class="tr-calc">💾 Lưu lên VPS</button></div>
-      <p class="note" id="gdMsg" hidden></p>
-      <p class="note">Ngày giao dịch tính từ 5h sáng tới 5h sáng hôm sau (giờ VN). Lỗ trong ngày tính cả phần có thể mất: lệnh đã đóng, cộng lệnh đang mở và lệnh chờ nếu chạm SL, cộng lệnh mới nếu chạm SL. Vì vậy dù mọi lệnh cùng chạm SL, tổng lỗ cũng không vượt mức đặt. Lỗ đã đóng chạm mức, hoặc thua đủ số lệnh liên tiếp, thì VPS không nhận lệnh mới tới 5h sáng hôm sau và báo về điện thoại. Số lệnh một ngày tính cả lệnh đã vào hôm nay và lệnh chờ đang đặt; đủ số thì VPS không nhận lệnh mới (huỷ bớt lệnh chờ thì đặt được). Nới SL ra xa cũng bị kiểm tra. Siết luật có hiệu lực ngay. Nới luật (tắt, tăng %) chỉ có hiệu lực ngay khi hôm nay chưa thua lệnh nào; nếu không thì phải chờ sang ngày sau. Đặt 0 để tắt từng mức. Lệnh đặt tay trong app MT5 thì VPS không chặn được.</p>
-    </details>
-    <details class="tr-more tr-trail pos-trail" id="trBox">
-      <summary>🛡️ Tự dời SL <span id="trSum" class="tr-sum">đang tắt</span></summary>
-      <label class="tr-on"><input type="checkbox" id="trOn"> VPS tự dời SL cho mọi lệnh đang mở có SL và TP (chạy cả khi tắt app)</label>
-      <label class="tr-on"><input type="checkbox" id="trS1" checked> Bước 1: giảm rủi ro</label>
-      <div class="tr-row">
-        <label class="tr-f">Khi giá đi được (% quãng tới TP)<input id="trS1At" type="text" inputmode="decimal" value="50"></label>
-        <label class="tr-f">SL còn (% khoảng SL ban đầu, 0 = hoà vốn)<input id="trS1Sl" type="text" inputmode="decimal" value="50"></label>
-      </div>
-      <label class="tr-on"><input type="checkbox" id="trS2" checked> Bước 2: khoá lãi</label>
-      <div class="tr-row">
-        <label class="tr-f">Khi giá đi được (% quãng tới TP)<input id="trS2At" type="text" inputmode="decimal" value="66.7"></label>
-        <label class="tr-f">SL lên khoá lãi (% quãng tới TP)<input id="trS2Lock" type="text" inputmode="decimal" value="33.3"></label>
-      </div>
-      <div class="tr-row"><button type="button" id="trSave" class="tr-calc">💾 Lưu lên VPS</button></div>
-      <p class="note" id="trPreview"></p>
-      <p class="note" id="trMsg" hidden></p>
-      <p class="note">Mặc định: giá đi 1/2 quãng tới TP thì SL còn 1/2 khoảng ban đầu; đi 2/3 quãng thì SL lên khoá lãi 1/3 TP. SL chỉ được dời về phía an toàn, không bao giờ nới ra xa. Áp dụng cho mọi lệnh đang mở có SL và TP, kể cả lệnh đặt tay trên MT5. VPS làm cả khi tắt app.</p>
-    </details>
-    <div class="pos-list" id="tradePos" data-pt="open"></div>
-    <div class="pos-list" id="tradeOrders" data-pt="pend" hidden></div>
-    <div class="pos-list" id="posHistPane" data-pt="hist" hidden>
-      <div class="hist-filter" id="histDays" role="tablist" aria-label="Khoảng thời gian">
-        <button type="button" data-days="7">7 ngày</button>
-        <button type="button" data-days="30" class="on">30 ngày</button>
-        <button type="button" data-days="90">3 tháng</button>
-      </div>
-      <div class="pos-list" id="posHist"></div>
-    </div>
-  </div>
-  <!-- Chi tiết một lệnh đã đóng -->
-  <div class="hist-detail" id="histDetail" hidden>
-    <div class="hd-head"><button type="button" id="hdBack" class="hd-back" aria-label="Quay lại">‹</button><b id="hdTitle">Chi tiết lệnh</b></div>
-    <div class="scroll" id="hdBody"></div>
-  </div>
-</section>
-
 <!-- TIN TỨC KINH TẾ: lịch tin mạnh, đếm ngược, báo trước khi tin ra -->
 <section id="view-news" class="view">
   <div class="scroll">
@@ -401,7 +211,7 @@ else xkBoot();
     </div>
 
     <div class="set-pane" data-pane="alert" hidden>
-    <div class="al-nav" role="navigation" aria-label="Các mục cảnh báo"><button type="button" data-card="alertsCard">🔔 Kênh</button><button type="button" data-card="alc-gmail">📧 Gmail</button><button type="button" data-card="alc-sig">📈 Tín hiệu</button><button type="button" data-card="alc-watch">🛰️ Lệnh chạy</button><button type="button" data-card="alc-vd">🧭 Kết quả</button><button type="button" data-card="alc-cb">⚡ Đặc biệt</button><button type="button" data-card="alc-mw">📉 Lực MACD</button><button type="button" data-card="alc-wk">⏰ Cuối tuần</button><button type="button" data-card="alc-rp">📊 Báo cáo</button><button type="button" data-card="alc-shot">📸 Ảnh lệnh</button><button type="button" data-card="alc-health">🩺 Sự cố</button><button type="button" data-card="alc-ai">🤖 AI VPS</button><button type="button" data-card="alc-price">🎯 Giá</button></div>
+    <div class="al-nav" role="navigation" aria-label="Các mục cảnh báo"><button type="button" data-card="alertsCard">🔔 Kênh</button><button type="button" data-card="alc-gmail">📧 Gmail</button><button type="button" data-card="alc-sig">📈 Tín hiệu</button><button type="button" data-card="alc-watch">🛰️ Lệnh chạy</button><button type="button" data-card="alc-vd">🧭 Kết quả</button><button type="button" data-card="alc-cb">⚡ Đặc biệt</button><button type="button" data-card="alc-mw">📉 Lực MACD</button><button type="button" data-card="alc-wk">⏰ Cuối tuần</button><button type="button" data-card="alc-rp">📊 Báo cáo</button><button type="button" data-card="alc-shot">📸 Ảnh lệnh</button><button type="button" data-card="alc-health">🩺 Sự cố</button><button type="button" data-card="alc-ai">🤖 AI VPS</button><button type="button" data-card="alc-agent">🧠 Agent</button><button type="button" data-card="alc-price">🎯 Giá</button></div>
     <div class="card al-card" id="alertsCard">
       <h2>🔔 Cảnh báo về điện thoại</h2>
       <p class="hint">VPS tự theo dõi và gửi thông báo qua app <b>ntfy</b> (miễn phí trên CH Play), kể cả khi app XIKE đang tắt. Cài ntfy → bấm <b>+</b> → nhập đúng <b>tên kênh</b> dưới đây → Subscribe. Giữ kín tên kênh như mật khẩu.</p>
@@ -569,6 +379,35 @@ else xkBoot();
         <button type="button" id="aiRun" class="btn">▶️ Phân tích ngay</button>
       </div>
       <p class="note" id="aiStat">AI trên VPS: chưa tải.</p>
+    </div>
+    <div class="card al-card" id="alc-agent">
+      <h2>🧠 AI Agent</h2>
+      <p class="hint">Trợ lý trong tab AI → 🧠 Agent VPS. Agent tự lấy số liệu trên VPS (nến, chỉ báo XIKE các khung, ảnh biểu đồ, tin tức, tài khoản, 🛡️ Bảo vệ, lệnh đang mở, lịch sử, báo cáo, quy tắc) để trả lời, suy nghĩ nhiều bước và nhớ điều bạn dặn. Agent không đặt, sửa hay đóng lệnh. Bộ não Gemini dùng khoá của 🤖 AI VPS (miễn phí, có giới hạn lượt mỗi ngày); Claude dùng khoá Claude riêng (trả phí).</p>
+      <div class="al-news-opt">
+        <label>Bộ não<select id="agBrain"><option value="gemini">Gemini</option><option value="claude">Claude</option></select></label>
+        <label>Tối đa mỗi ngày<select id="agDay"><option value="50">50 lần</option><option value="150" selected>150 lần</option><option value="400">400 lần</option><option value="1000">1000 lần</option></select></label>
+        <label>Số bước mỗi câu<select id="agSteps"><option value="4">4 bước</option><option value="8" selected>8 bước</option><option value="12">12 bước</option></select></label>
+      </div>
+      <div id="agClaudeBox">
+        <label>Khoá Claude (chỉ gửi lên VPS của bạn; để trống = giữ khoá cũ)
+          <input id="agKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-...">
+        </label>
+        <div class="al-news-opt">
+          <label>Model Claude<select id="agCModel"><option value="claude-opus-5-5">Opus 5.5</option><option value="claude-sonnet-5-5">Sonnet 5.5</option><option value="claude-haiku-5-5">Haiku 5.5</option><option value="claude-fable-5-2">Fable 5.2</option></select></label>
+          <label>Mức suy nghĩ<select id="agEffort"><option value="low">Nhanh</option><option value="medium" selected>Vừa</option><option value="high">Kỹ</option></select></label>
+        </div>
+        <p class="hint">Khoá Claude tạo ở console.anthropic.com (mục API Keys), trả phí theo lượt dùng: Opus 5.5 mặc định, Sonnet 5.5 rẻ hơn, Haiku 5.5 rẻ nhất, Fable 5.2 mạnh nhất và đắt nhất.</p>
+      </div>
+      <details class="models" id="agGBox">
+        <summary>Model Gemini cho Agent</summary>
+        <label>Model (để trống = dùng model của 🤖 AI VPS)<input id="agGModel" list="chatModels" autocomplete="off" spellcheck="false"></label>
+      </details>
+      <div id="agMem" class="ag-mem"></div>
+      <div class="row">
+        <button type="button" id="agSave" class="btn">💾 Lưu</button>
+        <button type="button" id="agClear" class="btn">🧹 Xoá cuộc trò chuyện</button>
+      </div>
+      <p class="note" id="agStat">AI Agent: chưa tải.</p>
     </div>
     <div class="card al-card" id="alc-price">
       <h2>🎯 Giá chạm mức</h2>
@@ -1165,7 +1004,7 @@ function setTab(name) {
   try { localStorage.setItem(SET_KEY, name); } catch (e) { /* bỏ qua */ }
   const sc = document.querySelector("#view-settings .scroll");
   if (sc) sc.scrollTop = 0;
-  if (name === "alert") { try { const f = fw(); if (f && typeof f.aiLoad === "function") f.aiLoad(); } catch (e) { /* bỏ qua */ } }
+  if (name === "alert") { try { const f = fw(); if (f && typeof f.aiLoad === "function") f.aiLoad(); } catch (e) { /* bỏ qua */ } if (typeof AGT !== "undefined") AGT.cardLoad(); }
   if (name === "rules" && !rulesLoaded) loadRules();
   if (name === "update") updOpen();
   const chip = document.querySelector('#view-settings .set-tabs button[data-set="' + name + '"]');
@@ -1496,6 +1335,285 @@ function show(name) {
 // Khung biểu đồ phóng to lấp kín màn hình: ẩn thanh chọn và các mục khác, chỉ giữ khung biểu đồ.
 // ===== BIỂU ĐỒ XIKE (giao diện kiểu TradingView) =====
 function fw() { try { return $("xauFrame").contentWindow; } catch (e) { return null; } }
+
+// 🧠 AI Agent trên VPS: Chat Agent (tab AI → 🧠 Agent VPS) + thẻ cài đặt (Cài đặt → Cảnh báo → 🧠 Agent).
+// Cuộc trò chuyện lưu trên VPS (mở trên máy nào cũng thấy); app chỉ gửi câu hỏi rồi hỏi tiến trình mỗi giây.
+var AGT = (() => {
+  const TAB_KEY = "xike-ai-tab";
+  const QUICK = [
+    ["📊 Tổng quan", "Tổng quan thị trường vàng lúc này: Kết quả XIKE các khung, xu hướng, tin sắp ra. Có nên vào lệnh không, nếu có thì vùng vào, SL, TP?"],
+    ["📂 Lệnh của tôi", "Xem các lệnh đang mở của tôi: nên giữ, dời SL hay đóng? Giải thích ngắn."],
+    ["📰 Tin hôm nay", "Hôm nay có tin gì ảnh hưởng tới vàng? Tin nào đã ra, số thực tế thế nào, tin nào sắp ra cần tránh?"],
+    ["📜 Hôm nay tôi thế nào", "Tổng kết giao dịch hôm nay và 7 ngày qua của tôi, chỉ ra lỗi lặp lại và cách sửa."],
+    ["🛡️ Tài khoản", "Tài khoản và Bảo vệ tài khoản của tôi đang thế nào? Hôm nay còn được lỗ bao nhiêu?"],
+    ["📸 Xem biểu đồ M15", "Chụp biểu đồ M15 và phân tích: vùng giá quan trọng, Kết quả XIKE, kế hoạch nếu có."]
+  ];
+  let st = null, lastId = "", pollT = 0, sending = false, on = false, loadedOnce = false;
+  const w = () => fw();
+  function conn() { const f = w(); return f && typeof f.vpsConn === "function" ? f.vpsConn() : null; }
+  function vpsErr(e) {
+    const m = (e && e.message) || "Lỗi không rõ.";
+    return /404|501|chưa có cổng/.test(m) ? "VPS chưa có 🧠 AI Agent: chạy lại lệnh cập nhật VPS (cai_dat.ps1) rồi mở lại XIKE Bridge." : m;
+  }
+  async function get(path) {
+    const c = conn();
+    if (!c) throw new Error("Chưa kết nối VPS: nhập địa chỉ và token trong Cài đặt → Tài khoản.");
+    return w().acctGet(c.base, c.token, path);
+  }
+  async function post(path, body) {
+    const c = conn();
+    if (!c) throw new Error("Chưa kết nối VPS: nhập địa chỉ và token trong Cài đặt → Tài khoản.");
+    return w().ordPost(c.base, c.token, path, body);
+  }
+  const hm = (t) => { const d = new Date((t || 0) * 1000); return pad(d.getHours()) + ":" + pad(d.getMinutes()) + " " + pad(d.getDate()) + "/" + pad(d.getMonth() + 1); };
+  const brainName = (m) => (m.brain === "claude" ? "Claude" : "Gemini") + (m.model ? " · " + m.model : "");
+
+  // ----- Chat Agent -----
+  function hint(t) { const el = $("agHint"); el.hidden = !t; el.textContent = t || ""; }
+  function stepsEl(list, live) {
+    const box = document.createElement("div");
+    box.className = "ag-steps";
+    list.forEach((s, i) => {
+      const b = document.createElement("span");
+      b.textContent = s;
+      if (live && i === list.length - 1) b.className = "now";
+      box.appendChild(b);
+    });
+    return box;
+  }
+  function msgEl(m) {
+    const el = document.createElement("div");
+    if (m.role === "user") {
+      el.className = "msg me";
+      el.textContent = m.text;
+      return el;
+    }
+    el.className = "msg ai" + (m.err ? " err" : "");
+    const head = document.createElement("div");
+    head.className = "ag-head";
+    head.textContent = "🧠 Agent · " + brainName(m) + " · " + hm(m.t) + (m.dur ? " · " + m.dur + " giây" : "");
+    el.appendChild(head);
+    if (m.steps && m.steps.length) el.appendChild(stepsEl(m.steps, false));
+    const body = document.createElement("div");
+    body.className = "ai-text";
+    body.innerHTML = formatAI(m.text);
+    el.appendChild(body);
+    if (!m.err) {
+      const foot = document.createElement("div");
+      foot.className = "ai-foot";
+      const copy = document.createElement("button");
+      copy.className = "link";
+      copy.textContent = "📋 Sao chép";
+      copy.addEventListener("click", () => {
+        api("copy", { text: m.text }).then(() => { copy.textContent = "✓ Đã chép"; setTimeout(() => { copy.textContent = "📋 Sao chép"; }, 2000); }).catch(() => {});
+      });
+      foot.appendChild(copy);
+      el.appendChild(foot);
+    }
+    return el;
+  }
+  function runEl(run) {
+    const el = document.createElement("div");
+    el.className = "msg ai";
+    el.id = "agRun";
+    const t = document.createElement("div");
+    t.className = "typing";
+    t.innerHTML = "<span></span><span></span><span></span>";
+    const sec = Math.max(0, Math.round(Date.now() / 1000 - (run.t0 || Date.now() / 1000)));
+    t.appendChild(document.createTextNode((run.steps && run.steps.length ? "Agent đang làm việc" : "Agent đang suy nghĩ") + " · " + sec + " giây"));
+    el.appendChild(t);
+    if (run.steps && run.steps.length) {
+      const s = stepsEl(run.steps.map((x) => x.label), true);
+      s.style.marginTop = "8px";
+      el.appendChild(s);
+    }
+    return el;
+  }
+  function emptyEl(text) {
+    const d = document.createElement("div");
+    d.className = "empty";
+    d.innerHTML = "<h3>🧠 Agent VPS</h3>";
+    const p = document.createElement("p");
+    p.textContent = text || "Hỏi bất cứ điều gì về vàng, lệnh và tài khoản của bạn. Agent tự lấy số liệu thật trên VPS (nến, chỉ báo XIKE các khung, ảnh biểu đồ, tin tức, lệnh, lịch sử, báo cáo) rồi trả lời. Agent không tự đặt lệnh: bạn quyết định và đặt trong app.";
+    d.appendChild(p);
+    return d;
+  }
+  function running() { return !!(st && st.run && st.run.status === "running"); }
+  function render() {
+    const log = $("agLog");
+    const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+    log.textContent = "";
+    const chat = (st && st.chat) || [];
+    if (!chat.length && !running()) log.appendChild(emptyEl());
+    for (const m of chat) log.appendChild(msgEl(m));
+    if (running()) log.appendChild(runEl(st.run));
+    if (atBottom || sending) log.scrollTop = log.scrollHeight;
+    const c = (st && st.cfg) || {};
+    $("agInfo").textContent = st ? (c.brain === "claude" ? "Claude " + (c.c_model || "") : "Gemini") + " · hôm nay " + (st.today || 0) + "/" + (c.day_max || 150) + " lần gọi" : "";
+    const busy = running() || sending;
+    $("agSend").disabled = busy;
+    for (const b of $("agQuick").querySelectorAll("button")) b.disabled = busy;
+  }
+  function mergeChat(items) {
+    const have = new Set(st.chat.map((m) => m.id));
+    for (const m of items) if (!have.has(m.id)) st.chat.push(m);
+    st.chat.sort((a, b) => (a.id < b.id ? -1 : 1));
+    if (st.chat.length) lastId = st.chat[st.chat.length - 1].id;
+  }
+  async function load() {
+    if (!on) return;
+    try {
+      st = await get("/agent");
+      lastId = st.chat.length ? st.chat[st.chat.length - 1].id : "";
+      loadedOnce = true;
+      hint("");
+      render();
+      if (running()) poll();
+    } catch (e) {
+      st = null;
+      $("agLog").textContent = "";
+      $("agLog").appendChild(emptyEl("⚠️ " + vpsErr(e)));
+      $("agInfo").textContent = "";
+    }
+  }
+  function poll() {
+    clearTimeout(pollT);
+    pollT = setTimeout(async () => {
+      if (!st) return;
+      try {
+        const r = await get("/agent?after=" + encodeURIComponent(lastId));
+        st.run = r.run; st.today = r.today; st.cfg = r.cfg; st.mem = r.mem;
+        mergeChat(r.chat || []);
+        render();
+      } catch (e) { hint(vpsErr(e)); }
+      if (running()) poll();
+    }, 1200);
+  }
+  async function send(text) {
+    text = String(text || "").trim();
+    if (!text || sending) return;
+    if (running()) { hint("Agent đang trả lời câu trước, chờ một chút."); return; }
+    sending = true;
+    hint("");
+    render();
+    try {
+      if (!st) st = await get("/agent");
+      const r = await post("/agent/ask", { text });
+      $("agMsg").value = "";
+      st.run = r.run;
+      const g = await get("/agent?after=" + encodeURIComponent(lastId));
+      st.run = g.run; st.today = g.today;
+      mergeChat(g.chat || []);
+    } catch (e) {
+      hint(vpsErr(e));
+    } finally {
+      sending = false;
+      render();
+      if (running()) poll();
+    }
+  }
+  function tab(agent) {
+    on = !!agent;
+    $("agTabChat").classList.toggle("on", !on);
+    $("agTabAgent").classList.toggle("on", on);
+    $("agTabChat").setAttribute("aria-selected", String(!on));
+    $("agTabAgent").setAttribute("aria-selected", String(on));
+    $("log").hidden = on;
+    $("chatComposer").hidden = on;
+    $("agPane").hidden = !on;
+    try { localStorage.setItem(TAB_KEY, on ? "agent" : "chat"); } catch (e) { /* bỏ qua */ }
+    if (on) load();
+    else clearTimeout(pollT);
+  }
+
+  // ----- thẻ cài đặt -----
+  function say(t, kind) { const el = $("agStat"); el.textContent = t; el.className = "note" + (kind ? " " + kind : ""); }
+  function cardRender() {
+    if (!st) return;
+    const c = st.cfg || {};
+    $("agBrain").value = c.brain || "gemini";
+    const pick = (id, v) => { const sel = $(id); if (![...sel.options].some((o) => o.value === String(v))) { const o = document.createElement("option"); o.value = String(v); o.textContent = String(v); sel.appendChild(o); } sel.value = String(v); };
+    pick("agDay", c.day_max || 150);
+    pick("agSteps", c.steps || 8);
+    pick("agCModel", c.c_model || "claude-opus-5-5");
+    $("agEffort").value = c.effort || "medium";
+    if (document.activeElement !== $("agGModel")) $("agGModel").value = c.g_model || "";
+    $("agGModel").placeholder = (st.g_models || []).join(", ") || "model của 🤖 AI VPS";
+    $("agKey").placeholder = st.has_claude ? "Khoá trên VPS: đã có (…" + (st.claude_tail || "") + "). Dán khoá mới để thay" : "Chưa có khoá: dán khoá Claude (sk-ant-...)";
+    $("agClaudeBox").hidden = c.brain !== "claude";
+    $("agGBox").hidden = c.brain === "claude";
+    const mem = $("agMem");
+    mem.textContent = "";
+    const h = document.createElement("div");
+    h.textContent = "📝 Agent đang nhớ " + (st.mem || []).length + " điều" + ((st.mem || []).length ? ":" : " (dặn trong Chat, ví dụ: \"nhớ giúp tôi không vào lệnh lúc có tin NFP\").");
+    mem.appendChild(h);
+    for (const m of st.mem || []) {
+      const row = document.createElement("div");
+      row.className = "ag-mem-row";
+      const t = document.createElement("span");
+      t.textContent = m.text;
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "link danger";
+      del.textContent = "Xoá";
+      del.addEventListener("click", async () => {
+        try { st = await post("/agent", { mem_del: m.id }); cardRender(); say("Đã xoá một điều ghi nhớ.", "ok"); } catch (e) { say(vpsErr(e), "err"); }
+      });
+      row.appendChild(t);
+      row.appendChild(del);
+      mem.appendChild(row);
+    }
+    const ready = c.brain === "claude" ? st.has_claude : st.has_gemini;
+    say((c.brain === "claude" ? "Bộ não Claude " + (c.c_model || "") : "Bộ não Gemini" + ((st.g_models || []).length ? " (" + st.g_models.join(", ") + ")" : "")) +
+      " · hôm nay " + (st.today || 0) + "/" + (c.day_max || 150) + " lần gọi" +
+      (ready ? "" : " · ⚠️ " + (c.brain === "claude" ? "chưa có khoá Claude" : "chưa có khoá Gemini (nhập trong thẻ 🤖 AI VPS)")), ready ? "ok" : "warn");
+  }
+  async function cardLoad() {
+    if (!$("agBrain")) return;
+    try { st = await get("/agent"); cardRender(); } catch (e) { say(vpsErr(e), "warn"); }
+  }
+  async function cardSave() {
+    const body = { brain: $("agBrain").value, day_max: Number($("agDay").value), steps: Number($("agSteps").value),
+      c_model: $("agCModel").value, effort: $("agEffort").value, g_model: $("agGModel").value.trim() };
+    const key = $("agKey").value.trim();
+    if (key) body.claude_key = key;
+    if (body.brain === "claude" && !key && !(st && st.has_claude)) { say("Dán khoá Claude trước khi chọn bộ não Claude.", "err"); return; }
+    try {
+      st = await post("/agent", body);
+      $("agKey").value = "";
+      cardRender();
+      say("Đã lưu: Agent dùng " + (body.brain === "claude" ? "Claude " + body.c_model : "Gemini") + ".", "ok");
+    } catch (e) { say(vpsErr(e), "err"); }
+  }
+  async function clearChat() {
+    if (!confirm("Xoá toàn bộ cuộc trò chuyện với Agent trên VPS? (Điều Agent đã ghi nhớ vẫn giữ.)")) return;
+    try { st = await post("/agent", { clear_chat: true }); lastId = ""; cardRender(); if (on) render(); say("Đã xoá cuộc trò chuyện.", "ok"); }
+    catch (e) { say(vpsErr(e), "err"); }
+  }
+
+  function bind() {
+    for (const [label, q] of QUICK) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = label;
+      b.addEventListener("click", () => send(q));
+      $("agQuick").appendChild(b);
+    }
+    $("agTabChat").addEventListener("click", () => tab(false));
+    $("agTabAgent").addEventListener("click", () => tab(true));
+    $("agSend").addEventListener("click", () => send($("agMsg").value));
+    $("agMsg").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send($("agMsg").value); } });
+    $("agBrain").addEventListener("change", () => { if (st) { st.cfg = Object.assign({}, st.cfg, { brain: $("agBrain").value }); $("agClaudeBox").hidden = $("agBrain").value !== "claude"; $("agGBox").hidden = $("agBrain").value === "claude"; } });
+    $("agSave").addEventListener("click", cardSave);
+    $("agClear").addEventListener("click", clearChat);
+    $("nav-chat").addEventListener("click", () => { if (on) load(); });
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && on && $("view-chat").classList.contains("on")) load(); });
+    let saved = "chat";
+    try { saved = localStorage.getItem(TAB_KEY) || "chat"; } catch (e) { saved = "chat"; }
+    if (saved === "agent") tab(true);
+  }
+  return { bind, load, cardLoad, tab, send };
+})();
 // ✏️ Ẩn / hiện thanh công cụ vẽ bên trái biểu đồ
 const DTB_KEY = "xk-dtb-hide";
 function dtbHidden() { try { return localStorage.getItem(DTB_KEY) === "1"; } catch (e) { return false; } }
@@ -3856,6 +3974,7 @@ function bind() {
       .catch((e) => showNote("setMsg", e.message, "err"));
   });
 
+  AGT.bind();
   $("viewerClose").addEventListener("click", closeViewer);
   $("viewerImg").addEventListener("click", toggleZoom);
 

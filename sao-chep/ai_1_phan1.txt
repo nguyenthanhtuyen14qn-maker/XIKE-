@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-18T00:57:08Z">
+<meta name="xike-build" content="2026-12-18T04:09:12Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -181,6 +181,27 @@ label select { margin-top: 4px; }
 @media (prefers-reduced-motion: reduce) { .typing span { animation: none; opacity: .7; } }
 
 .composer { flex: none; background: var(--surface); border-top: 1px solid var(--line); padding: 8px 10px 10px; }
+/* 🧠 AI Agent trong tab AI */
+.log[hidden], .composer[hidden], .ag-pane[hidden] { display: none; }
+.ag-switch { flex: none; display: flex; gap: 6px; padding: 8px 10px 2px; }
+.ag-switch button { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface);
+  color: var(--muted); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.ag-switch button.on { color: var(--text); border-color: var(--gold); background: var(--raised); }
+.ag-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ag-head { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.ag-steps { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }
+.ag-steps span { font-size: 11.5px; line-height: 1.5; padding: 1px 8px; border-radius: 999px; background: var(--raised); border: 1px solid var(--line); color: var(--muted); }
+.ag-steps span.now { color: var(--text); border-color: var(--gold); }
+.ag-quick { display: flex; gap: 6px; overflow-x: auto; padding: 0 0 6px; scrollbar-width: none; }
+.ag-quick::-webkit-scrollbar { display: none; }
+.ag-quick button { flex: none; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--raised); color: var(--text);
+  font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+.ag-quick button:disabled { opacity: .5; }
+.ag-info { font-size: 12px; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ag-mem { margin: 8px 0; font-size: 13px; }
+.ag-mem .ag-mem-row { display: flex; align-items: flex-start; gap: 8px; padding: 5px 0; border-top: 1px solid var(--line); }
+.ag-mem .ag-mem-row span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ag-mem .ag-mem-row button { flex: none; }
 .attach { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 13px; color: var(--muted); }
 .attach img { width: 52px; height: 52px; object-fit: cover; border-radius: 8px; background: #000; }
 .composer textarea { min-height: 46px; max-height: 140px; margin-bottom: 8px; resize: none; }
@@ -3667,8 +3688,12 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
 
 <!-- PHÂN TÍCH VÀ TRÒ CHUYỆN -->
 <section id="view-chat" class="view">
+  <div class="ag-switch" role="tablist" aria-label="Chế độ AI">
+    <button type="button" id="agTabChat" class="on" role="tab" aria-selected="true">💬 Chat AI</button>
+    <button type="button" id="agTabAgent" role="tab" aria-selected="false">🧠 Agent VPS</button>
+  </div>
   <div id="log" class="log"></div>
-  <div class="composer">
+  <div class="composer" id="chatComposer">
     <div id="attach" class="attach" hidden>
       <img id="attachImg" alt="Ảnh biểu đồ đã chọn">
       <span class="grow">Ảnh biểu đồ đã chọn</span>
@@ -3683,6 +3708,18 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     </div>
     <p id="composerHint" class="composer-hint" hidden></p>
     <input id="fileChat" type="file" accept="image/*" hidden>
+  </div>
+  <div id="agPane" class="ag-pane" hidden>
+    <div id="agLog" class="log" aria-live="polite"></div>
+    <div class="composer">
+      <div id="agQuick" class="ag-quick"></div>
+      <textarea id="agMsg" rows="2" placeholder="Hỏi Agent: tự xem nến, chỉ báo, tin, lệnh và lịch sử của bạn trên VPS rồi trả lời"></textarea>
+      <div class="row">
+        <span id="agInfo" class="ag-info"></span>
+        <button id="agSend" class="btn gold push">Gửi</button>
+      </div>
+      <p id="agHint" class="composer-hint" hidden></p>
+    </div>
   </div>
 </section>
 

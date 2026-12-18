@@ -1054,12 +1054,41 @@ def ai_img(item_id):
     return send_file(path, mimetype="image/jpeg")
 
 
+AGENT = None                     # agent_vps.Agent: 🧠 AI Agent có bộ công cụ chỉ đọc (chế độ MT5)
+
+
+@app.route("/agent", methods=["GET", "POST"])
+def agent_cfg():
+    """🧠 AI Agent. GET: cài đặt, trí nhớ, cuộc trò chuyện, lượt đang chạy (?after=<mã tin>: chỉ tin mới hơn).
+    POST: brain (gemini | claude), g_model, c_model, effort, day_max, steps, claude_key (chỉ ghi), mem_del, mem_clear, clear_chat."""
+    if AGENT is None:
+        return err("AI Agent chỉ có ở chế độ MT5", 501)
+    if request.method == "GET":
+        return ok(AGENT.public(str(request.args.get("after", ""))[:40]))
+    try:
+        return ok(AGENT.update(body()))
+    except (TypeError, ValueError) as e:
+        return err(str(e) or "Dữ liệu không hợp lệ")
+
+
+@app.post("/agent/ask")
+def agent_ask():
+    """Hỏi Agent: {text}. Trả mã tin câu hỏi; app hỏi GET /agent?after=... để xem các bước và câu trả lời."""
+    if AGENT is None:
+        return err("AI Agent chỉ có ở chế độ MT5", 501)
+    try:
+        qid = AGENT.ask(str(body().get("text", "")), "app")
+        return ok({"ok": True, "id": qid, "run": AGENT.public()["run"]})
+    except (TypeError, ValueError) as e:
+        return err(str(e) or "Dữ liệu không hợp lệ", 409 if "đang trả lời" in str(e) else 400)
+
+
 # ===== 💾 Sao lưu / khôi phục cài đặt: chuyển sang VPS mới =====
 HERE = os.path.dirname(os.path.abspath(__file__))
 MAY_PATH = os.path.join(HERE, "may_vps.json")     # mã riêng của máy này + máy mới cài chưa có cài đặt
 MAY = {"id": "", "fresh": False}
 MAY_LK = threading.Lock()
-CFG_FILES = ("canh_bao.json", "bao_ve.json", "ai_vps.json", "ai_khoa.json", "email_khoa.json", "anh_lenh.json")
+CFG_FILES = ("canh_bao.json", "bao_ve.json", "ai_vps.json", "ai_khoa.json", "email_khoa.json", "anh_lenh.json", "agent.json", "agent_khoa.json")
 
 
 def may_write():
@@ -1099,7 +1128,7 @@ def may_used():
 
 @app.after_request
 def mark_used(resp):
-    if request.method == "POST" and resp.status_code == 200 and request.path in ("/alerts", "/guard", "/ai", "/shots", "/restore"):
+    if request.method == "POST" and resp.status_code == 200 and request.path in ("/alerts", "/guard", "/ai", "/shots", "/agent", "/restore"):
         may_used()
     return resp
 
@@ -1124,6 +1153,8 @@ def backup():
         data["ai_key"] = AI.key
     if SHOTS is not None:
         data["shots"] = {k: SHOTS.cfg[k] for k in ("on", "tf") if k in SHOTS.cfg}
+    if AGENT is not None:
+        data["agent"], data["agent_key"] = AGENT.backup()
     out["data"] = data
     return ok(out)
 
@@ -1156,6 +1187,12 @@ def restore():
             done.append("ai")
         except (TypeError, ValueError) as e:
             errs.append("AI trên VPS · " + (str(e) or "không hợp lệ"))
+    if AGENT is not None and (isinstance(d.get("agent"), dict) or d.get("agent_key")):
+        try:
+            AGENT.restore(d.get("agent") if isinstance(d.get("agent"), dict) else {}, d.get("agent_key") or None)
+            done.append("agent")
+        except (TypeError, ValueError, OSError) as e:
+            errs.append("AI Agent · " + (str(e) or "không hợp lệ"))
     if SHOTS is not None and isinstance(d.get("shots"), dict):
         try:
             SHOTS.update({k: d["shots"][k] for k in ("on", "tf") if k in d["shots"]})
@@ -1189,7 +1226,7 @@ def restore():
 
 
 def main():
-    global EXN, ALERTS, AI, GUARD, SHOTS
+    global EXN, ALERTS, AI, GUARD, SHOTS, AGENT
     if len(TOKEN) < 24:
         raise SystemExit("Đặt biến XIKE_TOKEN dài ít nhất 24 ký tự trước khi chạy.")
     if MODE == "exness":
@@ -1235,6 +1272,10 @@ def main():
         AI = ai_vps.VpsAI(mt5, LOCK, sorted(ALLOWED), os.path.dirname(os.path.abspath(__file__)), ALERTS)
         AI.start()
         print("AI trên VPS:", "đang bật" if AI.cfg["on"] else "đang tắt (bật trong app)", "· khoá Gemini:", "có" if AI.key else "chưa có")
+        import agent_vps
+        AGENT = agent_vps.Agent(mt5, LOCK, sorted(ALLOWED), os.path.dirname(os.path.abspath(__file__)), ALERTS, AI, GUARD, srv_offset_cached)
+        print("🧠 AI Agent: bộ não", "Claude (" + AGENT.cfg["c_model"] + ")" if AGENT.cfg["brain"] == "claude" else "Gemini",
+              "· khoá Claude:", "có" if AGENT.claude_key else "chưa có")
     print(f"XIKE Bridge ({MODE}) chạy ở http://{HOST}:{PORT}  (mã cho phép: {', '.join(sorted(ALLOWED))}, {('lot tối đa %g' % MAX_LOT) if MAX_LOT > 0 else 'không giới hạn lot'})")
     from waitress import serve
     serve(app, host=HOST, port=PORT, threads=8, send_bytes=1)

@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-18T00:57:08Z">
+<meta name="xike-build" content="2026-12-18T04:09:12Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -181,6 +181,27 @@ label select { margin-top: 4px; }
 @media (prefers-reduced-motion: reduce) { .typing span { animation: none; opacity: .7; } }
 
 .composer { flex: none; background: var(--surface); border-top: 1px solid var(--line); padding: 8px 10px 10px; }
+/* 🧠 AI Agent trong tab AI */
+.log[hidden], .composer[hidden], .ag-pane[hidden] { display: none; }
+.ag-switch { flex: none; display: flex; gap: 6px; padding: 8px 10px 2px; }
+.ag-switch button { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface);
+  color: var(--muted); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.ag-switch button.on { color: var(--text); border-color: var(--gold); background: var(--raised); }
+.ag-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ag-head { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.ag-steps { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }
+.ag-steps span { font-size: 11.5px; line-height: 1.5; padding: 1px 8px; border-radius: 999px; background: var(--raised); border: 1px solid var(--line); color: var(--muted); }
+.ag-steps span.now { color: var(--text); border-color: var(--gold); }
+.ag-quick { display: flex; gap: 6px; overflow-x: auto; padding: 0 0 6px; scrollbar-width: none; }
+.ag-quick::-webkit-scrollbar { display: none; }
+.ag-quick button { flex: none; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--raised); color: var(--text);
+  font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+.ag-quick button:disabled { opacity: .5; }
+.ag-info { font-size: 12px; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ag-mem { margin: 8px 0; font-size: 13px; }
+.ag-mem .ag-mem-row { display: flex; align-items: flex-start; gap: 8px; padding: 5px 0; border-top: 1px solid var(--line); }
+.ag-mem .ag-mem-row span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ag-mem .ag-mem-row button { flex: none; }
 .attach { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 13px; color: var(--muted); }
 .attach img { width: 52px; height: 52px; object-fit: cover; border-radius: 8px; background: #000; }
 .composer textarea { min-height: 46px; max-height: 140px; margin-bottom: 8px; resize: none; }
@@ -3667,8 +3688,12 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
 
 <!-- PHÂN TÍCH VÀ TRÒ CHUYỆN -->
 <section id="view-chat" class="view">
+  <div class="ag-switch" role="tablist" aria-label="Chế độ AI">
+    <button type="button" id="agTabChat" class="on" role="tab" aria-selected="true">💬 Chat AI</button>
+    <button type="button" id="agTabAgent" role="tab" aria-selected="false">🧠 Agent VPS</button>
+  </div>
   <div id="log" class="log"></div>
-  <div class="composer">
+  <div class="composer" id="chatComposer">
     <div id="attach" class="attach" hidden>
       <img id="attachImg" alt="Ảnh biểu đồ đã chọn">
       <span class="grow">Ảnh biểu đồ đã chọn</span>
@@ -3683,6 +3708,18 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     </div>
     <p id="composerHint" class="composer-hint" hidden></p>
     <input id="fileChat" type="file" accept="image/*" hidden>
+  </div>
+  <div id="agPane" class="ag-pane" hidden>
+    <div id="agLog" class="log" aria-live="polite"></div>
+    <div class="composer">
+      <div id="agQuick" class="ag-quick"></div>
+      <textarea id="agMsg" rows="2" placeholder="Hỏi Agent: tự xem nến, chỉ báo, tin, lệnh và lịch sử của bạn trên VPS rồi trả lời"></textarea>
+      <div class="row">
+        <span id="agInfo" class="ag-info"></span>
+        <button id="agSend" class="btn gold push">Gửi</button>
+      </div>
+      <p id="agHint" class="composer-hint" hidden></p>
+    </div>
   </div>
 </section>
 
@@ -13443,7 +13480,7 @@ else xkBoot();
     </div>
 
     <div class="set-pane" data-pane="alert" hidden>
-    <div class="al-nav" role="navigation" aria-label="Các mục cảnh báo"><button type="button" data-card="alertsCard">🔔 Kênh</button><button type="button" data-card="alc-gmail">📧 Gmail</button><button type="button" data-card="alc-sig">📈 Tín hiệu</button><button type="button" data-card="alc-watch">🛰️ Lệnh chạy</button><button type="button" data-card="alc-vd">🧭 Kết quả</button><button type="button" data-card="alc-cb">⚡ Đặc biệt</button><button type="button" data-card="alc-mw">📉 Lực MACD</button><button type="button" data-card="alc-wk">⏰ Cuối tuần</button><button type="button" data-card="alc-rp">📊 Báo cáo</button><button type="button" data-card="alc-shot">📸 Ảnh lệnh</button><button type="button" data-card="alc-health">🩺 Sự cố</button><button type="button" data-card="alc-ai">🤖 AI VPS</button><button type="button" data-card="alc-price">🎯 Giá</button></div>
+    <div class="al-nav" role="navigation" aria-label="Các mục cảnh báo"><button type="button" data-card="alertsCard">🔔 Kênh</button><button type="button" data-card="alc-gmail">📧 Gmail</button><button type="button" data-card="alc-sig">📈 Tín hiệu</button><button type="button" data-card="alc-watch">🛰️ Lệnh chạy</button><button type="button" data-card="alc-vd">🧭 Kết quả</button><button type="button" data-card="alc-cb">⚡ Đặc biệt</button><button type="button" data-card="alc-mw">📉 Lực MACD</button><button type="button" data-card="alc-wk">⏰ Cuối tuần</button><button type="button" data-card="alc-rp">📊 Báo cáo</button><button type="button" data-card="alc-shot">📸 Ảnh lệnh</button><button type="button" data-card="alc-health">🩺 Sự cố</button><button type="button" data-card="alc-ai">🤖 AI VPS</button><button type="button" data-card="alc-agent">🧠 Agent</button><button type="button" data-card="alc-price">🎯 Giá</button></div>
     <div class="card al-card" id="alertsCard">
       <h2>🔔 Cảnh báo về điện thoại</h2>
       <p class="hint">VPS tự theo dõi và gửi thông báo qua app <b>ntfy</b> (miễn phí trên CH Play), kể cả khi app XIKE đang tắt. Cài ntfy → bấm <b>+</b> → nhập đúng <b>tên kênh</b> dưới đây → Subscribe. Giữ kín tên kênh như mật khẩu.</p>
@@ -13611,6 +13648,35 @@ else xkBoot();
         <button type="button" id="aiRun" class="btn">▶️ Phân tích ngay</button>
       </div>
       <p class="note" id="aiStat">AI trên VPS: chưa tải.</p>
+    </div>
+    <div class="card al-card" id="alc-agent">
+      <h2>🧠 AI Agent</h2>
+      <p class="hint">Trợ lý trong tab AI → 🧠 Agent VPS. Agent tự lấy số liệu trên VPS (nến, chỉ báo XIKE các khung, ảnh biểu đồ, tin tức, tài khoản, 🛡️ Bảo vệ, lệnh đang mở, lịch sử, báo cáo, quy tắc) để trả lời, suy nghĩ nhiều bước và nhớ điều bạn dặn. Agent không đặt, sửa hay đóng lệnh. Bộ não Gemini dùng khoá của 🤖 AI VPS (miễn phí, có giới hạn lượt mỗi ngày); Claude dùng khoá Claude riêng (trả phí).</p>
+      <div class="al-news-opt">
+        <label>Bộ não<select id="agBrain"><option value="gemini">Gemini</option><option value="claude">Claude</option></select></label>
+        <label>Tối đa mỗi ngày<select id="agDay"><option value="50">50 lần</option><option value="150" selected>150 lần</option><option value="400">400 lần</option><option value="1000">1000 lần</option></select></label>
+        <label>Số bước mỗi câu<select id="agSteps"><option value="4">4 bước</option><option value="8" selected>8 bước</option><option value="12">12 bước</option></select></label>
+      </div>
+      <div id="agClaudeBox">
+        <label>Khoá Claude (chỉ gửi lên VPS của bạn; để trống = giữ khoá cũ)
+          <input id="agKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-...">
+        </label>
+        <div class="al-news-opt">
+          <label>Model Claude<select id="agCModel"><option value="claude-opus-5-5">Opus 5.5</option><option value="claude-sonnet-5-5">Sonnet 5.5</option><option value="claude-haiku-5-5">Haiku 5.5</option><option value="claude-fable-5-2">Fable 5.2</option></select></label>
+          <label>Mức suy nghĩ<select id="agEffort"><option value="low">Nhanh</option><option value="medium" selected>Vừa</option><option value="high">Kỹ</option></select></label>
+        </div>
+        <p class="hint">Khoá Claude tạo ở console.anthropic.com (mục API Keys), trả phí theo lượt dùng: Opus 5.5 mặc định, Sonnet 5.5 rẻ hơn, Haiku 5.5 rẻ nhất, Fable 5.2 mạnh nhất và đắt nhất.</p>
+      </div>
+      <details class="models" id="agGBox">
+        <summary>Model Gemini cho Agent</summary>
+        <label>Model (để trống = dùng model của 🤖 AI VPS)<input id="agGModel" list="chatModels" autocomplete="off" spellcheck="false"></label>
+      </details>
+      <div id="agMem" class="ag-mem"></div>
+      <div class="row">
+        <button type="button" id="agSave" class="btn">💾 Lưu</button>
+        <button type="button" id="agClear" class="btn">🧹 Xoá cuộc trò chuyện</button>
+      </div>
+      <p class="note" id="agStat">AI Agent: chưa tải.</p>
     </div>
     <div class="card al-card" id="alc-price">
       <h2>🎯 Giá chạm mức</h2>
@@ -14207,7 +14273,7 @@ function setTab(name) {
   try { localStorage.setItem(SET_KEY, name); } catch (e) { /* bỏ qua */ }
   const sc = document.querySelector("#view-settings .scroll");
   if (sc) sc.scrollTop = 0;
-  if (name === "alert") { try { const f = fw(); if (f && typeof f.aiLoad === "function") f.aiLoad(); } catch (e) { /* bỏ qua */ } }
+  if (name === "alert") { try { const f = fw(); if (f && typeof f.aiLoad === "function") f.aiLoad(); } catch (e) { /* bỏ qua */ } if (typeof AGT !== "undefined") AGT.cardLoad(); }
   if (name === "rules" && !rulesLoaded) loadRules();
   if (name === "update") updOpen();
   const chip = document.querySelector('#view-settings .set-tabs button[data-set="' + name + '"]');
@@ -14538,6 +14604,285 @@ function show(name) {
 // Khung biểu đồ phóng to lấp kín màn hình: ẩn thanh chọn và các mục khác, chỉ giữ khung biểu đồ.
 // ===== BIỂU ĐỒ XIKE (giao diện kiểu TradingView) =====
 function fw() { try { return $("xauFrame").contentWindow; } catch (e) { return null; } }
+
+// 🧠 AI Agent trên VPS: Chat Agent (tab AI → 🧠 Agent VPS) + thẻ cài đặt (Cài đặt → Cảnh báo → 🧠 Agent).
+// Cuộc trò chuyện lưu trên VPS (mở trên máy nào cũng thấy); app chỉ gửi câu hỏi rồi hỏi tiến trình mỗi giây.
+var AGT = (() => {
+  const TAB_KEY = "xike-ai-tab";
+  const QUICK = [
+    ["📊 Tổng quan", "Tổng quan thị trường vàng lúc này: Kết quả XIKE các khung, xu hướng, tin sắp ra. Có nên vào lệnh không, nếu có thì vùng vào, SL, TP?"],
+    ["📂 Lệnh của tôi", "Xem các lệnh đang mở của tôi: nên giữ, dời SL hay đóng? Giải thích ngắn."],
+    ["📰 Tin hôm nay", "Hôm nay có tin gì ảnh hưởng tới vàng? Tin nào đã ra, số thực tế thế nào, tin nào sắp ra cần tránh?"],
+    ["📜 Hôm nay tôi thế nào", "Tổng kết giao dịch hôm nay và 7 ngày qua của tôi, chỉ ra lỗi lặp lại và cách sửa."],
+    ["🛡️ Tài khoản", "Tài khoản và Bảo vệ tài khoản của tôi đang thế nào? Hôm nay còn được lỗ bao nhiêu?"],
+    ["📸 Xem biểu đồ M15", "Chụp biểu đồ M15 và phân tích: vùng giá quan trọng, Kết quả XIKE, kế hoạch nếu có."]
+  ];
+  let st = null, lastId = "", pollT = 0, sending = false, on = false, loadedOnce = false;
+  const w = () => fw();
+  function conn() { const f = w(); return f && typeof f.vpsConn === "function" ? f.vpsConn() : null; }
+  function vpsErr(e) {
+    const m = (e && e.message) || "Lỗi không rõ.";
+    return /404|501|chưa có cổng/.test(m) ? "VPS chưa có 🧠 AI Agent: chạy lại lệnh cập nhật VPS (cai_dat.ps1) rồi mở lại XIKE Bridge." : m;
+  }
+  async function get(path) {
+    const c = conn();
+    if (!c) throw new Error("Chưa kết nối VPS: nhập địa chỉ và token trong Cài đặt → Tài khoản.");
+    return w().acctGet(c.base, c.token, path);
+  }
+  async function post(path, body) {
+    const c = conn();
+    if (!c) throw new Error("Chưa kết nối VPS: nhập địa chỉ và token trong Cài đặt → Tài khoản.");
+    return w().ordPost(c.base, c.token, path, body);
+  }
+  const hm = (t) => { const d = new Date((t || 0) * 1000); return pad(d.getHours()) + ":" + pad(d.getMinutes()) + " " + pad(d.getDate()) + "/" + pad(d.getMonth() + 1); };
+  const brainName = (m) => (m.brain === "claude" ? "Claude" : "Gemini") + (m.model ? " · " + m.model : "");
+
+  // ----- Chat Agent -----
+  function hint(t) { const el = $("agHint"); el.hidden = !t; el.textContent = t || ""; }
+  function stepsEl(list, live) {
+    const box = document.createElement("div");
+    box.className = "ag-steps";
+    list.forEach((s, i) => {
+      const b = document.createElement("span");
+      b.textContent = s;
+      if (live && i === list.length - 1) b.className = "now";
+      box.appendChild(b);
+    });
+    return box;
+  }
+  function msgEl(m) {
+    const el = document.createElement("div");
+    if (m.role === "user") {
+      el.className = "msg me";
+      el.textContent = m.text;
+      return el;
+    }
+    el.className = "msg ai" + (m.err ? " err" : "");
+    const head = document.createElement("div");
+    head.className = "ag-head";
+    head.textContent = "🧠 Agent · " + brainName(m) + " · " + hm(m.t) + (m.dur ? " · " + m.dur + " giây" : "");
+    el.appendChild(head);
+    if (m.steps && m.steps.length) el.appendChild(stepsEl(m.steps, false));
+    const body = document.createElement("div");
+    body.className = "ai-text";
+    body.innerHTML = formatAI(m.text);
+    el.appendChild(body);
+    if (!m.err) {
+      const foot = document.createElement("div");
+      foot.className = "ai-foot";
+      const copy = document.createElement("button");
+      copy.className = "link";
+      copy.textContent = "📋 Sao chép";
+      copy.addEventListener("click", () => {
+        api("copy", { text: m.text }).then(() => { copy.textContent = "✓ Đã chép"; setTimeout(() => { copy.textContent = "📋 Sao chép"; }, 2000); }).catch(() => {});
+      });
+      foot.appendChild(copy);
+      el.appendChild(foot);
+    }
+    return el;
+  }
+  function runEl(run) {
+    const el = document.createElement("div");
+    el.className = "msg ai";
+    el.id = "agRun";
+    const t = document.createElement("div");
+    t.className = "typing";
+    t.innerHTML = "<span></span><span></span><span></span>";
+    const sec = Math.max(0, Math.round(Date.now() / 1000 - (run.t0 || Date.now() / 1000)));
+    t.appendChild(document.createTextNode((run.steps && run.steps.length ? "Agent đang làm việc" : "Agent đang suy nghĩ") + " · " + sec + " giây"));
+    el.appendChild(t);
+    if (run.steps && run.steps.length) {
+      const s = stepsEl(run.steps.map((x) => x.label), true);
+      s.style.marginTop = "8px";
+      el.appendChild(s);
+    }
+    return el;
+  }
+  function emptyEl(text) {
+    const d = document.createElement("div");
+    d.className = "empty";
+    d.innerHTML = "<h3>🧠 Agent VPS</h3>";
+    const p = document.createElement("p");
+    p.textContent = text || "Hỏi bất cứ điều gì về vàng, lệnh và tài khoản của bạn. Agent tự lấy số liệu thật trên VPS (nến, chỉ báo XIKE các khung, ảnh biểu đồ, tin tức, lệnh, lịch sử, báo cáo) rồi trả lời. Agent không tự đặt lệnh: bạn quyết định và đặt trong app.";
+    d.appendChild(p);
+    return d;
+  }
+  function running() { return !!(st && st.run && st.run.status === "running"); }
+  function render() {
+    const log = $("agLog");
+    const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+    log.textContent = "";
+    const chat = (st && st.chat) || [];
+    if (!chat.length && !running()) log.appendChild(emptyEl());
+    for (const m of chat) log.appendChild(msgEl(m));
+    if (running()) log.appendChild(runEl(st.run));
+    if (atBottom || sending) log.scrollTop = log.scrollHeight;
+    const c = (st && st.cfg) || {};
+    $("agInfo").textContent = st ? (c.brain === "claude" ? "Claude " + (c.c_model || "") : "Gemini") + " · hôm nay " + (st.today || 0) + "/" + (c.day_max || 150) + " lần gọi" : "";
+    const busy = running() || sending;
+    $("agSend").disabled = busy;
+    for (const b of $("agQuick").querySelectorAll("button")) b.disabled = busy;
+  }
+  function mergeChat(items) {
+    const have = new Set(st.chat.map((m) => m.id));
+    for (const m of items) if (!have.has(m.id)) st.chat.push(m);
+    st.chat.sort((a, b) => (a.id < b.id ? -1 : 1));
+    if (st.chat.length) lastId = st.chat[st.chat.length - 1].id;
+  }
+  async function load() {
+    if (!on) return;
+    try {
+      st = await get("/agent");
+      lastId = st.chat.length ? st.chat[st.chat.length - 1].id : "";
+      loadedOnce = true;
+      hint("");
+      render();
+      if (running()) poll();
+    } catch (e) {
+      st = null;
+      $("agLog").textContent = "";
+      $("agLog").appendChild(emptyEl("⚠️ " + vpsErr(e)));
+      $("agInfo").textContent = "";
+    }
+  }
+  function poll() {
+    clearTimeout(pollT);
+    pollT = setTimeout(async () => {
+      if (!st) return;
+      try {
+        const r = await get("/agent?after=" + encodeURIComponent(lastId));
+        st.run = r.run; st.today = r.today; st.cfg = r.cfg; st.mem = r.mem;
+        mergeChat(r.chat || []);
+        render();
+      } catch (e) { hint(vpsErr(e)); }
+      if (running()) poll();
+    }, 1200);
+  }
+  async function send(text) {
+    text = String(text || "").trim();
+    if (!text || sending) return;
+    if (running()) { hint("Agent đang trả lời câu trước, chờ một chút."); return; }
+    sending = true;
+    hint("");
+    render();
+    try {
+      if (!st) st = await get("/agent");
+      const r = await post("/agent/ask", { text });
+      $("agMsg").value = "";
+      st.run = r.run;
+      const g = await get("/agent?after=" + encodeURIComponent(lastId));
+      st.run = g.run; st.today = g.today;
+      mergeChat(g.chat || []);
+    } catch (e) {
+      hint(vpsErr(e));
+    } finally {
+      sending = false;
+      render();
+      if (running()) poll();
+    }
+  }
+  function tab(agent) {
+    on = !!agent;
+    $("agTabChat").classList.toggle("on", !on);
+    $("agTabAgent").classList.toggle("on", on);
+    $("agTabChat").setAttribute("aria-selected", String(!on));
+    $("agTabAgent").setAttribute("aria-selected", String(on));
+    $("log").hidden = on;
+    $("chatComposer").hidden = on;
+    $("agPane").hidden = !on;
+    try { localStorage.setItem(TAB_KEY, on ? "agent" : "chat"); } catch (e) { /* bỏ qua */ }
+    if (on) load();
+    else clearTimeout(pollT);
+  }
+
+  // ----- thẻ cài đặt -----
+  function say(t, kind) { const el = $("agStat"); el.textContent = t; el.className = "note" + (kind ? " " + kind : ""); }
+  function cardRender() {
+    if (!st) return;
+    const c = st.cfg || {};
+    $("agBrain").value = c.brain || "gemini";
+    const pick = (id, v) => { const sel = $(id); if (![...sel.options].some((o) => o.value === String(v))) { const o = document.createElement("option"); o.value = String(v); o.textContent = String(v); sel.appendChild(o); } sel.value = String(v); };
+    pick("agDay", c.day_max || 150);
+    pick("agSteps", c.steps || 8);
+    pick("agCModel", c.c_model || "claude-opus-5-5");
+    $("agEffort").value = c.effort || "medium";
+    if (document.activeElement !== $("agGModel")) $("agGModel").value = c.g_model || "";
+    $("agGModel").placeholder = (st.g_models || []).join(", ") || "model của 🤖 AI VPS";
+    $("agKey").placeholder = st.has_claude ? "Khoá trên VPS: đã có (…" + (st.claude_tail || "") + "). Dán khoá mới để thay" : "Chưa có khoá: dán khoá Claude (sk-ant-...)";
+    $("agClaudeBox").hidden = c.brain !== "claude";
+    $("agGBox").hidden = c.brain === "claude";
+    const mem = $("agMem");
+    mem.textContent = "";
+    const h = document.createElement("div");
+    h.textContent = "📝 Agent đang nhớ " + (st.mem || []).length + " điều" + ((st.mem || []).length ? ":" : " (dặn trong Chat, ví dụ: \"nhớ giúp tôi không vào lệnh lúc có tin NFP\").");
+    mem.appendChild(h);
+    for (const m of st.mem || []) {
+      const row = document.createElement("div");
+      row.className = "ag-mem-row";
+      const t = document.createElement("span");
+      t.textContent = m.text;
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "link danger";
+      del.textContent = "Xoá";
+      del.addEventListener("click", async () => {
+        try { st = await post("/agent", { mem_del: m.id }); cardRender(); say("Đã xoá một điều ghi nhớ.", "ok"); } catch (e) { say(vpsErr(e), "err"); }
+      });
+      row.appendChild(t);
+      row.appendChild(del);
+      mem.appendChild(row);
+    }
+    const ready = c.brain === "claude" ? st.has_claude : st.has_gemini;
+    say((c.brain === "claude" ? "Bộ não Claude " + (c.c_model || "") : "Bộ não Gemini" + ((st.g_models || []).length ? " (" + st.g_models.join(", ") + ")" : "")) +
+      " · hôm nay " + (st.today || 0) + "/" + (c.day_max || 150) + " lần gọi" +
+      (ready ? "" : " · ⚠️ " + (c.brain === "claude" ? "chưa có khoá Claude" : "chưa có khoá Gemini (nhập trong thẻ 🤖 AI VPS)")), ready ? "ok" : "warn");
+  }
+  async function cardLoad() {
+    if (!$("agBrain")) return;
+    try { st = await get("/agent"); cardRender(); } catch (e) { say(vpsErr(e), "warn"); }
+  }
+  async function cardSave() {
+    const body = { brain: $("agBrain").value, day_max: Number($("agDay").value), steps: Number($("agSteps").value),
+      c_model: $("agCModel").value, effort: $("agEffort").value, g_model: $("agGModel").value.trim() };
+    const key = $("agKey").value.trim();
+    if (key) body.claude_key = key;
+    if (body.brain === "claude" && !key && !(st && st.has_claude)) { say("Dán khoá Claude trước khi chọn bộ não Claude.", "err"); return; }
+    try {
+      st = await post("/agent", body);
+      $("agKey").value = "";
+      cardRender();
+      say("Đã lưu: Agent dùng " + (body.brain === "claude" ? "Claude " + body.c_model : "Gemini") + ".", "ok");
+    } catch (e) { say(vpsErr(e), "err"); }
+  }
+  async function clearChat() {
+    if (!confirm("Xoá toàn bộ cuộc trò chuyện với Agent trên VPS? (Điều Agent đã ghi nhớ vẫn giữ.)")) return;
+    try { st = await post("/agent", { clear_chat: true }); lastId = ""; cardRender(); if (on) render(); say("Đã xoá cuộc trò chuyện.", "ok"); }
+    catch (e) { say(vpsErr(e), "err"); }
+  }
+
+  function bind() {
+    for (const [label, q] of QUICK) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = label;
+      b.addEventListener("click", () => send(q));
+      $("agQuick").appendChild(b);
+    }
+    $("agTabChat").addEventListener("click", () => tab(false));
+    $("agTabAgent").addEventListener("click", () => tab(true));
+    $("agSend").addEventListener("click", () => send($("agMsg").value));
+    $("agMsg").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send($("agMsg").value); } });
+    $("agBrain").addEventListener("change", () => { if (st) { st.cfg = Object.assign({}, st.cfg, { brain: $("agBrain").value }); $("agClaudeBox").hidden = $("agBrain").value !== "claude"; $("agGBox").hidden = $("agBrain").value === "claude"; } });
+    $("agSave").addEventListener("click", cardSave);
+    $("agClear").addEventListener("click", clearChat);
+    $("nav-chat").addEventListener("click", () => { if (on) load(); });
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && on && $("view-chat").classList.contains("on")) load(); });
+    let saved = "chat";
+    try { saved = localStorage.getItem(TAB_KEY) || "chat"; } catch (e) { saved = "chat"; }
+    if (saved === "agent") tab(true);
+  }
+  return { bind, load, cardLoad, tab, send };
+})();
 // ✏️ Ẩn / hiện thanh công cụ vẽ bên trái biểu đồ
 const DTB_KEY = "xk-dtb-hide";
 function dtbHidden() { try { return localStorage.getItem(DTB_KEY) === "1"; } catch (e) { return false; } }
@@ -16898,6 +17243,7 @@ function bind() {
       .catch((e) => showNote("setMsg", e.message, "err"));
   });
 
+  AGT.bind();
   $("viewerClose").addEventListener("click", closeViewer);
   $("viewerImg").addEventListener("click", toggleZoom);
 

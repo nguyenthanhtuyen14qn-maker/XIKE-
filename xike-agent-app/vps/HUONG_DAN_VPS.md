@@ -222,6 +222,23 @@ Lỗi `HTTP 429` có hai loại, VPS tự phân biệt:
 - **Quá giới hạn mỗi phút** (nhiều lượt gọi cùng lúc, hay gặp lúc nến H1 / H4 đóng): VPS chờ đúng số giây Gemini yêu cầu rồi gọi lại.
 - **Hết lượt miễn phí trong ngày**: VPS ghi "hết lượt miễn phí hôm nay" và không gọi model đó nữa tới khoảng 15:00 giờ VN (Google mở lượt mới). Gặp thường xuyên thì chọn model dự phòng khác (vd bản flash-lite, nhiều lượt hơn), giảm số lần phân tích của AI trên VPS, hoặc bật trả phí cho khoá Gemini.
 
+## 🧠 AI Agent: trợ lý có bộ công cụ, tự lấy số liệu trên VPS
+Mở app → tab **AI** → nút **🧠 Agent VPS**. Hỏi bằng lời thường ("H1 với H4 đang thế nào?", "lệnh của tôi nên giữ không?",
+"hôm nay tôi thua vì sao?"). Agent tự chọn công cụ, gọi nhiều bước rồi mới trả lời; app hiện từng bước Agent đang làm:
+- 💲 giá · 🕯️ nến các khung · 📋 bảng tín hiệu XIKE (Kết quả, MACD, TRIX, Stoch RSI, EMA 34/80, ⚡ cảnh báo đặc biệt, ATR, khung lớn, tin mạnh)
+- 🧭 Kết quả XIKE mọi khung M5 → D1 · 📸 chụp ảnh biểu đồ XIKE (chậm, chỉ khi cần nhìn hình) · 📰 lịch tin (số thực tế, tin sắp ra)
+- 💰 tài khoản + 🛡️ Bảo vệ (còn được lỗ bao nhiêu hôm nay) · 📂 lệnh đang mở / lệnh chờ · 📜 lịch sử · 📊 báo cáo kèm lỗi hay mắc
+- 📏 quy tắc XIKE + quy tắc riêng của bạn · 🤖 các lần AI trên VPS phân tích gần đây · 📝 ghi nhớ điều bạn dặn (lần sau vẫn nhớ)
+Agent **không đặt, sửa hay đóng lệnh** (không có công cụ nào làm việc đó): bạn tự quyết và tự đặt lệnh trong app.
+
+Cài đặt: ⚙️ Cài đặt → 🔔 Cảnh báo → nút **🧠 Agent**:
+- Bộ não **Gemini** (mặc định): dùng khoá Gemini và model của thẻ 🤖 AI trên VPS, miễn phí nhưng có giới hạn lượt mỗi ngày.
+- Bộ não **Claude**: dán khoá Claude (tạo ở console.anthropic.com, mục API Keys, trả phí theo lượt). Model: Opus 5.5 (mặc định),
+  Sonnet 5.5 (rẻ hơn), Haiku 5.5 (rẻ nhất), Fable 5.2 (mạnh nhất, đắt nhất); mức suy nghĩ Nhanh / Vừa / Kỹ. Khoá chỉ lưu trên VPS
+  (agent_khoa.json), app chỉ thấy 4 ký tự cuối. Khi Claude từ chối vì bộ lọc an toàn, máy chủ Claude tự chạy lại bằng model dự phòng.
+- Tối đa số lần gọi AI mỗi ngày (mỗi câu hỏi thường 2-6 lần) và số bước mỗi câu; danh sách điều Agent đang nhớ (xoá được); 🧹 xoá cuộc trò chuyện.
+Cuộc trò chuyện lưu trên VPS (agent.json): mở app trên điện thoại nào cũng thấy. Sao lưu cài đặt có cả phần Agent (và khoá Claude, đã mã hoá).
+
 ## 🩺 Báo sự cố VPS / MT5
 Hai lớp theo dõi, đều báo qua kênh cảnh báo ntfy:
 
