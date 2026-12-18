@@ -381,6 +381,8 @@ Xem ảnh ở đâu:
 ## 📊 Báo cáo tuần
 Mặc định VPS gửi lúc **6:00 sáng thứ Bảy** (giờ VN, sau khi thị trường vàng đóng cửa tuần) về điện thoại qua kênh cảnh báo, và qua Gmail nếu đã bật Gmail. Chỉnh ngày (thứ Bảy / Chủ nhật), giờ, bật/tắt trong ⚙️ Cài đặt → 🔔 Cảnh báo → 📊 **Báo cáo tuần**. Có nút **Gửi báo cáo ngay** và **Xem bản gần nhất**.
 
+Ngay dưới phần lãi/lỗ tuần có mục **📓 Nhật Ký gấp thếp** (khi app đã gửi Nhật Ký lên VPS qua tab 🧠 Agent): bậc hiện tại, vốn bậc, lô, có lên / xuống bậc trong tuần không, vốn thực tế (số dư MT5 nếu Nhật Ký đang bật "lấy từ số dư"), lãi tuần so với mục tiêu tuần của bậc (5 ngày × mục tiêu ngày), và cần trung bình bao nhiêu mỗi ngày để lên bậc kế tiếp đúng số ngày mục tiêu.
+
 Báo cáo lấy từ lịch sử lệnh thật trên MT5 (tuần tính từ 0:00 thứ Hai giờ VN), không cần mở app:
 - Lãi/lỗ tuần (và % tài khoản), so với tuần trước, số dư.
 - Số lệnh, tỉ lệ thắng, lãi/lỗ trung bình, hệ số lợi nhuận, Mua/Bán riêng, sụt giảm lớn nhất.

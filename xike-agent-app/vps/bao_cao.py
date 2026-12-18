@@ -248,8 +248,9 @@ def mistakes(trades, xk):
     return out
 
 
-def build(trades, prev, balance, currency, cash, ws, to, xk, tf="M15"):
-    """Chữ báo cáo: (tiêu đề, nội dung). trades: lệnh tuần này; prev: lệnh tuần trước (để so sánh)."""
+def build(trades, prev, balance, currency, cash, ws, to, xk, tf="M15", nk=None):
+    """Chữ báo cáo: (tiêu đề, nội dung). trades: lệnh tuần này; prev: lệnh tuần trước (để so sánh).
+    nk: các dòng 📓 Nhật Ký gấp thếp (Agent làm), đặt ngay sau phần tiền."""
     d0 = datetime.fromtimestamp(ws, VN)
     d1 = datetime.fromtimestamp(min(to, ws + 7 * 86400) - 1, VN)
     title = "📊 XIKE: báo cáo tuần " + d0.strftime("%d/%m") + "–" + d1.strftime("%d/%m")
@@ -266,6 +267,9 @@ def build(trades, prev, balance, currency, cash, ws, to, xk, tf="M15"):
         diff = s["net"] - p["net"]
         L.append("Tuần trước: " + _m(p["net"]) + cur + ", thắng " + str(p["w"]) + "/" + str(p["n"]) + " → tuần này "
                  + ("tốt hơn " if diff >= 0 else "kém hơn ") + "{:,.2f}".format(abs(diff)).replace(",", " ") + cur)
+    if nk:
+        L.append("")
+        L.extend(nk)
     if not trades:
         L.append("")
         L.append("Tuần này không có lệnh nào đóng.")

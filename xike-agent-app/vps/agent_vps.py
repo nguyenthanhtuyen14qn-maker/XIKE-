@@ -1213,6 +1213,61 @@ class Agent:
             out.append("Chưa ghi ngày nào.")
         return {"text": "\n".join(out)}
 
+    def journal_week(self, ws, to, balance, currency, trades, cash):
+        """Dòng 📓 Nhật Ký gấp thếp cho báo cáo tuần: bậc đầu / cuối tuần, lãi tuần so với mục tiêu tuần của bậc, còn bao xa lên bậc.
+        None khi app chưa gửi Nhật Ký lên VPS."""
+        d = (self.journal or {}).get("data")
+        if not d:
+            return None
+        cap, pct, tp, per = d["capital"], d["percent"], d["tp"], d["days_per_tier"]
+        base = lambda t: cap * 2 ** (t - 1)
+        win_day = lambda t: base(t) * pct / 100
+        lot = lambda t: max(0.01, round(win_day(t) / (tp * 100), 2))
+
+        def tier_of(v):
+            t = 1
+            while t < 10 and v >= base(t + 1):
+                t += 1
+            return t
+        usd = lambda v: "$" + format(v, ",.2f")
+        sgn = lambda v: ("+" if v >= 0 else "-") + "$" + format(abs(v), ",.2f")
+        d0 = datetime.fromtimestamp(ws, VN).strftime("%Y-%m-%d")
+        d1 = datetime.fromtimestamp(ws + 7 * 86400, VN).strftime("%Y-%m-%d")
+        days = d["days"]
+        wk = [x for x in days if d0 <= (x["date"] or "") < d1]
+        if d.get("acct_sync"):
+            k = 0.01 if str(currency).upper() == "USC" else 1.0
+            net = sum(t["net"] for t in trades) * k
+            real, start, src = balance * k, (balance - sum(t["net"] for t in trades) - cash) * k, "số dư MT5"
+        else:
+            net = sum(x["amt"] for x in wk)
+            real = cap + sum(x["amt"] for x in days)
+            start, src = real - net, "vốn đầu + lãi / lỗ đã ghi"
+        tier, t0 = tier_of(real), tier_of(start)
+        L = ["📓 Nhật Ký gấp thếp: Bậc " + str(tier) + "/10 · vốn bậc " + usd(base(tier)) + " · lô " + format(lot(tier), ".2f")
+             + " · TP " + format(tp, "g") + " giá"]
+        if t0 != tier:
+            L.append(("🎉 Tuần này lên Bậc " if tier > t0 else "⚠️ Tuần này xuống Bậc ") + str(t0) + " → Bậc " + str(tier)
+                     + " (vốn " + usd(start) + " → " + usd(real) + ")")
+        L.append("Vốn thực tế " + usd(real) + " (" + src + ")"
+                 + (" · lên Bậc " + str(tier + 1) + " khi đạt " + usd(base(tier + 1)) + " (còn " + usd(max(0.0, base(tier + 1) - real)) + ")" if tier < 10 else " · đã tới bậc cuối")
+                 + (" · xuống Bậc " + str(tier - 1) + " nếu dưới " + usd(base(tier)) if tier > 1 else ""))
+        goal = win_day(tier) * 5
+        L.append("Lãi tuần " + sgn(net) + " / mục tiêu tuần " + usd(goal) + " (5 ngày × " + usd(win_day(tier)) + ")"
+                 + (" → đạt " + str(round(net / goal * 100)) + "%" if goal > 0 else ""))
+        if wk:
+            w = sum(1 for x in wk if x["v"] == 1)
+            L.append("Nhật Ký tuần này: ghi " + str(len(wk)) + " ngày · thắng " + str(w) + " · thua " + str(len(wk) - w))
+        if tier < 10:
+            n = sum(1 for x in days if x["t"] == tier)
+            gap = max(0.0, base(tier + 1) - real)
+            if n < per:
+                L.append("Bậc " + str(tier) + " đã ghi " + str(n) + "/" + str(per) + " ngày: muốn lên Bậc " + str(tier + 1) + " đúng mục tiêu cần TB "
+                         + usd(gap / (per - n)) + " mỗi ngày trong " + str(per - n) + " ngày còn lại.")
+            else:
+                L.append("Bậc " + str(tier) + " đã ghi " + str(n) + " ngày, quá mục tiêu " + str(per) + " ngày: còn thiếu " + usd(gap) + " để lên bậc.")
+        return L
+
     def t_quy_tac(self):
         import ai_vps
         xk, _n = ai_vps.xike_rules()

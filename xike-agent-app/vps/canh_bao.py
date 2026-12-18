@@ -2558,7 +2558,14 @@ class Alerts:
             xk = bao_cao.xike_at(m, self.lock, trades, off, tf, TF_SEC[tf], verdict_dirs, BT_WARM)
         except Exception:
             xk = {}                                      # thiếu nến: bỏ phần Kết quả XIKE, vẫn gửi báo cáo
-        title, text = bao_cao.build(trades, prev, float(a.balance), a.currency, cash, ws, to, xk, tf)
+        nk = None
+        hook = getattr(self, "report_extra", None)        # 📓 Nhật Ký gấp thếp (agent_vps.Agent.journal_week)
+        if hook:
+            try:
+                nk = hook(ws, to, float(a.balance), a.currency, trades, cash)
+            except Exception:
+                nk = None                                # lỗi phần Nhật Ký: vẫn gửi báo cáo
+        title, text = bao_cao.build(trades, prev, float(a.balance), a.currency, cash, ws, to, xk, tf, nk)
         return title, text, len(trades)
 
     def report_send(self, manual=False):

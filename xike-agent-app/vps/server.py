@@ -1278,6 +1278,7 @@ def main():
         import agent_vps
         AGENT = agent_vps.Agent(mt5, LOCK, sorted(ALLOWED), os.path.dirname(os.path.abspath(__file__)), ALERTS, AI, GUARD, srv_offset_cached)
         ALERTS.on_push = AGENT.on_alert
+        ALERTS.report_extra = AGENT.journal_week
         AGENT.start()
         print("🧠 AI Agent: bộ não", "Claude (" + AGENT.cfg["c_model"] + ")" if AGENT.cfg["brain"] == "claude" else "Gemini",
               "· khoá Claude:", "có" if AGENT.claude_key else "chưa có", "· trực 24/7:", "bật" if (AGENT.cfg.get("watch") or {}).get("on") else "tắt")
