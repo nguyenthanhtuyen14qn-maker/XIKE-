@@ -235,7 +235,12 @@ Mở app → tab **AI** → nút **🧠 Agent VPS**. Hỏi bằng lời thườn
 - 🧭 Kết quả XIKE mọi khung M5 → D1 · 📸 chụp ảnh biểu đồ XIKE (chậm, chỉ khi cần nhìn hình) · 📰 lịch tin (số thực tế, tin sắp ra)
 - 💰 tài khoản + 🛡️ Bảo vệ (còn được lỗ bao nhiêu hôm nay) · 📂 lệnh đang mở / lệnh chờ · 📜 lịch sử · 📊 báo cáo kèm lỗi hay mắc
 - 📏 quy tắc XIKE + quy tắc riêng của bạn · 🤖 các lần AI trên VPS phân tích gần đây · 📝 ghi nhớ điều bạn dặn (lần sau vẫn nhớ)
-Agent **không đặt, sửa hay đóng lệnh** (không có công cụ nào làm việc đó): bạn tự quyết và tự đặt lệnh trong app.
+Agent **không tự đặt, sửa hay đóng lệnh**. Khi bạn muốn vào / sửa / đóng lệnh (hoặc lệnh đang mở cần bảo vệ), Agent chỉ **soạn đề xuất**:
+🧾 vào lệnh (thị trường / Limit / Stop, VPS tự tính lot theo % rủi ro mặc định và phần lỗ còn được phép hôm nay của 🛡️ Bảo vệ),
+sửa SL / TP, đóng cả hoặc một phần, huỷ lệnh chờ. VPS kiểm tra trước (SL / TP đúng phía, 🛡️ Bảo vệ) rồi lưu đề xuất, KHÔNG gửi sang MT5.
+Trong Chat hiện thẻ đề xuất (giá, SL, TP, R:R, rủi ro bằng tiền, lý do, giờ hết hạn): bấm **✅ Xác nhận gửi (vân tay)** → quét vân tay →
+app gửi qua đúng cổng đặt / sửa / đóng lệnh như lệnh tay (vẫn qua 🛡️ Bảo vệ); bấm **Bỏ qua** thì thôi. Đề xuất hết hạn sau 10 phút
+(chỉnh được), gửi lỗi thì thẻ báo lý do và cho thử lại. Lần hỏi sau Agent biết đề xuất nào bạn đã gửi / bỏ qua.
 
 Cài đặt: ⚙️ Cài đặt → 🔔 Cảnh báo → nút **🧠 Agent**:
 - Bộ não **Gemini** (mặc định): dùng khoá Gemini và model của thẻ 🤖 AI trên VPS, miễn phí nhưng có giới hạn lượt mỗi ngày.
@@ -243,6 +248,7 @@ Cài đặt: ⚙️ Cài đặt → 🔔 Cảnh báo → nút **🧠 Agent**:
   Sonnet 5.5 (rẻ hơn), Haiku 5.5 (rẻ nhất), Fable 5.2 (mạnh nhất, đắt nhất); mức suy nghĩ Nhanh / Vừa / Kỹ. Khoá chỉ lưu trên VPS
   (agent_khoa.json), app chỉ thấy 4 ký tự cuối. Khi Claude từ chối vì bộ lọc an toàn, máy chủ Claude tự chạy lại bằng model dự phòng.
 - Tối đa số lần gọi AI mỗi ngày (mỗi câu hỏi thường 2-6 lần) và số bước mỗi câu; danh sách điều Agent đang nhớ (xoá được); 🧹 xoá cuộc trò chuyện.
+- Ô **Cho Agent soạn đề xuất lệnh** (bỏ tích thì Agent chỉ phân tích), **Rủi ro mặc định** (0.5–5% số dư) và **Đề xuất hết hạn sau** (5–30 phút).
 Cuộc trò chuyện lưu trên VPS (agent.json): mở app trên điện thoại nào cũng thấy. Sao lưu cài đặt có cả phần Agent (và khoá Claude, đã mã hoá).
 
 ## 🩺 Báo sự cố VPS / MT5

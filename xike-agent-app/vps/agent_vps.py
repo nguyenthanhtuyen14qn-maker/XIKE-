@@ -31,9 +31,19 @@ Cách làm việc:
 - Cần số liệu thì gọi công cụ (gọi được nhiều công cụ trong một bước, nhiều bước liên tiếp). Chỉ dùng số liệu thật từ công cụ, không bịa số. Công cụ lỗi thì nói rõ phần nào chưa xem được.
 - Chọn công cụ vừa đủ: câu hỏi nhanh về xu hướng thì chi_bao / nhieu_khung; chỉ chụp ảnh biểu đồ (xem_bieu_do, chậm) khi thật cần nhìn hình.
 - Quy tắc XIKE của người dùng: Kết quả MUA / BÁN khi MACD, TRIX và Stoch RSI cùng chiều trên nến đã đóng (EMA 34/80 chỉ tham khảo xu hướng); có tin mạnh thì đứng ngoài. Gọi quy_tac khi cần chi tiết hoặc quy tắc riêng của người dùng.
-- Bạn KHÔNG đặt, sửa hay đóng lệnh và không có công cụ nào làm việc đó: người dùng đã dặn không làm bot giao dịch tự động. Khi khuyên vào lệnh, nêu rõ hướng, vùng vào, SL, TP, lý do và rủi ro, để người dùng tự quyết và tự đặt trong app.
+{LENH}
 - Khi người dùng dặn điều cần nhớ lâu dài (thói quen, giới hạn rủi ro, quy tắc riêng), gọi ghi_nho. Điều đã ghi nhớ có trong phần Bối cảnh.
 - Định dạng: chữ thường, xuống dòng rõ ràng, có thể dùng gạch đầu dòng "•" và **in đậm** vài chữ quan trọng; không dùng bảng markdown hay tiêu đề #."""
+
+LENH_NO = ("- Bạn KHÔNG đặt, sửa hay đóng lệnh và không có công cụ nào làm việc đó: người dùng đã dặn không làm bot giao dịch tự động. "
+           "Khi khuyên vào lệnh, nêu rõ hướng, vùng vào, SL, TP, lý do và rủi ro, để người dùng tự quyết và tự đặt trong app.")
+LENH_PROP = ("- Bạn KHÔNG tự đặt, sửa hay đóng lệnh (người dùng đã dặn không làm bot giao dịch tự động). Bạn chỉ được SOẠN ĐỀ XUẤT bằng công cụ "
+             "de_xuat_lenh / de_xuat_sua_lenh / de_xuat_dong_lenh / de_xuat_huy_lenh_cho: đề xuất hiện thành thẻ trong app, chỉ được gửi sang MT5 khi "
+             "người dùng tự bấm ✅ Xác nhận và quét vân tay (vẫn qua 🛡️ Bảo vệ tài khoản). Không bao giờ nói là đã đặt / đã sửa / đã đóng lệnh.\n"
+             "- Chỉ soạn đề xuất khi người dùng muốn vào / sửa / đóng lệnh hoặc hỏi kế hoạch cụ thể, hoặc khi lệnh đang mở cần bảo vệ (ví dụ dời SL); "
+             "xem số liệu bằng công cụ trước, đề xuất phải theo quy tắc XIKE, luôn có SL, tối đa 1-2 đề xuất mỗi câu trả lời. Đề xuất lệnh mới không "
+             "cần ghi lot: VPS tự tính lot theo % rủi ro mặc định (trừ khi người dùng nói lot hoặc % rủi ro). Công cụ báo lỗi (ví dụ 🛡️ Bảo vệ sẽ chặn) "
+             "thì nói rõ cho người dùng, không cố lách. Trong câu trả lời, tóm tắt đề xuất và nhắc bấm ✅ Xác nhận trong thẻ đề xuất nếu đồng ý.")
 
 TOOLS = [
     {"name": "gia_hien_tai", "desc": "Giá Bid / Ask, spread, giá mở / cao / thấp trong ngày của mã (mặc định XAUUSD).",
@@ -71,16 +81,50 @@ TOOLS = [
      "params": {"id": {"type": "string", "desc": "Mã điều ghi nhớ"}}, "required": ["id"]},
 ]
 
+TOOLS_PROP = [
+    {"name": "de_xuat_lenh", "desc": "Soạn ĐỀ XUẤT một lệnh mới (KHÔNG gửi sang MT5: người dùng tự bấm Xác nhận + quét vân tay). "
+                                     "VPS kiểm tra SL/TP đúng phía, tự tính lot theo % rủi ro, xem trước 🛡️ Bảo vệ tài khoản; lỗi thì báo lại.",
+     "params": {"huong": {"type": "string", "desc": "MUA hoặc BAN", "enum": ["MUA", "BAN"]},
+                "loai": {"type": "string", "desc": "thi_truong (khớp ngay), limit hoặc stop (lệnh chờ)", "enum": ["thi_truong", "limit", "stop"]},
+                "gia_vao": {"type": "number", "desc": "Giá đặt cho lệnh limit / stop (bỏ trống với lệnh thị trường)"},
+                "sl": {"type": "number", "desc": "Giá cắt lỗ (bắt buộc)"},
+                "tp": {"type": "number", "desc": "Giá chốt lời (nên có)"},
+                "lot": {"type": "number", "desc": "Khối lượng, chỉ khi người dùng nói rõ; bỏ trống = tự tính theo % rủi ro"},
+                "rui_ro_pct": {"type": "number", "desc": "% số dư chấp nhận mất nếu chạm SL, chỉ khi người dùng nói rõ; bỏ trống = mức mặc định trong cài đặt"},
+                "ly_do": {"type": "string", "desc": "Lý do ngắn gọn theo quy tắc XIKE"}},
+     "required": ["huong", "sl", "ly_do"]},
+    {"name": "de_xuat_sua_lenh", "desc": "Soạn ĐỀ XUẤT sửa SL / TP của một lệnh đang mở (ví dụ dời SL về hoà vốn, khoá lãi). Người dùng tự xác nhận.",
+     "params": {"ticket": {"type": "integer", "desc": "Số vé lệnh (#...) từ lenh_dang_mo"},
+                "sl": {"type": "number", "desc": "SL mới (bắt buộc)"},
+                "tp": {"type": "number", "desc": "TP mới; bỏ trống = giữ TP cũ, 0 = bỏ TP"},
+                "ly_do": {"type": "string", "desc": "Lý do ngắn gọn"}},
+     "required": ["ticket", "sl", "ly_do"]},
+    {"name": "de_xuat_dong_lenh", "desc": "Soạn ĐỀ XUẤT đóng một lệnh đang mở (cả lệnh hoặc một phần). Người dùng tự xác nhận.",
+     "params": {"ticket": {"type": "integer", "desc": "Số vé lệnh (#...) từ lenh_dang_mo"},
+                "lot": {"type": "number", "desc": "Đóng một phần bao nhiêu lot; bỏ trống = đóng cả lệnh"},
+                "ly_do": {"type": "string", "desc": "Lý do ngắn gọn"}},
+     "required": ["ticket", "ly_do"]},
+    {"name": "de_xuat_huy_lenh_cho", "desc": "Soạn ĐỀ XUẤT huỷ một lệnh chờ (limit / stop). Người dùng tự xác nhận.",
+     "params": {"ticket": {"type": "integer", "desc": "Số vé lệnh chờ từ lenh_dang_mo"},
+                "ly_do": {"type": "string", "desc": "Lý do ngắn gọn"}},
+     "required": ["ticket", "ly_do"]},
+]
+PROP_TOOLS = tuple(t["name"] for t in TOOLS_PROP)
+MAX_PROPS_RUN = 3
+KEEP_PROPS = 50
+
 LABEL = {
     "gia_hien_tai": "💲 Xem giá", "nen": "🕯️ Xem nến {tf}", "chi_bao": "📋 Đọc chỉ báo {tf}", "nhieu_khung": "🧭 So các khung",
     "xem_bieu_do": "📸 Chụp biểu đồ {tf}", "tin_tuc": "📰 Đọc lịch tin", "tai_khoan": "💰 Xem tài khoản",
     "lenh_dang_mo": "📂 Xem lệnh đang mở", "lich_su_lenh": "📜 Xem lịch sử {so_ngay} ngày", "bao_cao_giao_dich": "📊 Làm báo cáo {so_ngay} ngày",
     "quy_tac": "📏 Đọc quy tắc", "ai_vps_gan_day": "🤖 Xem AI VPS phân tích", "ghi_nho": "📝 Ghi nhớ", "xoa_ghi_nho": "🗑️ Xoá ghi nhớ",
+    "de_xuat_lenh": "🧾 Soạn đề xuất lệnh {huong}", "de_xuat_sua_lenh": "🧾 Soạn đề xuất sửa #{ticket}",
+    "de_xuat_dong_lenh": "🧾 Soạn đề xuất đóng #{ticket}", "de_xuat_huy_lenh_cho": "🧾 Soạn đề xuất huỷ #{ticket}",
 }
 
 
 def step_label(name, args):
-    a = {"tf": "", "so_ngay": 7}
+    a = {"tf": "", "so_ngay": 7, "huong": "", "ticket": ""}
     a.update({k: v for k, v in (args or {}).items() if isinstance(v, (str, int, float))})
     try:
         return LABEL.get(name, "🔧 " + name).format(**a).strip()
@@ -96,6 +140,9 @@ def default_config():
         "effort": "medium",           # Claude: mức suy nghĩ low / medium / high
         "day_max": 150,               # tối đa số lần gọi máy chủ AI mỗi ngày (giờ VN), mỗi câu hỏi thường 2-6 lần
         "steps": 8,                   # tối đa số bước gọi công cụ cho một câu hỏi
+        "props": True,                # cho Agent soạn đề xuất lệnh (người dùng bấm ✅ + quét vân tay mới gửi)
+        "risk_pct": 1.0,              # % rủi ro mặc định khi Agent tự tính lot cho đề xuất lệnh mới
+        "prop_ttl": 10,               # đề xuất hết hạn sau bao nhiêu phút (giá đã chạy xa)
     }
 
 
@@ -113,7 +160,8 @@ class Agent:
         self.path = os.path.join(folder, "agent.json")
         self.key_path = os.path.join(folder, "agent_khoa.json")
         self.cfg = default_config()
-        self.mem, self.chat = [], []
+        self.mem, self.chat, self.props = [], [], []
+        self._run_props = []          # mã các đề xuất soạn trong lượt đang chạy
         self.calls = {"day": "", "n": 0}
         self.claude_key = ""
         self.run = None               # lượt đang chạy / vừa xong: {id, q, status, steps, t0, brain, error}
@@ -143,11 +191,12 @@ class Agent:
         self.mem = [m for m in d.get("mem") or [] if isinstance(m, dict) and m.get("text")][-KEEP_MEM:]
         self.chat = [m for m in d.get("chat") or [] if isinstance(m, dict) and m.get("id")][-KEEP_CHAT:]
         self.calls = d.get("calls") or {"day": "", "n": 0}
+        self.props = [x for x in d.get("props") or [] if isinstance(x, dict) and x.get("id")][-KEEP_PROPS:]
         self.claude_key = str(self._read(self.key_path, {}).get("claude", ""))
 
     def _save(self):
         with self.lk:
-            self._write(self.path, {"cfg": self.cfg, "mem": self.mem, "chat": self.chat, "calls": self.calls})
+            self._write(self.path, {"cfg": self.cfg, "mem": self.mem, "chat": self.chat, "calls": self.calls, "props": self.props})
 
     # ----- app đọc / sửa -----
     def _today(self):
@@ -164,12 +213,26 @@ class Agent:
             if self.ai is not None:
                 with self.ai.cfg_lock:
                     g_models = [self.ai.cfg.get("model", ""), self.ai.cfg.get("fallback", "")]
-            return {"ok": True, "cfg": dict(self.cfg), "mem": list(self.mem), "chat": chat,
+            return {"ok": True, "cfg": dict(self.cfg), "mem": list(self.mem), "chat": chat, "props": self._props_view(),
                     "run": dict(self.run, steps=list(self.run["steps"])) if self.run else None,
                     "today": c["n"], "has_claude": bool(self.claude_key),
                     "claude_tail": self.claude_key[-4:] if len(self.claude_key) > 12 else "",
                     "has_gemini": bool(self.ai and self.ai.key), "g_models": [m for m in g_models if m],
                     "claude_models": list(nao_ai.CLAUDE_MODELS)}
+
+    def _props_view(self):
+        """Đề xuất gần đây (mới nhất sau cùng), đề xuất còn chờ mà quá hạn thì ghi là hết hạn."""
+        now = time.time()
+        for x in self.props:
+            if x.get("status") in ("pending", "failed") and now > x.get("exp", 0):
+                x["status"] = "expired"
+        return [dict(x) for x in self.props[-20:]]
+
+    def _prop_find(self, pid):
+        for x in self.props:
+            if x["id"] == str(pid):
+                return x
+        raise ValueError("Không có đề xuất " + str(pid))
 
     def update(self, body):
         with self.lk:
@@ -188,6 +251,32 @@ class Agent:
                 c["day_max"] = _int(body["day_max"], 10, 2000, c["day_max"])
             if "steps" in body:
                 c["steps"] = _int(body["steps"], 2, 15, c["steps"])
+            if "props" in body:
+                c["props"] = bool(body["props"])
+            if "risk_pct" in body:
+                try:
+                    c["risk_pct"] = max(0.1, min(10.0, round(float(body["risk_pct"]), 2)))
+                except (TypeError, ValueError):
+                    raise ValueError("% rủi ro không hợp lệ")
+            if "prop_ttl" in body:
+                c["prop_ttl"] = _int(body["prop_ttl"], 2, 60, c["prop_ttl"])
+            if body.get("prop_reject"):
+                x = self._prop_find(body["prop_reject"])
+                if x["status"] in ("pending", "failed"):
+                    x["status"], x["done_at"] = "rejected", int(time.time())
+            if isinstance(body.get("prop_result"), dict):
+                r = body["prop_result"]
+                x = self._prop_find(r.get("id"))
+                if x["status"] not in ("pending", "failed", "expired"):
+                    raise ValueError("Đề xuất này đã " + {"done": "gửi xong", "rejected": "bị bỏ qua"}.get(x["status"], x["status"]))
+                x["status"] = "done" if r.get("ok") else "failed"
+                x["result"] = str(r.get("msg") or "")[:300]
+                if r.get("ticket"):
+                    try:
+                        x["res_ticket"] = int(r["ticket"])
+                    except (TypeError, ValueError):
+                        pass
+                x["done_at"] = int(time.time())
             if body.get("mem_del"):
                 self.mem = [m for m in self.mem if m["id"] != str(body["mem_del"])]
             if body.get("mem_clear"):
@@ -296,15 +385,23 @@ class Agent:
                 with self.lk:
                     run["steps"].append({"t": int(time.time()), "tool": name, "label": step_label(name, args)})
 
-            out = br.run(SYSTEM, hist, user, TOOLS, self.exec_tool, on_step=on_step, max_steps=int(self.cfg["steps"]))
+            props_on = bool(self.cfg.get("props", True))
+            self._run_props = []
+            system = SYSTEM.replace("{LENH}", LENH_PROP if props_on else LENH_NO)
+            tools = TOOLS + (TOOLS_PROP if props_on else [])
+            out = br.run(system, hist, user, tools, self.exec_tool, on_step=on_step, max_steps=int(self.cfg["steps"]))
             a = self._msg("agent", out["text"], q=q["id"], model=out.get("model", ""), brain=br.name,
                           steps=[s["label"] for s in run["steps"]], dur=round(time.time() - run["t0"], 1))
+            if self._run_props:
+                a["props"] = list(self._run_props)
             with self.lk:
                 run["status"] = "done"
             self._add(a)
         except Exception as e:
             msg = str(e) if isinstance(e, (nao_ai.BrainError, ValueError)) else "Agent gặp lỗi: " + str(e)[:200]
             a = self._msg("agent", "⚠️ " + msg, q=q["id"], err=True, brain=br.name, steps=[s["label"] for s in run["steps"]])
+            if self._run_props:
+                a["props"] = list(self._run_props)
             with self.lk:
                 run["status"], run["error"] = "error", msg
             self._add(a)
@@ -319,12 +416,20 @@ class Agent:
         if mem:
             lines.append("Điều đã ghi nhớ về người dùng:")
             lines += ["• [" + m["id"] + "] " + m["text"] for m in mem]
+        with self.lk:
+            recent = [x for x in self._props_view() if time.time() - x["t"] < 86400][-6:]
+        if recent:
+            st = {"pending": "đang chờ người dùng xác nhận", "done": "người dùng đã xác nhận, gửi sang MT5 xong", "failed": "gửi sang MT5 lỗi",
+                  "rejected": "người dùng bỏ qua", "expired": "hết hạn, chưa gửi"}
+            lines.append("Đề xuất gần đây của bạn:")
+            lines += ["• " + datetime.fromtimestamp(x["t"], VN).strftime("%H:%M") + " " + x.get("text", "") + " → " + st.get(x["status"], x["status"])
+                      + (" (" + x["result"] + ")" if x.get("result") else "") for x in recent]
         return "\n".join(lines)
 
     # ----- công cụ (chỉ đọc) -----
     def exec_tool(self, name, args):
         fn = getattr(self, "t_" + str(name), None)
-        if fn is None or name not in LABEL:
+        if fn is None or name not in LABEL or (name in PROP_TOOLS and not self.cfg.get("props", True)):
             return {"text": "Không có công cụ " + str(name), "error": True}
         try:
             out = fn(**{k: v for k, v in (args or {}).items() if isinstance(k, str)})
@@ -635,3 +740,190 @@ class Agent:
             self._save()
             return {"text": "Đã xoá ghi nhớ " + str(id) if len(self.mem) < before else "Không có ghi nhớ mã " + str(id),
                     "error": len(self.mem) == before}
+
+    # ----- đề xuất lệnh: chỉ soạn và lưu, KHÔNG gửi sang MT5 (app gửi khi người dùng bấm ✅ + quét vân tay) -----
+    def _num(self, v, name, required=True):
+        if v is None or v == "":
+            if required:
+                raise ValueError("Thiếu " + name)
+            return None
+        try:
+            x = float(v)
+        except (TypeError, ValueError):
+            raise ValueError(name + " không phải số")
+        if x != x or x < 0:
+            raise ValueError(name + " không hợp lệ")
+        return x
+
+    def _loss(self, sym, buy, vol, p_open, p_close, info):
+        """Tiền mất (số dương) nếu lệnh vol lot đi từ p_open tới p_close."""
+        if self.guard is not None:
+            return max(0.0, -self.guard._calc(sym, buy, vol, p_open, p_close, info))
+        d = (p_close - p_open) if buy else (p_open - p_close)
+        ts = getattr(info, "trade_tick_size", 0) or 0
+        v = (d / ts * (getattr(info, "trade_tick_value", 0) or 0) * vol) if ts > 0 else d * getattr(info, "trade_contract_size", 100) * vol
+        return max(0.0, -v)
+
+    def _new_prop(self, kind, text, **data):
+        with self.lk:
+            if len(self._run_props) >= MAX_PROPS_RUN:
+                raise ValueError("Mỗi câu trả lời tối đa " + str(MAX_PROPS_RUN) + " đề xuất")
+            now = int(time.time())
+            x = {"id": "p" + secrets.token_hex(4), "t": now, "exp": now + int(self.cfg.get("prop_ttl", 10)) * 60, "kind": kind,
+                 "status": "pending", "text": text, "q": (self.run or {}).get("q", "")}
+            x.update(data)
+            self.props.append(x)
+            self.props = self.props[-KEEP_PROPS:]
+            self._run_props.append(x["id"])
+            self._save()
+        return x
+
+    def _prop_reply(self, x):
+        mins = int(self.cfg.get("prop_ttl", 10))
+        return {"text": "Đã soạn đề xuất [" + x["id"] + "]: " + x["text"] + ". Đề xuất hiện thành thẻ trong app; CHƯA gửi sang MT5. "
+                        "Người dùng bấm ✅ Xác nhận và quét vân tay thì mới gửi (hết hạn sau " + str(mins) + " phút)."}
+
+    def t_de_xuat_lenh(self, huong, sl, ly_do, loai="thi_truong", gia_vao=None, tp=None, lot=None, rui_ro_pct=None):
+        sym = self.symbols[0]
+        h = str(huong or "").strip().upper().replace("Á", "A")
+        if h not in ("MUA", "BAN", "BUY", "SELL"):
+            raise ValueError("huong phải là MUA hoặc BAN")
+        buy = h in ("MUA", "BUY")
+        kind = {"thi_truong": "market", "market": "market", "limit": "limit", "stop": "stop"}.get(str(loai or "thi_truong").strip().lower())
+        if not kind:
+            raise ValueError("loai phải là thi_truong, limit hoặc stop")
+        sl = self._num(sl, "SL")
+        tp = self._num(tp, "TP", False) or 0.0
+        entry = self._num(gia_vao, "giá vào", kind != "market")
+        m = self.mt5
+        with self.lock:
+            a = m.account_info()
+            info = m.symbol_info(sym)
+            tk = m.symbol_info_tick(sym)
+            if a is None or not getattr(a, "login", 0) or info is None or tk is None:
+                raise ValueError("MT5 chưa sẵn sàng (chưa đăng nhập hoặc chưa có giá)")
+            mkt = tk.ask if buy else tk.bid
+            price = mkt if kind == "market" else entry
+            if kind != "market":
+                below = (kind == "limit") == buy
+                if below and price >= mkt:
+                    raise ValueError("Giá " + kind.upper() + (" MUA" if buy else " BÁN") + " phải thấp hơn giá hiện tại " + format(mkt, ".2f"))
+                if not below and price <= mkt:
+                    raise ValueError("Giá " + kind.upper() + (" MUA" if buy else " BÁN") + " phải cao hơn giá hiện tại " + format(mkt, ".2f"))
+            if (buy and sl >= price) or (not buy and sl <= price):
+                raise ValueError("SL " + format(sl, ".2f") + " sai phía giá vào " + format(price, ".2f") + (" (lệnh MUA: SL phải thấp hơn)" if buy else " (lệnh BÁN: SL phải cao hơn)"))
+            if tp and ((buy and tp <= price) or (not buy and tp >= price)):
+                raise ValueError("TP " + format(tp, ".2f") + " sai phía giá vào " + format(price, ".2f"))
+            vmin = float(getattr(info, "volume_min", 0.01) or 0.01)
+            vmax = float(getattr(info, "volume_max", 100) or 100)
+            step = float(getattr(info, "volume_step", 0.01) or 0.01)
+            bal = float(a.balance)
+            loss1 = self._loss(sym, buy, 1.0, price, sl, info)
+            if loss1 <= 0:
+                raise ValueError("Không tính được tiền rủi ro cho SL này")
+            note = ""
+            if lot:
+                vol = self._num(lot, "lot")
+            else:
+                rp = self._num(rui_ro_pct, "% rủi ro", False) or float(self.cfg.get("risk_pct", 1.0))
+                money = bal * rp / 100
+                if self.guard is not None and self.guard.cfg.get("on"):      # 🛡️ không vượt rủi ro mỗi lệnh và phần lỗ còn được phép hôm nay
+                    try:
+                        gs = self.guard.stats_locked()
+                        caps = [x for x in (gs.get("risk_cap"), gs.get("room")) if x is not None]
+                        if caps and min(caps) < money:
+                            money, note = max(0.0, min(caps)), " (giảm lot cho vừa 🛡️ Bảo vệ tài khoản)"
+                    except Exception:
+                        pass
+                vol = int(money / loss1 / step + 1e-9) * step
+                if vol < vmin:
+                    vol, note = vmin, " (lot nhỏ nhất của sàn, rủi ro cao hơn mức " + format(rp, "g") + "%)"
+            vol = round(min(max(vol, vmin), vmax), 2)
+            risk = self._loss(sym, buy, vol, price, sl, info)
+            why = self.guard.check_order_locked(sym, buy, vol, price, sl, info) if self.guard is not None else None
+        if why:
+            raise ValueError("🛡️ Bảo vệ tài khoản sẽ chặn lệnh này nên không soạn đề xuất: " + str(why))
+        rr = abs(tp - price) / abs(price - sl) if tp else None
+        side = "MUA" if buy else "BÁN"
+        kname = {"market": "thị trường", "limit": "Limit", "stop": "Stop"}[kind]
+        text = (side + " " + format(vol, ".2f") + " " + sym + " " + kname + (" giá " + format(price, ".2f") if kind != "market" else " (giá lúc soạn " + format(price, ".2f") + ")")
+                + " · SL " + format(sl, ".2f") + " · TP " + (format(tp, ".2f") if tp else "không") + " · rủi ro ≈ " + format(risk, ".2f") + " " + a.currency
+                + " (" + format(risk / bal * 100 if bal > 0 else 0, ".1f") + "%)" + note)
+        x = self._new_prop("order", text, sym=sym, side="BUY" if buy else "SELL", otype=kind, price=round(price, 3), sl=sl, tp=tp, vol=vol,
+                           risk=round(risk, 2), risk_pct=round(risk / bal * 100, 2) if bal > 0 else None, rr=round(rr, 2) if rr else None,
+                           cur=a.currency, reason=str(ly_do or "")[:300])
+        return self._prop_reply(x)
+
+    def _position(self, ticket):
+        try:
+            t = int(ticket)
+        except (TypeError, ValueError):
+            raise ValueError("Số vé lệnh không hợp lệ")
+        with self.lock:
+            ps = self.mt5.positions_get(ticket=t) or ()
+        if not ps:
+            raise ValueError("Không có lệnh đang mở #" + str(t) + " (xem lại bằng lenh_dang_mo)")
+        return ps[0]
+
+    def t_de_xuat_sua_lenh(self, ticket, sl, ly_do, tp=None):
+        p = self._position(ticket)
+        m = self.mt5
+        buy = p.type == m.POSITION_TYPE_BUY
+        sl = self._num(sl, "SL")
+        new_tp = p.tp if tp is None or tp == "" else (self._num(tp, "TP") or 0.0)
+        with self.lock:
+            tk = m.symbol_info_tick(p.symbol)
+            info = m.symbol_info(p.symbol)
+            now = (tk.bid if buy else tk.ask) if tk else p.price_current
+            if (buy and sl >= now) or (not buy and sl <= now):
+                raise ValueError("SL " + format(sl, ".2f") + " sai phía giá hiện tại " + format(now, ".2f"))
+            if new_tp and ((buy and new_tp <= now) or (not buy and new_tp >= now)):
+                raise ValueError("TP " + format(new_tp, ".2f") + " sai phía giá hiện tại " + format(now, ".2f"))
+            why = self.guard.check_modify_locked(p, sl, info) if self.guard is not None else None
+        if why:
+            raise ValueError("🛡️ Bảo vệ tài khoản sẽ chặn sửa lệnh này: " + str(why))
+        text = ("Sửa lệnh #" + str(p.ticket) + " " + ("MUA" if buy else "BÁN") + " " + format(p.volume, ".2f") + ": SL "
+                + (format(p.sl, ".2f") if p.sl else "không") + " → " + format(sl, ".2f") + " · TP " + (format(p.tp, ".2f") if p.tp else "không")
+                + " → " + (format(new_tp, ".2f") if new_tp else "không"))
+        x = self._new_prop("modify", text, sym=p.symbol, ticket=int(p.ticket), side="BUY" if buy else "SELL", vol=p.volume,
+                           old_sl=p.sl, old_tp=p.tp, sl=sl, tp=new_tp, price=round(now, 3), price_open=p.price_open,
+                           reason=str(ly_do or "")[:300])
+        return self._prop_reply(x)
+
+    def t_de_xuat_dong_lenh(self, ticket, ly_do, lot=None):
+        p = self._position(ticket)
+        m = self.mt5
+        buy = p.type == m.POSITION_TYPE_BUY
+        vol = p.volume
+        if lot:
+            vol = round(self._num(lot, "lot"), 2)
+            with self.lock:
+                info = m.symbol_info(p.symbol)
+            vmin = float(getattr(info, "volume_min", 0.01) or 0.01)
+            if vol <= 0 or vol > p.volume + 1e-9:
+                raise ValueError("Lot đóng phải từ " + format(vmin, "g") + " tới " + format(p.volume, ".2f"))
+            if vol < p.volume - 1e-9 and p.volume - vol < vmin - 1e-9:
+                raise ValueError("Phần còn lại phải từ " + format(vmin, "g") + " lot trở lên")
+        part = vol < p.volume - 1e-9
+        text = ("Đóng " + (format(vol, ".2f") + "/" if part else "cả ") + format(p.volume, ".2f") + " lot lệnh #" + str(p.ticket) + " "
+                + ("MUA" if buy else "BÁN") + " vào " + format(p.price_open, ".2f") + " (đang " + format(p.profit, "+.2f") + ")")
+        x = self._new_prop("close", text, sym=p.symbol, ticket=int(p.ticket), side="BUY" if buy else "SELL", vol=vol, pos_vol=p.volume,
+                           part=part, price_open=p.price_open, profit=round(p.profit, 2), price=round(p.price_current, 3),
+                           reason=str(ly_do or "")[:300])
+        return self._prop_reply(x)
+
+    def t_de_xuat_huy_lenh_cho(self, ticket, ly_do):
+        try:
+            t = int(ticket)
+        except (TypeError, ValueError):
+            raise ValueError("Số vé lệnh không hợp lệ")
+        with self.lock:
+            os_ = [o for o in (self.mt5.orders_get() or ()) if int(o.ticket) == t]
+        if not os_:
+            raise ValueError("Không có lệnh chờ #" + str(t))
+        o = os_[0]
+        kinds = {2: "Mua Limit", 3: "Bán Limit", 4: "Mua Stop", 5: "Bán Stop"}
+        text = "Huỷ lệnh chờ #" + str(t) + " " + kinds.get(int(o.type), "") + " " + format(o.volume_current, ".2f") + " giá " + format(o.price_open, ".2f")
+        x = self._new_prop("cancel", text, sym=o.symbol, ticket=t, otype=kinds.get(int(o.type), ""), vol=o.volume_current,
+                           price=o.price_open, reason=str(ly_do or "")[:300])
+        return self._prop_reply(x)

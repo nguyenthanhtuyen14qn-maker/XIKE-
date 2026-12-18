@@ -1,26 +1,3 @@
-<!-- TIN TỨC KINH TẾ: lịch tin mạnh, đếm ngược, báo trước khi tin ra -->
-<section id="view-news" class="view">
-  <div class="scroll">
-    <div class="news-head">
-      <h2>Lịch tin kinh tế</h2>
-      <p class="hint" id="alNewsStat">Lịch tin: chưa tải.</p>
-    </div>
-    <div class="news-next" id="newsNext" hidden></div>
-    <div class="news-list" id="alNewsList"></div>
-    <div class="card news-set">
-      <h3 class="acct-sub">🔔 Báo trước khi tin ra</h3>
-      <label class="vchk"><input type="checkbox" id="alNews"> Báo trước khi tin mạnh ra (và nhắc lại trước 5 phút)</label>
-      <label class="vchk"><input type="checkbox" id="alNewsAct" checked> Báo số liệu thực tế ngay khi tin ra (so với dự báo)</label>
-      <div class="al-news-opt">
-        <label>Báo trước<select id="alNewsBefore"><option value="15">15 phút</option><option value="30" selected>30 phút</option><option value="60">60 phút</option></select></label>
-        <label>Mức tin<select id="alNewsImpact"><option value="High">Chỉ tin mạnh (đỏ)</option><option value="Medium">Mạnh + vừa (cam)</option></select></label>
-        <label>Đồng tiền<select id="alNewsCur"><option value="USD">Chỉ USD (hợp với vàng)</option><option value="ALL">Mọi đồng tiền</option></select></label>
-      </div>
-      <p class="note" id="newsMsg" hidden></p>
-    </div>
-  </div>
-</section>
-
 <!-- CÀI ĐẶT -->
 <section id="view-settings" class="view">
   <div class="scroll">
@@ -382,11 +359,16 @@
     </div>
     <div class="card al-card" id="alc-agent">
       <h2>🧠 AI Agent</h2>
-      <p class="hint">Trợ lý trong tab AI → 🧠 Agent VPS. Agent tự lấy số liệu trên VPS (nến, chỉ báo XIKE các khung, ảnh biểu đồ, tin tức, tài khoản, 🛡️ Bảo vệ, lệnh đang mở, lịch sử, báo cáo, quy tắc) để trả lời, suy nghĩ nhiều bước và nhớ điều bạn dặn. Agent không đặt, sửa hay đóng lệnh. Bộ não Gemini dùng khoá của 🤖 AI VPS (miễn phí, có giới hạn lượt mỗi ngày); Claude dùng khoá Claude riêng (trả phí).</p>
+      <p class="hint">Trợ lý trong tab AI → 🧠 Agent VPS. Agent tự lấy số liệu trên VPS (nến, chỉ báo XIKE các khung, ảnh biểu đồ, tin tức, tài khoản, 🛡️ Bảo vệ, lệnh đang mở, lịch sử, báo cáo, quy tắc) để trả lời, suy nghĩ nhiều bước và nhớ điều bạn dặn. Agent không tự đặt, sửa hay đóng lệnh: chỉ soạn <b>đề xuất</b>, bạn bấm ✅ và quét vân tay thì app mới gửi sang MT5 (vẫn qua 🛡️ Bảo vệ). Bộ não Gemini dùng khoá của 🤖 AI VPS (miễn phí, có giới hạn lượt mỗi ngày); Claude dùng khoá Claude riêng (trả phí).</p>
       <div class="al-news-opt">
         <label>Bộ não<select id="agBrain"><option value="gemini">Gemini</option><option value="claude">Claude</option></select></label>
         <label>Tối đa mỗi ngày<select id="agDay"><option value="50">50 lần</option><option value="150" selected>150 lần</option><option value="400">400 lần</option><option value="1000">1000 lần</option></select></label>
         <label>Số bước mỗi câu<select id="agSteps"><option value="4">4 bước</option><option value="8" selected>8 bước</option><option value="12">12 bước</option></select></label>
+      </div>
+      <label class="vchk"><input type="checkbox" id="agProps" checked> Cho Agent soạn đề xuất lệnh (vào lệnh, sửa SL / TP, đóng, huỷ lệnh chờ). Bạn bấm ✅ và quét vân tay mới gửi sang MT5.</label>
+      <div class="al-news-opt" id="agPropOpt">
+        <label>Rủi ro mặc định<select id="agRisk"><option value="0.5">0.5% số dư</option><option value="1" selected>1% số dư</option><option value="2">2% số dư</option><option value="3">3% số dư</option><option value="5">5% số dư</option></select></label>
+        <label>Đề xuất hết hạn sau<select id="agTtl"><option value="5">5 phút</option><option value="10" selected>10 phút</option><option value="15">15 phút</option><option value="30">30 phút</option></select></label>
       </div>
       <div id="agClaudeBox">
         <label>Khoá Claude (chỉ gửi lên VPS của bạn; để trống = giữ khoá cũ)
@@ -1398,6 +1380,10 @@ var AGT = (() => {
     body.className = "ai-text";
     body.innerHTML = formatAI(m.text);
     el.appendChild(body);
+    for (const pid of m.props || []) {
+      const p = ((st && st.props) || []).find((x) => x.id === pid);
+      if (p) el.appendChild(propEl(p));
+    }
     if (!m.err) {
       const foot = document.createElement("div");
       foot.className = "ai-foot";
@@ -1412,6 +1398,139 @@ var AGT = (() => {
     }
     return el;
   }
+  // ----- 🧾 thẻ đề xuất: chỉ gửi sang MT5 khi bạn bấm ✅ và quét vân tay (qua đúng cổng đặt / sửa / đóng lệnh như lệnh tay) -----
+  let propBusy = false;
+  const f2 = (x) => (Number(x) || 0).toFixed(2);
+  const sideVi = (p) => (p.side === "SELL" ? "BÁN" : "MUA");
+  function propTitle(p) {
+    if (p.kind === "order") return (p.side === "SELL" ? "🔴" : "🟢") + " Đề xuất " + sideVi(p) + " " + f2(p.vol) + " " + (p.sym || "") + " · " + ({ market: "thị trường", limit: "Limit", stop: "Stop" }[p.otype] || p.otype);
+    if (p.kind === "modify") return "✏️ Đề xuất sửa lệnh #" + p.ticket + " (" + sideVi(p) + " " + f2(p.vol) + ")";
+    if (p.kind === "close") return "✖️ Đề xuất đóng " + (p.part ? f2(p.vol) + "/" + f2(p.pos_vol) + " lot" : "cả") + " lệnh #" + p.ticket + " (" + sideVi(p) + ")";
+    return "🗑️ Đề xuất huỷ lệnh chờ #" + p.ticket;
+  }
+  function propLines(p) {
+    const L = [];
+    if (p.kind === "order") {
+      const e = Number(p.price) || 0;
+      L.push(p.otype === "market" ? "Giá lúc soạn <b>" + f2(e) + "</b> (khớp theo giá lúc bạn bấm gửi)" : "Giá đặt <b>" + f2(e) + "</b>");
+      L.push("SL <b>" + f2(p.sl) + "</b> (cách " + f2(Math.abs(e - p.sl)) + " giá) · TP " + (p.tp ? "<b>" + f2(p.tp) + "</b> (cách " + f2(Math.abs(p.tp - e)) + " giá)" : "không có") + (p.rr ? " · R:R 1:" + p.rr : ""));
+      L.push("Rủi ro nếu chạm SL ≈ <b>" + f2(p.risk) + " " + (p.cur || "") + "</b>" + (p.risk_pct != null ? " (" + p.risk_pct + "% số dư)" : ""));
+    } else if (p.kind === "modify") {
+      L.push("SL " + (p.old_sl ? f2(p.old_sl) : "không") + " → <b>" + f2(p.sl) + "</b> · TP " + (p.old_tp ? f2(p.old_tp) : "không") + " → <b>" + (p.tp ? f2(p.tp) : "không") + "</b>");
+      L.push("Giá lúc soạn " + f2(p.price) + " · giá vào lệnh " + f2(p.price_open));
+    } else if (p.kind === "close") {
+      L.push("Đóng <b>" + f2(p.vol) + "</b> / " + f2(p.pos_vol) + " lot · giá vào " + f2(p.price_open) + " · lúc soạn đang " + (p.profit >= 0 ? "+" : "") + f2(p.profit));
+    } else {
+      L.push((p.otype || "Lệnh chờ") + " " + f2(p.vol) + " lot · giá " + f2(p.price));
+    }
+    return L;
+  }
+  function propExpired(p) { return p.status === "expired" || ((p.status === "pending" || p.status === "failed") && Date.now() / 1000 > (p.exp || 0)); }
+  function propEl(p) {
+    const box = document.createElement("div");
+    const expired = propExpired(p);
+    box.className = "ag-prop" + (p.side === "SELL" ? " sell" : p.side === "BUY" ? " buy" : "") + " st-" + (expired ? "expired" : p.status);
+    box.dataset.prop = p.id;
+    const h = document.createElement("h4");
+    h.textContent = propTitle(p);
+    box.appendChild(h);
+    const l = document.createElement("div");
+    l.className = "ag-prop-l";
+    l.innerHTML = propLines(p).join("<br>");
+    box.appendChild(l);
+    if (p.reason) {
+      const why = document.createElement("div");
+      why.className = "ag-prop-why";
+      why.textContent = "Lý do: " + p.reason;
+      box.appendChild(why);
+    }
+    const stx = document.createElement("div");
+    stx.className = "ag-prop-st";
+    if (p.status === "done") { stx.className += " ok"; stx.textContent = "✅ Đã gửi sang MT5" + (p.result ? ": " + p.result : "") + "."; }
+    else if (p.status === "rejected") stx.textContent = "Bạn đã bỏ qua đề xuất này.";
+    else if (expired) stx.textContent = "⌛ Đề xuất đã hết hạn (giá có thể đã chạy). Hỏi Agent lại để có đề xuất mới.";
+    else if (p.status === "failed") { stx.className += " err"; stx.textContent = "⚠️ Gửi không được: " + (p.result || "lỗi không rõ") + ". Có thể bấm ✅ để thử lại."; }
+    if (stx.textContent) box.appendChild(stx);
+    if ((p.status === "pending" || p.status === "failed") && !expired) {
+      const act = document.createElement("div");
+      act.className = "ag-prop-act";
+      const ok = document.createElement("button");
+      ok.type = "button";
+      ok.className = "btn gold";
+      ok.textContent = "✅ Xác nhận gửi (vân tay)";
+      ok.addEventListener("click", () => propConfirm(p, box));
+      const no = document.createElement("button");
+      no.type = "button";
+      no.className = "btn";
+      no.textContent = "Bỏ qua";
+      no.addEventListener("click", () => propReject(p, box));
+      const exp = document.createElement("span");
+      exp.className = "ag-prop-exp";
+      exp.textContent = "Hết hạn " + hm(p.exp).split(" ")[0];
+      act.appendChild(ok);
+      act.appendChild(no);
+      act.appendChild(exp);
+      box.appendChild(act);
+    }
+    return box;
+  }
+  function propNote(box, t, kind) {
+    let n = box.querySelector(".ag-prop-st");
+    if (!n) { n = document.createElement("div"); box.insertBefore(n, box.querySelector(".ag-prop-act")); }
+    n.className = "ag-prop-st" + (kind ? " " + kind : "");
+    n.textContent = t;
+  }
+  async function propRefresh() {
+    try { st = await get("/agent"); lastId = st.chat.length ? st.chat[st.chat.length - 1].id : ""; } catch (e) { /* lần sau */ }
+    render();
+  }
+  async function propReject(p, box) {
+    try { await post("/agent", { prop_reject: p.id }); } catch (e) { propNote(box, vpsErr(e), "err"); return; }
+    propRefresh();
+  }
+  async function propConfirm(p, box) {
+    if (propBusy) return;
+    const f = w(), c = conn();
+    if (!f || !c || typeof f.ordPost !== "function") { propNote(box, "Chưa kết nối VPS: vào ⚙️ Cài đặt → 🏦 Tài khoản.", "err"); return; }
+    if (propExpired(p)) { propNote(box, "⌛ Đề xuất đã hết hạn. Hỏi Agent lại để có đề xuất mới."); return; }
+    let r = "nosupport";
+    try { r = await xkAuth(propTitle(p).replace(/^\S+ /, ""), "XIKE: xác nhận đề xuất Agent"); } catch (e) { r = "nosupport"; }
+    if (r !== "ok") {
+      if (r === "none" || r === "nosupport") {
+        if (!confirm("Máy này chưa quét được vân tay.\n\n" + propTitle(p) + "\n" + (p.text || "") + "\n\nVẫn gửi sang MT5?")) { propNote(box, "Chưa gửi."); return; }
+      } else { propNote(box, r === "timeout" ? "Hết thời gian quét vân tay: chưa gửi." : "Chưa quét vân tay: chưa gửi.", "err"); return; }
+    }
+    propBusy = true;
+    box.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+    propNote(box, "Đang gửi tới VPS…");
+    const cid = "ag-" + p.id;
+    let res;
+    try {
+      let d;
+      if (p.kind === "order") {
+        d = await f.ordPost(c.base, c.token, "/order", { symbol: p.sym, side: p.side, volume: p.vol, sl: p.sl, tp: p.tp || 0, kind: p.otype,
+          price: p.otype === "market" ? 0 : p.price, comment: "XIKE Agent", client_id: cid });
+        res = { ok: true, ticket: d.ticket, msg: (p.otype === "market" ? "vào lệnh " : "đặt lệnh chờ ") + sideVi(p) + " " + f2(p.vol) + " lot, vé #" + d.ticket + (d.price ? " giá " + d.price : "") };
+      } else if (p.kind === "modify") {
+        d = await f.ordPost(c.base, c.token, "/modify", { ticket: p.ticket, sl: p.sl, tp: p.tp || 0, client_id: cid });
+        res = { ok: true, ticket: p.ticket, msg: "sửa #" + p.ticket + ": SL " + f2(p.sl) + " · TP " + (p.tp ? f2(p.tp) : "không") };
+      } else if (p.kind === "close") {
+        d = await f.ordPost(c.base, c.token, "/close", Object.assign({ ticket: p.ticket, client_id: cid }, p.part ? { volume: p.vol } : {}));
+        res = { ok: true, ticket: p.ticket, msg: "đóng " + f2(p.vol) + " lot #" + p.ticket + (d.price ? " giá " + d.price : "") };
+      } else {
+        d = await f.ordPost(c.base, c.token, "/cancel", { ticket: p.ticket, client_id: cid });
+        res = { ok: true, ticket: p.ticket, msg: "huỷ lệnh chờ #" + p.ticket };
+      }
+    } catch (e) {
+      res = { ok: false, msg: String((e && e.message) || "lỗi không rõ").replace(/\.$/, "") };
+    }
+    try { await post("/agent", { prop_result: Object.assign({ id: p.id }, res) }); } catch (e) { /* VPS chưa ghi được: vẫn báo trên thẻ */ }
+    propBusy = false;
+    await propRefresh();
+    const nb = document.querySelector('#agLog .ag-prop[data-prop="' + p.id + '"]');
+    if (nb && !res.ok && !nb.querySelector(".ag-prop-st.err")) propNote(nb, "⚠️ Gửi không được: " + res.msg, "err");
+  }
+
   function runEl(run) {
     const el = document.createElement("div");
     el.className = "msg ai";
@@ -1434,7 +1553,7 @@ var AGT = (() => {
     d.className = "empty";
     d.innerHTML = "<h3>🧠 Agent VPS</h3>";
     const p = document.createElement("p");
-    p.textContent = text || "Hỏi bất cứ điều gì về vàng, lệnh và tài khoản của bạn. Agent tự lấy số liệu thật trên VPS (nến, chỉ báo XIKE các khung, ảnh biểu đồ, tin tức, lệnh, lịch sử, báo cáo) rồi trả lời. Agent không tự đặt lệnh: bạn quyết định và đặt trong app.";
+    p.textContent = text || "Hỏi bất cứ điều gì về vàng, lệnh và tài khoản của bạn. Agent tự lấy số liệu thật trên VPS (nến, chỉ báo XIKE các khung, ảnh biểu đồ, tin tức, lệnh, lịch sử, báo cáo) rồi trả lời. Agent không tự đặt lệnh: khi cần, Agent soạn thẻ đề xuất, bạn bấm ✅ và quét vân tay thì app mới gửi sang MT5.";
     d.appendChild(p);
     return d;
   }
@@ -1482,7 +1601,7 @@ var AGT = (() => {
       if (!st) return;
       try {
         const r = await get("/agent?after=" + encodeURIComponent(lastId));
-        st.run = r.run; st.today = r.today; st.cfg = r.cfg; st.mem = r.mem;
+        st.run = r.run; st.today = r.today; st.cfg = r.cfg; st.mem = r.mem; st.props = r.props || st.props;
         mergeChat(r.chat || []);
         render();
       } catch (e) { hint(vpsErr(e)); }
@@ -1502,7 +1621,7 @@ var AGT = (() => {
       $("agMsg").value = "";
       st.run = r.run;
       const g = await get("/agent?after=" + encodeURIComponent(lastId));
-      st.run = g.run; st.today = g.today;
+      st.run = g.run; st.today = g.today; st.props = g.props || st.props;
       mergeChat(g.chat || []);
     } catch (e) {
       hint(vpsErr(e));
@@ -1537,6 +1656,10 @@ var AGT = (() => {
     pick("agSteps", c.steps || 8);
     pick("agCModel", c.c_model || "claude-opus-5-5");
     $("agEffort").value = c.effort || "medium";
+    $("agProps").checked = c.props !== false;
+    pick("agRisk", c.risk_pct != null ? c.risk_pct : 1);
+    pick("agTtl", c.prop_ttl || 10);
+    $("agPropOpt").hidden = c.props === false;
     if (document.activeElement !== $("agGModel")) $("agGModel").value = c.g_model || "";
     $("agGModel").placeholder = (st.g_models || []).join(", ") || "model của 🤖 AI VPS";
     $("agKey").placeholder = st.has_claude ? "Khoá trên VPS: đã có (…" + (st.claude_tail || "") + "). Dán khoá mới để thay" : "Chưa có khoá: dán khoá Claude (sk-ant-...)";
@@ -1574,7 +1697,8 @@ var AGT = (() => {
   }
   async function cardSave() {
     const body = { brain: $("agBrain").value, day_max: Number($("agDay").value), steps: Number($("agSteps").value),
-      c_model: $("agCModel").value, effort: $("agEffort").value, g_model: $("agGModel").value.trim() };
+      c_model: $("agCModel").value, effort: $("agEffort").value, g_model: $("agGModel").value.trim(),
+      props: $("agProps").checked, risk_pct: Number($("agRisk").value), prop_ttl: Number($("agTtl").value) };
     const key = $("agKey").value.trim();
     if (key) body.claude_key = key;
     if (body.brain === "claude" && !key && !(st && st.has_claude)) { say("Dán khoá Claude trước khi chọn bộ não Claude.", "err"); return; }
@@ -1605,6 +1729,7 @@ var AGT = (() => {
     $("agMsg").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send($("agMsg").value); } });
     $("agBrain").addEventListener("change", () => { if (st) { st.cfg = Object.assign({}, st.cfg, { brain: $("agBrain").value }); $("agClaudeBox").hidden = $("agBrain").value !== "claude"; $("agGBox").hidden = $("agBrain").value === "claude"; } });
     $("agSave").addEventListener("click", cardSave);
+    $("agProps").addEventListener("change", () => { $("agPropOpt").hidden = !$("agProps").checked; });
     $("agClear").addEventListener("click", clearChat);
     $("nav-chat").addEventListener("click", () => { if (on) load(); });
     document.addEventListener("visibilitychange", () => { if (!document.hidden && on && $("view-chat").classList.contains("on")) load(); });
