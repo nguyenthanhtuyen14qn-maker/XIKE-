@@ -330,33 +330,6 @@ def history():
             "reason": int(getattr(d, "reason", -1)), "comment": str(getattr(o, "comment", "") or getattr(d, "comment", "") or "")[:40],
             "sl": float(getattr(fo, "sl", 0) or 0), "tp": float(getattr(fo, "tp", 0) or 0),
         })
-        if o is not None and getattr(o, "magic", 0) == BOT_MAGIC_ID:     # 🤖 lệnh của Bot giao dịch XIKE: lý do vào / ra
-            import bao_cao
-            t = trades[-1]
-            t["bot"] = True
-            t["exit"] = bao_cao.exit_kind({"reason": t["reason"], "cmt": str(getattr(d, "comment", "") or ""), "pin": t["price_in"],
-                                           "pout": t["price_out"], "side": 1 if t["side"] == "BUY" else -1})
-            t["exit_vi"] = bao_cao.EXIT_VI.get(t["exit"], "")
-            if BOT is not None:
-                t["why"] = BOT.why_of(d.position_id)
-        if o is not None and getattr(o, "magic", 0) == BOT_MR_MAGIC_ID:     # 🤖 lệnh của Bot MACD + RSI: lý do vào / ra
-            import bao_cao
-            t = trades[-1]
-            t["bot"] = t["bot_mr"] = True
-            t["exit"] = bao_cao.exit_kind({"reason": t["reason"], "cmt": str(getattr(d, "comment", "") or ""), "pin": t["price_in"],
-                                           "pout": t["price_out"], "side": 1 if t["side"] == "BUY" else -1})
-            t["exit_vi"] = bao_cao.EXIT_VI.get(t["exit"], "")
-            if BOT_MR is not None:
-                t["why"] = BOT_MR.why_of(d.position_id)
-        if o is not None and getattr(o, "magic", 0) == BOT_DC_MAGIC_ID:     # 🤖 lệnh của Bot đảo chiều: lý do vào / ra
-            import bao_cao
-            t = trades[-1]
-            t["bot"] = t["bot_dc"] = True
-            t["exit"] = bao_cao.exit_kind({"reason": t["reason"], "cmt": str(getattr(d, "comment", "") or ""), "pin": t["price_in"],
-                                           "pout": t["price_out"], "side": 1 if t["side"] == "BUY" else -1})
-            t["exit_vi"] = bao_cao.EXIT_VI.get(t["exit"], "")
-            if BOT_DC is not None:
-                t["why"] = BOT_DC.why_of(d.position_id)
         if SHOTS is not None:
             fl = SHOTS.flags(d.position_id)
             if fl:
@@ -918,99 +891,12 @@ def vps_close(ticket, comment="XIKE cuoi tuan"):
     return True, "đã đóng giá " + format(r.price, ".2f")
 
 
-def vps_sltp(ticket, sl, tp):
-    """🤖 Bot giao dịch XIKE dời SL (hoà vốn): sửa SL/TP lệnh đang mở, cùng kiểm tra như /modify. Trả (thành công, chữ)."""
-    with LOCK:
-        if ensure_mt5():
-            return False, "MT5 chưa sẵn sàng"
-        a = mt5.account_info()
-        if not (a and a.login):
-            return False, "MT5 chưa đăng nhập tài khoản"
-        why = trade_block(a)
-        if why:
-            return False, why
-        ps = mt5.positions_get(ticket=ticket)
-        if not ps:
-            return False, "lệnh đã đóng"
-        p = ps[0]
-        info = mt5.symbol_info(p.symbol)
-        tick = mt5.symbol_info_tick(p.symbol)
-        is_buy = p.type == mt5.POSITION_TYPE_BUY
-        now = tick.bid if is_buy else tick.ask
-        if (is_buy and sl >= now) or (not is_buy and sl <= now):
-            return False, "SL sai phía giá hiện tại " + format(now, ".2f")
-        if GUARD is not None:
-            why = GUARD.check_modify_locked(p, sl, info)
-            if why:
-                return False, why
-        r = mt5.order_send({"action": mt5.TRADE_ACTION_SLTP, "symbol": p.symbol, "position": p.ticket,
-                            "sl": round(sl, info.digits), "tp": round(tp or 0, info.digits), "magic": getattr(p, "magic", 0) or MAGIC})
-    if r is None:
-        return False, "MT5 không phản hồi"
-    if r.retcode != mt5.TRADE_RETCODE_DONE:
-        return False, RETCODE_VI.get(r.retcode) or (r.comment or "lỗi " + str(r.retcode))
-    return True, "SL mới " + format(sl, ".2f")
-
-
 def vps_cancel(ticket):
     with LOCK:
         r = send_trade({"action": mt5.TRADE_ACTION_REMOVE, "order": ticket}, f"/cancel #{ticket}")
     if r is None or r.retcode != mt5.TRADE_RETCODE_DONE:
         return False, (r.comment if r is not None else "MT5 không phản hồi")
     return True, "đã huỷ"
-
-
-def vps_open(sym, buy, vol, sl, tp, comment="XIKE bot dao chieu", magic=None):
-    """🤖 Bot mở lệnh thị trường (Bot giao dịch XIKE 14015, Bot đảo chiều 14018, Bot MACD + RSI 14019): cùng kiểm tra như /order (lot tối đa,
-    SL/TP đúng phía, khoảng cách tối thiểu, 🛡️ Bảo vệ tài khoản). Lệnh mang magic của bot để phân biệt với lệnh bấm tay.
-    Trả (thành công, chữ, ticket)."""
-    magic = int(magic or BOT_DC_MAGIC_ID)
-    if MAX_LOT > 0 and vol > MAX_LOT:
-        return False, "lot " + format(vol, "g") + " vượt giới hạn VPS " + format(MAX_LOT, "g") + " (XIKE_MAX_LOT trong chay.bat)", 0
-    if sym not in ALLOWED:
-        return False, "mã " + sym + " không được phép trên VPS", 0
-    with LOCK:
-        if ensure_mt5():
-            return False, "MT5 chưa sẵn sàng", 0
-        a = mt5.account_info()
-        if not (a and a.login):
-            return False, "MT5 chưa đăng nhập tài khoản", 0
-        why = trade_block(a)
-        if why:
-            return False, why, 0
-        if not mt5.symbol_select(sym, True):
-            return False, "không chọn được mã " + sym, 0
-        info = mt5.symbol_info(sym)
-        tick = mt5.symbol_info_tick(sym)
-        if info is None or tick is None or not (tick.bid and tick.ask):
-            return False, "không có giá " + sym, 0
-        vol = snap_volume(info, vol)
-        if vol < info.volume_min - 1e-9:
-            return False, "lot nhỏ hơn mức tối thiểu " + format(info.volume_min, "g"), 0
-        price = tick.ask if buy else tick.bid
-        sl, tp = norm_price(info, sl), norm_price(info, tp) if tp else 0.0
-        if (buy and sl >= price) or (not buy and sl <= price):
-            return False, "SL sai phía giá vào " + str(price), 0
-        if tp and ((buy and tp <= price) or (not buy and tp >= price)):
-            return False, "TP sai phía giá vào " + str(price) + " (giá chạy quá nhanh)", 0
-        gap = stops_min(info)
-        if gap > 0 and (abs(price - sl) < gap or (tp and abs(tp - price) < gap)):
-            return False, "SL/TP phải cách giá vào ít nhất " + format(gap, "g") + " (mức tối thiểu của sàn)", 0
-        if GUARD is not None:                     # 🛡️ luật bảo vệ tài khoản (lỗ ngày, rủi ro mỗi lệnh; bot không tính số lệnh / ngày)
-            why = GUARD.check_order_locked(sym, buy, vol, price, sl, info, magic=magic)
-            if why:
-                return False, why, 0
-        r = send_trade({
-            "action": mt5.TRADE_ACTION_DEAL, "symbol": sym, "volume": vol,
-            "type": mt5.ORDER_TYPE_BUY if buy else mt5.ORDER_TYPE_SELL,
-            "price": price, "sl": sl, "tp": tp, "deviation": 30, "magic": magic,
-            "comment": str(comment)[:20], "type_time": mt5.ORDER_TIME_GTC, "type_filling": filling_for(info),
-        }, f"{comment} {'BUY' if buy else 'SELL'} {vol} {sym} @ {price} SL {sl} TP {tp}")
-    if r is None:
-        return False, "MT5 không phản hồi", 0
-    if r.retcode != mt5.TRADE_RETCODE_DONE:
-        return False, RETCODE_VI.get(r.retcode) or (r.comment or "lỗi " + str(r.retcode)), 0
-    return True, "đã khớp giá " + str(r.price or price), r.order
 
 
 @app.route("/alerts", methods=["GET", "POST"])
@@ -1064,7 +950,7 @@ WIDGET_D1 = {}                   # mã -> (lúc đọc, giá mở cửa nến ng
 @app.get("/widget")
 def widget():
     """📱 Số liệu gọn cho widget màn hình chính (điện thoại hỏi mỗi giây khi màn hình đang sáng):
-    giá MT5, giá mở cửa ngày, Kết quả XIKE trên nến vừa đóng, số lệnh mở và tổng lãi/lỗ, trạng thái 🤖 Bot giao dịch XIKE."""
+    giá MT5, giá mở cửa ngày, Kết quả XIKE trên nến vừa đóng, số lệnh mở và tổng lãi/lỗ."""
     if EXN:
         return err("Widget cần chế độ MT5", 501)
     asked = str(request.args.get("symbol", "")).strip()
@@ -1093,17 +979,11 @@ def widget():
         except Exception:
             vd = None
     import canh_bao
-    bot = None
-    if BOT is not None:                          # 🤖 bot: bật/tắt, lệnh bot đang giữ, lần AI theo dõi gần nhất
-        bps = [p for p in ps if getattr(p, "magic", 0) == BOT_MAGIC_ID]
-        wl = BOT.watch_last or {}
-        bot = {"on": bool(BOT.cfg.get("on")), "tf": BOT.cfg.get("tf"), "n": len(bps),
-               "pl": round(sum(p.profit + p.swap for p in bps), 2), "w": wl.get("action"), "wt": wl.get("t")}
     return ok({
         "ok": True, "sym": sym, "t": int(getattr(tk, "time_msc", 0) or tk.time * 1000), "now": int(now * 1000),
         "b": tk.bid, "a": tk.ask, "dg": int(getattr(info, "digits", 2) or 2), "o": d1[1] if d1 else None,
         "n": len(ps), "pl": round(sum(p.profit + p.swap for p in ps), 2), "cur": a.currency,
-        "mk": canh_bao.gold_open(now), "vd": vd, "bot": bot,
+        "mk": canh_bao.gold_open(now), "vd": vd,
     })
 
 
@@ -1141,63 +1021,6 @@ def guard():
 
 
 AI = None                        # ai_vps.VpsAI: AI tự phân tích trên VPS (chế độ MT5)
-BOT = None                       # bot_xike.XikeBot: 🤖 Bot giao dịch XIKE (chế độ MT5)
-BOT_MAGIC_ID = 14015             # = bot_xike.BOT_MAGIC (lệnh của Bot giao dịch XIKE)
-
-
-@app.route("/bot", methods=["GET", "POST"])
-def bot_cfg():
-    """🤖 Bot giao dịch XIKE. GET: cài đặt, trạng thái, nhật ký, lệnh của bot. POST: on, tf, risk_pct, max_day, strong_only,
-    f_htf, f_ema, f_macd, need_ai, close_flip, sl_mode, sl_pts, tp_pts, tp_htf, ai_watch, watch_sec, be_pts;
-    stop = tắt bot và đóng mọi lệnh của bot."""
-    if BOT is None:
-        return err("Bot giao dịch chỉ có ở chế độ MT5", 501)
-    if request.method == "GET":
-        return ok(BOT.public())
-    try:
-        return ok(BOT.update(body()))
-    except (TypeError, ValueError) as e:
-        return err(str(e) or "Dữ liệu không hợp lệ")
-
-
-BOT_MR = None                    # bot_mr.MrBot: 🤖 Bot MACD + RSI (chế độ MT5)
-BOT_MR_MAGIC_ID = 14019          # = bot_mr.BOT_MAGIC (lệnh của Bot MACD + RSI)
-
-
-@app.route("/bot_mr", methods=["GET", "POST"])
-def bot_mr_cfg():
-    """🤖 Bot MACD + RSI (magic 14019): MACD vừa cắt và Stoch RSI cùng chiều thì vào lệnh, SL / TP cố định theo giá.
-    GET: cài đặt, trạng thái, nhật ký, lệnh đang mở, thống kê thật và giả lập.
-    POST: mode (off / paper / live), risk_pct, tf, win, sl, tp, flip, max_day (0 = không giới hạn), max_spread, news_stop, trail;
-    stop = tắt bot và đóng mọi lệnh của bot; reset_paper = xoá thống kê giả lập."""
-    if BOT_MR is None:
-        return err("Bot MACD + RSI chỉ có ở chế độ MT5", 501)
-    if request.method == "GET":
-        return ok(BOT_MR.public())
-    try:
-        return ok(BOT_MR.update(body()))
-    except (TypeError, ValueError) as e:
-        return err(str(e) or "Dữ liệu không hợp lệ")
-
-
-BOT_DC = None                    # bot_dc.DcBot: 🤖 Bot đảo chiều (chế độ MT5)
-BOT_DC_MAGIC_ID = 14018          # = bot_dc.BOT_MAGIC (lệnh của Bot đảo chiều)
-
-
-@app.route("/bot_dc", methods=["GET", "POST"])
-def bot_dc_cfg():
-    """🤖 Bot đảo chiều (magic 14018): đợt chạy > leg giá rồi MACD cắt thì vào lệnh (cắt lên MUA, cắt xuống BÁN).
-    GET: cài đặt, trạng thái, nhật ký, lệnh đang mở, thống kê thật và giả lập.
-    POST: mode (off / paper / live), risk_pct, tf, leg, sl_buf, tp, max_sl (0 = không giới hạn), flip, max_day (0 = không giới hạn),
-    max_spread, news_stop, trail; stop = tắt bot và đóng mọi lệnh của bot; reset_paper = xoá thống kê giả lập."""
-    if BOT_DC is None:
-        return err("Bot đảo chiều chỉ có ở chế độ MT5", 501)
-    if request.method == "GET":
-        return ok(BOT_DC.public())
-    try:
-        return ok(BOT_DC.update(body()))
-    except (TypeError, ValueError) as e:
-        return err(str(e) or "Dữ liệu không hợp lệ")
 
 
 @app.route("/ai", methods=["GET", "POST"])
@@ -1301,12 +1124,6 @@ def backup():
         data["ai_key"] = AI.key
     if SHOTS is not None:
         data["shots"] = {k: SHOTS.cfg[k] for k in ("on", "tf") if k in SHOTS.cfg}
-    if BOT is not None:
-        data["bot"] = BOT.backup()
-    if BOT_DC is not None:
-        data["bot_dc"] = BOT_DC.backup()
-    if BOT_MR is not None:
-        data["bot_mr"] = BOT_MR.backup()
     out["data"] = data
     return ok(out)
 
@@ -1345,26 +1162,6 @@ def restore():
             done.append("shots")
         except (TypeError, ValueError) as e:
             errs.append("Ảnh lệnh · " + (str(e) or "không hợp lệ"))
-    if BOT is not None and isinstance(d.get("bot"), dict):
-        try:
-            BOT.restore(dict(d["bot"], on=False))           # bot đặt lệnh thật: khôi phục cài đặt nhưng để tắt
-            done.append("bot")
-        except (TypeError, ValueError) as e:
-            errs.append("Bot giao dịch · " + (str(e) or "không hợp lệ"))
-    if BOT_MR is not None and isinstance(d.get("bot_mr"), dict):
-        try:
-            mode = d["bot_mr"].get("mode")
-            BOT_MR.restore(dict(d["bot_mr"], mode="paper" if mode == "live" else mode))   # bot đặt lệnh thật: khôi phục ở GIẢ LẬP
-            done.append("bot_mr")
-        except (TypeError, ValueError) as e:
-            errs.append("Bot MACD + RSI · " + (str(e) or "không hợp lệ"))
-    if BOT_DC is not None and isinstance(d.get("bot_dc"), dict):
-        try:
-            mode = d["bot_dc"].get("mode")
-            BOT_DC.restore(dict(d["bot_dc"], mode="paper" if mode == "live" else mode))   # bot đặt lệnh thật: khôi phục ở GIẢ LẬP, bật thật lại trong app
-            done.append("bot_dc")
-        except (TypeError, ValueError) as e:
-            errs.append("Bot đảo chiều · " + (str(e) or "không hợp lệ"))
     if GUARD is not None and isinstance(d.get("guard"), dict):
         with LOCK:
             bad, _ = need_account()
@@ -1392,7 +1189,7 @@ def restore():
 
 
 def main():
-    global EXN, ALERTS, AI, GUARD, SHOTS, BOT_DC, BOT, BOT_MR
+    global EXN, ALERTS, AI, GUARD, SHOTS
     if len(TOKEN) < 24:
         raise SystemExit("Đặt biến XIKE_TOKEN dài ít nhất 24 ký tự trước khi chạy.")
     if MODE == "exness":
@@ -1415,7 +1212,6 @@ def main():
         import anh_lenh
         SHOTS = anh_lenh.TradeShots(mt5, LOCK, os.path.dirname(os.path.abspath(__file__)))
         ALERTS.on_open, ALERTS.on_close = SHOTS.on_open, SHOTS.on_close
-        SHOTS.bot_tf = lambda: BOT.cfg.get("tf") if BOT is not None else None       # ảnh lệnh bot theo khung của bot
         SHOTS.start()
         ALERTS.start()
         print("Cảnh báo ntfy: đã bật (tên kênh xem trong app: Cài đặt → Cảnh báo)")
@@ -1426,35 +1222,19 @@ def main():
         GUARD.start()
         g = GUARD.cfg
         print("Bảo vệ tài khoản:", ("đang bật · lỗ ngày tối đa %g%% · thua liên tiếp %d · rủi ro mỗi lệnh %g%%" % (g["day_pct"], g["streak"], g["risk_pct"])) if g["on"] else "đang tắt")
-        for f in ("bot_m5.py", "bot_m5.json", "bot_m5.json.tmp",              # các bot cũ đã bỏ: xoá mã và dữ liệu còn sót
-                  "bot_mw.py", "bot_mw.json", "bot_mw.json.tmp"):
+        for f in ("bot_xike.py", "bot_xike.json", "bot_xike.json.tmp",       # đã bỏ mọi bot giao dịch: xoá mã và dữ liệu bot cũ
+                  "bot_m5.py", "bot_m5.json", "bot_m5.json.tmp",
+                  "bot_mw.py", "bot_mw.json", "bot_mw.json.tmp",
+                  "bot_dc.py", "bot_dc.json", "bot_dc.json.tmp",
+                  "bot_mr.py", "bot_mr.json", "bot_mr.json.tmp"):
             try:
                 os.remove(os.path.join(os.path.dirname(os.path.abspath(__file__)), f))
             except OSError:
                 pass
-        import bot_dc
-        BOT_DC = bot_dc.DcBot(mt5, LOCK, sorted(ALLOWED), os.path.dirname(os.path.abspath(__file__)),
-                              alerts=ALERTS, guard=GUARD, opener=vps_open, closer=vps_close)
-        BOT_DC.start()
-        print("Bot đảo chiều:", {"off": "đang tắt (bật trong app: Cài đặt → Cảnh báo → 🤖 Bot đảo chiều)",
-                               "paper": "đang chạy GIẢ LẬP (không đặt lệnh thật)" + BOT_DC._cfg_text(),
-                               "live": "ĐANG BẬT, đặt lệnh thật" + BOT_DC._cfg_text()}[BOT_DC.cfg["mode"]])
-        import bot_mr
-        BOT_MR = bot_mr.MrBot(mt5, LOCK, sorted(ALLOWED), os.path.dirname(os.path.abspath(__file__)),
-                              alerts=ALERTS, guard=GUARD, opener=vps_open, closer=vps_close)
-        BOT_MR.start()
-        print("Bot MACD + RSI:", {"off": "đang tắt (bật trong app: Cài đặt → Cảnh báo → 🤖 Bot MACD + RSI)",
-                                 "paper": "đang chạy GIẢ LẬP (không đặt lệnh thật)" + BOT_MR._cfg_text(),
-                                 "live": "ĐANG BẬT, đặt lệnh thật" + BOT_MR._cfg_text()}[BOT_MR.cfg["mode"]])
         import ai_vps
         AI = ai_vps.VpsAI(mt5, LOCK, sorted(ALLOWED), os.path.dirname(os.path.abspath(__file__)), ALERTS)
         AI.start()
         print("AI trên VPS:", "đang bật" if AI.cfg["on"] else "đang tắt (bật trong app)", "· khoá Gemini:", "có" if AI.key else "chưa có")
-        import bot_xike
-        BOT = bot_xike.XikeBot(mt5, LOCK, sorted(ALLOWED), os.path.dirname(os.path.abspath(__file__)),
-                               alerts=ALERTS, ai=AI, guard=GUARD, opener=vps_open, closer=vps_close, modifier=vps_sltp)
-        BOT.start()
-        print("Bot giao dịch XIKE:", ("ĐANG BẬT, đặt lệnh thật" + BOT._cfg_text()) if BOT.cfg["on"] else "đang tắt (bật trong app: Cài đặt → Cảnh báo → 🤖 Bot)")
     print(f"XIKE Bridge ({MODE}) chạy ở http://{HOST}:{PORT}  (mã cho phép: {', '.join(sorted(ALLOWED))}, {('lot tối đa %g' % MAX_LOT) if MAX_LOT > 0 else 'không giới hạn lot'})")
     from waitress import serve
     serve(app, host=HOST, port=PORT, threads=8, send_bytes=1)

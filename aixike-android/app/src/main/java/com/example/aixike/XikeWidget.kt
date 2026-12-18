@@ -284,17 +284,11 @@ class XikeWidget : AppWidgetProvider() {
                 }
                 val n = j.optInt("n")
                 val pl = j.optDouble("pl", 0.0)
-                // 🤖 bot đang bật: "· 🤖 giữ 1" / "· 🤖 chờ" (VPS bản cũ không gửi bot thì không hiện)
-                val bot = j.optJSONObject("bot")
-                val botTxt = if (bot != null && bot.optBoolean("on")) {
-                    val bn = bot.optInt("n")
-                    "  · 🤖 " + (if (bn > 0) "giữ $bn" else "chờ")
-                } else ""
                 if (n == 0) {
-                    v.setTextViewText(R.id.wPos, "Không có$botTxt")
+                    v.setTextViewText(R.id.wPos, "Không có")
                     v.setTextColor(R.id.wPos, Color.parseColor(C_MUTED))
                 } else {
-                    v.setTextViewText(R.id.wPos, "$n lệnh · " + (if (hide) "••••" else signed(pl, 2) + " " + j.optString("cur", "USD")) + botTxt)
+                    v.setTextViewText(R.id.wPos, "$n lệnh · " + (if (hide) "••••" else signed(pl, 2) + " " + j.optString("cur", "USD")))
                     v.setTextColor(R.id.wPos, Color.parseColor(if (hide) C_TEXT else if (pl >= 0) C_UP else C_DOWN))
                 }
                 v.setTextViewText(R.id.wTime, SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(lastAt)))

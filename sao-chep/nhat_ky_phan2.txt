@@ -764,10 +764,9 @@
       var sec = Number(tr.time_out), net = Number(tr.net);
       if(!(sec > 0) || !isFinite(net)) return;
       var d = isoOfSec(sec);
-      if(!byDay[d]) byDay[d] = { net: 0, n: 0, bot: 0, botNet: 0 };
+      if(!byDay[d]) byDay[d] = { net: 0, n: 0 };
       byDay[d].net += net;
       byDay[d].n += 1;
-      if(tr.bot){ byDay[d].bot += 1; byDay[d].botNet += net; }
     });
     var used = usedDates();
     var start = isISO(state.startDate) ? state.startDate : '';
@@ -782,8 +781,7 @@
     }
     var lines = days.map(function(d){
       var v = byDay[d];
-      return fmtFullDate(d) + ': ' + (v.net >= 0 ? 'Thắng +' : 'Thua ') + v.net.toFixed(2) + ' $ (' + v.n + ' lệnh' +
-        (v.bot ? ', 🤖 Bot ' + v.bot + ' lệnh ' + (v.botNet >= 0 ? '+' : '') + v.botNet.toFixed(2) + ' $' : '') + ')';
+      return fmtFullDate(d) + ': ' + (v.net >= 0 ? 'Thắng +' : 'Thua ') + v.net.toFixed(2) + ' $ (' + v.n + ' lệnh)';
     });
     ask({
       title: '⬇️ Nhập ' + days.length + ' ngày từ MT5',
@@ -867,8 +865,7 @@
     rows.forEach(function(r, k){
       var tr = r.tr;
       var cap = { n: k + 1, of: rows.length, buy: tr.side === 'BUY', net: Math.round((Number(tr.net) || 0) * 100) / 100,
-        line: (tr.bot ? '🤖 Bot · ' : '') + (tr.side === 'BUY' ? 'Mua ' : 'Bán ') + Number(tr.volume).toFixed(2) + ' ' + tr.symbol + ' #' + tr.ticket + ' · ' + hhmm(Number(tr.time_in)) + ' → ' + hhmm(Number(tr.time_out)) +
-          (tr.bot && tr.why ? ' · vào vì ' + tr.why : '') + (tr.bot && tr.exit_vi ? ' · đóng vì ' + tr.exit_vi : '') };
+        line: (tr.side === 'BUY' ? 'Mua ' : 'Bán ') + Number(tr.volume).toFixed(2) + ' ' + tr.symbol + ' #' + tr.ticket + ' · ' + hhmm(Number(tr.time_in)) + ' → ' + hhmm(Number(tr.time_out)) };
       if(r.a) shots.push({ data: r.a.url, cap: Object.assign({ k: 'in' }, cap) });
       if(r.b) shots.push({ data: r.b.url, cap: Object.assign({ k: 'out' }, cap) });
     });
@@ -889,11 +886,11 @@
       var tr = r.tr, net = Number(tr.net) || 0, buy = tr.side === 'BUY';
       g.fillStyle = '#15151b'; g.fillRect(0, y, W, HEAD);
       g.font = 'bold 22px sans-serif'; g.fillStyle = buy ? '#00c853' : '#ff1744'; g.textAlign = 'left';
-      var left = (tr.bot ? '🤖 ' : '') + (buy ? 'Mua ' : 'Bán ') + Number(tr.volume).toFixed(2) + ' ' + tr.symbol;
+      var left = (buy ? 'Mua ' : 'Bán ') + Number(tr.volume).toFixed(2) + ' ' + tr.symbol;
       g.fillText(left, 12, y + HEAD / 2);
       var lw = g.measureText(left).width;
       g.font = '19px sans-serif'; g.fillStyle = '#c8c8d0';
-      g.fillText('#' + tr.ticket + ' · ' + hhmm(Number(tr.time_in)) + ' → ' + hhmm(Number(tr.time_out)) + (tr.bot && tr.exit_vi ? ' · ' + tr.exit_vi : ''), 26 + lw, y + HEAD / 2);
+      g.fillText('#' + tr.ticket + ' · ' + hhmm(Number(tr.time_in)) + ' → ' + hhmm(Number(tr.time_out)), 26 + lw, y + HEAD / 2);
       g.textAlign = 'right'; g.font = 'bold 22px sans-serif'; g.fillStyle = net >= 0 ? '#00c853' : '#ff1744';
       g.fillText((net >= 0 ? '+' : '') + net.toFixed(2) + ' $', W - 12, y + HEAD / 2);
       y += HEAD;

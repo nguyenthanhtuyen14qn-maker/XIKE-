@@ -38,7 +38,7 @@ SNAP_JS = """
   resize();
   const s = aiSnapshot();
   if (s.error) return { error: s.error };
-  // Kết quả XIKE và gợi ý SL / TP của bảng (quy tắc J: Gann Fan hoặc ATR) cho bot giao dịch
+  // Kết quả XIKE và gợi ý SL / TP của bảng (quy tắc J: Gann Fan hoặc ATR) (cho AI trên VPS)
   let vd = null;
   try { const r = xikeReadout(); const v = r && r.verdict; if (v) vd = { final: v.final, strong: !!v.strong, flip: !!v.flip, plan: v.plan || null }; } catch (e) { vd = null; }
   return { text: s.text, image: s.image, axis: s.axis, last_x: s.last_x, pane: s.pane, now: s.now, tf: s.tf, vd };
