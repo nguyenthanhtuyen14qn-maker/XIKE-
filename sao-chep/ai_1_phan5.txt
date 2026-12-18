@@ -1735,8 +1735,9 @@ var AGT = (() => {
       }
       const body = { capital: Number(d.capital) || 1000, percent: Number(d.percent) || 5, tp: Number(d.tpPrices) || 10,
         days_per_tier: Math.max(1, Math.round(Number(d.daysPerTier) || 20)), tier: Math.min(10, Math.max(1, Number(d.currentTier) || 1)),
-        start: String(d.startDate || "").slice(0, 10), days: days.slice(-400) };
-      const sig = strHash(JSON.stringify(body));
+        start: String(d.startDate || "").slice(0, 10), days: days.slice(-400),
+        acct_sync: d.acctSync !== false && Number(d.acctBal) > 0, acct_bal: Number(d.acctBal) || 0 };
+      const sig = strHash(JSON.stringify({ ...body, acct_bal: Math.round(body.acct_bal) }));
       let old = {};
       try { old = JSON.parse(localStorage.getItem(NK_SIG) || "{}"); } catch (e) { old = {}; }
       const c = conn();
@@ -3857,6 +3858,7 @@ async function journalContext() {
   const tierDays = data.tierDays || {};
   const tierDayAmt = data.tierDayAmt || {};
   const tierDayDate = data.tierDayDate || {};
+  const acctOn = data.acctSync !== false && Number(data.acctBal) > 0;
   const usd = (n) => Math.round(n).toLocaleString("vi-VN");
   const signed = (n) => (n >= 0 ? "+$" : "-$") + usd(Math.abs(n));
   const base = (t) => capital * Math.pow(2, t - 1);
@@ -3884,7 +3886,7 @@ async function journalContext() {
   const lines = [
     "NHẬT KÝ GẤP THẾP XIKE GOLD CỦA NGƯỜI DÙNG (1 pip = 0.1 giá, 10 giá = 100 pip, 1 lot = 100 oz):",
     "Kế hoạch: vốn đầu $" + usd(capital) + ", mỗi lệnh " + pct + "% vốn của bậc, TP " + tp + " giá (" + tp * 10 +
-      " pip), mục tiêu " + days + " ngày mỗi bậc, tổng 10 bậc, vốn bậc k = vốn đầu × 2^(k-1). Bậc đi theo vốn thực tế (vốn đầu + lãi / lỗ mọi ngày): " +
+      " pip), mục tiêu " + days + " ngày mỗi bậc, tổng 10 bậc, vốn bậc k = vốn đầu × 2^(k-1). Bậc đi theo vốn thực tế (" + (acctOn ? "số dư tài khoản MT5, app tự đọc mỗi phút" : "vốn đầu + lãi / lỗ mọi ngày") + "): " +
       "gấp đôi vốn bậc thì tự lên bậc, tụt dưới vốn bậc thì tự xuống bậc."
   ];
   const curList = Array.isArray(tierDays[currentTier]) ? tierDays[currentTier] : [];
@@ -3897,7 +3899,7 @@ async function journalContext() {
   lines.push(
     "Đang ở Bậc " + currentTier + ", Ngày " + nextDay + " (mục tiêu " + days + " ngày): vốn bậc $" + usd(base(currentTier)) + ", lô " +
       lot(currentTier).toFixed(2) + ", mục tiêu " + signed(winDay(currentTier)) + " mỗi ngày. Lời / lỗ trong bậc " + signed(tierProfit) +
-      ". Vốn thực tế $" + usd(capital + sum) + (currentTier < 10 ? ", lên Bậc " + (currentTier + 1) + " khi đạt $" + usd(base(currentTier + 1)) : "") +
+      ". Vốn thực tế $" + usd(acctOn ? Number(data.acctBal) : capital + sum) + (acctOn ? " (số dư MT5)" : "") + (currentTier < 10 ? ", lên Bậc " + (currentTier + 1) + " khi đạt $" + usd(base(currentTier + 1)) : "") +
       (currentTier > 1 ? ", xuống Bậc " + (currentTier - 1) + " nếu dưới $" + usd(base(currentTier)) : "") + "."
   );
   const rate = wins + losses ? Math.round((wins / (wins + losses)) * 100) + "%" : "chưa có";

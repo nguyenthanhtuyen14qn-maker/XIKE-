@@ -1,3 +1,76 @@
+      else acctCur = cur && !/^usd$/i.test(cur) ? cur : '';
+      if(!(bal > 0)) throw new Error('số dư tài khoản bằng 0.');
+      bal = Math.round(bal * 100) / 100;
+      if(!state.acctSync || busy) return;                       // vừa tắt hoặc đang nhập MT5
+      acctErr = '';
+      var changed = Math.abs(bal - state.acctBal) >= 0.005, old = Date.now() - state.acctAt > 600000;
+      state.acctBal = bal;
+      state.acctAt = Date.now();
+      var from = state.currentTier, moved = checkTierCompletion();
+      if(changed || moved || old) saveQuiet();
+      renderAll();
+      if(moved) tierToast(moved, from);
+      else if(manual) toast('Số dư MT5: $' + fmtUsd2(bal) + ' · đang ở Bậc ' + state.currentTier + '.', 3500);
+    } catch(e) {
+      acctErr = e.name === 'AbortError' ? 'VPS không trả lời' : e.message;
+      if(manual) toast('Không đọc được số dư MT5: ' + acctErr, 4500, true);
+    } finally {
+      acctBusy = false;
+      $('btnAcctNow').disabled = false;
+      $('btnAcctNow').textContent = '🔄 Lấy số dư ngay';
+      renderAcct();
+    }
+  }
+  function onAcctToggle(){
+    if(!ready) return;
+    state.acctSync = $('inAcctSync').checked;
+    acctErr = '';
+    var from = state.currentTier, moved = checkTierCompletion();
+    saveQuiet();
+    renderAll();
+    renderAcct();
+    if(moved) tierToast(moved, from);
+    if(state.acctSync) syncAcct(true);
+  }
+  function useBalAsCapital(){
+    if(!ready || !(state.acctBal > 0)) return;
+    var bal = state.acctBal;
+    ask({
+      title: 'Dùng số dư làm vốn đầu',
+      text: 'Đặt vốn ban đầu = $' + fmtUsd2(bal) + ' (số dư MT5 lúc ' + fmtWhen(state.acctAt) + ').\n\nVốn các bậc tính lại từ số này (Bậc 1 = $' + fmtUsd2(bal)
+        + ', Bậc 2 = $' + fmtUsd2(bal * 2) + ', …), bạn sẽ về Bậc 1. Các ngày đã ghi giữ nguyên.',
+      ok: 'Đặt vốn đầu',
+      action: function(){
+        var from = state.currentTier;
+        state.capital = bal;
+        var moved = checkTierCompletion();
+        saveQuiet();
+        writeInputs();
+        renderAll();
+        if(moved) tierToast(moved, from);
+        else toast('Vốn ban đầu = $' + fmtUsd2(bal) + '.', 3000);
+      }
+    });
+  }
+
+  function onSettingChange(id){
+    if(!ready) return;
+    var v = $(id).value;
+    if(id === 'inStartDate'){ if(isISO(v)) state.startDate = v; }
+    if(id === 'inCapital') state.capital = posNum(parseFloat(v), 1);
+    if(id === 'inPercent') state.percent = posNum(parseFloat(v), 0.1);
+    if(id === 'inTpPrices') state.tpPrices = posNum(parseFloat(v), 10);
+    var fromTier = state.currentTier;
+    var moved = id === 'inCapital' ? checkTierCompletion() : 0;      // đổi vốn đầu: bậc tính lại theo vốn thực tế
+    saveQuiet();
+    writeInputs();
+    renderAll();
+    if(moved) tierToast(moved, fromTier);
+  }
+
+  // Bản gốc đổi số ngày / bậc là xoá hết kết quả. Giữ cách đó nhưng hỏi lại trước khi xoá.
+  function onDaysChange(){
+    if(!ready) return;
     var input = $('inDaysPerTier');
     var v = parseInt(input.value, 10) || 1;
     if(v < 1) v = 1;
@@ -34,7 +107,7 @@
   // ===== VẼ GIAO DIỆN =====
   function renderWarning(){
     var totDays = totalDaysLimit();
-    $('warnBox').innerHTML = '<div class="warn-icon">⚠️</div> <div>Mục tiêu: cứ ' + state.daysPerTier + ' ngày vốn gấp đôi (' + TIER_COUNT + ' bậc, bậc 10 cần $' + fmtVND(vonTier(10)) + '). Bậc đi theo <b>vốn thực tế</b> (vốn đầu + lãi / lỗ mọi ngày): gấp đôi vốn bậc thì tự lên bậc, tụt dưới vốn bậc thì tự xuống bậc.</div>';
+    $('warnBox').innerHTML = '<div class="warn-icon">⚠️</div> <div>Mục tiêu: cứ ' + state.daysPerTier + ' ngày vốn gấp đôi (' + TIER_COUNT + ' bậc, bậc 10 cần $' + fmtVND(vonTier(10)) + '). Bậc đi theo <b>vốn thực tế</b> (' + (acctOn(state) ? 'số dư tài khoản MT5' : 'vốn đầu + lãi / lỗ mọi ngày') + '): gấp đôi vốn bậc thì tự lên bậc, tụt dưới vốn bậc thì tự xuống bậc.</div>';
   }
 
   function renderChart(){
@@ -98,7 +171,7 @@
       '<div class="stat"><div class="k">Lô</div><div class="v" style="color:var(--gold)">' + fmtLot(lotTier(t)) + '</div></div>' +
       '<div class="stat"><div class="k">TP (Giá Vàng)</div><div class="v" style="color:var(--gold)">' + state.tpPrices + ' giá (' + pipsVal + ' pips)</div></div>' +
       '<div class="stat"><div class="k">Win / ngày</div><div class="v" style="color:var(--green)">$ ' + fmtVND(win) + '</div></div>' +
-      (isCur ? '<div class="stat wide"><span class="k">Vốn hiện tại (Thực tế)</span><span class="v" style="color:' + (currentRealCap >= von ? 'var(--gold)' : 'var(--red)') + '">$ ' + fmtVND(currentRealCap) + '</span></div>' + goal
+      (isCur ? '<div class="stat wide"><span class="k">Vốn hiện tại (' + (acctOn(state) ? 'Số dư MT5' : 'Thực tế') + ')</span><span class="v" style="color:' + (currentRealCap >= von ? 'var(--gold)' : 'var(--red)') + '">$ ' + fmtVND(currentRealCap) + '</span></div>' + goal
         : '<div class="stat wide"><span class="k">Lời / lỗ trong Bậc ' + t + '</span><span class="v" style="color:' + (totalProfitInTier >= 0 ? 'var(--green)' : 'var(--red)') + '">' + (totalProfitInTier >= 0 ? '+' : '-') + '$ ' + fmtVND(Math.abs(totalProfitInTier)) + '</span></div>');
 
     $('daysTitle').textContent = 'CHI TIẾT KẾT QUẢ NGÀY — BẬC ' + t;
@@ -178,7 +251,7 @@
 
   function renderAll(){
     renderWarning(); renderChart(); renderTierCard(); renderDays();
-    renderFinance(); renderBottomBar();
+    renderFinance(); renderBottomBar(); renderAcct();
   }
 
   // ===== HỘP NHẬP KẾT QUẢ NGÀY & ẢNH =====
@@ -441,12 +514,12 @@
     return dir;
   }
   function tierToast(dir, from){
-    var t = state.currentTier, cap = realCapOf(state);
+    var t = state.currentTier, cap = realCapOf(state), who = acctOn(state) ? 'Số dư MT5' : 'Vốn thực tế';
     if(dir > 0){
       launchConfetti();
-      toast('🎉 Vốn thực tế $' + fmtVND(cap) + ' đã gấp đôi vốn Bậc ' + from + ': lên Bậc ' + t + ' (vốn bậc $' + fmtVND(vonTier(t)) + ', lô ' + fmtLot(lotTier(t)) + ').', 6000);
+      toast('🎉 ' + who + ' $' + fmtVND(cap) + (t - from > 1 ? ' đã đạt vốn Bậc ' + t + ': lên thẳng Bậc ' + t : ' đã gấp đôi vốn Bậc ' + from + ': lên Bậc ' + t) + ' (vốn bậc $' + fmtVND(vonTier(t)) + ', lô ' + fmtLot(lotTier(t)) + ').', 6000);
     } else if(dir < 0){
-      toast('⚠️ Vốn thực tế $' + fmtVND(cap) + ' tụt dưới vốn Bậc ' + from + ' ($' + fmtVND(vonTier(from)) + '): xuống Bậc ' + t + ' (lô ' + fmtLot(lotTier(t)) + ').', 6500, true);
+      toast('⚠️ ' + who + ' $' + fmtVND(cap) + ' tụt dưới vốn Bậc ' + from + ' ($' + fmtVND(vonTier(from)) + '): xuống Bậc ' + t + ' (lô ' + fmtLot(lotTier(t)) + ').', 6500, true);
     }
   }
 
@@ -658,7 +731,8 @@
     var snapshot = JSON.stringify(state);
     var keep = {
       startDate: startToday ? todayISO() : state.startDate,
-      capital: state.capital, percent: state.percent, tpPrices: state.tpPrices, daysPerTier: state.daysPerTier
+      capital: state.capital, percent: state.percent, tpPrices: state.tpPrices, daysPerTier: state.daysPerTier,
+      acctSync: state.acctSync, acctBal: state.acctBal, acctAt: state.acctAt
     };
     state = defaultState();
     Object.keys(keep).forEach(function(k){ state[k] = keep[k]; });
@@ -988,6 +1062,14 @@
     $(id).addEventListener('change', function(){ onSettingChange(id); });
   });
   $('inDaysPerTier').addEventListener('change', onDaysChange);
+  $('inAcctSync').addEventListener('change', onAcctToggle);
+  $('btnAcctNow').onclick = function(){ syncAcct(true); };
+  $('btnAcctCap').onclick = useBalAsCapital;
+  // Số dư MT5: đọc lúc mở, mỗi phút khi đang xem, và khi quay lại trang
+  setInterval(function(){ if(document.visibilityState !== 'hidden') syncAcct(false); }, 60000);
+  document.addEventListener('visibilitychange', function(){
+    if(document.visibilityState === 'visible' && Date.now() - state.acctAt > 20000) syncAcct(false);
+  });
 
   $('prevTierBtn').onclick = function(){ if(state.viewTier > 1){ state.viewTier--; saveQuiet(); renderAll(); } };
   $('nextTierBtn').onclick = function(){ if(state.viewTier < TIER_COUNT){ state.viewTier++; saveQuiet(); renderAll(); } };
@@ -1120,6 +1202,7 @@
     // Dữ liệu dạng v4 trước đã đổi sang dạng gốc: ghi lại ngay
     if(parsed && parsed.cfg) saveQuiet();
     if(note) toast(note, 6000, true);
+    syncAcct(false);
   }
 
   init();

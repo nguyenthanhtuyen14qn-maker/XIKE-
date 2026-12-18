@@ -1158,7 +1158,8 @@ class Agent:
                 days.append({"t": t, "i": i, "v": v, "amt": round(num(x.get("amt"), 0.0), 2), "date": str(x.get("date") or "")[:10]})
         return {"capital": num(d.get("capital"), 1000.0), "percent": num(d.get("percent"), 5.0), "tp": num(d.get("tp"), 10.0),
                 "days_per_tier": max(1, int(num(d.get("days_per_tier"), 20))), "tier": max(1, min(10, int(num(d.get("tier"), 1)))),
-                "start": str(d.get("start") or "")[:10], "days": days}
+                "start": str(d.get("start") or "")[:10], "days": days,
+                "acct_sync": bool(d.get("acct_sync")), "acct_bal": max(0.0, round(num(d.get("acct_bal"), 0.0), 2))}
 
     def t_nhat_ky_gap_thep(self, so_ngay=20):
         j = self.journal or {}
@@ -1171,15 +1172,28 @@ class Agent:
         win_day = lambda t: base(t) * pct / 100
         lot = lambda t: max(0.01, round(win_day(t) / (tp * 100), 2))
         days = sorted(d["days"], key=lambda x: (x["date"] or "9999", x["t"], x["i"]))
+        real, src = cap + sum(x["amt"] for x in days), "vốn đầu + lãi / lỗ mọi ngày"
+        if d.get("acct_sync"):
+            # App bật "vốn thực tế lấy từ số dư MT5": đọc số dư ngay trên VPS (mới hơn số app gửi), bậc tính lại theo số dư
+            real, src = d.get("acct_bal") or real, "số dư tài khoản MT5"
+            try:
+                with self.lock:
+                    a = self.mt5.account_info()
+                if a is not None and getattr(a, "login", 0) and a.balance > 0:
+                    real = a.balance / 100.0 if str(a.currency).upper() == "USC" else a.balance
+            except Exception:
+                pass
+            tier = 1
+            while tier < 10 and real >= base(tier + 1):
+                tier += 1
         cur = [x for x in days if x["t"] == tier]
-        real = cap + sum(x["amt"] for x in days)
         out = ["Nhật Ký gấp thếp (app gửi lên lúc " + datetime.fromtimestamp(j.get("at", 0), VN).strftime("%H:%M %d/%m") + "):",
                "Kế hoạch: vốn đầu " + format(cap, ",.0f") + " $, mỗi lệnh " + format(pct, "g") + "% vốn của bậc, TP " + format(tp, "g")
                + " giá, mục tiêu " + str(per) + " ngày mỗi bậc, 10 bậc, vốn bậc k = vốn đầu × 2^(k-1)" + (", bắt đầu " + d["start"] if d.get("start") else "")
-               + ". Bậc đi theo vốn thực tế (vốn đầu + lãi / lỗ mọi ngày): gấp đôi vốn bậc thì tự lên bậc, tụt dưới vốn bậc thì tự xuống bậc.",
+               + ". Bậc đi theo vốn thực tế (" + src + "): gấp đôi vốn bậc thì tự lên bậc, tụt dưới vốn bậc thì tự xuống bậc.",
                "Đang ở bậc " + str(tier) + ", đã ghi " + str(len(cur)) + " ngày (mục tiêu " + str(per) + "): vốn bậc " + format(base(tier), ",.0f")
                + " $, lot " + format(lot(tier), ".2f") + ", mục tiêu " + format(win_day(tier), ",.2f") + " $ mỗi ngày, lời của bậc tới giờ "
-               + format(sum(x["amt"] for x in cur), "+,.2f") + " $. Vốn thực tế " + format(real, ",.2f") + " $"
+               + format(sum(x["amt"] for x in cur), "+,.2f") + " $. Vốn thực tế " + format(real, ",.2f") + " $" + (" (số dư MT5)" if d.get("acct_sync") else "")
                + (" · lên bậc " + str(tier + 1) + " khi đạt " + format(base(tier + 1), ",.0f") + " $ (còn " + format(max(0.0, base(tier + 1) - real), ",.2f") + " $)" if tier < 10 else "")
                + (" · xuống bậc " + str(tier - 1) + " nếu dưới " + format(base(tier), ",.0f") + " $" if tier > 1 else "") + "."]
         if days:
