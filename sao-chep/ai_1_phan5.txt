@@ -400,7 +400,15 @@
             <label>Tối đa mỗi ngày<select id="agWDay"><option value="10">10 lần</option><option value="20" selected>20 lần</option><option value="40">40 lần</option><option value="80">80 lần</option></select></label>
           </div>
           <p class="hint">Agent thức dậy theo các cảnh báo đang bật ở thẻ ⚡ Đặc biệt, 🧭 Kết quả, 🛰️ Lệnh chạy và tin tức, và tự soi lệnh đang mở mỗi 30 giây. Sự kiện không đáng báo thì Agent bỏ qua. Mỗi lần thức dậy tốn 2–5 lần gọi AI (tính vào giới hạn mỗi ngày ở trên). Bản tin chạy thứ Hai – thứ Sáu (giờ VN).</p>
-          <div class="row"><button type="button" id="agWTest" class="btn">🗞️ Thử bản tin ngay</button></div>
+          <h3 style="margin-top:12px">🎓 Huấn luyện</h3>
+          <label class="vchk"><input type="checkbox" id="agWClosed" checked> Lệnh vừa đóng: Agent nhận xét ngắn (đúng quy tắc XIKE chưa, bài học)</label>
+          <div class="al-news-opt">
+            <label>Tổng kết cuối ngày<select id="agWReview"><option value="">Tắt</option><option value="21:00">21:00</option><option value="22:00">22:00</option><option value="23:00">23:00</option><option value="23:30" selected>23:30</option></select></label>
+            <label>Tổng kết tuần (thứ Bảy)<select id="agWWeek"><option value="">Tắt</option><option value="08:00">08:00</option><option value="09:00" selected>09:00</option><option value="10:00">10:00</option></select></label>
+          </div>
+          <p class="hint">Agent chấm kỷ luật theo quy tắc XIKE (mỗi lệnh có Kết quả XIKE lúc vào: thuận hay ngược), so với kế hoạch gấp thếp trong 📓 Nhật Ký, chỉ ra lỗi lặp lại và 1–3 việc cần sửa; lỗi lặp lại nhiều lần thì Agent tự ghi nhớ thành "Bài học". Ngày không có lệnh thì không tổng kết.</p>
+          <p class="note" id="agJStat">📓 Nhật Ký: chưa gửi lên VPS.</p>
+          <div class="row"><button type="button" id="agWTest" class="btn">🗞️ Thử bản tin ngay</button><button type="button" id="agWReviewNow" class="btn">🎓 Thử tổng kết ngay</button></div>
           <div id="agWLog" class="ag-mem"></div>
         </div>
       </div>
@@ -1346,7 +1354,7 @@ var AGT = (() => {
     ["📊 Tổng quan", "Tổng quan thị trường vàng lúc này: Kết quả XIKE các khung, xu hướng, tin sắp ra. Có nên vào lệnh không, nếu có thì vùng vào, SL, TP?"],
     ["📂 Lệnh của tôi", "Xem các lệnh đang mở của tôi: nên giữ, dời SL hay đóng? Giải thích ngắn."],
     ["📰 Tin hôm nay", "Hôm nay có tin gì ảnh hưởng tới vàng? Tin nào đã ra, số thực tế thế nào, tin nào sắp ra cần tránh?"],
-    ["📜 Hôm nay tôi thế nào", "Tổng kết giao dịch hôm nay và 7 ngày qua của tôi, chỉ ra lỗi lặp lại và cách sửa."],
+    ["🎓 Huấn luyện hôm nay", "Làm huấn luyện viên: tổng kết giao dịch hôm nay của tôi (so với 7 ngày qua), lệnh nào đúng / sai quy tắc XIKE, so với kế hoạch gấp thếp trong Nhật Ký, lỗi lặp lại và 1-3 việc cụ thể để sửa."],
     ["🛡️ Tài khoản", "Tài khoản và Bảo vệ tài khoản của tôi đang thế nào? Hôm nay còn được lỗ bao nhiêu?"],
     ["📸 Xem biểu đồ M15", "Chụp biểu đồ M15 và phân tích: vùng giá quan trọng, Kết quả XIKE, kế hoạch nếu có."]
   ];
@@ -1607,6 +1615,7 @@ var AGT = (() => {
       loadedOnce = true;
       hint("");
       render();
+      journalSync(false);
       if (running()) poll();
     } catch (e) {
       st = null;
@@ -1676,6 +1685,47 @@ var AGT = (() => {
     else clearTimeout(pollT);
   }
 
+  // ----- 📓 gửi Nhật Ký gấp thếp lên VPS cho Agent huấn luyện (chỉ gửi khi đổi, hoặc 6 giờ một lần) -----
+  const NK_SIG = "xike-agent-nk-sig";
+  let nkBusy = false;
+  function strHash(t) { let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36) + "." + t.length; }
+  async function journalSync(force) {
+    if (nkBusy || !conn()) return;
+    nkBusy = true;
+    try {
+      let raw = null;
+      try { raw = await api("load", { name: "gapthep" }); } catch (e) { raw = null; }
+      if (!raw) return;
+      let d;
+      try { d = JSON.parse(raw); } catch (e) { return; }
+      const days = [];
+      for (let t = 1; t <= 10; t++) {
+        const list = Array.isArray((d.tierDays || {})[t]) ? d.tierDays[t] : [];
+        list.forEach((v, i) => {
+          if (v !== 1 && v !== -1) return;
+          days.push({ t, i: i + 1, v, amt: Number(((d.tierDayAmt || {})[t] || [])[i]) || 0, date: String(((d.tierDayDate || {})[t] || [])[i] || "").slice(0, 10) });
+        });
+      }
+      const body = { capital: Number(d.capital) || 1000, percent: Number(d.percent) || 5, tp: Number(d.tpPrices) || 10,
+        days_per_tier: Math.max(1, Math.round(Number(d.daysPerTier) || 20)), tier: Math.min(10, Math.max(1, Number(d.currentTier) || 1)),
+        start: String(d.startDate || "").slice(0, 10), days: days.slice(-400) };
+      const sig = strHash(JSON.stringify(body));
+      let old = {};
+      try { old = JSON.parse(localStorage.getItem(NK_SIG) || "{}"); } catch (e) { old = {}; }
+      const c = conn();
+      if (!force && old.sig === sig && old.base === c.base && Date.now() - (old.at || 0) < 6 * 3600e3) return;
+      const r = await post("/agent", { journal: body });
+      if (st && r) { st.journal_at = r.journal_at; st.journal_days = r.journal_days; }
+      try { localStorage.setItem(NK_SIG, JSON.stringify({ sig, base: c.base, at: Date.now() })); } catch (e) { /* bỏ qua */ }
+      jStat();
+    } catch (e) { /* VPS cũ hoặc mất mạng: lần sau */ } finally { nkBusy = false; }
+  }
+  function jStat() {
+    const el = $("agJStat");
+    if (!el || !st) return;
+    el.textContent = st.journal_at ? "📓 Nhật Ký đã gửi lên VPS lúc " + hm(st.journal_at) + " (" + (st.journal_days || 0) + " ngày đã ghi)." : "📓 Nhật Ký: chưa gửi lên VPS (app tự gửi khi mở tab 🧠 Agent).";
+  }
+
   // ----- thẻ cài đặt -----
   function say(t, kind) { const el = $("agStat"); el.textContent = t; el.className = "note" + (kind ? " " + kind : ""); }
   function cardRender() {
@@ -1702,6 +1752,10 @@ var AGT = (() => {
     pick("agWB2", wc.brief2 != null ? wc.brief2 : "19:00");
     pick("agWHour", wc.per_hour || 4);
     pick("agWDay", wc.per_day || 20);
+    $("agWClosed").checked = wc.closed !== false;
+    pick("agWReview", wc.review != null ? wc.review : "23:30");
+    pick("agWWeek", wc.week != null ? wc.week : "09:00");
+    jStat();
     $("agWBox").hidden = wc.on === false;
     const wl = $("agWLog");
     wl.textContent = "";
@@ -1749,14 +1803,15 @@ var AGT = (() => {
   }
   async function cardLoad() {
     if (!$("agBrain")) return;
-    try { st = await get("/agent"); cardRender(); } catch (e) { say(vpsErr(e), "warn"); }
+    try { st = await get("/agent"); cardRender(); journalSync(false); } catch (e) { say(vpsErr(e), "warn"); }
   }
   async function cardSave() {
     const body = { brain: $("agBrain").value, day_max: Number($("agDay").value), steps: Number($("agSteps").value),
       c_model: $("agCModel").value, effort: $("agEffort").value, g_model: $("agGModel").value.trim(),
       props: $("agProps").checked, risk_pct: Number($("agRisk").value), prop_ttl: Number($("agTtl").value),
       watch: { on: $("agWOn").checked, combo: $("agWCombo").checked, verdict: $("agWVerdict").checked, news: $("agWNews").checked, pos: $("agWPos").checked,
-        combo_min: Number($("agWComboMin").value), brief1: $("agWB1").value, brief2: $("agWB2").value, per_hour: Number($("agWHour").value), per_day: Number($("agWDay").value) } };
+        combo_min: Number($("agWComboMin").value), brief1: $("agWB1").value, brief2: $("agWB2").value, per_hour: Number($("agWHour").value), per_day: Number($("agWDay").value),
+        closed: $("agWClosed").checked, review: $("agWReview").value, week: $("agWWeek").value } };
     const key = $("agKey").value.trim();
     if (key) body.claude_key = key;
     if (body.brain === "claude" && !key && !(st && st.has_claude)) { say("Dán khoá Claude trước khi chọn bộ não Claude.", "err"); return; }
@@ -1789,6 +1844,12 @@ var AGT = (() => {
     $("agSave").addEventListener("click", cardSave);
     $("agProps").addEventListener("change", () => { $("agPropOpt").hidden = !$("agProps").checked; });
     $("agWOn").addEventListener("change", () => { $("agWBox").hidden = !$("agWOn").checked; });
+    $("agWReviewNow").addEventListener("click", async () => {
+      await journalSync(true);
+      try { st = await post("/agent", { review_now: true }); cardRender(); say("Đã xếp tổng kết thử: khoảng 30–60 giây sau báo về điện thoại và hiện trong tab AI → 🧠 Agent.", "ok"); }
+      catch (e) { say(vpsErr(e), "err"); }
+    });
+    setInterval(() => { if (!document.hidden) journalSync(false); }, 30 * 60e3);
     $("agWTest").addEventListener("click", async () => {
       try { st = await post("/agent", { brief_now: true }); cardRender(); say("Đã xếp bản tin thử: khoảng 20–40 giây sau báo về điện thoại và hiện trong tab AI → 🧠 Agent.", "ok"); }
       catch (e) { say(vpsErr(e), "err"); }

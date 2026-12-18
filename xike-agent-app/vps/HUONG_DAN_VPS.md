@@ -256,6 +256,12 @@ Cài đặt: ⚙️ Cài đặt → 🔔 Cảnh báo → nút **🧠 Agent**:
 **trước phiên Mỹ** (19:00), thứ Hai – thứ Sáu giờ VN, đổi giờ hoặc tắt được; nút **🗞️ Thử bản tin ngay**. Giới hạn mặc định 4 lần / giờ,
 20 lần / ngày (bản tin theo giờ không tính giới hạn giờ); mỗi lần thức dậy tốn 2–5 lần gọi AI. Khi trực, Agent vẫn chỉ soạn đề xuất,
 không tự gửi lệnh. Nhật ký trực (thức dậy lúc nào, vì sao, đã báo / bỏ qua / giới hạn) xem trong thẻ.
+**🎓 Huấn luyện** (trong mục Trực 24/7): app tự gửi 📓 Nhật Ký gấp thếp lên VPS khi mở tab 🧠 Agent (chỉ gửi khi có thay đổi,
+không gửi ảnh); Agent đọc được kế hoạch bậc / lot / mục tiêu ngày và kết quả từng ngày. Lịch sử lệnh ghi rõ **Kết quả XIKE lúc vào**
+từng lệnh (thuận / ngược / vào khi đứng ngoài). Agent nhận xét ngắn mỗi **lệnh vừa đóng**, gửi **tổng kết cuối ngày** (23:30, thứ Hai –
+thứ Sáu: điểm kỷ luật 0-10, lệnh tốt / tệ nhất, so với kế hoạch gấp thếp, lỗi lặp lại, 1-3 việc cho ngày mai) và **tổng kết tuần**
+(thứ Bảy 09:00); lỗi lặp lại nhiều lần thì tự ghi nhớ thành "Bài học". Ngày không có lệnh thì không tổng kết. Nút **🎓 Thử tổng kết ngay**
+và nút hỏi nhanh **🎓 Huấn luyện hôm nay** trong Chat.
 Cuộc trò chuyện lưu trên VPS (agent.json): mở app trên điện thoại nào cũng thấy. Sao lưu cài đặt có cả phần Agent (và khoá Claude, đã mã hoá).
 
 ## 🩺 Báo sự cố VPS / MT5

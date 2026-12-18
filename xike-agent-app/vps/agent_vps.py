@@ -32,6 +32,7 @@ Cách làm việc:
 - Chọn công cụ vừa đủ: câu hỏi nhanh về xu hướng thì chi_bao / nhieu_khung; chỉ chụp ảnh biểu đồ (xem_bieu_do, chậm) khi thật cần nhìn hình.
 - Quy tắc XIKE của người dùng: Kết quả MUA / BÁN khi MACD, TRIX và Stoch RSI cùng chiều trên nến đã đóng (EMA 34/80 chỉ tham khảo xu hướng); có tin mạnh thì đứng ngoài. Gọi quy_tac khi cần chi tiết hoặc quy tắc riêng của người dùng.
 {LENH}
+- Bạn cũng là huấn luyện viên giao dịch: khi xem lại lệnh / tổng kết, nói thẳng lệnh nào đúng quy tắc XIKE, lệnh nào sai (vào ngược Kết quả XIKE, không SL, lot vượt kế hoạch gấp thếp, gồng lỗ, vào lúc tin mạnh...), chỉ ra lỗi lặp lại và 1-3 việc cụ thể để sửa; khen khi giữ kỷ luật. Kế hoạch gấp thếp và kết quả từng ngày của người dùng xem bằng nhat_ky_gap_thep.
 - Khi người dùng dặn điều cần nhớ lâu dài (thói quen, giới hạn rủi ro, quy tắc riêng), gọi ghi_nho. Điều đã ghi nhớ có trong phần Bối cảnh.
 - Định dạng: chữ thường, xuống dòng rõ ràng, có thể dùng gạch đầu dòng "•" và **in đậm** vài chữ quan trọng; không dùng bảng markdown hay tiêu đề #."""
 
@@ -71,6 +72,9 @@ TOOLS = [
     {"name": "bao_cao_giao_dich", "desc": "Báo cáo giao dịch N ngày gần nhất như báo cáo tuần: tổng kết, lỗi hay mắc kèm lời khuyên, "
                                           "vào lệnh thuận / ngược Kết quả XIKE, theo giờ, so với kỳ trước.",
      "params": {"so_ngay": {"type": "integer", "desc": "Số ngày, 1 đến 31 (mặc định 7)"}}},
+    {"name": "nhat_ky_gap_thep", "desc": "Nhật Ký gấp thếp của người dùng (app gửi lên VPS): kế hoạch (vốn, % mỗi lệnh, TP, số ngày mỗi bậc, 10 bậc gấp đôi), "
+                                         "đang ở bậc / ngày nào, lot và mục tiêu mỗi ngày của bậc, kết quả thắng / thua từng ngày gần đây, chuỗi thua, lỗ lớn nhất.",
+     "params": {"so_ngay": {"type": "integer", "desc": "Số ngày gần nhất muốn xem, 1 đến 60 (mặc định 20)"}}},
     {"name": "quy_tac", "desc": "Quy tắc giao dịch XIKE đầy đủ và các quy tắc riêng người dùng đã nhập trong app.",
      "params": {}},
     {"name": "ai_vps_gan_day", "desc": "Các lần 🤖 AI trên VPS tự phân tích gần nhất (khi MACD / TRIX cắt): thời gian, khung, lý do, nhận định.",
@@ -117,7 +121,7 @@ LABEL = {
     "gia_hien_tai": "💲 Xem giá", "nen": "🕯️ Xem nến {tf}", "chi_bao": "📋 Đọc chỉ báo {tf}", "nhieu_khung": "🧭 So các khung",
     "xem_bieu_do": "📸 Chụp biểu đồ {tf}", "tin_tuc": "📰 Đọc lịch tin", "tai_khoan": "💰 Xem tài khoản",
     "lenh_dang_mo": "📂 Xem lệnh đang mở", "lich_su_lenh": "📜 Xem lịch sử {so_ngay} ngày", "bao_cao_giao_dich": "📊 Làm báo cáo {so_ngay} ngày",
-    "quy_tac": "📏 Đọc quy tắc", "ai_vps_gan_day": "🤖 Xem AI VPS phân tích", "ghi_nho": "📝 Ghi nhớ", "xoa_ghi_nho": "🗑️ Xoá ghi nhớ",
+    "quy_tac": "📏 Đọc quy tắc", "nhat_ky_gap_thep": "📓 Đọc Nhật Ký gấp thếp", "ai_vps_gan_day": "🤖 Xem AI VPS phân tích", "ghi_nho": "📝 Ghi nhớ", "xoa_ghi_nho": "🗑️ Xoá ghi nhớ",
     "de_xuat_lenh": "🧾 Soạn đề xuất lệnh {huong}", "de_xuat_sua_lenh": "🧾 Soạn đề xuất sửa #{ticket}",
     "de_xuat_dong_lenh": "🧾 Soạn đề xuất đóng #{ticket}", "de_xuat_huy_lenh_cho": "🧾 Soạn đề xuất huỷ #{ticket}",
 }
@@ -132,15 +136,29 @@ BRIEF_PROMPT = ("[BẢN TIN] {name}: viết bản tin tổng quan vàng cho ngư
                 "(nhieu_khung), tin mạnh hôm nay (tin_tuc), lệnh đang mở và 🛡️ còn được lỗ bao nhiêu (lenh_dang_mo, tai_khoan). Dòng đầu là "
                 "tiêu đề dưới 60 ký tự; sau đó tối đa 8 dòng; kết thúc bằng kế hoạch: chờ mua / bán ở vùng nào, tránh giờ tin nào. "
                 "Không soạn đề xuất trừ khi lệnh đang mở cần bảo vệ.")
-WATCH_COOL = {"combo": 1800, "verdict": 1200, "news": 1800, "news_soon": 1800, "pos": 7200, "brief": 0}
+REVIEW_PROMPT = ("[TỔNG KẾT NGÀY] {name}: huấn luyện người dùng về ngày giao dịch hôm nay. Xem lich_su_lenh (so_ngay 1, và 7 để so lỗi lặp lại; "
+                 "mỗi lệnh có Kết quả XIKE lúc vào), nhat_ky_gap_thep, tai_khoan. Viết: dòng đầu là tiêu đề dưới 60 ký tự; điểm kỷ luật hôm nay 0-10 "
+                 "theo quy tắc XIKE; lệnh tốt nhất / tệ nhất và vì sao; so với kế hoạch gấp thếp (lot, mục tiêu ngày); lỗi lặp lại trong 7 ngày; "
+                 "1-3 việc cụ thể cho ngày mai. Tối đa 10 dòng. Nếu một lỗi lặp lại từ 3 lần trong 7 ngày và chưa có trong ghi nhớ thì ghi_nho "
+                 "'Bài học: ...'. Hôm nay không có lệnh nào đóng thì trả lời đúng hai chữ: BỎ QUA")
+WEEK_PROMPT = ("[TỔNG KẾT TUẦN] {name}: huấn luyện người dùng về tuần giao dịch vừa qua. Xem bao_cao_giao_dich (so_ngay 7), lich_su_lenh (so_ngay 7), "
+               "nhat_ky_gap_thep. Viết: dòng đầu là tiêu đề dưới 60 ký tự; kết quả tuần và so với kế hoạch gấp thếp; 3 lỗi tốn tiền nhất (số lệnh, "
+               "số tiền); điều đã làm tốt; kế hoạch tuần tới (3 việc). Tối đa 12 dòng. Lỗi lặp lại nhiều lần mà chưa có trong ghi nhớ thì ghi_nho "
+               "'Bài học: ...'. Tuần không có lệnh nào thì trả lời đúng hai chữ: BỎ QUA")
+CLOSED_PROMPT = ("[LỆNH VỪA ĐÓNG] Nhận xét ngắn lệnh vừa đóng dưới đây như huấn luyện viên. Xem lich_su_lenh (so_ngay 1) để biết giá vào / ra, SL, "
+                 "Kết quả XIKE lúc vào. Dòng đầu là tiêu đề dưới 60 ký tự; sau đó tối đa 4 dòng: vào lệnh có đúng quy tắc XIKE không, ra lệnh hợp lý "
+                 "không, một bài học ngắn. Không soạn đề xuất.")
+WATCH_COOL = {"combo": 1800, "verdict": 1200, "news": 1800, "news_soon": 1800, "pos": 7200, "brief": 0, "closed": 3600, "review": 0, "week": 0}
+SCHEDULED = ("brief", "review", "week")         # theo giờ hẹn: không tính giới hạn mỗi giờ
 WATCH_KIND_VI = {"combo": "⚡ Cảnh báo đặc biệt", "verdict": "🧭 Kết quả XIKE đổi", "news": "📰 Tin vừa ra", "news_soon": "📰 Tin sắp ra",
-                 "pos": "📂 Lệnh đang mở", "brief": "🗞️ Bản tin"}
+                 "pos": "📂 Lệnh đang mở", "brief": "🗞️ Bản tin", "closed": "🎓 Lệnh vừa đóng", "review": "🎓 Tổng kết", "week": "🎓 Tổng kết tuần"}
 KEEP_WLOG = 40
 
 
 def watch_default():
     return {"on": True, "combo": True, "combo_min": 3, "verdict": True, "news": True, "pos": True,
-            "brief1": "07:30", "brief2": "19:00", "per_hour": 4, "per_day": 20}
+            "brief1": "07:30", "brief2": "19:00", "per_hour": 4, "per_day": 20,
+            "closed": True, "review": "23:30", "week": "09:00"}
 
 
 def step_label(name, args):
@@ -184,6 +202,7 @@ class Agent:
         self.mem, self.chat, self.props = [], [], []
         self._run_props = []          # mã các đề xuất soạn trong lượt đang chạy
         self.wq, self.wlog, self.wakes, self.briefs_done = [], [], [], {}
+        self.journal = {}             # Nhật Ký gấp thếp app gửi lên: {at, data}
         self._cool, self._pos_at = {}, 0.0
         self.calls = {"day": "", "n": 0}
         self.claude_key = ""
@@ -215,6 +234,7 @@ class Agent:
         self.wlog = [x for x in d.get("wlog") or [] if isinstance(x, dict)][-KEEP_WLOG:]
         self.wakes = [float(x) for x in d.get("wakes") or [] if isinstance(x, (int, float))][-200:]
         self.briefs_done = d.get("briefs_done") if isinstance(d.get("briefs_done"), dict) else {}
+        self.journal = d.get("journal") if isinstance(d.get("journal"), dict) else {}
         self.chat = [m for m in d.get("chat") or [] if isinstance(m, dict) and m.get("id")][-KEEP_CHAT:]
         self.calls = d.get("calls") or {"day": "", "n": 0}
         self.props = [x for x in d.get("props") or [] if isinstance(x, dict) and x.get("id")][-KEEP_PROPS:]
@@ -223,7 +243,7 @@ class Agent:
     def _save(self):
         with self.lk:
             self._write(self.path, {"cfg": self.cfg, "mem": self.mem, "chat": self.chat, "calls": self.calls, "props": self.props,
-                                    "wlog": self.wlog, "wakes": self.wakes, "briefs_done": self.briefs_done})
+                                    "wlog": self.wlog, "wakes": self.wakes, "briefs_done": self.briefs_done, "journal": self.journal})
 
     # ----- app đọc / sửa -----
     def _today(self):
@@ -247,7 +267,8 @@ class Agent:
                     "has_gemini": bool(self.ai and self.ai.key), "g_models": [m for m in g_models if m],
                     "claude_models": list(nao_ai.CLAUDE_MODELS),
                     "watch_log": list(self.wlog[-15:]), "watch_queue": len(self.wq), "watch_today": self._wakes_today(),
-                    "watch_hour": sum(1 for x in self.wakes if time.time() - x < 3600)}
+                    "watch_hour": sum(1 for x in self.wakes if time.time() - x < 3600),
+                    "journal_at": self.journal.get("at", 0), "journal_days": len((self.journal.get("data") or {}).get("days") or [])}
 
     def _props_view(self):
         """Đề xuất gần đây (mới nhất sau cùng), đề xuất còn chờ mà quá hạn thì ghi là hết hạn."""
@@ -291,12 +312,12 @@ class Agent:
                 c["prop_ttl"] = _int(body["prop_ttl"], 2, 60, c["prop_ttl"])
             if isinstance(body.get("watch"), dict):
                 w, b = dict(c.get("watch") or watch_default()), body["watch"]
-                for k in ("on", "combo", "verdict", "news", "pos"):
+                for k in ("on", "combo", "verdict", "news", "pos", "closed"):
                     if k in b:
                         w[k] = bool(b[k])
                 if "combo_min" in b:
                     w["combo_min"] = _int(b["combo_min"], 2, 4, w["combo_min"])
-                for k in ("brief1", "brief2"):
+                for k in ("brief1", "brief2", "review", "week"):
                     if k in b:
                         v = str(b[k] or "").strip()
                         if v and not re.fullmatch(r"([01][0-9]|2[0-3]):[0-5][0-9]", v):
@@ -309,6 +330,12 @@ class Agent:
                 c["watch"] = w
                 if not w["on"]:
                     self.wq = []
+            if isinstance(body.get("journal"), dict):
+                self.journal = {"at": int(time.time()), "data": self._journal_clean(body["journal"])}
+            if body.get("review_now"):
+                if not (c.get("watch") or {}).get("on"):
+                    raise ValueError("Bật 🛰️ Trực 24/7 và bấm Lưu trước khi thử tổng kết")
+                self._enqueue("review", "Tổng kết thử (bạn bấm)", "", key="review:now:" + str(int(time.time())))
             if body.get("brief_now"):
                 if not (c.get("watch") or {}).get("on"):
                     raise ValueError("Bật 🛰️ Trực 24/7 và bấm Lưu trước khi thử bản tin")
@@ -438,6 +465,10 @@ class Agent:
                 user = self._context() + "\n\n[CÂU HỎI]\n" + q["text"]
             elif ev["kind"] == "brief":
                 user = self._context() + "\n\n[CÂU HỎI]\n" + BRIEF_PROMPT.replace("{name}", ev["title"])
+            elif ev["kind"] in ("review", "week"):
+                user = self._context() + "\n\n[CÂU HỎI]\n" + (REVIEW_PROMPT if ev["kind"] == "review" else WEEK_PROMPT).replace("{name}", ev["title"])
+            elif ev["kind"] == "closed":
+                user = self._context() + "\n\n[CÂU HỎI]\n" + CLOSED_PROMPT + "\n\n[LỆNH] " + ev["title"] + ("\n" + ev["msg"][:800] if ev.get("msg") else "")
             else:
                 user = (self._context() + "\n\n[CÂU HỎI]\n" + WATCH_PROMPT + "\n\n[SỰ KIỆN] " + WATCH_KIND_VI.get(ev["kind"], ev["kind"])
                         + ": " + ev["title"] + ("\n" + ev["msg"][:1500] if ev.get("msg") else ""))
@@ -450,7 +481,7 @@ class Agent:
             self._run_props = []
             system = SYSTEM.replace("{LENH}", LENH_PROP if props_on else LENH_NO)
             tools = TOOLS + (TOOLS_PROP if props_on else [])
-            steps = int(self.cfg["steps"]) if ev is None else min(int(self.cfg["steps"]), 6)
+            steps = int(self.cfg["steps"]) if ev is None else min(int(self.cfg["steps"]), 8 if ev["kind"] in ("review", "week") else 6)
             out = br.run(system, hist, user, tools, self.exec_tool, on_step=on_step, max_steps=steps)
             a = self._msg("agent", out["text"], q=q["id"], model=out.get("model", ""), brain=br.name,
                           steps=[s["label"] for s in run["steps"]], dur=round(time.time() - run["t0"], 1))
@@ -514,6 +545,8 @@ class Agent:
             kind = "news_soon" if w.get("news") else None
         elif t.startswith("XIKE ⚠️ ") and "quay đầu" in t:
             kind = "pos" if w.get("pos") else None
+        elif re.match(r"XIKE: (BUY|SELL) \S+ .+ · [+-]?\d", t):
+            kind = "closed" if w.get("closed", True) else None
         if kind:
             self._enqueue(kind, t, str(msg or ""))
 
@@ -577,15 +610,16 @@ class Agent:
             return self._wlog_add(ev, "quá hạn", "chờ quá 20 phút")
         if ev["kind"] == "news_soon" and not self._has_positions():
             return self._wlog_add(ev, "bỏ qua", "không có lệnh đang mở")
-        if ev["kind"] != "brief" and not self._rate_ok(w, now):
+        if ev["kind"] not in SCHEDULED and not self._rate_ok(w, now):
             return self._wlog_add(ev, "giới hạn", "đủ " + str(w.get("per_hour")) + " lần / giờ hoặc " + str(w.get("per_day")) + " lần / ngày")
         self._watch_run(ev)
 
     def _brief_check(self, w):
         vn = datetime.now(VN)
-        if vn.weekday() >= 5:                           # thứ Bảy, Chủ nhật: thị trường nghỉ
-            return
-        for slot, name in (("brief1", "Bản tin sáng"), ("brief2", "Bản tin trước phiên Mỹ")):
+        slots = [("week", "Tổng kết tuần", "week")] if vn.weekday() == 5 else []          # thứ Bảy: tổng kết tuần
+        if vn.weekday() < 5:                                                               # thứ Hai - thứ Sáu
+            slots += [("brief1", "Bản tin sáng", "brief"), ("brief2", "Bản tin trước phiên Mỹ", "brief"), ("review", "Tổng kết cuối ngày", "review")]
+        for slot, name, kind in slots:
             hhmm = str(w.get(slot) or "")
             if not re.fullmatch(r"\d\d:\d\d", hhmm):
                 continue
@@ -595,7 +629,7 @@ class Agent:
                 with self.lk:
                     self.briefs_done[slot] = day
                     self._save()
-                self._enqueue("brief", name + " " + hhmm, "", key="brief:" + slot + ":" + day)
+                self._enqueue(kind, name + " " + hhmm, "", key=kind + ":" + slot + ":" + day)
 
     def _has_positions(self):
         with self.lock:
@@ -639,7 +673,8 @@ class Agent:
                 return self._wlog_add(ev, "lỗi", "chưa có khoá " + ("Claude" if br.name == "claude" else "Gemini"))
             with self.lk:
                 turns = [m for m in self.chat if m["role"] in ("user", "agent") and not m.get("err")][-6:]
-                label = ("🗞️ " + ev["title"]) if ev["kind"] == "brief" else ("🛰️ " + WATCH_KIND_VI.get(ev["kind"], ev["kind"]) + ": " + ev["title"])
+                label = ("🗞️ " + ev["title"] if ev["kind"] == "brief" else "🎓 " + ev["title"] if ev["kind"] in ("review", "week")
+                         else "🛰️ " + WATCH_KIND_VI.get(ev["kind"], ev["kind"]) + ": " + ev["title"])
                 q = self._msg("user", label, src="watch", kind=ev["kind"])
                 self.run = {"id": q["id"], "q": q["id"], "status": "running", "steps": [], "t0": time.time(), "brain": br.name, "error": "",
                             "watch": True, "label": label}
@@ -666,6 +701,8 @@ class Agent:
         if a.get("props"):
             body += "\n🧾 Có đề xuất lệnh chờ bạn xác nhận trong app (tab AI → 🧠 Agent)."
         pr = 4 if ev["kind"] in ("combo", "pos", "news") or a.get("props") else 3
+        if ev["kind"] in ("review", "week", "closed") and not head.startswith("🎓"):
+            head = ("🎓 " + head)[:92]
         sent = False
         if self.alerts is not None:
             try:
@@ -926,17 +963,34 @@ class Agent:
         if not trades:
             return {"text": "Không có lệnh nào đóng trong " + str(days) + " ngày qua."}
         s = bao_cao.summary(trades)
+        tf = "M30"
+        try:
+            if self.alerts is not None:
+                v = (self.alerts.cfg.get("verdict") or {}).get("tf")
+                tf = v if v in cb.TF_SEC else "M30"
+            xk = bao_cao.xike_at(self.mt5, self.lock, trades, self._off(), tf, cb.TF_SEC[tf], cb.verdict_dirs, cb.BT_WARM)
+        except Exception:
+            xk = {}
         out = [str(days) + " ngày qua: " + str(s["n"]) + " lệnh · thắng " + str(s["w"]) + " · thua " + str(s["l"])
                + " · tổng " + format(s["net"], "+.2f") + " · lời TB " + format(s["avg_w"], ".2f") + " · lỗ TB " + format(s["avg_l"], ".2f")
                + " · hệ số lợi nhuận " + (format(s["pf"], ".2f") if s["pf"] else "—") + " · sụt giảm lớn nhất " + format(s["dd"], ".2f")
                + " · chuỗi thua dài nhất " + str(s["streak"]) + (" · nạp/rút " + format(cash, "+.2f") if cash else "")]
+        if xk:
+            ok_n = sum(1 for t in trades if xk.get(t["id"]) == t["side"])
+            bad_n = sum(1 for t in trades if xk.get(t["id"]) == -t["side"])
+            out_n = sum(1 for t in trades if t["id"] in xk and xk[t["id"]] == 0)
+            out.append("Kết quả XIKE " + tf + " lúc vào: thuận " + str(ok_n) + " lệnh · ngược " + str(bad_n) + " · vào khi đứng ngoài " + str(out_n)
+                       + " · lời / lỗ lệnh thuận " + format(sum(t["net"] for t in trades if xk.get(t["id"]) == t["side"]), "+.2f")
+                       + " · lệnh ngược / đứng ngoài " + format(sum(t["net"] for t in trades if t["id"] in xk and xk[t["id"]] != t["side"]), "+.2f"))
         out.append("Các lệnh (giờ VN, cũ → mới):")
         for t in trades[-30:]:
             kind = bao_cao.exit_kind(t)
             out.append(datetime.fromtimestamp(t["tin"], VN).strftime("%d/%m %H:%M") + " → " + datetime.fromtimestamp(t["tout"], VN).strftime("%H:%M")
                        + " " + ("Mua" if t["side"] > 0 else "Bán") + " " + format(t["vol"], ".2f") + " " + t["sym"] + " " + format(t["pin"], ".2f")
                        + " → " + format(t["pout"], ".2f") + " · " + format(t["net"], "+.2f") + " · " + bao_cao.EXIT_VI.get(kind, kind)
-                       + (" · SL " + format(t["sl"], ".2f") if t["sl"] else " · không SL"))
+                       + (" · SL " + format(t["sl"], ".2f") if t["sl"] else " · không SL")
+                       + ("" if t["id"] not in xk else " · XIKE lúc vào " + ("Mua" if xk[t["id"]] > 0 else "Bán" if xk[t["id"]] < 0 else "đứng ngoài")
+                          + (" ✓ thuận" if xk[t["id"]] == t["side"] else " ✗ ngược" if xk[t["id"]] else " ✗ vào khi đứng ngoài")))
         return {"text": "\n".join(out)}
 
     def t_bao_cao_giao_dich(self, so_ngay=7):
@@ -946,6 +1000,62 @@ class Agent:
         now = int(time.time())
         title, text, n = self.alerts.report_make(now - days * 86400, now)
         return {"text": title + "\n" + text}
+
+    def _journal_clean(self, d):
+        def num(v, dflt):
+            try:
+                x = float(v)
+                return x if x == x else dflt
+            except (TypeError, ValueError):
+                return dflt
+        days = []
+        for x in (d.get("days") or [])[-400:]:
+            if not isinstance(x, dict):
+                continue
+            try:
+                t, i, v = int(x.get("t")), int(x.get("i")), int(x.get("v"))
+            except (TypeError, ValueError):
+                continue
+            if v in (1, -1) and 1 <= t <= 10 and i >= 1:
+                days.append({"t": t, "i": i, "v": v, "amt": round(num(x.get("amt"), 0.0), 2), "date": str(x.get("date") or "")[:10]})
+        return {"capital": num(d.get("capital"), 1000.0), "percent": num(d.get("percent"), 5.0), "tp": num(d.get("tp"), 10.0),
+                "days_per_tier": max(1, int(num(d.get("days_per_tier"), 20))), "tier": max(1, min(10, int(num(d.get("tier"), 1)))),
+                "start": str(d.get("start") or "")[:10], "days": days}
+
+    def t_nhat_ky_gap_thep(self, so_ngay=20):
+        j = self.journal or {}
+        d = j.get("data")
+        if not d:
+            return {"text": "App chưa gửi Nhật Ký gấp thếp lên VPS (mở app AI XIKE → tab AI → 🧠 Agent là app tự gửi). Tạm thời chỉ dùng lịch sử lệnh MT5."}
+        n = _int(so_ngay, 1, 60, 20)
+        cap, pct, tp, per, tier = d["capital"], d["percent"], d["tp"], d["days_per_tier"], d["tier"]
+        base = lambda t: cap * 2 ** (t - 1)
+        win_day = lambda t: base(t) * pct / 100
+        lot = lambda t: max(0.01, round(win_day(t) / (tp * 100), 2))
+        days = sorted(d["days"], key=lambda x: (x["date"] or "9999", x["t"], x["i"]))
+        cur = [x for x in days if x["t"] == tier]
+        out = ["Nhật Ký gấp thếp (app gửi lên lúc " + datetime.fromtimestamp(j.get("at", 0), VN).strftime("%H:%M %d/%m") + "):",
+               "Kế hoạch: vốn đầu " + format(cap, ",.0f") + " $, mỗi lệnh " + format(pct, "g") + "% vốn của bậc, TP " + format(tp, "g")
+               + " giá, " + str(per) + " ngày mỗi bậc, qua mỗi bậc vốn gấp đôi, tổng 10 bậc" + (", bắt đầu " + d["start"] if d.get("start") else "") + ".",
+               "Đang ở bậc " + str(tier) + ", đã ghi " + str(len(cur)) + "/" + str(per) + " ngày: vốn bậc " + format(base(tier), ",.0f")
+               + " $, lot " + format(lot(tier), ".2f") + ", mục tiêu " + format(win_day(tier), ",.2f") + " $ mỗi ngày, lời của bậc tới giờ "
+               + format(sum(x["amt"] for x in cur), "+,.2f") + " $."]
+        if days:
+            w = sum(1 for x in days if x["v"] == 1)
+            streak = best = 0
+            for x in days:
+                streak = streak + 1 if x["v"] == -1 else 0
+                best = max(best, streak)
+            out.append("Tổng " + str(len(days)) + " ngày đã ghi: thắng " + str(w) + " · thua " + str(len(days) - w) + " · cộng "
+                       + format(sum(x["amt"] for x in days), "+,.2f") + " $ · lỗ ngày lớn nhất " + format(min(x["amt"] for x in days), ",.2f")
+                       + " $ · chuỗi thua dài nhất " + str(best) + " · đang thua liên tiếp " + str(streak) + " ngày.")
+            out.append(str(min(n, len(days))) + " ngày gần nhất:")
+            for x in days[-n:]:
+                out.append((x["date"] or "?") + " · bậc " + str(x["t"]) + " ngày " + str(x["i"]) + " · " + ("Thắng" if x["v"] == 1 else "Thua")
+                           + " " + format(x["amt"], "+,.2f") + " $ (mục tiêu bậc " + format(win_day(x["t"]), ",.2f") + " $, lot " + format(lot(x["t"]), ".2f") + ")")
+        else:
+            out.append("Chưa ghi ngày nào.")
+        return {"text": "\n".join(out)}
 
     def t_quy_tac(self):
         import ai_vps
