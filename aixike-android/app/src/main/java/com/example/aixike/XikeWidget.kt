@@ -24,7 +24,7 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 import kotlin.math.abs
 
-// 📱 Widget màn hình chính: giá vàng MT5, Kết quả XIKE, số lệnh đang mở và lãi/lỗ, cập nhật mỗi giây khi màn hình sáng.
+// 📱 Widget màn hình chính: giá vàng MT5, Kết quả XIKE, số lệnh đang mở và lãi/lỗ, bậc Nhật Ký gấp thếp, cập nhật mỗi giây khi màn hình sáng.
 // Số liệu lấy từ cầu nối VPS (GET /widget). Vòng hỏi mỗi giây chạy trong AlertService (dịch vụ chạy ngầm của app),
 // màn hình tắt thì ngừng hỏi. Địa chỉ VPS và token do trang AI Cloud gửi qua link aixike://widget (MainActivity chuyển tới).
 // Giao diện: res/layout/xike_widget.xml (lõi vòng tròn xoay như màn Hệ thống), res/xml/xike_widget_info.xml,
@@ -197,6 +197,30 @@ class XikeWidget : AppWidgetProvider() {
             v.setViewVisibility(R.id.wHtf, View.VISIBLE)
         }
 
+        // 📓 Bậc Nhật Ký gấp thếp (VPS gửi "nk" khi app đã gửi Nhật Ký lên VPS): "BẬC 3 · $1 033 · còn $567"; ẩn số tiền khi bật ẩn số dư
+        private fun nkLine(v: RemoteViews, nk: JSONObject?, hide: Boolean) {
+            if (nk == null || nk.optInt("t") < 1) {
+                v.setViewVisibility(R.id.wNk, View.GONE)
+                return
+            }
+            val sb = SpannableStringBuilder()
+            fun add(t: String, c: String) = sb.append(t, ForegroundColorSpan(Color.parseColor(c)), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            val t = nk.optInt("t")
+            add("BẬC ", C_MUTED)
+            add(t.toString(), C_GOLD)
+            if (hide) {
+                add(" · ••••", C_MUTED)
+            } else {
+                add(" · $" + num(nk.optDouble("real", Double.NaN), 0), C_TEXT)
+                val need = nk.optDouble("need", 0.0)
+                if (t >= 10 || nk.isNull("next")) add(" · bậc cuối", C_GOLD)
+                else if (need <= 0.0) add(" · đủ lên B" + (t + 1), C_UP)
+                else add(" · còn $" + num(need, 0), C_CYAN)
+            }
+            v.setTextViewText(R.id.wNk, sb)
+            v.setViewVisibility(R.id.wNk, View.VISIBLE)
+        }
+
         // Thanh sức mạnh xu hướng 10 vạch: lit vạch sáng màu color, còn lại tối
         private fun bars(v: RemoteViews, lit: Int, color: String) {
             for (i in BARS.indices) v.setInt(BARS[i], "setBackgroundColor", Color.parseColor(if (i < lit) color else C_DIM))
@@ -238,6 +262,7 @@ class XikeWidget : AppWidgetProvider() {
                 bars(v, 0, C_CYAN)
                 htfLine(v, null, 0)
                 v.setTextViewText(R.id.wPos, "")
+                nkLine(v, null, hide)
                 state = if (base.isEmpty()) "Mở app XIKE → Cài đặt → 🏦 Tài khoản để kết nối VPS" else lastErr.ifEmpty { "Đang kết nối VPS…" }
             } else {
                 val dg = j.optInt("dg", 2).coerceIn(0, 5)
@@ -282,6 +307,7 @@ class XikeWidget : AppWidgetProvider() {
                     val lit = if (pct < 0) 0 else maxOf(1, (pct + 5) / 10)
                     bars(v, lit, if (f > 0) C_UP else if (f < 0) C_DOWN else if (vd.optInt("trend") != 0) C_GOLD else C_CYAN)
                 }
+                nkLine(v, j.optJSONObject("nk"), hide)
                 val n = j.optInt("n")
                 val pl = j.optDouble("pl", 0.0)
                 if (n == 0) {

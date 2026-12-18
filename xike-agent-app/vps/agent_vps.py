@@ -1214,21 +1214,32 @@ class Agent:
             out.append("Chưa ghi ngày nào.")
         return {"text": "\n".join(out)}
 
-    def tier_lot(self, balance, currency):
-        """📓 Lô theo bậc Nhật Ký (app bật ô "Lô theo bậc"): (bậc, lô, vốn bậc) theo số dư MT5 hoặc vốn đầu + lãi / lỗ đã ghi. None = không dùng."""
+    def tier_info(self, balance, currency):
+        """📓 Bậc Nhật Ký lúc này: {t, lot, von, real, next, need, src} theo số dư MT5 (Nhật Ký bật "lấy từ số dư")
+        hoặc vốn đầu + lãi / lỗ đã ghi. None khi app chưa gửi Nhật Ký lên VPS. Widget hỏi mỗi giây nên chỉ tính nhẹ."""
         d = (self.journal or {}).get("data")
-        if not d or not d.get("lot_tier"):
+        if not d:
             return None
         cap, pct, tp = d["capital"], d["percent"], d["tp"]
         if d.get("acct_sync"):
-            real = balance / 100.0 if str(currency).upper() == "USC" else balance
+            real, src = (balance / 100.0 if str(currency).upper() == "USC" else balance), "mt5"
         else:
-            real = cap + sum(x["amt"] for x in d["days"])
+            real, src = cap + sum(x["amt"] for x in d["days"]), "nk"
         t = 1
         while t < 10 and real >= cap * 2 ** t:
             t += 1
         von = cap * 2 ** (t - 1)
-        return t, max(0.01, round(von * pct / 100 / (tp * 100), 2)), von
+        nxt = cap * 2 ** t if t < 10 else None
+        return {"t": t, "lot": max(0.01, round(von * pct / 100 / (tp * 100), 2)), "von": round(von, 2), "real": round(real, 2),
+                "next": round(nxt, 2) if nxt else None, "need": round(max(0.0, nxt - real), 2) if nxt else 0.0, "src": src}
+
+    def tier_lot(self, balance, currency):
+        """📓 Lô theo bậc Nhật Ký (app bật ô "Lô theo bậc"): (bậc, lô, vốn bậc). None = không dùng."""
+        d = (self.journal or {}).get("data")
+        if not d or not d.get("lot_tier"):
+            return None
+        x = self.tier_info(balance, currency)
+        return (x["t"], x["lot"], x["von"]) if x else None
 
     def journal_week(self, ws, to, balance, currency, trades, cash):
         """Dòng 📓 Nhật Ký gấp thếp cho báo cáo tuần: bậc đầu / cuối tuần, lãi tuần so với mục tiêu tuần của bậc, còn bao xa lên bậc.

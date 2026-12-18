@@ -380,6 +380,7 @@ Xem ảnh ở đâu:
 
 ## 📓 Lô theo bậc và 📈 Đường vốn (Nhật Ký)
 - **Lô theo bậc:** khung Đặt lệnh có ô **📓 Lô theo bậc Nhật Ký** (mặc định bật). Bật thì lô tự điền = lô của bậc hiện tại (vốn bậc × % vốn ÷ (TP × 100), giống Nhật Ký), bậc tính theo số dư MT5 nếu Nhật Ký bật "lấy từ số dư". 🛡️ Bảo vệ tài khoản vẫn là giới hạn cứng: lô bậc vượt mức rủi ro thì tự giảm và ghi rõ SL tối đa để đủ lô bậc. Agent soạn đề xuất cũng dùng lô bậc (trừ khi bạn nói rõ lot hoặc % rủi ro). Tắt ô này thì quay về tính lô theo ô Rủi ro %.
+- **Widget màn hình chính:** cạnh chữ KẾT QUẢ có dòng **BẬC 3 · $1 033 · còn $567** (bậc Nhật Ký, vốn thực tế, còn bao nhiêu lên bậc tiếp; bật ẩn số dư thì chỉ hiện bậc). VPS gửi kèm trong `GET /widget` (khoá `nk`) khi app đã gửi Nhật Ký lên VPS; cần APK mới.
 - **Đường vốn:** Nhật Ký có thẻ **📈 ĐƯỜNG VỐN**: số dư MT5 cuối mỗi ngày (VPS dựng từ lịch sử lệnh qua `GET /balance_days?days=`, đã gồm phí, swap, nạp / rút) so với đường kế hoạch gấp đôi mỗi N ngày giao dịch, kèm các mốc vốn bậc. Chạm vào biểu đồ để xem số liệu từng ngày. VPS bản cũ hoặc chế độ Exness API thì vẽ theo Nhật Ký (vốn đầu + lãi / lỗ đã ghi).
 
 ## 📊 Báo cáo tuần

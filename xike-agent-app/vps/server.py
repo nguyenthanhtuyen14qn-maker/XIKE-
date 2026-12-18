@@ -969,7 +969,7 @@ WIDGET_D1 = {}                   # mã -> (lúc đọc, giá mở cửa nến ng
 @app.get("/widget")
 def widget():
     """📱 Số liệu gọn cho widget màn hình chính (điện thoại hỏi mỗi giây khi màn hình đang sáng):
-    giá MT5, giá mở cửa ngày, Kết quả XIKE trên nến vừa đóng, số lệnh mở và tổng lãi/lỗ."""
+    giá MT5, giá mở cửa ngày, Kết quả XIKE trên nến vừa đóng, số lệnh mở và tổng lãi/lỗ, bậc Nhật Ký (nk)."""
     if EXN:
         return err("Widget cần chế độ MT5", 501)
     asked = str(request.args.get("symbol", "")).strip()
@@ -997,12 +997,18 @@ def widget():
             vd = ALERTS.verdict_for(sym)
         except Exception:
             vd = None
+    nk = None
+    if AGENT is not None:                       # 📓 bậc Nhật Ký gấp thếp (app gửi Nhật Ký lên VPS qua tab 🧠 Agent)
+        try:
+            nk = AGENT.tier_info(float(a.balance), a.currency)
+        except Exception:
+            nk = None
     import canh_bao
     return ok({
         "ok": True, "sym": sym, "t": int(getattr(tk, "time_msc", 0) or tk.time * 1000), "now": int(now * 1000),
         "b": tk.bid, "a": tk.ask, "dg": int(getattr(info, "digits", 2) or 2), "o": d1[1] if d1 else None,
         "n": len(ps), "pl": round(sum(p.profit + p.swap for p in ps), 2), "cur": a.currency,
-        "mk": canh_bao.gold_open(now), "vd": vd,
+        "mk": canh_bao.gold_open(now), "vd": vd, "nk": nk,
     })
 
 
