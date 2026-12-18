@@ -273,6 +273,25 @@ def srv_offset():
         return None
 
 
+@app.get("/balance_days")
+def balance_days():
+    """📈 Đường vốn cho Nhật Ký: số dư cuối mỗi ngày (giờ VN) trong ?days= ngày gần nhất (1–365, mặc định 90)."""
+    if EXN:
+        return err("Đường vốn chỉ có ở chế độ MT5", 501)
+    import bao_cao
+    try:
+        days = max(1, min(365, int(request.args.get("days", "90"))))
+    except ValueError:
+        days = 90
+    with LOCK:
+        bad, a = need_account()
+        if bad:
+            return bad
+        off = srv_offset_cached() or 0
+        bal, cur = float(a.balance), a.currency
+    return ok({"ok": True, "currency": cur, "balance": bal, "days": bao_cao.balance_days(mt5, LOCK, days, off, bal)})
+
+
 @app.get("/history")
 def history():
     if EXN:

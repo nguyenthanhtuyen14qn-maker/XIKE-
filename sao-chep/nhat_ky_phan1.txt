@@ -614,6 +614,31 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   [hidden] { display: none !important; }
   .backup-row { display: flex; gap: 8px; margin-bottom: 6px; }
   .backup-row .mini-btn { flex: 1; padding: 10px 8px; font-size: 12px; }
+  .eq-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+  .eq-title { font-size: 12px; font-weight: 900; letter-spacing: 1.5px; color: var(--cyan); }
+  .eq-head .mini-btn { padding: 5px 10px; }
+  .eq-sum { font-size: 12px; font-weight: 700; color: #fff; line-height: 1.45; margin-bottom: 8px; }
+  .eq-sum .up { color: var(--green); } .eq-sum .dn { color: var(--red); }
+  .eq-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 10.5px; font-weight: 700; color: var(--text-sub); margin-bottom: 6px; }
+  .eq-legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .eq-legend i { display: inline-block; width: 18px; height: 0; border-top: 2px solid; }
+  .eq-legend .sw-real { border-color: #c49300; }
+  .eq-legend .sw-plan { border-color: #1aa9c9; border-top-style: dashed; }
+  .eq-legend .sw-tier { border-color: rgba(255,255,255,0.35); border-top-width: 1px; border-top-style: dotted; }
+  .eq-wrap { position: relative; width: 100%; }
+  .eq-wrap svg { display: block; width: 100%; height: 220px; touch-action: pan-y; }
+  .eq-wrap .ax { font: 600 9.5px 'JetBrains Mono', monospace; fill: var(--text-sub); }
+  .eq-wrap .tl { font: 700 9.5px 'JetBrains Mono', monospace; fill: rgba(255,255,255,0.55); }
+  .eq-tip { position: absolute; top: 4px; pointer-events: none; background: rgba(3,7,18,0.94); border: 1px solid var(--card-border); border-radius: 10px;
+    padding: 6px 8px; font-size: 11px; font-weight: 700; color: #fff; line-height: 1.45; white-space: nowrap; z-index: 2; }
+  .eq-tip i { display: inline-block; width: 10px; height: 0; border-top: 2px solid; margin-right: 5px; vertical-align: middle; }
+  .eq-note { font-size: 10.5px; font-weight: 600; color: var(--text-dim); line-height: 1.45; margin-top: 6px; }
+  .eq-empty { font-size: 12px; font-weight: 700; color: var(--text-sub); text-align: center; padding: 26px 8px; }
+  .eq-table summary { font-size: 11px; font-weight: 800; color: var(--text-sub); cursor: pointer; margin-top: 8px; }
+  .eq-table table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 11px; }
+  .eq-table th, .eq-table td { padding: 4px 6px; text-align: right; border-bottom: 1px solid var(--card-border); color: #fff; }
+  .eq-table th { color: var(--text-sub); font-weight: 800; }
+  .eq-table th:first-child, .eq-table td:first-child { text-align: left; }
   .acct-box { grid-column: span 2; border: 1px solid var(--card-border); border-radius: 12px; padding: 10px; background: rgba(3, 7, 18, 0.45); display: flex; flex-direction: column; gap: 8px; }
   .acct-sw { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; color: #fff; cursor: pointer; }
   .acct-sw input { width: 18px; height: 18px; margin: 0; accent-color: var(--gold); flex: none; }
@@ -808,6 +833,15 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     </div>
     <div style="font-size: 11px; text-align: center; color: var(--text-sub); font-weight: 700;" id="progressLabel"></div>
     <div class="progress-bg"><div class="progress-fill" id="progressFill"></div></div>
+  </div>
+
+  <div class="card" id="eqCard">
+    <div class="eq-head"><div class="eq-title">📈 ĐƯỜNG VỐN</div><button class="mini-btn" id="btnEqReload" type="button" aria-label="Tải lại đường vốn">🔄</button></div>
+    <div class="eq-sum" id="eqSum"></div>
+    <div class="eq-legend"><span><i class="sw-real"></i><b id="eqRealLbl">Số dư thật</b></span><span><i class="sw-plan"></i><b id="eqPlanLbl">Kế hoạch</b></span><span><i class="sw-tier"></i>Mốc vốn bậc</span></div>
+    <div class="eq-wrap" id="eqWrap"><svg id="eqSvg" role="img" aria-label="Biểu đồ đường vốn so với kế hoạch"></svg><div class="eq-tip" id="eqTip" hidden></div></div>
+    <div class="eq-note" id="eqNote"></div>
+    <details class="eq-table"><summary>Bảng số liệu</summary><div id="eqTable"></div></details>
   </div>
 
   <div class="card">
@@ -1359,3 +1393,106 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
       var bal = Number(d.balance), cur = String(d.currency || '');
       if(!isFinite(bal)) throw new Error('VPS không trả số dư.');
       if(/^usc$/i.test(cur)){ bal = bal / 100; acctCur = 'tài khoản cent, đã đổi ra $'; }
+      else acctCur = cur && !/^usd$/i.test(cur) ? cur : '';
+      if(!(bal > 0)) throw new Error('số dư tài khoản bằng 0.');
+      bal = Math.round(bal * 100) / 100;
+      if(!state.acctSync || busy) return;                       // vừa tắt hoặc đang nhập MT5
+      acctErr = '';
+      var changed = Math.abs(bal - state.acctBal) >= 0.005, old = Date.now() - state.acctAt > 600000;
+      state.acctBal = bal;
+      state.acctAt = Date.now();
+      var from = state.currentTier, moved = checkTierCompletion();
+      if(changed || moved || old) saveQuiet();
+      renderAll();
+      if(changed) loadEq(true);                               // số dư đổi: vẽ lại đường vốn
+      if(moved) tierToast(moved, from);
+      else if(manual) toast('Số dư MT5: $' + fmtUsd2(bal) + ' · đang ở Bậc ' + state.currentTier + '.', 3500);
+    } catch(e) {
+      acctErr = e.name === 'AbortError' ? 'VPS không trả lời' : e.message;
+      if(manual) toast('Không đọc được số dư MT5: ' + acctErr, 4500, true);
+    } finally {
+      acctBusy = false;
+      $('btnAcctNow').disabled = false;
+      $('btnAcctNow').textContent = '🔄 Lấy số dư ngay';
+      renderAcct();
+    }
+  }
+  function onAcctToggle(){
+    if(!ready) return;
+    state.acctSync = $('inAcctSync').checked;
+    acctErr = '';
+    var from = state.currentTier, moved = checkTierCompletion();
+    saveQuiet();
+    renderAll();
+    renderAcct();
+    if(moved) tierToast(moved, from);
+    if(state.acctSync) syncAcct(true);
+  }
+  function useBalAsCapital(){
+    if(!ready || !(state.acctBal > 0)) return;
+    var bal = state.acctBal;
+    ask({
+      title: 'Dùng số dư làm vốn đầu',
+      text: 'Đặt vốn ban đầu = $' + fmtUsd2(bal) + ' (số dư MT5 lúc ' + fmtWhen(state.acctAt) + ').\n\nVốn các bậc tính lại từ số này (Bậc 1 = $' + fmtUsd2(bal)
+        + ', Bậc 2 = $' + fmtUsd2(bal * 2) + ', …), bạn sẽ về Bậc 1. Các ngày đã ghi giữ nguyên.',
+      ok: 'Đặt vốn đầu',
+      action: function(){
+        var from = state.currentTier;
+        state.capital = bal;
+        var moved = checkTierCompletion();
+        saveQuiet();
+        writeInputs();
+        renderAll();
+        if(moved) tierToast(moved, from);
+        else toast('Vốn ban đầu = $' + fmtUsd2(bal) + '.', 3000);
+      }
+    });
+  }
+
+  function onSettingChange(id){
+    if(!ready) return;
+    var v = $(id).value;
+    if(id === 'inStartDate'){ if(isISO(v)) state.startDate = v; }
+    if(id === 'inCapital') state.capital = posNum(parseFloat(v), 1);
+    if(id === 'inPercent') state.percent = posNum(parseFloat(v), 0.1);
+    if(id === 'inTpPrices') state.tpPrices = posNum(parseFloat(v), 10);
+    var fromTier = state.currentTier;
+    var moved = id === 'inCapital' ? checkTierCompletion() : 0;      // đổi vốn đầu: bậc tính lại theo vốn thực tế
+    saveQuiet();
+    writeInputs();
+    renderAll();
+    if(moved) tierToast(moved, fromTier);
+  }
+
+  // Bản gốc đổi số ngày / bậc là xoá hết kết quả. Giữ cách đó nhưng hỏi lại trước khi xoá.
+  function onDaysChange(){
+    if(!ready) return;
+    var input = $('inDaysPerTier');
+    var v = parseInt(input.value, 10) || 1;
+    if(v < 1) v = 1;
+    if(v > MAX_DAYS){ v = MAX_DAYS; toast('Số ngày / bậc tối đa ' + MAX_DAYS + '.', 3000, true); }
+    if(v === state.daysPerTier){ input.value = v; return; }
+    if(totalCompletedDays() === 0){ applyDays(v); return; }
+    ask({
+      title: '⚠️ Đổi số ngày / bậc',
+      text: 'Đổi từ ' + state.daysPerTier + ' sang ' + v + ' ngày sẽ xoá toàn bộ kết quả và ảnh đã ghi, bắt đầu lại từ Bậc 1. Nên bấm 💾 Sao lưu trước.',
+      ok: 'Đổi và xoá',
+      danger: true,
+      action: function(){ applyDays(v); },
+      cancel: function(){ input.value = state.daysPerTier; }
+    });
+  }
+
+  async function applyDays(v){
+    var snapshot = JSON.stringify(state);
+    state.daysPerTier = v;
+    state.tierDays = {}; state.tierDayAmt = {}; state.tierDayDate = {}; state.images = {}; state.shots = {};
+    state.currentTier = 1; state.viewTier = 1;
+    try {
+      await saveState();
+    } catch(e) {
+      state = JSON.parse(snapshot);
+      toast('Không lưu được: ' + e.message, 4000, true);
+      writeInputs(); renderAll();
+      return;
+    }

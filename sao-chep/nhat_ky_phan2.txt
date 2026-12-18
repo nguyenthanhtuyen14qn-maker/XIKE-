@@ -1,105 +1,3 @@
-      else acctCur = cur && !/^usd$/i.test(cur) ? cur : '';
-      if(!(bal > 0)) throw new Error('số dư tài khoản bằng 0.');
-      bal = Math.round(bal * 100) / 100;
-      if(!state.acctSync || busy) return;                       // vừa tắt hoặc đang nhập MT5
-      acctErr = '';
-      var changed = Math.abs(bal - state.acctBal) >= 0.005, old = Date.now() - state.acctAt > 600000;
-      state.acctBal = bal;
-      state.acctAt = Date.now();
-      var from = state.currentTier, moved = checkTierCompletion();
-      if(changed || moved || old) saveQuiet();
-      renderAll();
-      if(moved) tierToast(moved, from);
-      else if(manual) toast('Số dư MT5: $' + fmtUsd2(bal) + ' · đang ở Bậc ' + state.currentTier + '.', 3500);
-    } catch(e) {
-      acctErr = e.name === 'AbortError' ? 'VPS không trả lời' : e.message;
-      if(manual) toast('Không đọc được số dư MT5: ' + acctErr, 4500, true);
-    } finally {
-      acctBusy = false;
-      $('btnAcctNow').disabled = false;
-      $('btnAcctNow').textContent = '🔄 Lấy số dư ngay';
-      renderAcct();
-    }
-  }
-  function onAcctToggle(){
-    if(!ready) return;
-    state.acctSync = $('inAcctSync').checked;
-    acctErr = '';
-    var from = state.currentTier, moved = checkTierCompletion();
-    saveQuiet();
-    renderAll();
-    renderAcct();
-    if(moved) tierToast(moved, from);
-    if(state.acctSync) syncAcct(true);
-  }
-  function useBalAsCapital(){
-    if(!ready || !(state.acctBal > 0)) return;
-    var bal = state.acctBal;
-    ask({
-      title: 'Dùng số dư làm vốn đầu',
-      text: 'Đặt vốn ban đầu = $' + fmtUsd2(bal) + ' (số dư MT5 lúc ' + fmtWhen(state.acctAt) + ').\n\nVốn các bậc tính lại từ số này (Bậc 1 = $' + fmtUsd2(bal)
-        + ', Bậc 2 = $' + fmtUsd2(bal * 2) + ', …), bạn sẽ về Bậc 1. Các ngày đã ghi giữ nguyên.',
-      ok: 'Đặt vốn đầu',
-      action: function(){
-        var from = state.currentTier;
-        state.capital = bal;
-        var moved = checkTierCompletion();
-        saveQuiet();
-        writeInputs();
-        renderAll();
-        if(moved) tierToast(moved, from);
-        else toast('Vốn ban đầu = $' + fmtUsd2(bal) + '.', 3000);
-      }
-    });
-  }
-
-  function onSettingChange(id){
-    if(!ready) return;
-    var v = $(id).value;
-    if(id === 'inStartDate'){ if(isISO(v)) state.startDate = v; }
-    if(id === 'inCapital') state.capital = posNum(parseFloat(v), 1);
-    if(id === 'inPercent') state.percent = posNum(parseFloat(v), 0.1);
-    if(id === 'inTpPrices') state.tpPrices = posNum(parseFloat(v), 10);
-    var fromTier = state.currentTier;
-    var moved = id === 'inCapital' ? checkTierCompletion() : 0;      // đổi vốn đầu: bậc tính lại theo vốn thực tế
-    saveQuiet();
-    writeInputs();
-    renderAll();
-    if(moved) tierToast(moved, fromTier);
-  }
-
-  // Bản gốc đổi số ngày / bậc là xoá hết kết quả. Giữ cách đó nhưng hỏi lại trước khi xoá.
-  function onDaysChange(){
-    if(!ready) return;
-    var input = $('inDaysPerTier');
-    var v = parseInt(input.value, 10) || 1;
-    if(v < 1) v = 1;
-    if(v > MAX_DAYS){ v = MAX_DAYS; toast('Số ngày / bậc tối đa ' + MAX_DAYS + '.', 3000, true); }
-    if(v === state.daysPerTier){ input.value = v; return; }
-    if(totalCompletedDays() === 0){ applyDays(v); return; }
-    ask({
-      title: '⚠️ Đổi số ngày / bậc',
-      text: 'Đổi từ ' + state.daysPerTier + ' sang ' + v + ' ngày sẽ xoá toàn bộ kết quả và ảnh đã ghi, bắt đầu lại từ Bậc 1. Nên bấm 💾 Sao lưu trước.',
-      ok: 'Đổi và xoá',
-      danger: true,
-      action: function(){ applyDays(v); },
-      cancel: function(){ input.value = state.daysPerTier; }
-    });
-  }
-
-  async function applyDays(v){
-    var snapshot = JSON.stringify(state);
-    state.daysPerTier = v;
-    state.tierDays = {}; state.tierDayAmt = {}; state.tierDayDate = {}; state.images = {}; state.shots = {};
-    state.currentTier = 1; state.viewTier = 1;
-    try {
-      await saveState();
-    } catch(e) {
-      state = JSON.parse(snapshot);
-      toast('Không lưu được: ' + e.message, 4000, true);
-      writeInputs(); renderAll();
-      return;
-    }
     if(HAS_BRIDGE) api('imgPrune', { keep: [] }).catch(function(){});
     writeInputs(); renderAll();
   }
@@ -251,7 +149,174 @@
 
   function renderAll(){
     renderWarning(); renderChart(); renderTierCard(); renderDays();
-    renderFinance(); renderBottomBar(); renderAcct();
+    renderFinance(); renderBottomBar(); renderAcct(); renderEquity();
+  }
+
+  // ===== 📈 ĐƯỜNG VỐN: số dư cuối mỗi ngày (VPS dựng từ lịch sử MT5) hoặc vốn theo Nhật Ký, so với kế hoạch gấp đôi mỗi N ngày =====
+  var EQ_REAL = '#c49300', EQ_PLAN = '#1aa9c9';
+  var eq = { pts: null, at: 0, err: '', busy: false, cent: false };
+  function isoDays(a, b){ return Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 86400000); }
+  function weekdaysBetween(a, b){           // số ngày thứ Hai–thứ Sáu sau a, tới hết b
+    var n = 0, d = new Date(a + 'T00:00:00'), end = new Date(b + 'T00:00:00');
+    if(!(end > d)) return 0;
+    var guard = 0;
+    while(d < end && guard++ < 4000){ d.setDate(d.getDate() + 1); var w = d.getDay(); if(w !== 0 && w !== 6) n++; }
+    return n;
+  }
+  function planAt(d){                        // kế hoạch: vốn đầu × 2^(ngày giao dịch đã qua / số ngày mỗi bậc)
+    var k = weekdaysBetween(state.startDate, d) / Math.max(1, state.daysPerTier);
+    return Math.min(vonTier(TIER_COUNT), state.capital * Math.pow(2, k));
+  }
+  function bookSeries(){                     // vốn theo Nhật Ký: vốn đầu + lãi / lỗ các ngày đã ghi, cộng dồn theo ngày
+    var by = {}, prevCount = 0;
+    for(var t = 1; t <= TIER_COUNT; t++){
+      ensureTier(t);
+      for(var i = 0; i < state.tierDays[t].length; i++){
+        if(state.tierDays[t][i] === 0) continue;
+        var d = state.tierDayDate[t][i] || addDays(state.startDate, prevCount + i);
+        by[d] = (by[d] || 0) + (Number(state.tierDayAmt[t][i]) || 0);
+      }
+      state.tierDays[t].forEach(function(v){ if(v !== 0) prevCount++; });
+    }
+    var days = Object.keys(by).sort(), out = [], v = state.capital;
+    var first = days.length && days[0] < state.startDate ? addDays(days[0], -1) : state.startDate;
+    out.push({ d: first, v: v });
+    days.forEach(function(d){ v += by[d]; if(d === out[out.length - 1].d) out[out.length - 1].v = v; else out.push({ d: d, v: v }); });
+    return out;
+  }
+  function eqSeries(){
+    if(acctOn(state) && eq.pts && eq.pts.length){
+      var s = eq.pts.filter(function(p){ return p.d >= state.startDate; });
+      if(s.length < 2) s = eq.pts.slice(-Math.max(2, s.length));
+      return { pts: s, acct: true };
+    }
+    return { pts: bookSeries(), acct: false };
+  }
+  async function loadEq(force){
+    if(!ready || eq.busy || !state.acctSync) return;
+    if(!force && eq.pts && Date.now() - eq.at < 600000) return;
+    var c = vpsStored();
+    if(!c){ eq.err = 'nocon'; renderEquity(); return; }
+    eq.busy = true;
+    try {
+      var n = Math.max(14, Math.min(365, isoDays(state.startDate, todayISO()) + 3));
+      var res = await vpsFetch(c, '/balance_days?days=' + n, 15000);
+      var d = await res.json().catch(function(){ return {}; });
+      if(res.status === 404) throw new Error('old');
+      if(res.status === 501) throw new Error('exn');
+      if(res.status === 401) throw new Error('Sai token VPS.');
+      if(!res.ok || d.ok === false || !Array.isArray(d.days)) throw new Error(d.error || ('VPS trả lỗi ' + res.status));
+      var k = /^usc$/i.test(String(d.currency || '')) ? 0.01 : 1;
+      eq.cent = k !== 1;
+      eq.pts = d.days.filter(function(x){ return isISO(x.d) && isFinite(Number(x.bal)); }).map(function(x){ return { d: x.d, v: Number(x.bal) * k, pnl: Number(x.pnl) * k, cash: Number(x.cash) * k }; });
+      eq.at = Date.now();
+      eq.err = '';
+    } catch(e) {
+      eq.err = e.name === 'AbortError' ? 'VPS không trả lời' : e.message;
+    } finally {
+      eq.busy = false;
+      renderEquity();
+    }
+  }
+  function renderEquity(){
+    var svg = $('eqSvg');
+    if(!svg) return;
+    var S = eqSeries(), pts = S.pts, today = todayISO();
+    $('eqRealLbl').textContent = S.acct ? 'Số dư MT5 thật' : 'Vốn theo Nhật Ký';
+    $('eqPlanLbl').textContent = 'Kế hoạch (gấp đôi mỗi ' + state.daysPerTier + ' ngày)';
+    var note = S.acct ? 'Số dư cuối mỗi ngày, VPS dựng từ lịch sử MT5 (đã gồm phí, swap, nạp / rút' + (eq.cent ? ', tài khoản cent đổi ra $' : '') + ') · cập nhật ' + fmtWhen(eq.at) + '.'
+      : 'Vốn đầu + lãi / lỗ các ngày đã ghi.';
+    if(!S.acct && state.acctSync){
+      note += eq.err === 'old' ? ' VPS chưa có đường vốn: cập nhật VPS để vẽ theo số dư thật.'
+        : eq.err === 'exn' ? ' Đường vốn theo số dư thật chỉ có khi VPS dùng MT5.'
+        : eq.err === 'nocon' ? ' Kết nối VPS để vẽ theo số dư thật.'
+        : eq.err ? ' Chưa đọc được số dư từng ngày: ' + escHtml(eq.err) + '.' : (eq.busy ? ' Đang đọc số dư từng ngày…' : '');
+    }
+    $('eqNote').innerHTML = note;
+    var last = pts[pts.length - 1], planNow = planAt(today), real = last.v;
+    var diff = real - planNow;
+    $('eqSum').innerHTML = (S.acct ? 'Số dư' : 'Vốn') + ' <b>$' + fmtUsd2(real) + '</b> · kế hoạch hôm nay $' + fmtUsd2(planNow) + ' → '
+      + (diff >= 0 ? '<span class="up">đi trước kế hoạch $' + fmtUsd2(diff) + '</span>' : '<span class="dn">chậm hơn kế hoạch $' + fmtUsd2(-diff) + '</span>');
+    // dữ liệu vẽ
+    var x0 = pts[0].d < state.startDate ? pts[0].d : (pts[0].d > state.startDate && !S.acct ? state.startDate : pts[0].d);
+    var x1 = last.d > today ? last.d : today;
+    var span = Math.max(1, isoDays(x0, x1));
+    var planPts = [];
+    for(var k = 0; k <= span; k++){ var dd = addDays(x0, k); if(k === 0 || k === span || k % Math.max(1, Math.round(span / 60)) === 0) planPts.push({ d: dd, v: dd < state.startDate ? state.capital : planAt(dd) }); }
+    var vals = pts.map(function(p){ return p.v; }).concat(planPts.map(function(p){ return p.v; }));
+    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+    var t = tierForCap(state, real);
+    if(t < TIER_COUNT && vonTier(t + 1) < hi * 1.6) hi = Math.max(hi, vonTier(t + 1));
+    lo = Math.min(lo, vonTier(t));
+    var pad = (hi - lo) * 0.08 || hi * 0.05 || 1;
+    lo = Math.max(0, lo - pad); hi = hi + pad;
+    var W = Math.max(260, svg.clientWidth || svg.parentNode.clientWidth || 340), H = 220, L = 46, R = 50, T = 10, B = 22;
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    var X = function(d){ return L + (W - L - R) * isoDays(x0, d) / span; };
+    var Y = function(v){ return T + (H - T - B) * (1 - (v - lo) / (hi - lo)); };
+    var h = '';
+    for(var g = 0; g <= 3; g++){                   // lưới ngang mờ + nhãn $
+      var gv = lo + (hi - lo) * g / 3, gy = Y(gv);
+      h += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + gy.toFixed(1) + '" y2="' + gy.toFixed(1) + '" stroke="rgba(255,255,255,0.06)"/>';
+      h += '<text class="ax" x="' + (L - 6) + '" y="' + (gy + 3).toFixed(1) + '" text-anchor="end">$' + fmtShort(gv) + '</text>';
+    }
+    for(var tt = 1; tt <= TIER_COUNT; tt++){       // mốc vốn bậc
+      var tv = vonTier(tt);
+      if(tv <= lo || tv >= hi) continue;
+      var ty = Y(tv).toFixed(1);
+      h += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + ty + '" y2="' + ty + '" stroke="rgba(255,255,255,0.32)" stroke-width="1" stroke-dasharray="1 4"/>';
+      h += '<text class="tl" x="' + (W - R + 4) + '" y="' + (Number(ty) + 3) + '">B' + tt + ' $' + fmtShort(tv) + '</text>';
+    }
+    [x0, x1].concat(span > 6 ? [addDays(x0, Math.round(span / 2))] : []).forEach(function(d, i){
+      var p = d.split('-');
+      h += '<text class="ax" x="' + X(d).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="' + (i === 0 ? 'start' : i === 1 ? 'end' : 'middle') + '">' + p[2] + '/' + p[1] + '</text>';
+    });
+    var path = function(arr){ return arr.map(function(p, i){ return (i ? 'L' : 'M') + X(p.d).toFixed(1) + ' ' + Y(p.v).toFixed(1); }).join(' '); };
+    h += '<path d="' + path(planPts) + '" fill="none" stroke="' + EQ_PLAN + '" stroke-width="2" stroke-dasharray="6 4" stroke-linecap="round"/>';
+    h += '<path d="' + path(pts) + '" fill="none" stroke="' + EQ_REAL + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+    h += '<circle cx="' + X(last.d).toFixed(1) + '" cy="' + Y(last.v).toFixed(1) + '" r="4" fill="' + EQ_REAL + '" stroke="#030712" stroke-width="2"/>';
+    h += '<g id="eqHover" visibility="hidden"><line id="eqHl" y1="' + T + '" y2="' + (H - B) + '" stroke="rgba(255,255,255,0.35)" stroke-width="1"/>'
+      + '<circle id="eqHr" r="4.5" fill="' + EQ_REAL + '" stroke="#030712" stroke-width="2"/><circle id="eqHp" r="4" fill="' + EQ_PLAN + '" stroke="#030712" stroke-width="2"/></g>';
+    h += '<rect id="eqHit" x="' + L + '" y="0" width="' + (W - L - R) + '" height="' + H + '" fill="transparent"/>';
+    svg.innerHTML = h;
+    eqBindHover(svg, pts, X, Y, W, S.acct);
+    // bảng số liệu (mới nhất trước)
+    var rows = pts.slice(-90).reverse().map(function(p){
+      var pa = p.d.split('-');
+      return '<tr><td>' + pa[2] + '/' + pa[1] + '</td><td>$' + fmtUsd2(p.v) + '</td><td>$' + fmtUsd2(p.d < state.startDate ? state.capital : planAt(p.d)) + '</td><td>' + tierForCap(state, p.v) + '</td></tr>';
+    }).join('');
+    $('eqTable').innerHTML = '<table><thead><tr><th>Ngày</th><th>' + (S.acct ? 'Số dư' : 'Vốn') + '</th><th>Kế hoạch</th><th>Bậc</th></tr></thead><tbody>' + rows + '</tbody></table>';
+  }
+  function eqBindHover(svg, pts, X, Y, W, acct){
+    var hit = $('eqHit'), tip = $('eqTip'), g = $('eqHover');
+    if(!hit) return;
+    var show = function(ev){
+      var r = svg.getBoundingClientRect(), sx = (ev.clientX - r.left) * W / r.width;
+      var best = 0, bd = Infinity;
+      pts.forEach(function(p, i){ var dx = Math.abs(X(p.d) - sx); if(dx < bd){ bd = dx; best = i; } });
+      var p = pts[best], x = X(p.d), pv = p.d < state.startDate ? state.capital : planAt(p.d);
+      g.setAttribute('visibility', 'visible');
+      $('eqHl').setAttribute('x1', x); $('eqHl').setAttribute('x2', x);
+      $('eqHr').setAttribute('cx', x); $('eqHr').setAttribute('cy', Y(p.v));
+      $('eqHp').setAttribute('cx', x); $('eqHp').setAttribute('cy', Y(pv));
+      var pa = p.d.split('-'), dw = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'][new Date(p.d + 'T00:00:00').getDay()];
+      tip.innerHTML = dw + ' ' + pa[2] + '/' + pa[1] + ' · Bậc ' + tierForCap(state, p.v)
+        + '<br><i style="border-color:' + EQ_REAL + '"></i>' + (acct ? 'Số dư' : 'Vốn') + ' $' + fmtUsd2(p.v)
+        + (acct && p.pnl ? ' (' + (p.pnl >= 0 ? '+' : '−') + '$' + fmtUsd2(Math.abs(p.pnl)) + ')' : '')
+        + (acct && p.cash ? '<br>Nạp / rút ' + (p.cash >= 0 ? '+' : '−') + '$' + fmtUsd2(Math.abs(p.cash)) : '')
+        + '<br><i style="border-color:' + EQ_PLAN + '"></i>Kế hoạch $' + fmtUsd2(pv);
+      tip.hidden = false;
+      var px = x * r.width / W, tw = tip.offsetWidth;
+      tip.style.left = Math.max(0, Math.min(r.width - tw, px + (px > r.width / 2 ? -tw - 10 : 10))) + 'px';
+    };
+    hit.addEventListener('pointermove', show);
+    hit.addEventListener('pointerdown', show);
+    hit.addEventListener('pointerleave', function(ev){ if(ev.pointerType === 'mouse') eqHideTip(); });   // chạm bằng ngón: giữ hộp tới khi chạm chỗ khác
+  }
+  function eqHideTip(){
+    var g = $('eqHover'), tip = $('eqTip');
+    if(g) g.setAttribute('visibility', 'hidden');
+    if(tip) tip.hidden = true;
   }
 
   // ===== HỘP NHẬP KẾT QUẢ NGÀY & ẢNH =====
@@ -1065,6 +1130,10 @@
   $('inAcctSync').addEventListener('change', onAcctToggle);
   $('btnAcctNow').onclick = function(){ syncAcct(true); };
   $('btnAcctCap').onclick = useBalAsCapital;
+  $('btnEqReload').onclick = function(){ loadEq(true); syncAcct(true); };
+  document.addEventListener('pointerdown', function(ev){ var w = $('eqWrap'); if(w && !w.contains(ev.target)) eqHideTip(); });
+  window.addEventListener('resize', function(){ if(ready) renderEquity(); });
+  setInterval(function(){ if(document.visibilityState !== 'hidden') loadEq(false); }, 120000);
   // Số dư MT5: đọc lúc mở, mỗi phút khi đang xem, và khi quay lại trang
   setInterval(function(){ if(document.visibilityState !== 'hidden') syncAcct(false); }, 60000);
   document.addEventListener('visibilitychange', function(){
@@ -1203,6 +1272,7 @@
     if(parsed && parsed.cfg) saveQuiet();
     if(note) toast(note, 6000, true);
     syncAcct(false);
+    loadEq(true);
   }
 
   init();

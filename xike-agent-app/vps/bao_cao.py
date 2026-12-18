@@ -88,6 +88,38 @@ def fetch(mt5, lock, frm, to, off):
     return trades, round(cash, 2)
 
 
+def balance_days(mt5, lock, days, off, balance, now=None):
+    """📈 Đường vốn: số dư cuối mỗi ngày (giờ VN) trong `days` ngày gần nhất, dựng ngược từ số dư hiện tại qua mọi deal
+    (lệnh, phí, swap, nạp / rút; tiền credit của sàn không tính vào số dư). Bỏ thứ Bảy / Chủ nhật không có deal nào.
+    Trả [{"d": "YYYY-MM-DD", "bal": số dư cuối ngày, "pnl": lãi/lỗ giao dịch trong ngày, "cash": nạp/rút trong ngày}] cũ → mới."""
+    now = time.time() if now is None else now
+    a = datetime.fromtimestamp(now + off - (days + 1) * 86400, timezone.utc)
+    b = datetime.fromtimestamp(now + off + 86400, timezone.utc)
+    with lock:
+        deals = mt5.history_deals_get(a, b) or ()
+    bal_type, credit = getattr(mt5, "DEAL_TYPE_BALANCE", 2), getattr(mt5, "DEAL_TYPE_CREDIT", 3)
+    bonus = getattr(mt5, "DEAL_TYPE_BONUS", 6)
+    pnl, cash = {}, {}
+    for d in deals:
+        if d.type == credit:
+            continue
+        k = datetime.fromtimestamp(d.time - off, VN).strftime("%Y-%m-%d")
+        money = float(d.profit) + float(getattr(d, "commission", 0) or 0) + float(getattr(d, "swap", 0) or 0) + float(getattr(d, "fee", 0) or 0)
+        box = cash if d.type in (bal_type, bonus) else pnl
+        box[k] = box.get(k, 0.0) + money
+    today = datetime.fromtimestamp(now, VN).date()
+    out, bal = [], float(balance)
+    for i in range(days + 1):
+        day = today - timedelta(days=i)
+        k = day.strftime("%Y-%m-%d")
+        p, c = pnl.get(k, 0.0), cash.get(k, 0.0)
+        if day.weekday() < 5 or abs(p) >= 0.005 or abs(c) >= 0.005:
+            out.append({"d": k, "bal": round(bal, 2), "pnl": round(p, 2), "cash": round(c, 2)})
+        bal -= p + c                                    # số dư cuối ngày hôm trước
+    out.reverse()
+    return out
+
+
 def exit_kind(t):
     """Lệnh đóng vì đâu: tp / sl / be (SL đã dời về giá vào) / weekend / manual / so / other."""
     r, c = t.get("reason", -1), (t.get("cmt") or "").lower()

@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-18T08:52:40Z">
+<meta name="xike-build" content="2026-12-18T09:41:01Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -651,6 +651,8 @@ input, textarea, select { background: var(--raised); border-color: var(--line); 
 .tr-risk { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; }
 .trade .tr-risk input { width: 64px; flex: none; padding: 7px 8px; text-align: center; }
 .tr-risk .tr-calc { flex: 1 1 auto; min-height: 36px; align-self: auto; border: 0; background: var(--raised); color: var(--accent); }
+.tr-tier { margin-top: 8px; font-size: 12.5px; flex-wrap: wrap; }
+.tr-tier em { font-style: normal; color: var(--gold); font-weight: 600; }
 .tr-sum-line { color: var(--muted); font-size: 12.5px; line-height: 1.45; }
 .tr-confirm { width: 100%; min-height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 0; border-radius: 12px; color: #fff; }
 .tr-confirm b { font-size: 16px; font-weight: 700; }
@@ -1779,6 +1781,31 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   [hidden] { display: none !important; }
   .backup-row { display: flex; gap: 8px; margin-bottom: 6px; }
   .backup-row .mini-btn { flex: 1; padding: 10px 8px; font-size: 12px; }
+  .eq-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+  .eq-title { font-size: 12px; font-weight: 900; letter-spacing: 1.5px; color: var(--cyan); }
+  .eq-head .mini-btn { padding: 5px 10px; }
+  .eq-sum { font-size: 12px; font-weight: 700; color: #fff; line-height: 1.45; margin-bottom: 8px; }
+  .eq-sum .up { color: var(--green); } .eq-sum .dn { color: var(--red); }
+  .eq-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 10.5px; font-weight: 700; color: var(--text-sub); margin-bottom: 6px; }
+  .eq-legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .eq-legend i { display: inline-block; width: 18px; height: 0; border-top: 2px solid; }
+  .eq-legend .sw-real { border-color: #c49300; }
+  .eq-legend .sw-plan { border-color: #1aa9c9; border-top-style: dashed; }
+  .eq-legend .sw-tier { border-color: rgba(255,255,255,0.35); border-top-width: 1px; border-top-style: dotted; }
+  .eq-wrap { position: relative; width: 100%; }
+  .eq-wrap svg { display: block; width: 100%; height: 220px; touch-action: pan-y; }
+  .eq-wrap .ax { font: 600 9.5px 'JetBrains Mono', monospace; fill: var(--text-sub); }
+  .eq-wrap .tl { font: 700 9.5px 'JetBrains Mono', monospace; fill: rgba(255,255,255,0.55); }
+  .eq-tip { position: absolute; top: 4px; pointer-events: none; background: rgba(3,7,18,0.94); border: 1px solid var(--card-border); border-radius: 10px;
+    padding: 6px 8px; font-size: 11px; font-weight: 700; color: #fff; line-height: 1.45; white-space: nowrap; z-index: 2; }
+  .eq-tip i { display: inline-block; width: 10px; height: 0; border-top: 2px solid; margin-right: 5px; vertical-align: middle; }
+  .eq-note { font-size: 10.5px; font-weight: 600; color: var(--text-dim); line-height: 1.45; margin-top: 6px; }
+  .eq-empty { font-size: 12px; font-weight: 700; color: var(--text-sub); text-align: center; padding: 26px 8px; }
+  .eq-table summary { font-size: 11px; font-weight: 800; color: var(--text-sub); cursor: pointer; margin-top: 8px; }
+  .eq-table table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 11px; }
+  .eq-table th, .eq-table td { padding: 4px 6px; text-align: right; border-bottom: 1px solid var(--card-border); color: #fff; }
+  .eq-table th { color: var(--text-sub); font-weight: 800; }
+  .eq-table th:first-child, .eq-table td:first-child { text-align: left; }
   .acct-box { grid-column: span 2; border: 1px solid var(--card-border); border-radius: 12px; padding: 10px; background: rgba(3, 7, 18, 0.45); display: flex; flex-direction: column; gap: 8px; }
   .acct-sw { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; color: #fff; cursor: pointer; }
   .acct-sw input { width: 18px; height: 18px; margin: 0; accent-color: var(--gold); flex: none; }
@@ -1973,6 +2000,15 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     &lt;/div>
     &lt;div style="font-size: 11px; text-align: center; color: var(--text-sub); font-weight: 700;" id="progressLabel">&lt;/div>
     &lt;div class="progress-bg">&lt;div class="progress-fill" id="progressFill">&lt;/div>&lt;/div>
+  &lt;/div>
+
+  &lt;div class="card" id="eqCard">
+    &lt;div class="eq-head">&lt;div class="eq-title">📈 ĐƯỜNG VỐN&lt;/div>&lt;button class="mini-btn" id="btnEqReload" type="button" aria-label="Tải lại đường vốn">🔄&lt;/button>&lt;/div>
+    &lt;div class="eq-sum" id="eqSum">&lt;/div>
+    &lt;div class="eq-legend">&lt;span>&lt;i class="sw-real">&lt;/i>&lt;b id="eqRealLbl">Số dư thật&lt;/b>&lt;/span>&lt;span>&lt;i class="sw-plan">&lt;/i>&lt;b id="eqPlanLbl">Kế hoạch&lt;/b>&lt;/span>&lt;span>&lt;i class="sw-tier">&lt;/i>Mốc vốn bậc&lt;/span>&lt;/div>
+    &lt;div class="eq-wrap" id="eqWrap">&lt;svg id="eqSvg" role="img" aria-label="Biểu đồ đường vốn so với kế hoạch">&lt;/svg>&lt;div class="eq-tip" id="eqTip" hidden>&lt;/div>&lt;/div>
+    &lt;div class="eq-note" id="eqNote">&lt;/div>
+    &lt;details class="eq-table">&lt;summary>Bảng số liệu&lt;/summary>&lt;div id="eqTable">&lt;/div>&lt;/details>
   &lt;/div>
 
   &lt;div class="card">
@@ -2535,6 +2571,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
       var from = state.currentTier, moved = checkTierCompletion();
       if(changed || moved || old) saveQuiet();
       renderAll();
+      if(changed) loadEq(true);                               // số dư đổi: vẽ lại đường vốn
       if(moved) tierToast(moved, from);
       else if(manual) toast('Số dư MT5: $' + fmtUsd2(bal) + ' · đang ở Bậc ' + state.currentTier + '.', 3500);
     } catch(e) {
@@ -2777,7 +2814,174 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
 
   function renderAll(){
     renderWarning(); renderChart(); renderTierCard(); renderDays();
-    renderFinance(); renderBottomBar(); renderAcct();
+    renderFinance(); renderBottomBar(); renderAcct(); renderEquity();
+  }
+
+  // ===== 📈 ĐƯỜNG VỐN: số dư cuối mỗi ngày (VPS dựng từ lịch sử MT5) hoặc vốn theo Nhật Ký, so với kế hoạch gấp đôi mỗi N ngày =====
+  var EQ_REAL = '#c49300', EQ_PLAN = '#1aa9c9';
+  var eq = { pts: null, at: 0, err: '', busy: false, cent: false };
+  function isoDays(a, b){ return Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 86400000); }
+  function weekdaysBetween(a, b){           // số ngày thứ Hai–thứ Sáu sau a, tới hết b
+    var n = 0, d = new Date(a + 'T00:00:00'), end = new Date(b + 'T00:00:00');
+    if(!(end > d)) return 0;
+    var guard = 0;
+    while(d &lt; end &amp;&amp; guard++ &lt; 4000){ d.setDate(d.getDate() + 1); var w = d.getDay(); if(w !== 0 &amp;&amp; w !== 6) n++; }
+    return n;
+  }
+  function planAt(d){                        // kế hoạch: vốn đầu × 2^(ngày giao dịch đã qua / số ngày mỗi bậc)
+    var k = weekdaysBetween(state.startDate, d) / Math.max(1, state.daysPerTier);
+    return Math.min(vonTier(TIER_COUNT), state.capital * Math.pow(2, k));
+  }
+  function bookSeries(){                     // vốn theo Nhật Ký: vốn đầu + lãi / lỗ các ngày đã ghi, cộng dồn theo ngày
+    var by = {}, prevCount = 0;
+    for(var t = 1; t &lt;= TIER_COUNT; t++){
+      ensureTier(t);
+      for(var i = 0; i &lt; state.tierDays[t].length; i++){
+        if(state.tierDays[t][i] === 0) continue;
+        var d = state.tierDayDate[t][i] || addDays(state.startDate, prevCount + i);
+        by[d] = (by[d] || 0) + (Number(state.tierDayAmt[t][i]) || 0);
+      }
+      state.tierDays[t].forEach(function(v){ if(v !== 0) prevCount++; });
+    }
+    var days = Object.keys(by).sort(), out = [], v = state.capital;
+    var first = days.length &amp;&amp; days[0] &lt; state.startDate ? addDays(days[0], -1) : state.startDate;
+    out.push({ d: first, v: v });
+    days.forEach(function(d){ v += by[d]; if(d === out[out.length - 1].d) out[out.length - 1].v = v; else out.push({ d: d, v: v }); });
+    return out;
+  }
+  function eqSeries(){
+    if(acctOn(state) &amp;&amp; eq.pts &amp;&amp; eq.pts.length){
+      var s = eq.pts.filter(function(p){ return p.d >= state.startDate; });
+      if(s.length &lt; 2) s = eq.pts.slice(-Math.max(2, s.length));
+      return { pts: s, acct: true };
+    }
+    return { pts: bookSeries(), acct: false };
+  }
+  async function loadEq(force){
+    if(!ready || eq.busy || !state.acctSync) return;
+    if(!force &amp;&amp; eq.pts &amp;&amp; Date.now() - eq.at &lt; 600000) return;
+    var c = vpsStored();
+    if(!c){ eq.err = 'nocon'; renderEquity(); return; }
+    eq.busy = true;
+    try {
+      var n = Math.max(14, Math.min(365, isoDays(state.startDate, todayISO()) + 3));
+      var res = await vpsFetch(c, '/balance_days?days=' + n, 15000);
+      var d = await res.json().catch(function(){ return {}; });
+      if(res.status === 404) throw new Error('old');
+      if(res.status === 501) throw new Error('exn');
+      if(res.status === 401) throw new Error('Sai token VPS.');
+      if(!res.ok || d.ok === false || !Array.isArray(d.days)) throw new Error(d.error || ('VPS trả lỗi ' + res.status));
+      var k = /^usc$/i.test(String(d.currency || '')) ? 0.01 : 1;
+      eq.cent = k !== 1;
+      eq.pts = d.days.filter(function(x){ return isISO(x.d) &amp;&amp; isFinite(Number(x.bal)); }).map(function(x){ return { d: x.d, v: Number(x.bal) * k, pnl: Number(x.pnl) * k, cash: Number(x.cash) * k }; });
+      eq.at = Date.now();
+      eq.err = '';
+    } catch(e) {
+      eq.err = e.name === 'AbortError' ? 'VPS không trả lời' : e.message;
+    } finally {
+      eq.busy = false;
+      renderEquity();
+    }
+  }
+  function renderEquity(){
+    var svg = $('eqSvg');
+    if(!svg) return;
+    var S = eqSeries(), pts = S.pts, today = todayISO();
+    $('eqRealLbl').textContent = S.acct ? 'Số dư MT5 thật' : 'Vốn theo Nhật Ký';
+    $('eqPlanLbl').textContent = 'Kế hoạch (gấp đôi mỗi ' + state.daysPerTier + ' ngày)';
+    var note = S.acct ? 'Số dư cuối mỗi ngày, VPS dựng từ lịch sử MT5 (đã gồm phí, swap, nạp / rút' + (eq.cent ? ', tài khoản cent đổi ra $' : '') + ') · cập nhật ' + fmtWhen(eq.at) + '.'
+      : 'Vốn đầu + lãi / lỗ các ngày đã ghi.';
+    if(!S.acct &amp;&amp; state.acctSync){
+      note += eq.err === 'old' ? ' VPS chưa có đường vốn: cập nhật VPS để vẽ theo số dư thật.'
+        : eq.err === 'exn' ? ' Đường vốn theo số dư thật chỉ có khi VPS dùng MT5.'
+        : eq.err === 'nocon' ? ' Kết nối VPS để vẽ theo số dư thật.'
+        : eq.err ? ' Chưa đọc được số dư từng ngày: ' + escHtml(eq.err) + '.' : (eq.busy ? ' Đang đọc số dư từng ngày…' : '');
+    }
+    $('eqNote').innerHTML = note;
+    var last = pts[pts.length - 1], planNow = planAt(today), real = last.v;
+    var diff = real - planNow;
+    $('eqSum').innerHTML = (S.acct ? 'Số dư' : 'Vốn') + ' &lt;b>$' + fmtUsd2(real) + '&lt;/b> · kế hoạch hôm nay $' + fmtUsd2(planNow) + ' → '
+      + (diff >= 0 ? '&lt;span class="up">đi trước kế hoạch $' + fmtUsd2(diff) + '&lt;/span>' : '&lt;span class="dn">chậm hơn kế hoạch $' + fmtUsd2(-diff) + '&lt;/span>');
+    // dữ liệu vẽ
+    var x0 = pts[0].d &lt; state.startDate ? pts[0].d : (pts[0].d > state.startDate &amp;&amp; !S.acct ? state.startDate : pts[0].d);
+    var x1 = last.d > today ? last.d : today;
+    var span = Math.max(1, isoDays(x0, x1));
+    var planPts = [];
+    for(var k = 0; k &lt;= span; k++){ var dd = addDays(x0, k); if(k === 0 || k === span || k % Math.max(1, Math.round(span / 60)) === 0) planPts.push({ d: dd, v: dd &lt; state.startDate ? state.capital : planAt(dd) }); }
+    var vals = pts.map(function(p){ return p.v; }).concat(planPts.map(function(p){ return p.v; }));
+    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+    var t = tierForCap(state, real);
+    if(t &lt; TIER_COUNT &amp;&amp; vonTier(t + 1) &lt; hi * 1.6) hi = Math.max(hi, vonTier(t + 1));
+    lo = Math.min(lo, vonTier(t));
+    var pad = (hi - lo) * 0.08 || hi * 0.05 || 1;
+    lo = Math.max(0, lo - pad); hi = hi + pad;
+    var W = Math.max(260, svg.clientWidth || svg.parentNode.clientWidth || 340), H = 220, L = 46, R = 50, T = 10, B = 22;
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    var X = function(d){ return L + (W - L - R) * isoDays(x0, d) / span; };
+    var Y = function(v){ return T + (H - T - B) * (1 - (v - lo) / (hi - lo)); };
+    var h = '';
+    for(var g = 0; g &lt;= 3; g++){                   // lưới ngang mờ + nhãn $
+      var gv = lo + (hi - lo) * g / 3, gy = Y(gv);
+      h += '&lt;line x1="' + L + '" x2="' + (W - R) + '" y1="' + gy.toFixed(1) + '" y2="' + gy.toFixed(1) + '" stroke="rgba(255,255,255,0.06)"/>';
+      h += '&lt;text class="ax" x="' + (L - 6) + '" y="' + (gy + 3).toFixed(1) + '" text-anchor="end">$' + fmtShort(gv) + '&lt;/text>';
+    }
+    for(var tt = 1; tt &lt;= TIER_COUNT; tt++){       // mốc vốn bậc
+      var tv = vonTier(tt);
+      if(tv &lt;= lo || tv >= hi) continue;
+      var ty = Y(tv).toFixed(1);
+      h += '&lt;line x1="' + L + '" x2="' + (W - R) + '" y1="' + ty + '" y2="' + ty + '" stroke="rgba(255,255,255,0.32)" stroke-width="1" stroke-dasharray="1 4"/>';
+      h += '&lt;text class="tl" x="' + (W - R + 4) + '" y="' + (Number(ty) + 3) + '">B' + tt + ' $' + fmtShort(tv) + '&lt;/text>';
+    }
+    [x0, x1].concat(span > 6 ? [addDays(x0, Math.round(span / 2))] : []).forEach(function(d, i){
+      var p = d.split('-');
+      h += '&lt;text class="ax" x="' + X(d).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="' + (i === 0 ? 'start' : i === 1 ? 'end' : 'middle') + '">' + p[2] + '/' + p[1] + '&lt;/text>';
+    });
+    var path = function(arr){ return arr.map(function(p, i){ return (i ? 'L' : 'M') + X(p.d).toFixed(1) + ' ' + Y(p.v).toFixed(1); }).join(' '); };
+    h += '&lt;path d="' + path(planPts) + '" fill="none" stroke="' + EQ_PLAN + '" stroke-width="2" stroke-dasharray="6 4" stroke-linecap="round"/>';
+    h += '&lt;path d="' + path(pts) + '" fill="none" stroke="' + EQ_REAL + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+    h += '&lt;circle cx="' + X(last.d).toFixed(1) + '" cy="' + Y(last.v).toFixed(1) + '" r="4" fill="' + EQ_REAL + '" stroke="#030712" stroke-width="2"/>';
+    h += '&lt;g id="eqHover" visibility="hidden">&lt;line id="eqHl" y1="' + T + '" y2="' + (H - B) + '" stroke="rgba(255,255,255,0.35)" stroke-width="1"/>'
+      + '&lt;circle id="eqHr" r="4.5" fill="' + EQ_REAL + '" stroke="#030712" stroke-width="2"/>&lt;circle id="eqHp" r="4" fill="' + EQ_PLAN + '" stroke="#030712" stroke-width="2"/>&lt;/g>';
+    h += '&lt;rect id="eqHit" x="' + L + '" y="0" width="' + (W - L - R) + '" height="' + H + '" fill="transparent"/>';
+    svg.innerHTML = h;
+    eqBindHover(svg, pts, X, Y, W, S.acct);
+    // bảng số liệu (mới nhất trước)
+    var rows = pts.slice(-90).reverse().map(function(p){
+      var pa = p.d.split('-');
+      return '&lt;tr>&lt;td>' + pa[2] + '/' + pa[1] + '&lt;/td>&lt;td>$' + fmtUsd2(p.v) + '&lt;/td>&lt;td>$' + fmtUsd2(p.d &lt; state.startDate ? state.capital : planAt(p.d)) + '&lt;/td>&lt;td>' + tierForCap(state, p.v) + '&lt;/td>&lt;/tr>';
+    }).join('');
+    $('eqTable').innerHTML = '&lt;table>&lt;thead>&lt;tr>&lt;th>Ngày&lt;/th>&lt;th>' + (S.acct ? 'Số dư' : 'Vốn') + '&lt;/th>&lt;th>Kế hoạch&lt;/th>&lt;th>Bậc&lt;/th>&lt;/tr>&lt;/thead>&lt;tbody>' + rows + '&lt;/tbody>&lt;/table>';
+  }
+  function eqBindHover(svg, pts, X, Y, W, acct){
+    var hit = $('eqHit'), tip = $('eqTip'), g = $('eqHover');
+    if(!hit) return;
+    var show = function(ev){
+      var r = svg.getBoundingClientRect(), sx = (ev.clientX - r.left) * W / r.width;
+      var best = 0, bd = Infinity;
+      pts.forEach(function(p, i){ var dx = Math.abs(X(p.d) - sx); if(dx &lt; bd){ bd = dx; best = i; } });
+      var p = pts[best], x = X(p.d), pv = p.d &lt; state.startDate ? state.capital : planAt(p.d);
+      g.setAttribute('visibility', 'visible');
+      $('eqHl').setAttribute('x1', x); $('eqHl').setAttribute('x2', x);
+      $('eqHr').setAttribute('cx', x); $('eqHr').setAttribute('cy', Y(p.v));
+      $('eqHp').setAttribute('cx', x); $('eqHp').setAttribute('cy', Y(pv));
+      var pa = p.d.split('-'), dw = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'][new Date(p.d + 'T00:00:00').getDay()];
+      tip.innerHTML = dw + ' ' + pa[2] + '/' + pa[1] + ' · Bậc ' + tierForCap(state, p.v)
+        + '&lt;br>&lt;i style="border-color:' + EQ_REAL + '">&lt;/i>' + (acct ? 'Số dư' : 'Vốn') + ' $' + fmtUsd2(p.v)
+        + (acct &amp;&amp; p.pnl ? ' (' + (p.pnl >= 0 ? '+' : '−') + '$' + fmtUsd2(Math.abs(p.pnl)) + ')' : '')
+        + (acct &amp;&amp; p.cash ? '&lt;br>Nạp / rút ' + (p.cash >= 0 ? '+' : '−') + '$' + fmtUsd2(Math.abs(p.cash)) : '')
+        + '&lt;br>&lt;i style="border-color:' + EQ_PLAN + '">&lt;/i>Kế hoạch $' + fmtUsd2(pv);
+      tip.hidden = false;
+      var px = x * r.width / W, tw = tip.offsetWidth;
+      tip.style.left = Math.max(0, Math.min(r.width - tw, px + (px > r.width / 2 ? -tw - 10 : 10))) + 'px';
+    };
+    hit.addEventListener('pointermove', show);
+    hit.addEventListener('pointerdown', show);
+    hit.addEventListener('pointerleave', function(ev){ if(ev.pointerType === 'mouse') eqHideTip(); });   // chạm bằng ngón: giữ hộp tới khi chạm chỗ khác
+  }
+  function eqHideTip(){
+    var g = $('eqHover'), tip = $('eqTip');
+    if(g) g.setAttribute('visibility', 'hidden');
+    if(tip) tip.hidden = true;
   }
 
   // ===== HỘP NHẬP KẾT QUẢ NGÀY &amp; ẢNH =====
@@ -3591,6 +3795,10 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   $('inAcctSync').addEventListener('change', onAcctToggle);
   $('btnAcctNow').onclick = function(){ syncAcct(true); };
   $('btnAcctCap').onclick = useBalAsCapital;
+  $('btnEqReload').onclick = function(){ loadEq(true); syncAcct(true); };
+  document.addEventListener('pointerdown', function(ev){ var w = $('eqWrap'); if(w &amp;&amp; !w.contains(ev.target)) eqHideTip(); });
+  window.addEventListener('resize', function(){ if(ready) renderEquity(); });
+  setInterval(function(){ if(document.visibilityState !== 'hidden') loadEq(false); }, 120000);
   // Số dư MT5: đọc lúc mở, mỗi phút khi đang xem, và khi quay lại trang
   setInterval(function(){ if(document.visibilityState !== 'hidden') syncAcct(false); }, 60000);
   document.addEventListener('visibilitychange', function(){
@@ -3729,6 +3937,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     if(parsed &amp;&amp; parsed.cfg) saveQuiet();
     if(note) toast(note, 6000, true);
     syncAcct(false);
+    loadEq(true);
   }
 
   init();

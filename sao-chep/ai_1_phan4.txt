@@ -87,6 +87,7 @@ function ordLoad() {
   if (v.sym) $(&#x27;ordSym&#x27;).value = v.sym;
   if (v.vol) $(&#x27;ordVol&#x27;).value = v.vol;
   if (v.note) $(&#x27;ordNote&#x27;).value = v.note;
+  if ($(&#x27;ordTier&#x27;)) { let tl = null; try { tl = localStorage.getItem(ORD_TIER_KEY); } catch (err) { tl = null; } $(&#x27;ordTier&#x27;).checked = tl !== &#x27;0&#x27;; }
   $(&#x27;ordEnable&#x27;).checked = false;
   ordSync();
 }
@@ -159,6 +160,65 @@ const ORD_SL_FIX = 20;              // SL mặc định: 20 giá (200 pip vàng)
 const ORD_MIN_GAP = 1;              // SL gần hơn 1 giá (10 pip) thì không tự điền: dễ bị quét ngay
 let ordGap = { sl: 0, tp: 0, slAuto: true, tpAuto: true, volAuto: true };   // khoảng cách tới giá vào (đơn vị giá, 1 giá = 10 pip vàng)
 let ordLot = null;                  // lô tự tính gần nhất: { lot, cap, per, short } (short: lô nhỏ nhất cũng vượt mức rủi ro)
+/* 📓 Lô theo bậc Nhật Ký: bật thì lô tự điền = lô của bậc hiện tại (vốn bậc × % vốn ÷ (TP × 100), giống Nhật Ký),
+   bậc tính theo số dư MT5 (nếu Nhật Ký bật &quot;lấy từ số dư&quot;) hoặc vốn đầu + lãi / lỗ đã ghi. Vẫn giảm lô cho vừa 🛡️ nếu bật. */
+const NK_LS_KEY = &#x27;xike_gold_journal_app_data_10tiers&#x27;, ORD_TIER_KEY = &#x27;xike-ord-tierlot&#x27;;
+let nkPlan = null, nkPlanAt = 0, nkPlanBusy = false;
+function ordTierOn() { const el = $(&#x27;ordTier&#x27;); return !!(el &amp;&amp; el.checked); }
+function nkPlanOf(d) {
+  const pos = (v, f) =&gt; { v = Number(v); return Number.isFinite(v) &amp;&amp; v &gt; 0 ? v : f; };
+  const cap = pos(d.capital, 1000), pct = pos(d.percent, 5), tp = pos(d.tpPrices, 10);
+  let book = cap;
+  for (let t = 1; t &lt;= 10; t++) {
+    const days = (d.tierDays || {})[t], amt = (d.tierDayAmt || {})[t] || [];
+    if (Array.isArray(days)) days.forEach((v, i) =&gt; { if (v === 1 || v === -1) book += Number(amt[i]) || 0; });
+  }
+  return { cap, pct, tp, book, acct: d.acctSync !== false &amp;&amp; pos(d.acctBal, 0) &gt; 0, acctBal: pos(d.acctBal, 0) };
+}
+async function nkLoad(force) {
+  if (nkPlanBusy || (!force &amp;&amp; Date.now() - nkPlanAt &lt; 30000)) return;
+  nkPlanBusy = true;
+  let raw = null;
+  try {
+    try { if (window.parent &amp;&amp; window.parent.api &amp;&amp; window.parent.AndroidBridge) raw = await window.parent.api(&#x27;load&#x27;, { name: &#x27;gapthep&#x27; }); } catch (err) { raw = null; }
+    if (!raw) { try { raw = localStorage.getItem(NK_LS_KEY); } catch (err) { raw = null; } }
+    let d = null;
+    try { d = raw ? JSON.parse(raw) : null; } catch (err) { d = null; }
+    nkPlan = d &amp;&amp; typeof d === &#x27;object&#x27; &amp;&amp; !d.cfg ? nkPlanOf(d) : null;
+    nkPlanAt = Date.now();
+  } finally { nkPlanBusy = false; }
+  ordTierUi();
+  if ($(&#x27;ordSum&#x27;)) ordSummary();
+}
+// Bậc và lô của bậc lúc này (null = chưa có Nhật Ký)
+function nkTierNow() {
+  const P = nkPlan;
+  if (!P) return null;
+  let real = P.book, src = &#x27;Nhật Ký&#x27;;
+  if (P.acct) {
+    const a = acctLast.account || {}, bal = Number((symSpec &amp;&amp; symSpec.balance) || a.balance) || 0;
+    const cent = /^usc$/i.test(String((symSpec &amp;&amp; symSpec.currency) || a.currency || &#x27;&#x27;));
+    real = bal &gt; 0 ? (cent ? bal / 100 : bal) : P.acctBal;
+    src = &#x27;số dư MT5&#x27;;
+  }
+  let t = 1;
+  while (t &lt; 10 &amp;&amp; real &gt;= P.cap * Math.pow(2, t)) t++;
+  const von = P.cap * Math.pow(2, t - 1);
+  return { t, von, real, src, lot: Math.max(0.01, Math.round(von * P.pct / 100 / (P.tp * 100) * 100) / 100) };
+}
+function ordTierUi() {
+  const on = ordTierOn(), T = on ? nkTierNow() : null;
+  if ($(&#x27;ordRiskRow&#x27;)) $(&#x27;ordRiskRow&#x27;).hidden = on &amp;&amp; !!T;
+  if ($(&#x27;ordTierInfo&#x27;)) $(&#x27;ordTierInfo&#x27;).textContent = !on ? &#x27;&#x27; : T ? &#x27;· Bậc &#x27; + T.t + &#x27; = &#x27; + T.lot.toFixed(2) + &#x27; lô&#x27; : &#x27;· chưa có Nhật Ký (đang tính theo % rủi ro)&#x27;;
+}
+function ordTierToggle() {
+  try { localStorage.setItem(ORD_TIER_KEY, ordTierOn() ? &#x27;1&#x27; : &#x27;0&#x27;); } catch (err) { /* bỏ qua */ }
+  ordGap.volAuto = true;                  // bật / tắt: lô tự điền lại
+  if ($(&#x27;ordCalcMsg&#x27;)) $(&#x27;ordCalcMsg&#x27;).hidden = true;
+  ordTierUi();
+  ordSummary();
+  nkLoad(true);
+}
 function ordEntryNow() {
   const q = ordQuote();
   return ordKind() === &#x27;market&#x27; ? (q ? (ordSide === &#x27;BUY&#x27; ? q.ask : q.bid) : null) : ordNum(&#x27;ordPx&#x27;);
@@ -171,11 +231,23 @@ function ordPerPrice() {
 function ordRiskCap() {
   const cap = gdCap();
   if (cap != null) return cap;
+  if (ordTierOn() &amp;&amp; nkTierNow()) return null;              // lô theo bậc: không giới hạn theo ô Rủi ro %, chỉ theo 🛡️
   const bal = Number((symSpec &amp;&amp; symSpec.balance) || (acctLast.account &amp;&amp; acctLast.account.balance)) || 0, r = ordNum(&#x27;ordRisk&#x27;);
   return bal &gt; 0 &amp;&amp; r &gt; 0 ? bal * r / 100 : null;
 }
 // Lô tự tính cho khoảng SL gap: rủi ro không quá min(ô Rủi ro % số dư, mức 🛡️ còn cho phép); chừa 2% cho trượt giá
 function ordAutoLot(gap) {
+  const T = ordTierOn() ? nkTierNow() : null;
+  if (T) {
+    const step = (symSpec &amp;&amp; symSpec.volume_step) || 0.01, vmin = (symSpec &amp;&amp; symSpec.volume_min) || 0.01;
+    const vmax = Math.min((symSpec &amp;&amp; symSpec.volume_max) || Infinity, (symSpec &amp;&amp; symSpec.max_lot) || Infinity);
+    const per = gap &gt; 0 ? gap * ordPerPrice() : 0, g = gdCap();
+    let lot = Math.min(T.lot, vmax), cut = false;
+    if (g != null &amp;&amp; per &gt; 0 &amp;&amp; lot * per &gt; Math.max(0, g) * 0.98) { lot = Math.floor(Math.max(0, g) * 0.98 / per / step + 1e-9) * step; cut = true; }
+    const short = lot &lt; vmin - 1e-9;
+    if (short) lot = vmin;
+    return { lot: Math.round(lot * 100) / 100, cap: g != null ? Math.max(0, g) : null, per, short, pct: null, tier: T, cut };
+  }
   const bal = Number((symSpec &amp;&amp; symSpec.balance) || (acctLast.account &amp;&amp; acctLast.account.balance)) || 0, r = ordNum(&#x27;ordRisk&#x27;);
   const caps = [];
   if (bal &gt; 0 &amp;&amp; r &gt; 0) caps.push(bal * r / 100);
@@ -218,7 +290,7 @@ function ordFollow() {
   const g = ordSide === &#x27;BUY&#x27; ? 1 : -1;
   let act = null;
   try { act = (XK_HOST &amp;&amp; XK_HOST.activeElement) || document.activeElement; } catch (err) { act = null; }
-  ordLot = ordGap.volAuto &amp;&amp; ordGap.sl &gt; 0 ? ordAutoLot(ordGap.sl) : null;
+  ordLot = ordGap.volAuto &amp;&amp; (ordGap.sl &gt; 0 || (ordTierOn() &amp;&amp; nkTierNow())) ? ordAutoLot(ordGap.sl) : null;
   if (ordLot &amp;&amp; $(&#x27;ordVol&#x27;) &amp;&amp; $(&#x27;ordVol&#x27;) !== act) {
     const v = ordLot.lot.toFixed(2);
     if ($(&#x27;ordVol&#x27;).value !== v) $(&#x27;ordVol&#x27;).value = v;
@@ -278,8 +350,11 @@ function ordSummary() {
       ? &#x27;🛑 Hết mức rủi ro theo 🛡️ Bảo vệ tài khoản: VPS sẽ từ chối lệnh mới (xem ở 💼 Vị thế).&#x27;
       : L &amp;&amp; L.short
       ? &#x27;⚠️ Chỉ được rủi ro &#x27; + L.cap.toFixed(2) + &#x27; &#x27; + ccy + &#x27;: lô nhỏ nhất &#x27; + L.lot.toFixed(2) + &#x27; với SL &#x27; + gp(ordGap.sl) + &#x27; mất &#x27; + (L.lot * L.per).toFixed(2) + &#x27; &#x27; + ccy + &#x27;, vượt mức. Đặt SL gần hơn hoặc nghỉ.&#x27;
+      : L &amp;&amp; L.tier &amp;&amp; L.cut
+      ? &#x27;📓 Lô Bậc &#x27; + L.tier.t + &#x27; là &#x27; + L.tier.lot.toFixed(2) + &#x27; nhưng 🛡️ chỉ cho rủi ro &#x27; + L.cap.toFixed(2) + &#x27; &#x27; + ccy + &#x27; với SL &#x27; + gp(ordGap.sl) + &#x27;: giảm còn &#x27; + L.lot.toFixed(2) + &#x27; lô. Muốn đủ lô bậc thì SL ≤ &#x27; +
+        gp(Math.floor(L.cap * 0.98 / (L.tier.lot * ordPerPrice()) * 10 + 1e-9) / 10) + &#x27; hoặc nâng rủi ro trong 🛡️.&#x27;
       : &#x27;SL &#x27; + (ordGap.sl &gt; 0 ? gp(ordGap.sl) + (ordGap.slAuto ? &#x27; (20 giá)&#x27; : &#x27;&#x27;) : &#x27;không bám&#x27;) + (ordGap.tp &gt; 0 ? &#x27; · TP &#x27; + gp(ordGap.tp) : &#x27;&#x27;) +
-        (L ? &#x27; · lô &#x27; + L.lot.toFixed(2) + &#x27; tự tính (≤ &#x27; + L.cap.toFixed(2) + &#x27; &#x27; + ccy + &#x27;)&#x27; : ordGap.volAuto ? &#x27;&#x27; : &#x27; · lô tự chọn&#x27;) +
+        (L &amp;&amp; L.tier ? &#x27; · lô &#x27; + L.lot.toFixed(2) + &#x27; theo Bậc &#x27; + L.tier.t + &#x27; Nhật Ký&#x27; : L ? &#x27; · lô &#x27; + L.lot.toFixed(2) + &#x27; tự tính (≤ &#x27; + L.cap.toFixed(2) + &#x27; &#x27; + ccy + &#x27;)&#x27; : ordGap.volAuto ? &#x27;&#x27; : &#x27; · lô tự chọn&#x27;) +
         (gs &amp;&amp; gs.cfg.max_orders ? &#x27; · hôm nay &#x27; + (gs.used || 0) + &#x27;/&#x27; + gs.cfg.max_orders + &#x27; lệnh&#x27; : &#x27;&#x27;) + &#x27; · chạy theo &#x27; + (kind === &#x27;market&#x27; ? &#x27;giá&#x27; : &#x27;Giá đặt&#x27;);
   }
   // Tiền mất nếu chạm SL: theo thông số mã trên VPS nếu đã có, không thì ước 100 oz mỗi lô (vàng)
@@ -2256,7 +2331,7 @@ function ordFillFromAI(plan, now) {
   ordGapFrom(&#x27;tp&#x27;);
   for (const id of [&#x27;ordSl&#x27;, &#x27;ordTp&#x27;, &#x27;ordPx&#x27;]) $(id).dispatchEvent(new Event(&#x27;input&#x27;));
   ordSay(&#x27;Đã điền theo &#x27; + (plan.by || &#x27;AI&#x27;) + &#x27;: &#x27; + (side === &#x27;BUY&#x27; ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + (kind === &#x27;market&#x27; ? &#x27; thị trường&#x27; : &#x27; &#x27; + kind.toUpperCase() + &#x27; &#x27; + entry) + &#x27; · SL &#x27; + sl + &#x27; · TP &#x27; + (tp || &#x27;—&#x27;) +
-    &#x27;. Số lô tự tính theo rủi ro &#x27; + (ordNum(&#x27;ordRisk&#x27;) || &#x27;—&#x27;) + &#x27;% số dư, kiểm tra lại rồi bấm nút &#x27; + (side === &#x27;BUY&#x27; ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + &#x27; bên dưới để gửi.&#x27;, &#x27;ok&#x27;);
+    &#x27;. &#x27; + (ordLot &amp;&amp; ordLot.tier ? &#x27;Số lô theo Bậc &#x27; + ordLot.tier.t + &#x27; Nhật Ký (&#x27; + ordLot.lot.toFixed(2) + &#x27;)&#x27; : &#x27;Số lô tự tính theo rủi ro &#x27; + (ordNum(&#x27;ordRisk&#x27;) || &#x27;—&#x27;) + &#x27;% số dư&#x27;) + &#x27;, kiểm tra lại rồi bấm nút &#x27; + (side === &#x27;BUY&#x27; ? &#x27;Mua&#x27; : &#x27;Bán&#x27;) + &#x27; bên dưới để gửi.&#x27;, &#x27;ok&#x27;);
   try { $(side === &#x27;BUY&#x27; ? &#x27;ordBuy&#x27; : &#x27;ordSell&#x27;).scrollIntoView({ block: &#x27;nearest&#x27; }); } catch (err) { /* bỏ qua */ }
 }
 
@@ -2686,7 +2761,8 @@ else xkBoot();
     </label>
     <div class="tr-field"><span>Số lượng (lô) <em id="ordVolInfo"></em></span>
       <div class="stepper tr-lot"><button type="button" id="ordLotDn" aria-label="Giảm lot">−</button><input id="ordVol" type="text" inputmode="decimal" value="0.01" aria-label="Khối lượng (lot)"><button type="button" id="ordLotUp" aria-label="Tăng lot">+</button></div>
-      <div class="tr-risk">Rủi ro<input id="ordRisk" type="text" inputmode="decimal" value="10">% số dư<button type="button" id="ordCalc" class="tr-calc">🧮 Tính lô theo SL</button></div>
+      <div class="tr-risk" id="ordRiskRow">Rủi ro<input id="ordRisk" type="text" inputmode="decimal" value="10">% số dư<button type="button" id="ordCalc" class="tr-calc">🧮 Tính lô theo SL</button></div>
+      <label class="tr-on tr-tier"><input type="checkbox" id="ordTier" checked> 📓 Lô theo bậc Nhật Ký <em id="ordTierInfo"></em></label>
     </div>
     <p class="note" id="ordCalcMsg" hidden></p>
     <div class="tr-two">

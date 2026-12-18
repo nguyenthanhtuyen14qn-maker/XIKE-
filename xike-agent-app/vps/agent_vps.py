@@ -96,7 +96,7 @@ TOOLS = [
 
 TOOLS_PROP = [
     {"name": "de_xuat_lenh", "desc": "Soạn ĐỀ XUẤT một lệnh mới (KHÔNG gửi sang MT5: người dùng tự bấm Xác nhận + quét vân tay). "
-                                     "VPS kiểm tra SL/TP đúng phía, tự tính lot theo % rủi ro, xem trước 🛡️ Bảo vệ tài khoản; lỗi thì báo lại.",
+                                     "VPS kiểm tra SL/TP đúng phía, tự tính lot (theo bậc Nhật Ký nếu người dùng bật 'Lô theo bậc', không thì theo % rủi ro), xem trước 🛡️ Bảo vệ tài khoản; lỗi thì báo lại.",
      "params": {"huong": {"type": "string", "desc": "MUA hoặc BAN", "enum": ["MUA", "BAN"]},
                 "loai": {"type": "string", "desc": "thi_truong (khớp ngay), limit hoặc stop (lệnh chờ)", "enum": ["thi_truong", "limit", "stop"]},
                 "gia_vao": {"type": "number", "desc": "Giá đặt cho lệnh limit / stop (bỏ trống với lệnh thị trường)"},
@@ -1159,7 +1159,8 @@ class Agent:
         return {"capital": num(d.get("capital"), 1000.0), "percent": num(d.get("percent"), 5.0), "tp": num(d.get("tp"), 10.0),
                 "days_per_tier": max(1, int(num(d.get("days_per_tier"), 20))), "tier": max(1, min(10, int(num(d.get("tier"), 1)))),
                 "start": str(d.get("start") or "")[:10], "days": days,
-                "acct_sync": bool(d.get("acct_sync")), "acct_bal": max(0.0, round(num(d.get("acct_bal"), 0.0), 2))}
+                "acct_sync": bool(d.get("acct_sync")), "acct_bal": max(0.0, round(num(d.get("acct_bal"), 0.0), 2)),
+                "lot_tier": bool(d.get("lot_tier"))}
 
     def t_nhat_ky_gap_thep(self, so_ngay=20):
         j = self.journal or {}
@@ -1212,6 +1213,22 @@ class Agent:
         else:
             out.append("Chưa ghi ngày nào.")
         return {"text": "\n".join(out)}
+
+    def tier_lot(self, balance, currency):
+        """📓 Lô theo bậc Nhật Ký (app bật ô "Lô theo bậc"): (bậc, lô, vốn bậc) theo số dư MT5 hoặc vốn đầu + lãi / lỗ đã ghi. None = không dùng."""
+        d = (self.journal or {}).get("data")
+        if not d or not d.get("lot_tier"):
+            return None
+        cap, pct, tp = d["capital"], d["percent"], d["tp"]
+        if d.get("acct_sync"):
+            real = balance / 100.0 if str(currency).upper() == "USC" else balance
+        else:
+            real = cap + sum(x["amt"] for x in d["days"])
+        t = 1
+        while t < 10 and real >= cap * 2 ** t:
+            t += 1
+        von = cap * 2 ** (t - 1)
+        return t, max(0.01, round(von * pct / 100 / (tp * 100), 2)), von
 
     def journal_week(self, ws, to, balance, currency, trades, cash):
         """Dòng 📓 Nhật Ký gấp thếp cho báo cáo tuần: bậc đầu / cuối tuần, lãi tuần so với mục tiêu tuần của bậc, còn bao xa lên bậc.
@@ -1431,8 +1448,21 @@ class Agent:
             if loss1 <= 0:
                 raise ValueError("Không tính được tiền rủi ro cho SL này")
             note = ""
+            tl = None if lot or rui_ro_pct else self.tier_lot(bal, a.currency)
             if lot:
                 vol = self._num(lot, "lot")
+            elif tl:
+                vol, note = tl[1], " (lô Bậc " + str(tl[0]) + " Nhật Ký)"
+                if self.guard is not None and self.guard.cfg.get("on"):      # 🛡️ vẫn là giới hạn cứng: giảm lô cho vừa
+                    try:
+                        gs = self.guard.stats_locked()
+                        caps = [x for x in (gs.get("risk_cap"), gs.get("room")) if x is not None]
+                        if caps and vol * loss1 > max(0.0, min(caps)):
+                            v2 = int(max(0.0, min(caps)) / loss1 / step + 1e-9) * step
+                            if v2 >= vmin:
+                                vol, note = v2, " (lô Bậc " + str(tl[0]) + " là " + format(tl[1], ".2f") + ", giảm cho vừa 🛡️ Bảo vệ tài khoản)"
+                    except Exception:
+                        pass
             else:
                 rp = self._num(rui_ro_pct, "% rủi ro", False) or float(self.cfg.get("risk_pct", 1.0))
                 money = bal * rp / 100
