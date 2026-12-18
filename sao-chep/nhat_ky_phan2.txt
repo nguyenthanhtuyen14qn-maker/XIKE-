@@ -1,3 +1,4 @@
+    $('progressLabel').textContent = 'Bậc ' + state.viewTier + ' / ' + TIER_COUNT + ' · Đang xem chi tiết';
     $('progressFill').style.width = Math.min(100, totalCompletedDays()/totalDaysLimit()*100) + '%';
   }
 
@@ -29,10 +30,11 @@
 
     $('tierStats').innerHTML =
       '<div class="stat wide"><span class="k">Bậc ' + t + ' — Vốn ban đầu</span><span class="v" style="color:var(--gold)">$ ' + fmtVND(von) + '</span></div>' +
-      '<div class="stat"><div class="k">%Vốn</div><div class="v">' + state.percent.toFixed(1) + '%</div></div>' +
+      '<div class="stat"><div class="k">%Vốn / lệnh</div><div class="v">' + state.percent.toFixed(1) + '%</div></div>' +
       '<div class="stat"><div class="k">Lô</div><div class="v" style="color:var(--gold)">' + fmtLot(lotTier(t)) + '</div></div>' +
       '<div class="stat"><div class="k">TP (Giá Vàng)</div><div class="v" style="color:var(--gold)">' + state.tpPrices + ' giá (' + pipsVal + ' pips)</div></div>' +
-      '<div class="stat"><div class="k">Win / ngày</div><div class="v" style="color:var(--green)">$ ' + fmtVND(win) + '</div></div>' +
+      '<div class="stat"><div class="k">Win / ngày (' + state.dayPercent.toFixed(1).replace(/\.0$/, '') + '%)</div><div class="v" style="color:var(--green)">$ ' + fmtVND(win) + '</div></div>' +
+      '<div class="stat wide"><span class="k">1 lệnh chạm TP ≈ $ ' + fmtVND(tpWinTier(t)) + (lotTier(t) <= 0.01 && vonTier(t) * state.percent / 100 < tpWinTier(t) - 0.5 ? ' (lô nhỏ nhất 0,01)' : '') + '</span><span class="v" style="color:var(--gold);font-size:12px;white-space:nowrap">cần ' + Math.max(1, Math.ceil(win / Math.max(0.01, tpWinTier(t)) - 1e-9)) + ' lệnh thắng / ngày</span></div>' +
       (isCur ? '<div class="stat wide"><span class="k">Vốn hiện tại (' + (acctOn(state) ? 'Số dư MT5' : 'Thực tế') + ')</span><span class="v" style="color:' + (currentRealCap >= von ? 'var(--gold)' : 'var(--red)') + '">$ ' + fmtVND(currentRealCap) + '</span></div>' + goal
         : '<div class="stat wide"><span class="k">Lời / lỗ trong Bậc ' + t + '</span><span class="v" style="color:' + (totalProfitInTier >= 0 ? 'var(--green)' : 'var(--red)') + '">' + (totalProfitInTier >= 0 ? '+' : '-') + '$ ' + fmtVND(Math.abs(totalProfitInTier)) + '</span></div>');
 
@@ -760,7 +762,7 @@
     var snapshot = JSON.stringify(state);
     var keep = {
       startDate: startToday ? todayISO() : state.startDate,
-      capital: state.capital, percent: state.percent, tpPrices: state.tpPrices, daysPerTier: state.daysPerTier,
+      capital: state.capital, percent: state.percent, dayPercent: state.dayPercent, tpPrices: state.tpPrices, daysPerTier: state.daysPerTier,
       acctSync: state.acctSync, acctBal: state.acctBal, acctAt: state.acctAt, autoDay: state.autoDay
     };
     state = defaultState();
@@ -1176,7 +1178,7 @@
   };
 
   // ===== CÀI ĐẶT, CHUYỂN BẬC, THANH DƯỚI =====
-  ['inStartDate','inCapital','inPercent','inTpPrices'].forEach(function(id){
+  ['inStartDate','inCapital','inPercent','inDayPercent','inTpPrices'].forEach(function(id){
     $(id).addEventListener('change', function(){ onSettingChange(id); });
   });
   $('inDaysPerTier').addEventListener('change', onDaysChange);

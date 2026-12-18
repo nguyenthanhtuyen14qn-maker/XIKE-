@@ -1747,7 +1747,7 @@ var AGT = (() => {
           days.push({ t, i: i + 1, v, amt: Number(((d.tierDayAmt || {})[t] || [])[i]) || 0, date: String(((d.tierDayDate || {})[t] || [])[i] || "").slice(0, 10) });
         });
       }
-      const body = { capital: Number(d.capital) || 1000, percent: Number(d.percent) || 5, tp: Number(d.tpPrices) || 10,
+      const body = { capital: Number(d.capital) || 1000, percent: Number(d.percent) || 5, day_percent: Number(d.dayPercent) || 10, tp: Number(d.tpPrices) || 10,
         days_per_tier: Math.max(1, Math.round(Number(d.daysPerTier) || 20)), tier: Math.min(10, Math.max(1, Number(d.currentTier) || 1)),
         start: String(d.startDate || "").slice(0, 10), days: days.slice(-400),
         acct_sync: d.acctSync !== false && Number(d.acctBal) > 0, acct_bal: Number(d.acctBal) || 0,
@@ -3939,6 +3939,7 @@ async function journalContext() {
   const data = JSON.parse(raw);
   const capital = Number(data.capital) || 1000;
   const pct = Number(data.percent) || 5;
+  const dayPct = Number(data.dayPercent) || 10;
   const tp = Number(data.tpPrices) || 10;
   const days = Math.max(1, Math.round(Number(data.daysPerTier) || 20));
   const currentTier = Math.min(10, Math.max(1, Number(data.currentTier) || 1));
@@ -3949,8 +3950,8 @@ async function journalContext() {
   const usd = (n) => Math.round(n).toLocaleString("vi-VN");
   const signed = (n) => (n >= 0 ? "+$" : "-$") + usd(Math.abs(n));
   const base = (t) => capital * Math.pow(2, t - 1);
-  const winDay = (t) => (base(t) * pct) / 100;
-  const lot = (t) => Math.max(0.01, Math.round((winDay(t) / (tp * 100)) * 100) / 100);
+  const winDay = (t) => (base(t) * dayPct) / 100;                                   // mục tiêu lãi mỗi ngày
+  const lot = (t) => Math.max(0.01, Math.round(((base(t) * pct) / 100 / (tp * 100)) * 100) / 100);   // lô mỗi lệnh
 
   let sum = 0;
   let wins = 0;
@@ -3972,7 +3973,7 @@ async function journalContext() {
 
   const lines = [
     "NHẬT KÝ GẤP THẾP XIKE GOLD CỦA NGƯỜI DÙNG (1 pip = 0.1 giá, 10 giá = 100 pip, 1 lot = 100 oz):",
-    "Kế hoạch: vốn đầu $" + usd(capital) + ", mỗi lệnh " + pct + "% vốn của bậc, TP " + tp + " giá (" + tp * 10 +
+    "Kế hoạch: vốn đầu $" + usd(capital) + ", mỗi lệnh " + pct + "% vốn của bậc (dùng tính lô), mục tiêu mỗi ngày " + dayPct + "% vốn của bậc, TP " + tp + " giá (" + tp * 10 +
       " pip), mục tiêu " + days + " ngày mỗi bậc, tổng 10 bậc, vốn bậc k = vốn đầu × 2^(k-1). Bậc đi theo vốn thực tế (" + (acctOn ? "số dư tài khoản MT5, app tự đọc mỗi phút" : "vốn đầu + lãi / lỗ mọi ngày") + "): " +
       "gấp đôi vốn bậc thì tự lên bậc, tụt dưới vốn bậc thì tự xuống bậc."
   ];

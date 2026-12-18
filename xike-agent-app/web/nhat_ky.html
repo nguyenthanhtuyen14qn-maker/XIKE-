@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-18T12:57:52Z">
+<meta name="xike-build" content="2026-12-18T23:19:13Z">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Nhật Ký Gấp Thếp Vàng XIKE GOLD · 10 Bậc</title>
 <script>
@@ -810,9 +810,10 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     <div class="grid-2">
       <div class="input-group"><label>Ngày bắt đầu</label><input type="date" id="inStartDate"></div>
       <div class="input-group"><label>Vốn ban đầu ($)</label><input type="number" id="inCapital" value="1000"></div>
-      <div class="input-group"><label>% Vốn / lệnh</label><input type="number" id="inPercent" value="5" step="0.5"></div>
+      <div class="input-group"><label>% Vốn / lệnh (tính lô)</label><input type="number" id="inPercent" value="5" step="0.5"></div>
       <div class="input-group"><label>TP (Giá Vàng)</label><input type="number" id="inTpPrices" value="10" step="1"></div>
-      <div class="input-group" style="grid-column: span 2;"><label>Số ngày / bậc</label><input type="number" id="inDaysPerTier" value="20"></div>
+      <div class="input-group"><label>% Vốn / ngày (mục tiêu)</label><input type="number" id="inDayPercent" value="10" step="0.5"></div>
+      <div class="input-group"><label>Số ngày / bậc</label><input type="number" id="inDaysPerTier" value="20"></div>
       <div class="acct-box">
         <label class="acct-sw"><input type="checkbox" id="inAcctSync"> <span>Vốn thực tế lấy từ số dư tài khoản MT5</span></label>
         <div class="acct-line" id="acctLine"></div>
@@ -1014,7 +1015,8 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     return {
       startDate: todayISO(),
       capital: 1000,
-      percent: 5,
+      percent: 5,              // % vốn bậc mỗi lệnh: lãi khi chạm TP, dùng tính lô
+      dayPercent: 10,          // % vốn bậc mỗi ngày: mục tiêu lãi trong ngày
       tpPrices: 10,
       daysPerTier: 20,
       currentTier: 1,
@@ -1218,6 +1220,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     if(isISO(src.startDate)) s.startDate = src.startDate;
     s.capital = posNum(src.capital, s.capital);
     s.percent = posNum(src.percent, s.percent);
+    s.dayPercent = posNum(src.dayPercent, s.dayPercent);
     s.tpPrices = posNum(src.tpPrices, s.tpPrices);
     s.daysPerTier = clampDays(src.daysPerTier, s.daysPerTier);
     s.acctSync = src.acctSync !== false;
@@ -1291,14 +1294,16 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
 
   function totalDaysLimit(){ return TIER_COUNT * state.daysPerTier; }
   function vonTier(t){ return state.capital * Math.pow(2, t-1); }
-  function winTier(t){ return vonTier(t) * state.percent / 100; }
-
+  // Mục tiêu lãi mỗi ngày của bậc (% vốn / ngày)
+  function winTier(t){ return vonTier(t) * state.dayPercent / 100; }
+  // Lô mỗi lệnh: chạm TP thì lãi % vốn / lệnh của vốn bậc (lô nhỏ nhất 0,01)
   function lotTier(t){
-    var winAmt = winTier(t);
     var tp = state.tpPrices || 10;
-    var lot = winAmt / (tp * 100);
+    var lot = vonTier(t) * state.percent / 100 / (tp * 100);
     return Math.max(0.01, Math.round(lot * 100) / 100);
   }
+  // Lãi thật của một lệnh chạm TP với lô đã làm tròn
+  function tpWinTier(t){ return lotTier(t) * (state.tpPrices || 10) * 100; }
 
   function fmtVND(n){ return Math.round(n).toLocaleString('vi-VN'); }
   function fmtLot(n){ return n.toLocaleString('vi-VN', {minimumFractionDigits:2, maximumFractionDigits:2}); }
@@ -1343,6 +1348,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     $('inStartDate').value = state.startDate;
     $('inCapital').value = state.capital;
     $('inPercent').value = state.percent;
+    $('inDayPercent').value = state.dayPercent;
     $('inTpPrices').value = state.tpPrices || 10;
     $('inDaysPerTier').value = state.daysPerTier;
     $('inAcctSync').checked = !!state.acctSync;
@@ -1462,6 +1468,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     if(id === 'inStartDate'){ if(isISO(v)) state.startDate = v; }
     if(id === 'inCapital') state.capital = posNum(parseFloat(v), 1);
     if(id === 'inPercent') state.percent = posNum(parseFloat(v), 0.1);
+    if(id === 'inDayPercent') state.dayPercent = posNum(parseFloat(v), 0.1);
     if(id === 'inTpPrices') state.tpPrices = posNum(parseFloat(v), 10);
     var fromTier = state.currentTier;
     var moved = id === 'inCapital' ? checkTierCompletion() : 0;      // đổi vốn đầu: bậc tính lại theo vốn thực tế
@@ -1570,10 +1577,11 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
 
     $('tierStats').innerHTML =
       '<div class="stat wide"><span class="k">Bậc ' + t + ' — Vốn ban đầu</span><span class="v" style="color:var(--gold)">$ ' + fmtVND(von) + '</span></div>' +
-      '<div class="stat"><div class="k">%Vốn</div><div class="v">' + state.percent.toFixed(1) + '%</div></div>' +
+      '<div class="stat"><div class="k">%Vốn / lệnh</div><div class="v">' + state.percent.toFixed(1) + '%</div></div>' +
       '<div class="stat"><div class="k">Lô</div><div class="v" style="color:var(--gold)">' + fmtLot(lotTier(t)) + '</div></div>' +
       '<div class="stat"><div class="k">TP (Giá Vàng)</div><div class="v" style="color:var(--gold)">' + state.tpPrices + ' giá (' + pipsVal + ' pips)</div></div>' +
-      '<div class="stat"><div class="k">Win / ngày</div><div class="v" style="color:var(--green)">$ ' + fmtVND(win) + '</div></div>' +
+      '<div class="stat"><div class="k">Win / ngày (' + state.dayPercent.toFixed(1).replace(/\.0$/, '') + '%)</div><div class="v" style="color:var(--green)">$ ' + fmtVND(win) + '</div></div>' +
+      '<div class="stat wide"><span class="k">1 lệnh chạm TP ≈ $ ' + fmtVND(tpWinTier(t)) + (lotTier(t) <= 0.01 && vonTier(t) * state.percent / 100 < tpWinTier(t) - 0.5 ? ' (lô nhỏ nhất 0,01)' : '') + '</span><span class="v" style="color:var(--gold);font-size:12px;white-space:nowrap">cần ' + Math.max(1, Math.ceil(win / Math.max(0.01, tpWinTier(t)) - 1e-9)) + ' lệnh thắng / ngày</span></div>' +
       (isCur ? '<div class="stat wide"><span class="k">Vốn hiện tại (' + (acctOn(state) ? 'Số dư MT5' : 'Thực tế') + ')</span><span class="v" style="color:' + (currentRealCap >= von ? 'var(--gold)' : 'var(--red)') + '">$ ' + fmtVND(currentRealCap) + '</span></div>' + goal
         : '<div class="stat wide"><span class="k">Lời / lỗ trong Bậc ' + t + '</span><span class="v" style="color:' + (totalProfitInTier >= 0 ? 'var(--green)' : 'var(--red)') + '">' + (totalProfitInTier >= 0 ? '+' : '-') + '$ ' + fmtVND(Math.abs(totalProfitInTier)) + '</span></div>');
 
@@ -2301,7 +2309,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     var snapshot = JSON.stringify(state);
     var keep = {
       startDate: startToday ? todayISO() : state.startDate,
-      capital: state.capital, percent: state.percent, tpPrices: state.tpPrices, daysPerTier: state.daysPerTier,
+      capital: state.capital, percent: state.percent, dayPercent: state.dayPercent, tpPrices: state.tpPrices, daysPerTier: state.daysPerTier,
       acctSync: state.acctSync, acctBal: state.acctBal, acctAt: state.acctAt, autoDay: state.autoDay
     };
     state = defaultState();
@@ -2717,7 +2725,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   };
 
   // ===== CÀI ĐẶT, CHUYỂN BẬC, THANH DƯỚI =====
-  ['inStartDate','inCapital','inPercent','inTpPrices'].forEach(function(id){
+  ['inStartDate','inCapital','inPercent','inDayPercent','inTpPrices'].forEach(function(id){
     $(id).addEventListener('change', function(){ onSettingChange(id); });
   });
   $('inDaysPerTier').addEventListener('change', onDaysChange);

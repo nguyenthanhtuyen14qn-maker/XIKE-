@@ -1258,7 +1258,8 @@ class Agent:
                 continue
             if v in (1, -1) and 1 <= t <= 10 and i >= 1:
                 days.append({"t": t, "i": i, "v": v, "amt": round(num(x.get("amt"), 0.0), 2), "date": str(x.get("date") or "")[:10]})
-        return {"capital": num(d.get("capital"), 1000.0), "percent": num(d.get("percent"), 5.0), "tp": num(d.get("tp"), 10.0),
+        pct = num(d.get("percent"), 5.0)
+        return {"capital": num(d.get("capital"), 1000.0), "percent": pct, "day_percent": num(d.get("day_percent"), pct), "tp": num(d.get("tp"), 10.0),
                 "days_per_tier": max(1, int(num(d.get("days_per_tier"), 20))), "tier": max(1, min(10, int(num(d.get("tier"), 1)))),
                 "start": str(d.get("start") or "")[:10], "days": days,
                 "acct_sync": bool(d.get("acct_sync")), "acct_bal": max(0.0, round(num(d.get("acct_bal"), 0.0), 2)),
@@ -1271,9 +1272,10 @@ class Agent:
             return {"text": "App chưa gửi Nhật Ký gấp thếp lên VPS (mở app AI XIKE → tab AI → 🧠 Agent là app tự gửi). Tạm thời chỉ dùng lịch sử lệnh MT5."}
         n = _int(so_ngay, 1, 60, 20)
         cap, pct, tp, per, tier = d["capital"], d["percent"], d["tp"], d["days_per_tier"], d["tier"]
+        dpct = d.get("day_percent", pct)
         base = lambda t: cap * 2 ** (t - 1)
-        win_day = lambda t: base(t) * pct / 100
-        lot = lambda t: max(0.01, round(win_day(t) / (tp * 100), 2))
+        win_day = lambda t: base(t) * dpct / 100                          # mục tiêu lãi mỗi ngày
+        lot = lambda t: max(0.01, round(base(t) * pct / 100 / (tp * 100), 2))   # lô mỗi lệnh
         days = sorted(d["days"], key=lambda x: (x["date"] or "9999", x["t"], x["i"]))
         real, src = cap + sum(x["amt"] for x in days), "vốn đầu + lãi / lỗ mọi ngày"
         if d.get("acct_sync"):
@@ -1291,7 +1293,7 @@ class Agent:
                 tier += 1
         cur = [x for x in days if x["t"] == tier]
         out = ["Nhật Ký gấp thếp (app gửi lên lúc " + datetime.fromtimestamp(j.get("at", 0), VN).strftime("%H:%M %d/%m") + "):",
-               "Kế hoạch: vốn đầu " + format(cap, ",.0f") + " $, mỗi lệnh " + format(pct, "g") + "% vốn của bậc, TP " + format(tp, "g")
+               "Kế hoạch: vốn đầu " + format(cap, ",.0f") + " $, mỗi lệnh " + format(pct, "g") + "% vốn của bậc (dùng tính lô), mục tiêu mỗi ngày " + format(dpct, "g") + "% vốn của bậc, TP " + format(tp, "g")
                + " giá, mục tiêu " + str(per) + " ngày mỗi bậc, 10 bậc, vốn bậc k = vốn đầu × 2^(k-1)" + (", bắt đầu " + d["start"] if d.get("start") else "")
                + ". Bậc đi theo vốn thực tế (" + src + "): gấp đôi vốn bậc thì tự lên bậc, tụt dưới vốn bậc thì tự xuống bậc.",
                "Đang ở bậc " + str(tier) + ", đã ghi " + str(len(cur)) + " ngày (mục tiêu " + str(per) + "): vốn bậc " + format(base(tier), ",.0f")
@@ -1350,9 +1352,10 @@ class Agent:
         if not d:
             return None
         cap, pct, tp, per = d["capital"], d["percent"], d["tp"], d["days_per_tier"]
+        dpct = d.get("day_percent", pct)
         base = lambda t: cap * 2 ** (t - 1)
-        win_day = lambda t: base(t) * pct / 100
-        lot = lambda t: max(0.01, round(win_day(t) / (tp * 100), 2))
+        win_day = lambda t: base(t) * dpct / 100
+        lot = lambda t: max(0.01, round(base(t) * pct / 100 / (tp * 100), 2))
 
         def tier_of(v):
             t = 1
