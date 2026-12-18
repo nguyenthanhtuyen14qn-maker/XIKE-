@@ -1116,7 +1116,33 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   }
   function ensureTier(t){ ensureTierIn(state, t); }
 
-  // Bậc hiện tại = bậc đầu tiên chưa ghi đủ ngày (giống checkTierCompletion của bản gốc)
+  // Vốn thực tế = vốn đầu + lãi / lỗ mọi ngày đã ghi (mọi bậc)
+  function realCapOf(s){
+    var p = 0;
+    for(var t = 1; t <= TIER_COUNT; t++){
+      var d = s.tierDays[t], a = s.tierDayAmt[t];
+      if(!Array.isArray(d) || !Array.isArray(a)) continue;
+      for(var i = 0; i < d.length; i++) if(d[i] !== 0) p += Number(a[i]) || 0;
+    }
+    return s.capital + p;
+  }
+  // Bậc theo vốn thực tế: vốn gấp đôi vốn bậc thì lên bậc, tụt dưới vốn bậc thì xuống bậc (bậc k có vốn = vốn đầu × 2^(k-1))
+  function tierForCap(s, cap){
+    var t = 1;
+    while(t < TIER_COUNT && cap >= s.capital * Math.pow(2, t)) t++;
+    return t;
+  }
+  var MAX_SLOTS = 200;                 // một bậc chưa gấp đôi vốn thì cứ thêm ô ngày (tối đa 200 ô)
+  // Bậc đang chạy luôn có một ô trống để ghi ngày tiếp theo
+  function ensureSlotIn(s, t){
+    ensureTierIn(s, t);
+    if(s.tierDays[t].indexOf(0) < 0 && s.tierDays[t].length < MAX_SLOTS){
+      s.tierDays[t].push(0); s.tierDayAmt[t].push(0); s.tierDayDate[t].push(null);
+    }
+  }
+  function ensureSlot(t){ ensureSlotIn(state, t); }
+
+  // Cách cũ (bậc = bậc đầu tiên chưa ghi đủ ngày): chỉ còn dùng khi đọc dữ liệu cũ
   function highestTierOf(s){
     var highest = 1;
     for(var t = 1; t <= TIER_COUNT; t++){
@@ -1138,14 +1164,17 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     s.daysPerTier = clampDays(src.daysPerTier, s.daysPerTier);
     s.currentTier = clampTier(src.currentTier);
     s.viewTier = clampTier(src.viewTier || s.currentTier);
-    var n = s.daysPerTier;
     for(var t=1; t<=TIER_COUNT; t++){
       var days = src.tierDays && src.tierDays[t];
       if(!Array.isArray(days)) continue;
+      var n = Math.max(s.daysPerTier, Math.min(MAX_SLOTS, days.length));     // giữ cả các ô thêm khi bậc chưa gấp đôi vốn
       s.tierDays[t] = fit(days, n, function(v){ return v === 1 || v === -1 ? v : 0; });
       s.tierDayAmt[t] = fit(src.tierDayAmt && src.tierDayAmt[t], n, function(v){ return typeof v === 'number' && isFinite(v) ? v : 0; });
       s.tierDayDate[t] = fit(src.tierDayDate && src.tierDayDate[t], n, function(v){ return isISO(v) ? v : null; });
     }
+    s.currentTier = tierForCap(s, realCapOf(s));                    // bậc theo vốn thực tế
+    if(!src.viewTier || src.viewTier === src.currentTier) s.viewTier = s.currentTier;
+    ensureSlotIn(s, s.currentTier);
     if(src.images && typeof src.images === 'object'){
       Object.keys(src.images).forEach(function(k){
         var v = src.images[k];
@@ -1184,8 +1213,9 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
       s.tierDayDate[t][idx] = isISO(r.date) ? r.date : null;
       if(typeof r.img === 'string' && r.img) s.images[imgKey(t, idx)] = r.img;
     });
-    s.currentTier = highestTierOf(s);
+    s.currentTier = tierForCap(s, realCapOf(s));
     s.viewTier = s.currentTier;
+    ensureSlotIn(s, s.currentTier);
     return s;
   }
 
@@ -1262,12 +1292,14 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     if(id === 'inCapital') state.capital = posNum(parseFloat(v), 1);
     if(id === 'inPercent') state.percent = posNum(parseFloat(v), 0.1);
     if(id === 'inTpPrices') state.tpPrices = posNum(parseFloat(v), 10);
+    var fromTier = state.currentTier;
+    var moved = id === 'inCapital' ? checkTierCompletion() : 0;      // đổi vốn đầu: bậc tính lại theo vốn thực tế
     saveQuiet();
     writeInputs();
     renderAll();
+    if(moved) tierToast(moved, fromTier);
   }
 
   // Bản gốc đổi số ngày / bậc là xoá hết kết quả. Giữ cách đó nhưng hỏi lại trước khi xoá.
   function onDaysChange(){
     if(!ready) return;
-    var input = $('inDaysPerTier');

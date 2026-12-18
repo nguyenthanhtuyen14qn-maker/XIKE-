@@ -3884,19 +3884,21 @@ async function journalContext() {
   const lines = [
     "NHẬT KÝ GẤP THẾP XIKE GOLD CỦA NGƯỜI DÙNG (1 pip = 0.1 giá, 10 giá = 100 pip, 1 lot = 100 oz):",
     "Kế hoạch: vốn đầu $" + usd(capital) + ", mỗi lệnh " + pct + "% vốn của bậc, TP " + tp + " giá (" + tp * 10 +
-      " pip), " + days + " ngày mỗi bậc, qua mỗi bậc vốn gấp đôi, tổng 10 bậc."
+      " pip), mục tiêu " + days + " ngày mỗi bậc, tổng 10 bậc, vốn bậc k = vốn đầu × 2^(k-1). Bậc đi theo vốn thực tế (vốn đầu + lãi / lỗ mọi ngày): " +
+      "gấp đôi vốn bậc thì tự lên bậc, tụt dưới vốn bậc thì tự xuống bậc."
   ];
   const curList = Array.isArray(tierDays[currentTier]) ? tierDays[currentTier] : [];
   const pendingIdx = curList.findIndex((v) => v !== 1 && v !== -1);
-  const nextDay = pendingIdx === -1 ? (curList.length < days ? curList.length + 1 : days) : pendingIdx + 1;
+  const nextDay = pendingIdx === -1 ? curList.length + 1 : pendingIdx + 1;
   let tierProfit = 0;
   curList.forEach((v, i) => {
     if (v === 1 || v === -1) tierProfit += Number((tierDayAmt[currentTier] || [])[i]) || 0;
   });
   lines.push(
-    "Đang ở Bậc " + currentTier + ", Ngày " + nextDay + "/" + days + ": vốn bậc $" + usd(base(currentTier)) + ", lô " +
-      lot(currentTier).toFixed(2) + ", mục tiêu " + signed(winDay(currentTier)) + " mỗi ngày. Vốn hiện tại của bậc $" +
-      usd(base(currentTier) + tierProfit) + "."
+    "Đang ở Bậc " + currentTier + ", Ngày " + nextDay + " (mục tiêu " + days + " ngày): vốn bậc $" + usd(base(currentTier)) + ", lô " +
+      lot(currentTier).toFixed(2) + ", mục tiêu " + signed(winDay(currentTier)) + " mỗi ngày. Lời / lỗ trong bậc " + signed(tierProfit) +
+      ". Vốn thực tế $" + usd(capital + sum) + (currentTier < 10 ? ", lên Bậc " + (currentTier + 1) + " khi đạt $" + usd(base(currentTier + 1)) : "") +
+      (currentTier > 1 ? ", xuống Bậc " + (currentTier - 1) + " nếu dưới $" + usd(base(currentTier)) : "") + "."
   );
   const rate = wins + losses ? Math.round((wins / (wins + losses)) * 100) + "%" : "chưa có";
   lines.push(

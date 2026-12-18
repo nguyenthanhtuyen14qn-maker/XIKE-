@@ -1116,7 +1116,33 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   }
   function ensureTier(t){ ensureTierIn(state, t); }
 
-  // Bậc hiện tại = bậc đầu tiên chưa ghi đủ ngày (giống checkTierCompletion của bản gốc)
+  // Vốn thực tế = vốn đầu + lãi / lỗ mọi ngày đã ghi (mọi bậc)
+  function realCapOf(s){
+    var p = 0;
+    for(var t = 1; t <= TIER_COUNT; t++){
+      var d = s.tierDays[t], a = s.tierDayAmt[t];
+      if(!Array.isArray(d) || !Array.isArray(a)) continue;
+      for(var i = 0; i < d.length; i++) if(d[i] !== 0) p += Number(a[i]) || 0;
+    }
+    return s.capital + p;
+  }
+  // Bậc theo vốn thực tế: vốn gấp đôi vốn bậc thì lên bậc, tụt dưới vốn bậc thì xuống bậc (bậc k có vốn = vốn đầu × 2^(k-1))
+  function tierForCap(s, cap){
+    var t = 1;
+    while(t < TIER_COUNT && cap >= s.capital * Math.pow(2, t)) t++;
+    return t;
+  }
+  var MAX_SLOTS = 200;                 // một bậc chưa gấp đôi vốn thì cứ thêm ô ngày (tối đa 200 ô)
+  // Bậc đang chạy luôn có một ô trống để ghi ngày tiếp theo
+  function ensureSlotIn(s, t){
+    ensureTierIn(s, t);
+    if(s.tierDays[t].indexOf(0) < 0 && s.tierDays[t].length < MAX_SLOTS){
+      s.tierDays[t].push(0); s.tierDayAmt[t].push(0); s.tierDayDate[t].push(null);
+    }
+  }
+  function ensureSlot(t){ ensureSlotIn(state, t); }
+
+  // Cách cũ (bậc = bậc đầu tiên chưa ghi đủ ngày): chỉ còn dùng khi đọc dữ liệu cũ
   function highestTierOf(s){
     var highest = 1;
     for(var t = 1; t <= TIER_COUNT; t++){
@@ -1138,14 +1164,17 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     s.daysPerTier = clampDays(src.daysPerTier, s.daysPerTier);
     s.currentTier = clampTier(src.currentTier);
     s.viewTier = clampTier(src.viewTier || s.currentTier);
-    var n = s.daysPerTier;
     for(var t=1; t<=TIER_COUNT; t++){
       var days = src.tierDays && src.tierDays[t];
       if(!Array.isArray(days)) continue;
+      var n = Math.max(s.daysPerTier, Math.min(MAX_SLOTS, days.length));     // giữ cả các ô thêm khi bậc chưa gấp đôi vốn
       s.tierDays[t] = fit(days, n, function(v){ return v === 1 || v === -1 ? v : 0; });
       s.tierDayAmt[t] = fit(src.tierDayAmt && src.tierDayAmt[t], n, function(v){ return typeof v === 'number' && isFinite(v) ? v : 0; });
       s.tierDayDate[t] = fit(src.tierDayDate && src.tierDayDate[t], n, function(v){ return isISO(v) ? v : null; });
     }
+    s.currentTier = tierForCap(s, realCapOf(s));                    // bậc theo vốn thực tế
+    if(!src.viewTier || src.viewTier === src.currentTier) s.viewTier = s.currentTier;
+    ensureSlotIn(s, s.currentTier);
     if(src.images && typeof src.images === 'object'){
       Object.keys(src.images).forEach(function(k){
         var v = src.images[k];
@@ -1184,8 +1213,9 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
       s.tierDayDate[t][idx] = isISO(r.date) ? r.date : null;
       if(typeof r.img === 'string' && r.img) s.images[imgKey(t, idx)] = r.img;
     });
-    s.currentTier = highestTierOf(s);
+    s.currentTier = tierForCap(s, realCapOf(s));
     s.viewTier = s.currentTier;
+    ensureSlotIn(s, s.currentTier);
     return s;
   }
 
@@ -1262,9 +1292,12 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     if(id === 'inCapital') state.capital = posNum(parseFloat(v), 1);
     if(id === 'inPercent') state.percent = posNum(parseFloat(v), 0.1);
     if(id === 'inTpPrices') state.tpPrices = posNum(parseFloat(v), 10);
+    var fromTier = state.currentTier;
+    var moved = id === 'inCapital' ? checkTierCompletion() : 0;      // đổi vốn đầu: bậc tính lại theo vốn thực tế
     saveQuiet();
     writeInputs();
     renderAll();
+    if(moved) tierToast(moved, fromTier);
   }
 
   // Bản gốc đổi số ngày / bậc là xoá hết kết quả. Giữ cách đó nhưng hỏi lại trước khi xoá.
@@ -1306,7 +1339,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   // ===== VẼ GIAO DIỆN =====
   function renderWarning(){
     var totDays = totalDaysLimit();
-    $('warnBox').innerHTML = '<div class="warn-icon">⚠️</div> <div>Cứ ' + state.daysPerTier + ' ngày vốn gấp đôi. Bảng đủ ' + totDays + ' ngày (' + TIER_COUNT + ' bậc). Đến bậc 10 vốn > $' + fmtShort(vonTier(10)) + ', bậc 10 cần $' + fmtVND(vonTier(10)) + '.</div>';
+    $('warnBox').innerHTML = '<div class="warn-icon">⚠️</div> <div>Mục tiêu: cứ ' + state.daysPerTier + ' ngày vốn gấp đôi (' + TIER_COUNT + ' bậc, bậc 10 cần $' + fmtVND(vonTier(10)) + '). Bậc đi theo <b>vốn thực tế</b> (vốn đầu + lãi / lỗ mọi ngày): gấp đôi vốn bậc thì tự lên bậc, tụt dưới vốn bậc thì tự xuống bậc.</div>';
   }
 
   function renderChart(){
@@ -1355,10 +1388,14 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
       }
     });
 
-    $('tierSub').textContent = doneInTier + '/' + state.daysPerTier + ' ngày · ' + Math.round(doneInTier/state.daysPerTier*100) + '% hoàn thành';
+    $('tierSub').textContent = doneInTier + ' ngày đã ghi · mục tiêu ' + state.daysPerTier + ' ngày';
     var pipsVal = (state.tpPrices || 10) * 10;
-    // Bản gốc hiện vốn + 1 ngày thắng khi bậc chưa có ngày nào; ở đây hiện đúng vốn bậc
-    var currentRealCap = von + totalProfitInTier;
+    var isCur = t === state.currentTier;
+    var currentRealCap = realCapOf(state);
+    var nextVon = vonTier(Math.min(TIER_COUNT, t + 1));
+    var goal = isCur ? (t < TIER_COUNT ? '<div class="stat wide"><span class="k">Lên Bậc ' + (t + 1) + ' khi vốn đạt</span><span class="v" style="color:var(--green)">$ ' + fmtVND(nextVon)
+        + ' <small style="font-size:.6em;opacity:.8">(còn $' + fmtVND(Math.max(0, nextVon - currentRealCap)) + ')</small></span></div>' : '')
+      + (t > 1 ? '<div class="stat wide"><span class="k">Xuống Bậc ' + (t - 1) + ' nếu vốn dưới</span><span class="v" style="color:var(--red)">$ ' + fmtVND(von) + '</span></div>' : '') : '';
 
     $('tierStats').innerHTML =
       '<div class="stat wide"><span class="k">Bậc ' + t + ' — Vốn ban đầu</span><span class="v" style="color:var(--gold)">$ ' + fmtVND(von) + '</span></div>' +
@@ -1366,7 +1403,8 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
       '<div class="stat"><div class="k">Lô</div><div class="v" style="color:var(--gold)">' + fmtLot(lotTier(t)) + '</div></div>' +
       '<div class="stat"><div class="k">TP (Giá Vàng)</div><div class="v" style="color:var(--gold)">' + state.tpPrices + ' giá (' + pipsVal + ' pips)</div></div>' +
       '<div class="stat"><div class="k">Win / ngày</div><div class="v" style="color:var(--green)">$ ' + fmtVND(win) + '</div></div>' +
-      '<div class="stat wide"><span class="k">Vốn hiện tại (Thực tế)</span><span class="v" style="color:' + (currentRealCap >= von ? 'var(--gold)' : 'var(--red)') + '">$ ' + fmtVND(currentRealCap) + '</span></div>';
+      (isCur ? '<div class="stat wide"><span class="k">Vốn hiện tại (Thực tế)</span><span class="v" style="color:' + (currentRealCap >= von ? 'var(--gold)' : 'var(--red)') + '">$ ' + fmtVND(currentRealCap) + '</span></div>' + goal
+        : '<div class="stat wide"><span class="k">Lời / lỗ trong Bậc ' + t + '</span><span class="v" style="color:' + (totalProfitInTier >= 0 ? 'var(--green)' : 'var(--red)') + '">' + (totalProfitInTier >= 0 ? '+' : '-') + '$ ' + fmtVND(Math.abs(totalProfitInTier)) + '</span></div>');
 
     $('daysTitle').textContent = 'CHI TIẾT KẾT QUẢ NGÀY — BẬC ' + t;
   }
@@ -1374,6 +1412,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   function renderDays(){
     var t = state.viewTier || state.currentTier;
     ensureTier(t);
+    if(t === state.currentTier) ensureSlot(t);
     var grid = $('daysGrid');
     grid.innerHTML = '';
 
@@ -1384,7 +1423,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
       state.tierDays[p].forEach(function(val){ if(val !== 0) prevDaysCount++; });
     }
 
-    for(var i=0; i<state.daysPerTier; i++){
+    for(var i=0; i<state.tierDays[t].length; i++){
       var v = state.tierDays[t][i];
       var amt = state.tierDayAmt[t][i] || 0;
       var computedDateISO = addDays(state.startDate, prevDaysCount + i);
@@ -1433,8 +1472,9 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   function renderBottomBar(){
     var t = state.viewTier || state.currentTier;
     ensureTier(t);
+    if(t === state.currentTier) ensureSlot(t);
     var idx = state.tierDays[t].findIndex(function(v){ return v === 0; });
-    if(idx === -1) idx = state.daysPerTier - 1;
+    if(idx === -1) idx = state.tierDays[t].length - 1;
     $('bottomDayLbl').textContent = 'Ngày ' + (idx+1) + ' (Bậc ' + t + ')';
     var existing = state.tierDayDate[t] ? state.tierDayDate[t][idx] : null;
     $('bottomDate').value = existing || todayISO();
@@ -1621,7 +1661,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     btn.disabled = true;
     btn.textContent = 'Đang lưu…';
     var newRef = '';
-    var advanced = false;
+    var advanced = 0, fromTier = state.currentTier;
     try {
       // Lưu ảnh trước, xong mới ghi kết quả, để không có kết quả trỏ tới ảnh chưa lưu
       if(dlgImage.data) newRef = await Store.putImage(dlgImage.data, 't' + t + 'd' + idx + '-' + Date.now());
@@ -1654,9 +1694,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     closeDialog();
     renderAll();
     if(advanced){
-      launchConfetti();
-      var from = state.currentTier - 1;
-      toast('🎉 Hoàn thành Bậc ' + from + '! Lên Bậc ' + state.currentTier + ': vốn $' + fmtVND(vonTier(state.currentTier)) + ', lô ' + fmtLot(lotTier(state.currentTier)) + '.', 6000);
+      tierToast(advanced, fromTier);
     } else if(type === 1) {
       launchConfetti();
     }
@@ -1680,7 +1718,8 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     state.tierDayDate[t][idx] = null;
     delete state.images[key];
     delete state.shots[key];
-    checkTierCompletion();
+    var fromTier = state.currentTier;
+    var moved = checkTierCompletion();
     try {
       await saveState();
     } catch(e) {
@@ -1692,17 +1731,28 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     dropShots(oldShots);
     closeDialog();
     renderAll();
+    if(moved) tierToast(moved, fromTier);
   };
 
-  // Trả về true khi vừa lên bậc mới
+  // Bậc theo vốn thực tế. Trả 1 khi vừa lên bậc, -1 khi vừa xuống bậc, 0 khi giữ nguyên
   function checkTierCompletion(){
-    var highest = highestTierOf(state);
-    if(highest > state.currentTier){
-      state.currentTier = highest;
-      state.viewTier = highest;
-      return true;
+    var nt = tierForCap(state, realCapOf(state));
+    var dir = nt > state.currentTier ? 1 : nt < state.currentTier ? -1 : 0;
+    if(dir){
+      state.currentTier = nt;
+      state.viewTier = nt;
     }
-    return false;
+    ensureSlot(state.currentTier);
+    return dir;
+  }
+  function tierToast(dir, from){
+    var t = state.currentTier, cap = realCapOf(state);
+    if(dir > 0){
+      launchConfetti();
+      toast('🎉 Vốn thực tế $' + fmtVND(cap) + ' đã gấp đôi vốn Bậc ' + from + ': lên Bậc ' + t + ' (vốn bậc $' + fmtVND(vonTier(t)) + ', lô ' + fmtLot(lotTier(t)) + ').', 6000);
+    } else if(dir < 0){
+      toast('⚠️ Vốn thực tế $' + fmtVND(cap) + ' tụt dưới vốn Bậc ' + from + ' ($' + fmtVND(vonTier(from)) + '): xuống Bậc ' + t + ' (lô ' + fmtLot(lotTier(t)) + ').', 6500, true);
+    }
   }
 
   // ===== XEM ẢNH TOÀN MÀN HÌNH =====
@@ -2065,20 +2115,21 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   }
   async function applyMt5Days(days, byDay, c, trades){
     var snapshot = JSON.stringify(state);
-    var done = 0, advanced = false, cells = [];
+    var done = 0, advanced = 0, fromTier = state.currentTier, cells = [];
     for(var k = 0; k < days.length; k++){
       var t = state.currentTier;
-      ensureTier(t);
+      ensureSlot(t);
       var idx = state.tierDays[t].indexOf(0);
-      if(idx < 0) break;                         // đã ghi đủ mọi bậc
+      if(idx < 0) break;                         // hết ô (quá 200 ngày một bậc)
       var v = byDay[days[k]];
       state.tierDays[t][idx] = v.net >= 0 ? 1 : -1;
       state.tierDayAmt[t][idx] = v.net;
       state.tierDayDate[t][idx] = days[k];
       cells.push({ d: days[k], t: t, idx: idx });
       done++;
-      if(checkTierCompletion()) advanced = true;
+      checkTierCompletion();
     }
+    advanced = state.currentTier > fromTier ? 1 : state.currentTier < fromTier ? -1 : 0;
     try {
       await saveState();
     } catch(e) {
@@ -2088,10 +2139,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     }
     renderAll();
     toast('Đã nhập ' + done + ' ngày từ MT5' + (done < days.length ? ' (hết ô trống)' : '') + '.', 4000);
-    if(advanced){
-      launchConfetti();
-      toast('🎉 Lên Bậc ' + state.currentTier + ': vốn $' + fmtVND(vonTier(state.currentTier)) + ', lô ' + fmtLot(lotTier(state.currentTier)) + '.', 6000);
-    }
+    if(advanced) setTimeout(function(){ tierToast(advanced, fromTier); }, 4200);
     if(c && trades) setTimeout(function(){ attachDayShots(c, cells, trades); }, advanced ? 6500 : 4200);
   }
 

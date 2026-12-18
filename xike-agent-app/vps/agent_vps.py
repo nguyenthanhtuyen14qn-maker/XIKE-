@@ -1172,12 +1172,16 @@ class Agent:
         lot = lambda t: max(0.01, round(win_day(t) / (tp * 100), 2))
         days = sorted(d["days"], key=lambda x: (x["date"] or "9999", x["t"], x["i"]))
         cur = [x for x in days if x["t"] == tier]
+        real = cap + sum(x["amt"] for x in days)
         out = ["Nhật Ký gấp thếp (app gửi lên lúc " + datetime.fromtimestamp(j.get("at", 0), VN).strftime("%H:%M %d/%m") + "):",
                "Kế hoạch: vốn đầu " + format(cap, ",.0f") + " $, mỗi lệnh " + format(pct, "g") + "% vốn của bậc, TP " + format(tp, "g")
-               + " giá, " + str(per) + " ngày mỗi bậc, qua mỗi bậc vốn gấp đôi, tổng 10 bậc" + (", bắt đầu " + d["start"] if d.get("start") else "") + ".",
-               "Đang ở bậc " + str(tier) + ", đã ghi " + str(len(cur)) + "/" + str(per) + " ngày: vốn bậc " + format(base(tier), ",.0f")
+               + " giá, mục tiêu " + str(per) + " ngày mỗi bậc, 10 bậc, vốn bậc k = vốn đầu × 2^(k-1)" + (", bắt đầu " + d["start"] if d.get("start") else "")
+               + ". Bậc đi theo vốn thực tế (vốn đầu + lãi / lỗ mọi ngày): gấp đôi vốn bậc thì tự lên bậc, tụt dưới vốn bậc thì tự xuống bậc.",
+               "Đang ở bậc " + str(tier) + ", đã ghi " + str(len(cur)) + " ngày (mục tiêu " + str(per) + "): vốn bậc " + format(base(tier), ",.0f")
                + " $, lot " + format(lot(tier), ".2f") + ", mục tiêu " + format(win_day(tier), ",.2f") + " $ mỗi ngày, lời của bậc tới giờ "
-               + format(sum(x["amt"] for x in cur), "+,.2f") + " $."]
+               + format(sum(x["amt"] for x in cur), "+,.2f") + " $. Vốn thực tế " + format(real, ",.2f") + " $"
+               + (" · lên bậc " + str(tier + 1) + " khi đạt " + format(base(tier + 1), ",.0f") + " $ (còn " + format(max(0.0, base(tier + 1) - real), ",.2f") + " $)" if tier < 10 else "")
+               + (" · xuống bậc " + str(tier - 1) + " nếu dưới " + format(base(tier), ",.0f") + " $" if tier > 1 else "") + "."]
         if days:
             w = sum(1 for x in days if x["v"] == 1)
             streak = best = 0
