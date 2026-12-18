@@ -1695,6 +1695,12 @@ class Alerts:
             self.mail_err = "Hàng đợi thư đầy: bỏ bớt thư"
 
     def push(self, title, msg, priority=3, tags="", mail_all=False):
+        hook = getattr(self, "on_push", None)              # 🧠 AI Agent trực 24/7: nhận bản sao cảnh báo để tự thức dậy (chỉ xếp hàng)
+        if hook is not None:
+            try:
+                hook(title, msg, priority, tags)
+            except Exception:
+                pass
         self._mail(title, msg, priority, mail_all)
         with self.cfg_lock:
             server, topic = self.cfg["server"].rstrip("/"), self.cfg["topic"]

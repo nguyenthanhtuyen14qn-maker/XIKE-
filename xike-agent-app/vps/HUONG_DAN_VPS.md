@@ -249,6 +249,13 @@ Cài đặt: ⚙️ Cài đặt → 🔔 Cảnh báo → nút **🧠 Agent**:
   (agent_khoa.json), app chỉ thấy 4 ký tự cuối. Khi Claude từ chối vì bộ lọc an toàn, máy chủ Claude tự chạy lại bằng model dự phòng.
 - Tối đa số lần gọi AI mỗi ngày (mỗi câu hỏi thường 2-6 lần) và số bước mỗi câu; danh sách điều Agent đang nhớ (xoá được); 🧹 xoá cuộc trò chuyện.
 - Ô **Cho Agent soạn đề xuất lệnh** (bỏ tích thì Agent chỉ phân tích), **Rủi ro mặc định** (0.5–5% số dư) và **Đề xuất hết hạn sau** (5–30 phút).
+**🛰️ Trực 24/7** (mặc định bật, trong thẻ 🧠 Agent): Agent tự thức dậy khi VPS gửi cảnh báo ⚡ Đặc biệt (từ bậc 3), 🧭 Kết quả XIKE
+đổi chiều, 📰 tin mạnh vừa ra số liệu (và tin sắp ra khi đang có lệnh), ⚠️ lệnh có thể quay đầu; tự soi lệnh đang mở mỗi 30 giây
+(gần SL còn ≤ 25% quãng SL, lời ≥ 1R mà SL vẫn bên lỗ, không có SL). Agent xem số liệu rồi gửi bản tin ngắn về điện thoại
+("XIKE 🧠 ..."), lưu vào tab AI → 🧠 Agent; sự kiện không đáng làm phiền thì Agent bỏ qua. Có **bản tin sáng** (07:30) và
+**trước phiên Mỹ** (19:00), thứ Hai – thứ Sáu giờ VN, đổi giờ hoặc tắt được; nút **🗞️ Thử bản tin ngay**. Giới hạn mặc định 4 lần / giờ,
+20 lần / ngày (bản tin theo giờ không tính giới hạn giờ); mỗi lần thức dậy tốn 2–5 lần gọi AI. Khi trực, Agent vẫn chỉ soạn đề xuất,
+không tự gửi lệnh. Nhật ký trực (thức dậy lúc nào, vì sao, đã báo / bỏ qua / giới hạn) xem trong thẻ.
 Cuộc trò chuyện lưu trên VPS (agent.json): mở app trên điện thoại nào cũng thấy. Sao lưu cài đặt có cả phần Agent (và khoá Claude, đã mã hoá).
 
 ## 🩺 Báo sự cố VPS / MT5

@@ -384,6 +384,26 @@
         <summary>Model Gemini cho Agent</summary>
         <label>Model (để trống = dùng model của 🤖 AI VPS)<input id="agGModel" list="chatModels" autocomplete="off" spellcheck="false"></label>
       </details>
+      <div class="ag-watch">
+        <h3>🛰️ Trực 24/7</h3>
+        <label class="vchk"><input type="checkbox" id="agWOn" checked> Agent tự thức dậy khi có sự kiện, xem số liệu rồi báo về điện thoại (kèm bản tin theo giờ)</label>
+        <div id="agWBox">
+          <label class="vchk"><input type="checkbox" id="agWCombo" checked> ⚡ Cảnh báo đặc biệt (từ bậc chọn bên dưới)</label>
+          <label class="vchk"><input type="checkbox" id="agWVerdict" checked> 🧭 Kết quả XIKE đổi chiều</label>
+          <label class="vchk"><input type="checkbox" id="agWNews" checked> 📰 Tin mạnh vừa ra số liệu (và sắp ra khi đang có lệnh)</label>
+          <label class="vchk"><input type="checkbox" id="agWPos" checked> 📂 Lệnh đang mở: gần SL, lời ≥ 1R mà SL chưa an toàn, không có SL, có thể quay đầu</label>
+          <div class="al-news-opt">
+            <label>⚡ từ bậc<select id="agWComboMin"><option value="2">bậc 2</option><option value="3" selected>bậc 3</option><option value="4">bậc 4</option></select></label>
+            <label>Bản tin sáng<select id="agWB1"><option value="">Tắt</option><option value="06:30">06:30</option><option value="07:00">07:00</option><option value="07:30" selected>07:30</option><option value="08:30">08:30</option></select></label>
+            <label>Trước phiên Mỹ<select id="agWB2"><option value="">Tắt</option><option value="13:30">13:30</option><option value="19:00" selected>19:00</option><option value="19:30">19:30</option><option value="20:00">20:00</option></select></label>
+            <label>Tối đa mỗi giờ<select id="agWHour"><option value="2">2 lần</option><option value="4" selected>4 lần</option><option value="6">6 lần</option><option value="10">10 lần</option></select></label>
+            <label>Tối đa mỗi ngày<select id="agWDay"><option value="10">10 lần</option><option value="20" selected>20 lần</option><option value="40">40 lần</option><option value="80">80 lần</option></select></label>
+          </div>
+          <p class="hint">Agent thức dậy theo các cảnh báo đang bật ở thẻ ⚡ Đặc biệt, 🧭 Kết quả, 🛰️ Lệnh chạy và tin tức, và tự soi lệnh đang mở mỗi 30 giây. Sự kiện không đáng báo thì Agent bỏ qua. Mỗi lần thức dậy tốn 2–5 lần gọi AI (tính vào giới hạn mỗi ngày ở trên). Bản tin chạy thứ Hai – thứ Sáu (giờ VN).</p>
+          <div class="row"><button type="button" id="agWTest" class="btn">🗞️ Thử bản tin ngay</button></div>
+          <div id="agWLog" class="ag-mem"></div>
+        </div>
+      </div>
       <div id="agMem" class="ag-mem"></div>
       <div class="row">
         <button type="button" id="agSave" class="btn">💾 Lưu</button>
@@ -1366,14 +1386,14 @@ var AGT = (() => {
   function msgEl(m) {
     const el = document.createElement("div");
     if (m.role === "user") {
-      el.className = "msg me";
-      el.textContent = m.text;
+      el.className = m.src === "watch" ? "msg ev" : "msg me";
+      el.textContent = m.src === "watch" ? m.text + " · " + hm(m.t) : m.text;
       return el;
     }
     el.className = "msg ai" + (m.err ? " err" : "");
     const head = document.createElement("div");
     head.className = "ag-head";
-    head.textContent = "🧠 Agent · " + brainName(m) + " · " + hm(m.t) + (m.dur ? " · " + m.dur + " giây" : "");
+    head.textContent = "🧠 Agent" + (m.watch ? " tự báo" : "") + " · " + brainName(m) + " · " + hm(m.t) + (m.dur ? " · " + m.dur + " giây" : "");
     el.appendChild(head);
     if (m.steps && m.steps.length) el.appendChild(stepsEl(m.steps, false));
     const body = document.createElement("div");
@@ -1539,7 +1559,7 @@ var AGT = (() => {
     t.className = "typing";
     t.innerHTML = "<span></span><span></span><span></span>";
     const sec = Math.max(0, Math.round(Date.now() / 1000 - (run.t0 || Date.now() / 1000)));
-    t.appendChild(document.createTextNode((run.steps && run.steps.length ? "Agent đang làm việc" : "Agent đang suy nghĩ") + " · " + sec + " giây"));
+    t.appendChild(document.createTextNode((run.watch ? "Agent đang tự xem: " + (run.label || "sự kiện") : run.steps && run.steps.length ? "Agent đang làm việc" : "Agent đang suy nghĩ") + " · " + sec + " giây"));
     el.appendChild(t);
     if (run.steps && run.steps.length) {
       const s = stepsEl(run.steps.map((x) => x.label), true);
@@ -1608,6 +1628,17 @@ var AGT = (() => {
       if (running()) poll();
     }, 1200);
   }
+  async function refreshQuiet() {
+    if (!st || running() || sending) return;
+    try {
+      const r = await get("/agent?after=" + encodeURIComponent(lastId));
+      const n = st.chat.length;
+      st.run = r.run; st.today = r.today; st.props = r.props || st.props;
+      mergeChat(r.chat || []);
+      if (st.chat.length !== n || running()) render();
+      if (running()) poll();
+    } catch (e) { /* mất mạng: lần sau */ }
+  }
   async function send(text) {
     text = String(text || "").trim();
     if (!text || sending) return;
@@ -1660,6 +1691,31 @@ var AGT = (() => {
     pick("agRisk", c.risk_pct != null ? c.risk_pct : 1);
     pick("agTtl", c.prop_ttl || 10);
     $("agPropOpt").hidden = c.props === false;
+    const wc = c.watch || {};
+    $("agWOn").checked = wc.on !== false;
+    $("agWCombo").checked = wc.combo !== false;
+    $("agWVerdict").checked = wc.verdict !== false;
+    $("agWNews").checked = wc.news !== false;
+    $("agWPos").checked = wc.pos !== false;
+    pick("agWComboMin", wc.combo_min || 3);
+    pick("agWB1", wc.brief1 != null ? wc.brief1 : "07:30");
+    pick("agWB2", wc.brief2 != null ? wc.brief2 : "19:00");
+    pick("agWHour", wc.per_hour || 4);
+    pick("agWDay", wc.per_day || 20);
+    $("agWBox").hidden = wc.on === false;
+    const wl = $("agWLog");
+    wl.textContent = "";
+    const wh = document.createElement("div");
+    wh.textContent = "🛰️ Hôm nay Agent tự thức dậy " + (st.watch_today || 0) + " lần" + (st.watch_queue ? " · đang chờ " + st.watch_queue + " sự kiện" : "") + ((st.watch_log || []).length ? ". Gần đây:" : ".");
+    wl.appendChild(wh);
+    for (const x of (st.watch_log || []).slice(-8).reverse()) {
+      const row = document.createElement("div");
+      row.className = "ag-mem-row";
+      const t = document.createElement("span");
+      t.textContent = hm(x.t).split(" ")[0] + " · " + x.title + " → " + x.result + (x.note ? " (" + x.note + ")" : "");
+      row.appendChild(t);
+      wl.appendChild(row);
+    }
     if (document.activeElement !== $("agGModel")) $("agGModel").value = c.g_model || "";
     $("agGModel").placeholder = (st.g_models || []).join(", ") || "model của 🤖 AI VPS";
     $("agKey").placeholder = st.has_claude ? "Khoá trên VPS: đã có (…" + (st.claude_tail || "") + "). Dán khoá mới để thay" : "Chưa có khoá: dán khoá Claude (sk-ant-...)";
@@ -1698,7 +1754,9 @@ var AGT = (() => {
   async function cardSave() {
     const body = { brain: $("agBrain").value, day_max: Number($("agDay").value), steps: Number($("agSteps").value),
       c_model: $("agCModel").value, effort: $("agEffort").value, g_model: $("agGModel").value.trim(),
-      props: $("agProps").checked, risk_pct: Number($("agRisk").value), prop_ttl: Number($("agTtl").value) };
+      props: $("agProps").checked, risk_pct: Number($("agRisk").value), prop_ttl: Number($("agTtl").value),
+      watch: { on: $("agWOn").checked, combo: $("agWCombo").checked, verdict: $("agWVerdict").checked, news: $("agWNews").checked, pos: $("agWPos").checked,
+        combo_min: Number($("agWComboMin").value), brief1: $("agWB1").value, brief2: $("agWB2").value, per_hour: Number($("agWHour").value), per_day: Number($("agWDay").value) } };
     const key = $("agKey").value.trim();
     if (key) body.claude_key = key;
     if (body.brain === "claude" && !key && !(st && st.has_claude)) { say("Dán khoá Claude trước khi chọn bộ não Claude.", "err"); return; }
@@ -1730,8 +1788,14 @@ var AGT = (() => {
     $("agBrain").addEventListener("change", () => { if (st) { st.cfg = Object.assign({}, st.cfg, { brain: $("agBrain").value }); $("agClaudeBox").hidden = $("agBrain").value !== "claude"; $("agGBox").hidden = $("agBrain").value === "claude"; } });
     $("agSave").addEventListener("click", cardSave);
     $("agProps").addEventListener("change", () => { $("agPropOpt").hidden = !$("agProps").checked; });
+    $("agWOn").addEventListener("change", () => { $("agWBox").hidden = !$("agWOn").checked; });
+    $("agWTest").addEventListener("click", async () => {
+      try { st = await post("/agent", { brief_now: true }); cardRender(); say("Đã xếp bản tin thử: khoảng 20–40 giây sau báo về điện thoại và hiện trong tab AI → 🧠 Agent.", "ok"); }
+      catch (e) { say(vpsErr(e), "err"); }
+    });
     $("agClear").addEventListener("click", clearChat);
     $("nav-chat").addEventListener("click", () => { if (on) load(); });
+    setInterval(() => { if (on && !document.hidden && $("view-chat").classList.contains("on")) refreshQuiet(); }, 15000);
     document.addEventListener("visibilitychange", () => { if (!document.hidden && on && $("view-chat").classList.contains("on")) load(); });
     let saved = "chat";
     try { saved = localStorage.getItem(TAB_KEY) || "chat"; } catch (e) { saved = "chat"; }

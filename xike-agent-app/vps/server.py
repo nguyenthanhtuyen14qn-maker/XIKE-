@@ -1060,7 +1060,8 @@ AGENT = None                     # agent_vps.Agent: 🧠 AI Agent có bộ công
 @app.route("/agent", methods=["GET", "POST"])
 def agent_cfg():
     """🧠 AI Agent. GET: cài đặt, trí nhớ, cuộc trò chuyện, lượt đang chạy (?after=<mã tin>: chỉ tin mới hơn).
-    POST: brain (gemini | claude), g_model, c_model, effort, day_max, steps, claude_key (chỉ ghi), mem_del, mem_clear, clear_chat."""
+    POST: brain (gemini | claude), g_model, c_model, effort, day_max, steps, claude_key (chỉ ghi), mem_del, mem_clear, clear_chat,
+    props, risk_pct, prop_ttl, prop_reject, prop_result, watch {on, combo, combo_min, verdict, news, pos, brief1, brief2, per_hour, per_day}, brief_now."""
     if AGENT is None:
         return err("AI Agent chỉ có ở chế độ MT5", 501)
     if request.method == "GET":
@@ -1274,8 +1275,10 @@ def main():
         print("AI trên VPS:", "đang bật" if AI.cfg["on"] else "đang tắt (bật trong app)", "· khoá Gemini:", "có" if AI.key else "chưa có")
         import agent_vps
         AGENT = agent_vps.Agent(mt5, LOCK, sorted(ALLOWED), os.path.dirname(os.path.abspath(__file__)), ALERTS, AI, GUARD, srv_offset_cached)
+        ALERTS.on_push = AGENT.on_alert
+        AGENT.start()
         print("🧠 AI Agent: bộ não", "Claude (" + AGENT.cfg["c_model"] + ")" if AGENT.cfg["brain"] == "claude" else "Gemini",
-              "· khoá Claude:", "có" if AGENT.claude_key else "chưa có")
+              "· khoá Claude:", "có" if AGENT.claude_key else "chưa có", "· trực 24/7:", "bật" if (AGENT.cfg.get("watch") or {}).get("on") else "tắt")
     print(f"XIKE Bridge ({MODE}) chạy ở http://{HOST}:{PORT}  (mã cho phép: {', '.join(sorted(ALLOWED))}, {('lot tối đa %g' % MAX_LOT) if MAX_LOT > 0 else 'không giới hạn lot'})")
     from waitress import serve
     serve(app, host=HOST, port=PORT, threads=8, send_bytes=1)

@@ -123,6 +123,26 @@ LABEL = {
 }
 
 
+WATCH_PROMPT = ("[CHẾ ĐỘ TRỰC 24/7] Bạn tự thức dậy vì sự kiện dưới đây (người dùng không hỏi). Xem nhanh số liệu thật cần thiết "
+                "(vài công cụ là đủ), rồi viết bản tin NGẮN để gửi về điện thoại: dòng đầu là tiêu đề dưới 60 ký tự; sau đó tối đa 5 dòng: "
+                "chuyện gì xảy ra, ảnh hưởng tới lệnh đang mở (nếu có), nên làm gì. Không bịa số. Chỉ soạn đề xuất khi lệnh đang mở cần bảo vệ "
+                "gấp hoặc tín hiệu rất rõ theo quy tắc XIKE. Nếu sự kiện không đáng làm phiền người dùng (tín hiệu yếu, không ảnh hưởng gì, "
+                "trùng bản tin vừa gửi), trả lời đúng hai chữ: BỎ QUA")
+BRIEF_PROMPT = ("[BẢN TIN] {name}: viết bản tin tổng quan vàng cho người dùng. Xem giá và biên độ (gia_hien_tai), Kết quả XIKE các khung "
+                "(nhieu_khung), tin mạnh hôm nay (tin_tuc), lệnh đang mở và 🛡️ còn được lỗ bao nhiêu (lenh_dang_mo, tai_khoan). Dòng đầu là "
+                "tiêu đề dưới 60 ký tự; sau đó tối đa 8 dòng; kết thúc bằng kế hoạch: chờ mua / bán ở vùng nào, tránh giờ tin nào. "
+                "Không soạn đề xuất trừ khi lệnh đang mở cần bảo vệ.")
+WATCH_COOL = {"combo": 1800, "verdict": 1200, "news": 1800, "news_soon": 1800, "pos": 7200, "brief": 0}
+WATCH_KIND_VI = {"combo": "⚡ Cảnh báo đặc biệt", "verdict": "🧭 Kết quả XIKE đổi", "news": "📰 Tin vừa ra", "news_soon": "📰 Tin sắp ra",
+                 "pos": "📂 Lệnh đang mở", "brief": "🗞️ Bản tin"}
+KEEP_WLOG = 40
+
+
+def watch_default():
+    return {"on": True, "combo": True, "combo_min": 3, "verdict": True, "news": True, "pos": True,
+            "brief1": "07:30", "brief2": "19:00", "per_hour": 4, "per_day": 20}
+
+
 def step_label(name, args):
     a = {"tf": "", "so_ngay": 7, "huong": "", "ticket": ""}
     a.update({k: v for k, v in (args or {}).items() if isinstance(v, (str, int, float))})
@@ -143,6 +163,7 @@ def default_config():
         "props": True,                # cho Agent soạn đề xuất lệnh (người dùng bấm ✅ + quét vân tay mới gửi)
         "risk_pct": 1.0,              # % rủi ro mặc định khi Agent tự tính lot cho đề xuất lệnh mới
         "prop_ttl": 10,               # đề xuất hết hạn sau bao nhiêu phút (giá đã chạy xa)
+        "watch": watch_default(),     # 🛰️ trực 24/7: tự thức dậy theo sự kiện / bản tin theo giờ, báo về điện thoại
     }
 
 
@@ -162,6 +183,8 @@ class Agent:
         self.cfg = default_config()
         self.mem, self.chat, self.props = [], [], []
         self._run_props = []          # mã các đề xuất soạn trong lượt đang chạy
+        self.wq, self.wlog, self.wakes, self.briefs_done = [], [], [], {}
+        self._cool, self._pos_at = {}, 0.0
         self.calls = {"day": "", "n": 0}
         self.claude_key = ""
         self.run = None               # lượt đang chạy / vừa xong: {id, q, status, steps, t0, brain, error}
@@ -187,8 +210,11 @@ class Agent:
         d = self._read(self.path, {})
         for k in self.cfg:
             if k in (d.get("cfg") or {}):
-                self.cfg[k] = d["cfg"][k]
+                self.cfg[k] = d["cfg"][k] if k != "watch" else dict(watch_default(), **(d["cfg"][k] or {}))
         self.mem = [m for m in d.get("mem") or [] if isinstance(m, dict) and m.get("text")][-KEEP_MEM:]
+        self.wlog = [x for x in d.get("wlog") or [] if isinstance(x, dict)][-KEEP_WLOG:]
+        self.wakes = [float(x) for x in d.get("wakes") or [] if isinstance(x, (int, float))][-200:]
+        self.briefs_done = d.get("briefs_done") if isinstance(d.get("briefs_done"), dict) else {}
         self.chat = [m for m in d.get("chat") or [] if isinstance(m, dict) and m.get("id")][-KEEP_CHAT:]
         self.calls = d.get("calls") or {"day": "", "n": 0}
         self.props = [x for x in d.get("props") or [] if isinstance(x, dict) and x.get("id")][-KEEP_PROPS:]
@@ -196,7 +222,8 @@ class Agent:
 
     def _save(self):
         with self.lk:
-            self._write(self.path, {"cfg": self.cfg, "mem": self.mem, "chat": self.chat, "calls": self.calls, "props": self.props})
+            self._write(self.path, {"cfg": self.cfg, "mem": self.mem, "chat": self.chat, "calls": self.calls, "props": self.props,
+                                    "wlog": self.wlog, "wakes": self.wakes, "briefs_done": self.briefs_done})
 
     # ----- app đọc / sửa -----
     def _today(self):
@@ -218,7 +245,9 @@ class Agent:
                     "today": c["n"], "has_claude": bool(self.claude_key),
                     "claude_tail": self.claude_key[-4:] if len(self.claude_key) > 12 else "",
                     "has_gemini": bool(self.ai and self.ai.key), "g_models": [m for m in g_models if m],
-                    "claude_models": list(nao_ai.CLAUDE_MODELS)}
+                    "claude_models": list(nao_ai.CLAUDE_MODELS),
+                    "watch_log": list(self.wlog[-15:]), "watch_queue": len(self.wq), "watch_today": self._wakes_today(),
+                    "watch_hour": sum(1 for x in self.wakes if time.time() - x < 3600)}
 
     def _props_view(self):
         """Đề xuất gần đây (mới nhất sau cùng), đề xuất còn chờ mà quá hạn thì ghi là hết hạn."""
@@ -260,6 +289,30 @@ class Agent:
                     raise ValueError("% rủi ro không hợp lệ")
             if "prop_ttl" in body:
                 c["prop_ttl"] = _int(body["prop_ttl"], 2, 60, c["prop_ttl"])
+            if isinstance(body.get("watch"), dict):
+                w, b = dict(c.get("watch") or watch_default()), body["watch"]
+                for k in ("on", "combo", "verdict", "news", "pos"):
+                    if k in b:
+                        w[k] = bool(b[k])
+                if "combo_min" in b:
+                    w["combo_min"] = _int(b["combo_min"], 2, 4, w["combo_min"])
+                for k in ("brief1", "brief2"):
+                    if k in b:
+                        v = str(b[k] or "").strip()
+                        if v and not re.fullmatch(r"([01][0-9]|2[0-3]):[0-5][0-9]", v):
+                            raise ValueError("Giờ bản tin phải dạng HH:MM")
+                        w[k] = v
+                if "per_hour" in b:
+                    w["per_hour"] = _int(b["per_hour"], 1, 20, w["per_hour"])
+                if "per_day" in b:
+                    w["per_day"] = _int(b["per_day"], 1, 200, w["per_day"])
+                c["watch"] = w
+                if not w["on"]:
+                    self.wq = []
+            if body.get("brief_now"):
+                if not (c.get("watch") or {}).get("on"):
+                    raise ValueError("Bật 🛰️ Trực 24/7 và bấm Lưu trước khi thử bản tin")
+                self._enqueue("brief", "Bản tin thử (bạn bấm)", "", key="brief:now:" + str(int(time.time())))
             if body.get("prop_reject"):
                 x = self._prop_find(body["prop_reject"])
                 if x["status"] in ("pending", "failed"):
@@ -353,6 +406,8 @@ class Agent:
         if len(text) > 4000:
             text = text[:4000]
         if not self._run_lock.acquire(blocking=False):
+            if self.run and self.run.get("watch"):
+                raise ValueError("Agent đang tự xem một sự kiện (khoảng 20–40 giây), chờ chút rồi gửi lại")
             raise ValueError("Agent đang trả lời câu trước, chờ một chút")
         try:
             br = self.brain()
@@ -373,13 +428,19 @@ class Agent:
         threading.Thread(target=self._go, args=(br, turns, q), name="xike-agent", daemon=True).start()
         return q["id"]
 
-    def _go(self, br, turns, q):
+    def _go(self, br, turns, q, ev=None):
         run = self.run
         try:
             hist = [{"role": m["role"], "text": m["text"][:HIST_CHARS]} for m in turns]
             if hist and hist[0]["role"] == "agent":          # tin đầu phải là của người dùng
                 hist = hist[1:]
-            user = self._context() + "\n\n[CÂU HỎI]\n" + q["text"]
+            if ev is None:
+                user = self._context() + "\n\n[CÂU HỎI]\n" + q["text"]
+            elif ev["kind"] == "brief":
+                user = self._context() + "\n\n[CÂU HỎI]\n" + BRIEF_PROMPT.replace("{name}", ev["title"])
+            else:
+                user = (self._context() + "\n\n[CÂU HỎI]\n" + WATCH_PROMPT + "\n\n[SỰ KIỆN] " + WATCH_KIND_VI.get(ev["kind"], ev["kind"])
+                        + ": " + ev["title"] + ("\n" + ev["msg"][:1500] if ev.get("msg") else ""))
 
             def on_step(name, args):
                 with self.lk:
@@ -389,14 +450,18 @@ class Agent:
             self._run_props = []
             system = SYSTEM.replace("{LENH}", LENH_PROP if props_on else LENH_NO)
             tools = TOOLS + (TOOLS_PROP if props_on else [])
-            out = br.run(system, hist, user, tools, self.exec_tool, on_step=on_step, max_steps=int(self.cfg["steps"]))
+            steps = int(self.cfg["steps"]) if ev is None else min(int(self.cfg["steps"]), 6)
+            out = br.run(system, hist, user, tools, self.exec_tool, on_step=on_step, max_steps=steps)
             a = self._msg("agent", out["text"], q=q["id"], model=out.get("model", ""), brain=br.name,
                           steps=[s["label"] for s in run["steps"]], dur=round(time.time() - run["t0"], 1))
             if self._run_props:
                 a["props"] = list(self._run_props)
             with self.lk:
                 run["status"] = "done"
-            self._add(a)
+            if ev is None:
+                self._add(a)
+            else:
+                self._watch_done(ev, q, a)
         except Exception as e:
             msg = str(e) if isinstance(e, (nao_ai.BrainError, ValueError)) else "Agent gặp lỗi: " + str(e)[:200]
             a = self._msg("agent", "⚠️ " + msg, q=q["id"], err=True, brain=br.name, steps=[s["label"] for s in run["steps"]])
@@ -404,7 +469,10 @@ class Agent:
                 a["props"] = list(self._run_props)
             with self.lk:
                 run["status"], run["error"] = "error", msg
-            self._add(a)
+            if ev is None:
+                self._add(a)
+            else:
+                self._wlog_add(ev, "lỗi", msg)
         finally:
             self._run_lock.release()
 
@@ -425,6 +493,186 @@ class Agent:
             lines += ["• " + datetime.fromtimestamp(x["t"], VN).strftime("%H:%M") + " " + x.get("text", "") + " → " + st.get(x["status"], x["status"])
                       + (" (" + x["result"] + ")" if x.get("result") else "") for x in recent]
         return "\n".join(lines)
+
+    # ----- 🛰️ trực 24/7: tự thức dậy theo sự kiện, bản tin theo giờ, soi lệnh đang mở; báo về điện thoại -----
+    def on_alert(self, title, msg="", priority=3, tags=""):
+        """canh_bao.Alerts gọi mỗi lần gửi cảnh báo (trong luồng cảnh báo, có thể đang giữ khoá MT5): chỉ xếp hàng, không gọi MT5 ở đây."""
+        t = str(title or "")
+        w = self.cfg.get("watch") or {}
+        if not w.get("on") or t.startswith("XIKE 🧠"):
+            return
+        kind = None
+        if "XIKE ĐẶC BIỆT" in t:
+            tier = t.split("XIKE")[0].count("⚡") + 1          # tiêu đề: ⚡ = bậc 2, ⚡⚡ = bậc 3, ⚡⚡⚡ = bậc 4 (canh_bao.COMBO_LOOK)
+            if w.get("combo") and tier >= int(w.get("combo_min", 3)):
+                kind = "combo"
+        elif t.startswith("XIKE 🟢 ") or t.startswith("XIKE 🔴 "):
+            kind = "verdict" if w.get("verdict") else None
+        elif t.startswith("XIKE 📰 Tin vừa ra"):
+            kind = "news" if w.get("news") else None
+        elif t.startswith("XIKE: tin mạnh sau"):
+            kind = "news_soon" if w.get("news") else None
+        elif t.startswith("XIKE ⚠️ ") and "quay đầu" in t:
+            kind = "pos" if w.get("pos") else None
+        if kind:
+            self._enqueue(kind, t, str(msg or ""))
+
+    def _enqueue(self, kind, title, msg, key=None):
+        key = key or (kind + ":" + title[:90])
+        now = time.time()
+        with self.lk:
+            if now - self._cool.get(key, 0) < WATCH_COOL.get(kind, 1200):
+                return False
+            self._cool[key] = now
+            self.wq = [e for e in self.wq if e["key"] != key] + [{"kind": kind, "title": title, "msg": msg, "key": key, "t": now}]
+            self.wq = self.wq[-10:]
+        return True
+
+    def _wlog_add(self, ev, result, note=""):
+        with self.lk:
+            self.wlog.append({"t": int(time.time()), "kind": ev["kind"], "title": ev["title"][:120], "result": result, "note": str(note)[:200]})
+            self.wlog = self.wlog[-KEEP_WLOG:]
+            self._save()
+
+    def _wakes_today(self):
+        day = datetime.now(VN).date()
+        return sum(1 for x in self.wakes if datetime.fromtimestamp(x, VN).date() == day)
+
+    def _rate_ok(self, w, now):
+        hour = sum(1 for x in self.wakes if now - x < 3600)
+        return hour < int(w.get("per_hour", 4)) and self._wakes_today() < int(w.get("per_day", 20))
+
+    def start(self):
+        threading.Thread(target=self._wloop, name="xike-agent-watch", daemon=True).start()
+
+    def _wloop(self):
+        while True:
+            try:
+                self._wtick()
+            except Exception as e:                      # không để luồng trực chết
+                self._wlog_add({"kind": "?", "title": "luồng trực"}, "lỗi", str(e)[:160])
+            time.sleep(3)
+
+    def _wtick(self, now=None):
+        w = self.cfg.get("watch") or {}
+        now = now or time.time()
+        if not w.get("on"):
+            with self.lk:
+                self.wq = []
+            return
+        self._brief_check(w)
+        if now - self._pos_at >= 30:
+            self._pos_at = now
+            try:
+                self._pos_check(w)
+            except Exception:
+                pass
+        if self._run_lock.locked():
+            return
+        with self.lk:
+            if not self.wq:
+                return
+            ev = self.wq.pop(0)
+        if now - ev["t"] > 1200:
+            return self._wlog_add(ev, "quá hạn", "chờ quá 20 phút")
+        if ev["kind"] == "news_soon" and not self._has_positions():
+            return self._wlog_add(ev, "bỏ qua", "không có lệnh đang mở")
+        if ev["kind"] != "brief" and not self._rate_ok(w, now):
+            return self._wlog_add(ev, "giới hạn", "đủ " + str(w.get("per_hour")) + " lần / giờ hoặc " + str(w.get("per_day")) + " lần / ngày")
+        self._watch_run(ev)
+
+    def _brief_check(self, w):
+        vn = datetime.now(VN)
+        if vn.weekday() >= 5:                           # thứ Bảy, Chủ nhật: thị trường nghỉ
+            return
+        for slot, name in (("brief1", "Bản tin sáng"), ("brief2", "Bản tin trước phiên Mỹ")):
+            hhmm = str(w.get(slot) or "")
+            if not re.fullmatch(r"\d\d:\d\d", hhmm):
+                continue
+            at = vn.replace(hour=int(hhmm[:2]), minute=int(hhmm[3:]), second=0, microsecond=0)
+            day = vn.strftime("%Y-%m-%d")
+            if at <= vn < at + timedelta(minutes=60) and self.briefs_done.get(slot) != day:
+                with self.lk:
+                    self.briefs_done[slot] = day
+                    self._save()
+                self._enqueue("brief", name + " " + hhmm, "", key="brief:" + slot + ":" + day)
+
+    def _has_positions(self):
+        with self.lock:
+            return bool(self.mt5.positions_get())
+
+    def _pos_check(self, w):
+        if not w.get("pos"):
+            return
+        m = self.mt5
+        with self.lock:
+            ps = list(m.positions_get() or ())
+        for p in ps:
+            buy = p.type == m.POSITION_TYPE_BUY
+            side, cur = ("MUA" if buy else "BÁN"), float(p.price_current)
+            head = "Lệnh #" + str(p.ticket) + " " + side + " " + format(p.volume, ".2f") + " " + p.symbol + " vào " + format(p.price_open, ".2f")
+            if not p.sl:
+                self._enqueue("pos", head + " KHÔNG CÓ SL (giá " + format(cur, ".2f") + ", lãi/lỗ " + format(p.profit, "+.2f") + ")", "", key="nosl:" + str(p.ticket))
+                continue
+            risk_d = abs(p.price_open - p.sl)
+            loss_side = (buy and p.sl < p.price_open) or (not buy and p.sl > p.price_open)
+            if not loss_side or risk_d <= 0:
+                continue
+            left = (cur - p.sl) if buy else (p.sl - cur)
+            if 0 < left <= 0.25 * risk_d:
+                self._enqueue("pos", head + " còn cách SL " + format(p.sl, ".2f") + " chỉ " + format(left, ".2f") + " giá ("
+                              + format(left / risk_d * 100, ".0f") + "% quãng SL), lãi/lỗ " + format(p.profit, "+.2f"), "", key="slnear:" + str(p.ticket))
+            gain = (cur - p.price_open) if buy else (p.price_open - cur)
+            if gain >= risk_d:
+                self._enqueue("pos", head + " đã lời " + format(gain, ".2f") + " giá (≥ 1R) mà SL " + format(p.sl, ".2f") + " vẫn bên lỗ, lãi "
+                              + format(p.profit, "+.2f"), "", key="protect:" + str(p.ticket))
+
+    def _watch_run(self, ev):
+        if not self._run_lock.acquire(blocking=False):
+            with self.lk:
+                self.wq.insert(0, ev)
+            return
+        try:
+            br = self.brain()
+            if (br.name == "claude" and not self.claude_key) or (br.name == "gemini" and not (self.ai and self.ai.key)):
+                self._run_lock.release()
+                return self._wlog_add(ev, "lỗi", "chưa có khoá " + ("Claude" if br.name == "claude" else "Gemini"))
+            with self.lk:
+                turns = [m for m in self.chat if m["role"] in ("user", "agent") and not m.get("err")][-6:]
+                label = ("🗞️ " + ev["title"]) if ev["kind"] == "brief" else ("🛰️ " + WATCH_KIND_VI.get(ev["kind"], ev["kind"]) + ": " + ev["title"])
+                q = self._msg("user", label, src="watch", kind=ev["kind"])
+                self.run = {"id": q["id"], "q": q["id"], "status": "running", "steps": [], "t0": time.time(), "brain": br.name, "error": "",
+                            "watch": True, "label": label}
+                self.wakes.append(time.time())
+                self.wakes = self.wakes[-200:]
+                self._save()
+        except Exception as e:
+            self._run_lock.release()
+            return self._wlog_add(ev, "lỗi", str(e)[:160])
+        self._go(br, turns, q, ev)                       # chạy ngay trong luồng trực; _go tự mở khoá khi xong
+
+    def _watch_done(self, ev, q, a):
+        text = a["text"].strip()
+        if re.sub(r"[^A-ZÀ-Ỹ ]", "", text.upper()).strip().startswith(("BỎ QUA", "BO QUA")) and not a.get("props"):
+            return self._wlog_add(ev, "bỏ qua", "Agent thấy không cần báo")
+        a["watch"], a["kind"] = True, ev["kind"]
+        with self.lk:
+            self.chat += [q, a]
+            self.chat = self.chat[-KEEP_CHAT:]
+            self._save()
+        lines = [x.strip() for x in text.splitlines() if x.strip()]
+        head = re.sub(r"[*#_`]", "", lines[0] if lines else "Agent báo").strip()[:90]
+        body = "\n".join(re.sub(r"\*\*(.+?)\*\*", r"\1", x) for x in lines[1:])[:900]
+        if a.get("props"):
+            body += "\n🧾 Có đề xuất lệnh chờ bạn xác nhận trong app (tab AI → 🧠 Agent)."
+        pr = 4 if ev["kind"] in ("combo", "pos", "news") or a.get("props") else 3
+        sent = False
+        if self.alerts is not None:
+            try:
+                sent = self.alerts.push("XIKE 🧠 " + head, body or head, pr, "brain")
+            except Exception:
+                sent = False
+        self._wlog_add(ev, "đã báo", "" if sent else "chưa gửi được thông báo (xem kênh ntfy)")
 
     # ----- công cụ (chỉ đọc) -----
     def exec_tool(self, name, args):
