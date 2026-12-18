@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-18T11:03:51Z">
+<meta name="xike-build" content="2026-12-18T12:57:52Z">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Nhật Ký Gấp Thếp Vàng XIKE GOLD · 10 Bậc</title>
 <script>
@@ -817,6 +817,8 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
         <label class="acct-sw"><input type="checkbox" id="inAcctSync"> <span>Vốn thực tế lấy từ số dư tài khoản MT5</span></label>
         <div class="acct-line" id="acctLine"></div>
         <div class="acct-btns"><button class="mini-btn" id="btnAcctNow" type="button">🔄 Lấy số dư ngay</button><button class="mini-btn" id="btnAcctCap" type="button">Dùng số dư làm vốn đầu</button></div>
+        <label class="acct-sw" style="margin-top:4px"><input type="checkbox" id="inAutoDay"> <span>Tự ghi kết quả mỗi ngày từ MT5</span></label>
+        <div class="acct-line" id="autoLine"></div>
       </div>
     </div>
   </div>
@@ -1023,7 +1025,9 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
       // Ảnh từng lệnh của ngày (lúc vào, lúc đóng) lấy từ VPS: khoá "bậc_ngày" -> [{ref, cap}]; images giữ ảnh ghép
       shots: {},
       // Vốn thực tế lấy từ số dư tài khoản MT5 (qua VPS): acctBal = số dư đọc lần gần nhất ($), acctAt = lúc đọc (ms)
-      acctSync: true, acctBal: 0, acctAt: 0
+      acctSync: true, acctBal: 0, acctAt: 0,
+      // Tự ghi kết quả ngày giao dịch đã xong (5h sáng tới 5h sáng hôm sau, giờ VN) từ lịch sử lệnh MT5
+      autoDay: true
     };
   }
   var state = defaultState();
@@ -1219,6 +1223,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     s.acctSync = src.acctSync !== false;
     s.acctBal = posNum(src.acctBal, 0);
     s.acctAt = posNum(src.acctAt, 0);
+    s.autoDay = src.autoDay !== false;
     s.currentTier = clampTier(src.currentTier);
     s.viewTier = clampTier(src.viewTier || s.currentTier);
     for(var t=1; t<=TIER_COUNT; t++){
@@ -1341,7 +1346,9 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     $('inTpPrices').value = state.tpPrices || 10;
     $('inDaysPerTier').value = state.daysPerTier;
     $('inAcctSync').checked = !!state.acctSync;
+    $('inAutoDay').checked = !!state.autoDay;
     renderAcct();
+    renderAuto();
   }
 
   // ===== VỐN THỰC TẾ TỪ SỐ DƯ TÀI KHOẢN MT5 =====
@@ -1496,3 +1503,39 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
       writeInputs(); renderAll();
       return;
     }
+    if(HAS_BRIDGE) api('imgPrune', { keep: [] }).catch(function(){});
+    writeInputs(); renderAll();
+  }
+
+  // ===== VẼ GIAO DIỆN =====
+  function renderWarning(){
+    var totDays = totalDaysLimit();
+    $('warnBox').innerHTML = '<div class="warn-icon">⚠️</div> <div>Mục tiêu: cứ ' + state.daysPerTier + ' ngày vốn gấp đôi (' + TIER_COUNT + ' bậc, bậc 10 cần $' + fmtVND(vonTier(10)) + '). Bậc đi theo <b>vốn thực tế</b> (' + (acctOn(state) ? 'số dư tài khoản MT5' : 'vốn đầu + lãi / lỗ mọi ngày') + '): gấp đôi vốn bậc thì tự lên bậc, tụt dưới vốn bậc thì tự xuống bậc.</div>';
+  }
+
+  function renderChart(){
+    var maxVal = vonTier(TIER_COUNT), minVal = vonTier(1);
+    var chart = $('chart');
+    chart.innerHTML = '';
+    for(var t=1; t<=TIER_COUNT; t++){
+      var val = vonTier(t);
+      var frac = (Math.log(val) - Math.log(minVal)) / (Math.log(maxVal) - Math.log(minVal) || 1);
+      var h = 14 + frac * 85;
+      var risky = t >= TIER_COUNT - 1;
+      var color = t < state.currentTier ? 'var(--green)' : (t === state.currentTier ? 'var(--gold)' : (risky ? 'var(--red)' : 'var(--gray-col)'));
+      var isViewing = (t === state.viewTier);
+
+      var col = document.createElement('div');
+      col.className = 'bar-col';
+      col.style.border = isViewing ? '1px solid var(--gold)' : '1px solid transparent';
+      col.style.background = isViewing ? 'rgba(255, 215, 0, 0.15)' : 'transparent';
+
+      var glowStyle = (t === state.currentTier) ? 'box-shadow: 0 0 12px var(--gold-glow);' : (risky && t > state.currentTier ? 'box-shadow: 0 0 10px var(--red-glow);' : '');
+
+      col.innerHTML = '<div class="bar-val font-mono" style="' + (isViewing ? 'color:var(--gold);font-weight:900;' : '') + '">' + fmtShort(val) + '</div>' +
+                      '<div class="bar" style="height:' + h + 'px;background:' + color + ';' + glowStyle + '"></div>' +
+                      '<div class="bar-idx' + (t===state.currentTier ? ' on' : '') + '">' + t + '</div>';
+      (function(idx){ col.addEventListener('click', function(){ state.viewTier = idx; saveQuiet(); renderAll(); }); })(t);
+      chart.appendChild(col);
+    }
+    $('progressLabel').textContent = 'Bậc ' + state.viewTier + ' / ' + TIER_COUNT + ' · Đang xem chi tiết';

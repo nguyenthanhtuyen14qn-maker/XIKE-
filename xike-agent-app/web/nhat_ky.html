@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-18T11:03:51Z">
+<meta name="xike-build" content="2026-12-18T12:57:52Z">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Nhật Ký Gấp Thếp Vàng XIKE GOLD · 10 Bậc</title>
 <script>
@@ -817,6 +817,8 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
         <label class="acct-sw"><input type="checkbox" id="inAcctSync"> <span>Vốn thực tế lấy từ số dư tài khoản MT5</span></label>
         <div class="acct-line" id="acctLine"></div>
         <div class="acct-btns"><button class="mini-btn" id="btnAcctNow" type="button">🔄 Lấy số dư ngay</button><button class="mini-btn" id="btnAcctCap" type="button">Dùng số dư làm vốn đầu</button></div>
+        <label class="acct-sw" style="margin-top:4px"><input type="checkbox" id="inAutoDay"> <span>Tự ghi kết quả mỗi ngày từ MT5</span></label>
+        <div class="acct-line" id="autoLine"></div>
       </div>
     </div>
   </div>
@@ -1023,7 +1025,9 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
       // Ảnh từng lệnh của ngày (lúc vào, lúc đóng) lấy từ VPS: khoá "bậc_ngày" -> [{ref, cap}]; images giữ ảnh ghép
       shots: {},
       // Vốn thực tế lấy từ số dư tài khoản MT5 (qua VPS): acctBal = số dư đọc lần gần nhất ($), acctAt = lúc đọc (ms)
-      acctSync: true, acctBal: 0, acctAt: 0
+      acctSync: true, acctBal: 0, acctAt: 0,
+      // Tự ghi kết quả ngày giao dịch đã xong (5h sáng tới 5h sáng hôm sau, giờ VN) từ lịch sử lệnh MT5
+      autoDay: true
     };
   }
   var state = defaultState();
@@ -1219,6 +1223,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     s.acctSync = src.acctSync !== false;
     s.acctBal = posNum(src.acctBal, 0);
     s.acctAt = posNum(src.acctAt, 0);
+    s.autoDay = src.autoDay !== false;
     s.currentTier = clampTier(src.currentTier);
     s.viewTier = clampTier(src.viewTier || s.currentTier);
     for(var t=1; t<=TIER_COUNT; t++){
@@ -1341,7 +1346,9 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     $('inTpPrices').value = state.tpPrices || 10;
     $('inDaysPerTier').value = state.daysPerTier;
     $('inAcctSync').checked = !!state.acctSync;
+    $('inAutoDay').checked = !!state.autoDay;
     renderAcct();
+    renderAuto();
   }
 
   // ===== VỐN THỰC TẾ TỪ SỐ DƯ TÀI KHOẢN MT5 =====
@@ -2295,7 +2302,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     var keep = {
       startDate: startToday ? todayISO() : state.startDate,
       capital: state.capital, percent: state.percent, tpPrices: state.tpPrices, daysPerTier: state.daysPerTier,
-      acctSync: state.acctSync, acctBal: state.acctBal, acctAt: state.acctAt
+      acctSync: state.acctSync, acctBal: state.acctBal, acctAt: state.acctAt, autoDay: state.autoDay
     };
     state = defaultState();
     Object.keys(keep).forEach(function(k){ state[k] = keep[k]; });
@@ -2380,6 +2387,20 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
       return /^https:\/\/|^http:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(u) && tok ? { url: u, token: tok } : null;
     } catch(e) { return null; }
   }
+  // Ngày giao dịch vàng: từ 5h sáng tới 5h sáng hôm sau (giờ VN), giống 🛡️ Bảo vệ tài khoản trên VPS.
+  // Lệnh đóng lúc 1–4h sáng vẫn tính vào ngày hôm trước.
+  var DAY_HOUR = 5;
+  function dayOfSec(sec){ return new Date((Number(sec) + (7 - DAY_HOUR) * 3600) * 1000).toISOString().slice(0, 10); }
+  // Lệnh từ VPS /history: giờ trong trades = giờ UTC thật + srv_offset (giờ server MT5). Đổi về giờ UTC thật.
+  function tradesOf(data){
+    var off = Number(data && data.srv_offset) || 0;
+    return (Array.isArray(data && data.trades) ? data.trades : []).map(function(tr){
+      var x = Object.assign({}, tr);
+      if(Number(x.time_out) > 0) x.time_out = Number(x.time_out) - off;
+      if(Number(x.time_in) > 0) x.time_in = Number(x.time_in) - off;
+      return x;
+    });
+  }
   function isoOfSec(sec){
     var d = new Date(sec * 1000);
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -2391,6 +2412,75 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     }
     return used;
   }
+  // ===== 🔄 TỰ GHI KẾT QUẢ NGÀY TỪ MT5 =====
+  // Chỉ bản Nhật Ký chính (tab 📓 trong app) tự ghi; bản mở trong tab AI Cloud không ghi để khỏi ghi trùng.
+  var autoInfo = { busy: false, at: 0, n: 0, err: '' };
+  var AUTO_MAIN = window.top === window;
+  function dialogOpen(){ return ['resultDialog', 'ask', 'imgModal'].some(function(id){ var e = $(id); return e && e.style.display === 'flex'; }); }
+  function renderAuto(){
+    var el = $('autoLine');
+    if(!el) return;
+    el.classList.toggle('err', !!(state.autoDay && autoInfo.err));
+    if(!state.autoDay){ el.textContent = 'Đang tắt: bấm ⬇️ Nhập lệnh từ MT5 để ghi tay.'; return; }
+    if(!AUTO_MAIN){ el.textContent = 'Tự ghi chạy ở tab 📓 Nhật Ký của app (bản này không ghi để khỏi trùng).'; return; }
+    el.textContent = 'Chốt ngày lúc 5h sáng (giờ VN, khi vàng nghỉ cuối phiên): ngày đã xong mà chưa ghi thì tự ghi lãi / lỗ (đã gồm swap, phí) kèm ảnh lệnh.'
+      + (autoInfo.at ? ' Kiểm tra lúc ' + fmtWhen(autoInfo.at) + (autoInfo.n ? ' · đã tự ghi ' + autoInfo.n + ' ngày' : '') + '.' : '')
+      + (autoInfo.err ? ' Lỗi: ' + autoInfo.err + '.' : '');
+  }
+  async function autoImport(){
+    if(!ready || busy || autoInfo.busy || !state.autoDay || !AUTO_MAIN || dialogOpen()) return;
+    var c = vpsStored();
+    if(!c){ autoInfo.err = 'chưa kết nối VPS'; renderAuto(); return; }
+    autoInfo.busy = true;
+    try {
+      // đọc lại dữ liệu mới nhất: có thể vừa ghi ở bản Nhật Ký trong tab AI Cloud
+      try {
+        var raw = await Store.load();
+        if(raw){
+          var fresh = normalizeState(JSON.parse(raw));
+          if(JSON.stringify(fresh) !== JSON.stringify(state)){ state = fresh; writeInputs(); renderAll(); }
+        }
+      } catch(e) { /* đọc lỗi: dùng dữ liệu đang mở */ }
+      var today = dayOfSec(Date.now() / 1000);
+      var n = Math.max(2, Math.min(90, isoDays(state.startDate, today) + 2));
+      var res = await vpsFetch(c, '/history?days=' + n + '&limit=2000', 20000);
+      var data = await res.json().catch(function(){ return {}; });
+      if(res.status === 401) throw new Error('Sai token VPS');
+      if(!res.ok || data.ok === false) throw new Error(data.error || ('VPS trả lỗi ' + res.status));
+      var trades = tradesOf(data), byDay = {};
+      trades.forEach(function(tr){
+        var sec = Number(tr.time_out), net = Number(tr.net);
+        if(!(sec > 0) || !isFinite(net)) return;
+        var d = dayOfSec(sec);
+        if(!byDay[d]) byDay[d] = { net: 0, n: 0 };
+        byDay[d].net += net;
+        byDay[d].n += 1;
+      });
+      Object.keys(byDay).forEach(function(d){ byDay[d].net = Math.round(byDay[d].net * 100) / 100; });
+      var used = usedDates();
+      var days = Object.keys(byDay).sort().filter(function(d){
+        return !used[d] && d >= state.startDate && d < today && Math.abs(byDay[d].net) >= 0.005;   // chỉ ngày đã xong
+      });
+      autoInfo.err = '';
+      autoInfo.at = Date.now();
+      if(days.length && !busy && !dialogOpen()) await applyMt5Days(days, byDay, c, trades, true);
+    } catch(e) {
+      autoInfo.err = e.name === 'AbortError' ? 'VPS không trả lời' : e.message;
+      autoInfo.at = Date.now();
+    } finally {
+      autoInfo.busy = false;
+      renderAuto();
+    }
+  }
+  function onAutoToggle(){
+    if(!ready) return;
+    state.autoDay = $('inAutoDay').checked;
+    autoInfo.err = '';
+    saveQuiet();
+    renderAuto();
+    if(state.autoDay) autoImport();
+  }
+
   async function importMt5(){
     if(!ready || busy) return;
     var c = vpsStored();
@@ -2413,12 +2503,12 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
       btn.disabled = false;
       btn.textContent = '⬇️ Nhập lệnh từ MT5';
     }
-    var trades = Array.isArray(data.trades) ? data.trades : [];
+    var trades = tradesOf(data);
     var byDay = {};
     trades.forEach(function(tr){
       var sec = Number(tr.time_out), net = Number(tr.net);
       if(!(sec > 0) || !isFinite(net)) return;
-      var d = isoOfSec(sec);
+      var d = dayOfSec(sec);
       if(!byDay[d]) byDay[d] = { net: 0, n: 0 };
       byDay[d].net += net;
       byDay[d].n += 1;
@@ -2445,7 +2535,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
       action: function(){ applyMt5Days(days, byDay, c, trades); }
     });
   }
-  async function applyMt5Days(days, byDay, c, trades){
+  async function applyMt5Days(days, byDay, c, trades, auto){
     var snapshot = JSON.stringify(state);
     var done = 0, advanced = 0, fromTier = state.currentTier, cells = [];
     for(var k = 0; k < days.length; k++){
@@ -2470,7 +2560,13 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
       return;
     }
     renderAll();
-    toast('Đã nhập ' + done + ' ngày từ MT5' + (done < days.length ? ' (hết ô trống)' : '') + '.', 4000);
+    if(auto){
+      autoInfo.n += done;
+      var one = done === 1 ? byDay[days[0]] : null;
+      toast('📓 Tự ghi vào Nhật Ký: ' + (one ? fmtFullDate(days[0]) + ' ' + (one.net >= 0 ? 'Thắng +' : 'Thua −') + '$' + fmtUsd2(Math.abs(one.net)) + ' (' + one.n + ' lệnh)'
+        : done + ' ngày (' + days.slice(0, done).map(fmtFullDate).join(', ') + ')') + '.', 5000);
+    }
+    else toast('Đã nhập ' + done + ' ngày từ MT5' + (done < days.length ? ' (hết ô trống)' : '') + '.', 4000);
     if(advanced) setTimeout(function(){ tierToast(advanced, fromTier); }, 4200);
     if(c && trades) setTimeout(function(){ attachDayShots(c, cells, trades); }, advanced ? 6500 : 4200);
   }
@@ -2500,7 +2596,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     } catch(e) { return null; }
   }
   function tradesOfDay(trades, d){
-    return trades.filter(function(tr){ return tr.img && (tr.img.in || tr.img.out) && isoOfSec(Number(tr.time_out)) === d; })
+    return trades.filter(function(tr){ return tr.img && (tr.img.in || tr.img.out) && dayOfSec(Number(tr.time_out)) === d; })
       .sort(function(a, b){ return a.time_out - b.time_out; });
   }
   // Tải ảnh các lệnh trong ngày từ VPS. Trả null nếu không lấy được ảnh nào, không thì
@@ -2605,7 +2701,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
       var data = await res.json().catch(function(){ return {}; });
       if(res.status === 401) throw new Error('Sai token VPS.');
       if(!res.ok || data.ok === false) throw new Error(data.error || ('VPS trả lỗi ' + res.status));
-      var list = tradesOfDay(Array.isArray(data.trades) ? data.trades : [], d);
+      var list = tradesOfDay(tradesOf(data), d);
       if(!list.length) throw new Error('Ngày ' + fmtFullDate(d) + ' không có lệnh nào có ảnh trên VPS. VPS chỉ chụp các lệnh đóng sau khi cập nhật cầu nối bản mới.');
       var got = await loadDayShots(c, list);
       if(!got) throw new Error('Không tải được ảnh từ VPS.');
@@ -2629,6 +2725,11 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   $('btnAcctNow').onclick = function(){ syncAcct(true); };
   $('btnAcctCap').onclick = useBalAsCapital;
   $('btnEqReload').onclick = function(){ loadEq(true); syncAcct(true); };
+  $('inAutoDay').addEventListener('change', onAutoToggle);
+  setInterval(function(){ if(document.visibilityState !== 'hidden') autoImport(); }, 10 * 60000);
+  document.addEventListener('visibilitychange', function(){
+    if(document.visibilityState === 'visible' && Date.now() - autoInfo.at > 5 * 60000) autoImport();
+  });
   document.addEventListener('pointerdown', function(ev){ var w = $('eqWrap'); if(w && !w.contains(ev.target)) eqHideTip(); });
   window.addEventListener('resize', function(){ if(ready) renderEquity(); });
   setInterval(function(){ if(document.visibilityState !== 'hidden') loadEq(false); }, 120000);
@@ -2771,6 +2872,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     if(note) toast(note, 6000, true);
     syncAcct(false);
     loadEq(true);
+    setTimeout(autoImport, 2500);                        // mở app: tự ghi các ngày đã xong mà chưa ghi
   }
 
   init();
