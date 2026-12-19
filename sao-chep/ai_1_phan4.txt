@@ -2368,14 +2368,16 @@ function gdCap() {
   const caps = [];
   if (s.risk_cap != null) caps.push(s.risk_cap);
   if (s.room != null) caps.push(Math.max(0, s.room));
+  if (s.goal &amp;&amp; s.goal.room != null) caps.push(Math.max(0, s.goal.room));     // 🔒 đã khoá gốc: chỉ được rủi ro phần lãi hôm nay
   return caps.length ? Math.min(...caps) : null;
 }
 function gdSummary(s) {
   if (gdErr &amp;&amp; !s) return &#x27;chưa đọc được&#x27;;
   if (!s || !s.cfg) return &#x27;—&#x27;;
   if (!s.cfg.on) return &#x27;đang tắt&#x27;;
-  if (s.lock) return &#x27;🛑 đang nghỉ tới &#x27; + gdT(s.day.end);
+  if (s.lock) return (s.lock === &#x27;goal&#x27; ? &#x27;🔒 khoá gốc, nghỉ tới &#x27; : &#x27;🛑 đang nghỉ tới &#x27;) + gdT(s.day.end);
   const ccy = s.currency || &#x27;USD&#x27;, parts = [];
+  if (s.goal &amp;&amp; s.goal.hit) parts.push(&#x27;🔒 đã khoá gốc&#x27;);
   if (s.limit != null) parts.push(&#x27;hôm nay &#x27; + (Math.max(0, -s.worst) / s.start_balance * 100).toFixed(1) + &#x27;% / &#x27; + s.cfg.day_pct + &#x27;%&#x27;);
   if (s.cfg.max_orders &amp;&amp; &#x27;used&#x27; in s) parts.push((s.used || 0) + &#x27;/&#x27; + s.cfg.max_orders + &#x27; lệnh&#x27;);
   const cap = gdCap();
@@ -2388,7 +2390,20 @@ function gdStatHtml(s) {
   if (!s || !s.cfg) return vpsConn() ? &#x27;&lt;p&gt;Đang đọc từ VPS...&lt;/p&gt;&#x27; : &#x27;&lt;p&gt;Chưa kết nối VPS (Cài đặt → Tài khoản).&lt;/p&gt;&#x27;;
   const ccy = esc(s.currency || &#x27;USD&#x27;), h = [];
   if (!s.cfg.on) h.push(&#x27;&lt;p&gt;Đang tắt: VPS không chặn lệnh theo luật.&lt;/p&gt;&#x27;);
-  if (s.why) h.push(&#x27;&lt;div class=&quot;gd-lock&quot;&gt;🛑 &#x27; + esc(s.why) + &#x27;&lt;/div&gt;&#x27;);
+  if (s.why) h.push(&#x27;&lt;div class=&quot;gd-lock&quot;&gt;&#x27; + (s.lock === &#x27;goal&#x27; ? &#x27;🔒 &#x27; : &#x27;🛑 &#x27;) + esc(s.why) + &#x27;&lt;/div&gt;&#x27;);
+  const g = s.goal;
+  if (g &amp;&amp; s.cfg.on &amp;&amp; g.on &amp;&amp; s.lock !== &#x27;goal&#x27;) {                  // 🔒 khoá gốc khi đạt mục tiêu ngày
+    const gtx = g.t &amp;&amp; g.pct ? &#x27; (&#x27; + g.pct + &#x27;% vốn Bậc &#x27; + g.t + (g.von != null ? &#x27; $&#x27; + Number(g.von).toFixed(2) : &#x27;&#x27;) + &#x27;)&#x27; : &#x27;&#x27;;
+    if (g.hit) h.push(&#x27;&lt;div class=&quot;gd-goal&quot;&gt;🔒 Đã đạt mục tiêu ngày &lt;b&gt;+&#x27; + Number(g.amount).toFixed(2) + &#x27; &#x27; + ccy + &#x27;&lt;/b&gt;&#x27; + esc(gtx) + &#x27; lúc &#x27; + gdT(g.hit) +
+      &#x27;: gốc đầu ngày &lt;b&gt;&#x27; + s.start_balance.toFixed(2) + &#x27; &#x27; + ccy + &#x27;&lt;/b&gt; đang khoá. Lãi đã đóng hôm nay &lt;b&gt;&#x27; + gdM(s.realized) + &#x27;&lt;/b&gt;, còn được rủi ro tối đa &lt;b&gt;&#x27; +
+      Math.max(0, g.room).toFixed(2) + &#x27; &#x27; + ccy + &#x27;&lt;/b&gt; (phần lãi, đã trừ lệnh mở / chờ nếu chạm SL). Lỗ hết phần lãi thì VPS ngưng nhận lệnh mới tới &#x27; + gdT(s.day.end) + &#x27;.&lt;/div&gt;&#x27;);
+    else if (g.amount != null) {
+      const pc = Math.max(0, Math.min(100, s.realized / g.amount * 100));
+      h.push(&#x27;&lt;div class=&quot;gd-bar&quot;&gt;&lt;i class=&quot;g&quot; style=&quot;width:&#x27; + pc.toFixed(1) + &#x27;%&quot;&gt;&lt;/i&gt;&lt;/div&gt;&#x27;);
+      h.push(&#x27;&lt;p&gt;🎯 Mục tiêu ngày: &lt;b&gt;+&#x27; + Number(g.amount).toFixed(2) + &#x27; &#x27; + ccy + &#x27;&lt;/b&gt;&#x27; + esc(gtx) + &#x27; · lãi đã đóng hôm nay &lt;b&gt;&#x27; + gdM(s.realized) + &#x27;&lt;/b&gt; (&#x27; + Math.round(pc) +
+        &#x27;%). Đạt mục tiêu thì VPS khoá gốc đầu ngày &#x27; + s.start_balance.toFixed(2) + &#x27; &#x27; + ccy + &#x27;: chỉ đánh tiếp bằng phần lãi, lỗ hết lãi là nghỉ tới &#x27; + gdT(s.day.end) + &#x27;.&lt;/p&gt;&#x27;);
+    } else if (!g.nk) h.push(&#x27;&lt;p class=&quot;gd-pend&quot;&gt;🔒 Khoá gốc: VPS chưa có Nhật Ký nên chưa biết mục tiêu ngày. Mở app khi đã kết nối VPS (Nhật Ký tự gửi lên), rồi xem lại ở đây.&lt;/p&gt;&#x27;);
+  }
   else if (s.cfg.on &amp;&amp; s.cfg.block &amp;&amp; s.block_now) h.push(&#x27;&lt;div class=&quot;gd-lock&quot;&gt;🛑 VPS còn bật luật cũ chặn lệnh 18h–22h: chạy lại cai_dat.ps1 trên VPS (hoặc bấm Lưu luật bảo vệ) để bỏ.&lt;/div&gt;&#x27;);
   if (s.limit != null) {
     const L = s.limit, r = Math.max(0, -s.realized), w = Math.max(0, -s.worst);
@@ -2400,7 +2415,8 @@ function gdStatHtml(s) {
   if (s.cfg.on &amp;&amp; !s.lock) {
     const cap = gdCap();
     if (cap != null) h.push(&#x27;&lt;p&gt;Lệnh mới được rủi ro tối đa: &lt;b&gt;&#x27; + cap.toFixed(2) + &#x27; &#x27; + ccy + &#x27;&lt;/b&gt;&#x27; +
-      (s.risk_cap != null ? &#x27; (mỗi lệnh &#x27; + s.cfg.risk_pct + &#x27;% = &#x27; + s.risk_cap.toFixed(2) + (s.room != null ? &#x27;, hôm nay còn &#x27; + Math.max(0, s.room).toFixed(2) : &#x27;&#x27;) + &#x27;)&#x27; : &#x27;&#x27;) + &#x27;&lt;/p&gt;&#x27;);
+      (s.risk_cap != null ? &#x27; (mỗi lệnh &#x27; + s.cfg.risk_pct + &#x27;% = &#x27; + s.risk_cap.toFixed(2) + (s.room != null ? &#x27;, hôm nay còn &#x27; + Math.max(0, s.room).toFixed(2) : &#x27;&#x27;) +
+        (s.goal &amp;&amp; s.goal.room != null ? &#x27;, 🔒 khoá gốc còn &#x27; + Math.max(0, s.goal.room).toFixed(2) : &#x27;&#x27;) + &#x27;)&#x27; : &#x27;&#x27;) + &#x27;&lt;/p&gt;&#x27;);
   }
   if (s.cfg.max_orders &amp;&amp; &#x27;used&#x27; in s) h.push((s.used &gt;= s.cfg.max_orders ? &#x27;&lt;div class=&quot;gd-lock&quot;&gt;🛑 &#x27; : &#x27;&lt;p&gt;&#x27;) + &#x27;Lệnh hôm nay: &lt;b&gt;&#x27; + s.used + &#x27; / &#x27; + s.cfg.max_orders + &#x27;&lt;/b&gt; (đã vào &#x27; + s.entered +
     (s.pending_n ? &#x27;, lệnh chờ &#x27; + s.pending_n : &#x27;&#x27;) + &#x27;)&#x27; + (s.used &gt;= s.cfg.max_orders ? &#x27;: đủ số lệnh, VPS không nhận lệnh mới tới &#x27; + gdT(s.day.end) + &#x27;.&lt;/div&gt;&#x27; : &#x27;&lt;/p&gt;&#x27;));
@@ -2408,7 +2424,7 @@ function gdStatHtml(s) {
   if (s.cfg.streak) h.push(&#x27;&lt;p&gt;Thua liên tiếp hôm nay: &lt;b&gt;&#x27; + s.streak + &#x27; / &#x27; + s.cfg.streak + &#x27;&lt;/b&gt; lệnh (đã đóng &#x27; + s.closed + &#x27; lệnh, thua &#x27; + s.losses + &#x27;)&lt;/p&gt;&#x27;);
   if (s.nosl &amp;&amp; s.nosl.length) h.push(&#x27;&lt;p class=&quot;gd-pend&quot;&gt;⚠️ Lệnh không có SL: #&#x27; + s.nosl.map(esc).join(&#x27;, #&#x27;) + &#x27;. Không tính được lỗ tối đa của lệnh này, nên đặt SL.&lt;/p&gt;&#x27;);
   if (s.pending &amp;&amp; s.pending.cfg) {
-    const nm = { on: v =&gt; (v ? &#x27;bật&#x27; : &#x27;tắt&#x27;) + &#x27; bảo vệ&#x27;, day_pct: v =&gt; &#x27;lỗ ngày &#x27; + (v || &#x27;không giới hạn&#x27;) + (v ? &#x27;%&#x27; : &#x27;&#x27;), risk_pct: v =&gt; &#x27;mỗi lệnh &#x27; + (v || &#x27;không giới hạn&#x27;) + (v ? &#x27;%&#x27; : &#x27;&#x27;), streak: v =&gt; &#x27;thua liên tiếp &#x27; + (v || &#x27;không giới hạn&#x27;), max_orders: v =&gt; &#x27;tối đa &#x27; + (v || &#x27;không giới hạn&#x27;) + (v ? &#x27; lệnh / ngày&#x27; : &#x27; lệnh / ngày&#x27;), block: v =&gt; (v ? &#x27;chặn&#x27; : &#x27;bỏ chặn&#x27;) + &#x27; lệnh 18h–22h&#x27; };
+    const nm = { on: v =&gt; (v ? &#x27;bật&#x27; : &#x27;tắt&#x27;) + &#x27; bảo vệ&#x27;, day_pct: v =&gt; &#x27;lỗ ngày &#x27; + (v || &#x27;không giới hạn&#x27;) + (v ? &#x27;%&#x27; : &#x27;&#x27;), risk_pct: v =&gt; &#x27;mỗi lệnh &#x27; + (v || &#x27;không giới hạn&#x27;) + (v ? &#x27;%&#x27; : &#x27;&#x27;), streak: v =&gt; &#x27;thua liên tiếp &#x27; + (v || &#x27;không giới hạn&#x27;), max_orders: v =&gt; &#x27;tối đa &#x27; + (v || &#x27;không giới hạn&#x27;) + (v ? &#x27; lệnh / ngày&#x27; : &#x27; lệnh / ngày&#x27;), block: v =&gt; (v ? &#x27;chặn&#x27; : &#x27;bỏ chặn&#x27;) + &#x27; lệnh 18h–22h&#x27;, goal_lock: v =&gt; (v ? &#x27;bật&#x27; : &#x27;tắt&#x27;) + &#x27; khoá gốc khi đạt mục tiêu ngày&#x27; };
     const t = Object.keys(s.pending.cfg).map(k =&gt; (nm[k] ? nm[k](s.pending.cfg[k]) : k)).join(&#x27;, &#x27;);
     h.push(&#x27;&lt;p class=&quot;gd-pend&quot;&gt;⏳ Đã hẹn nới lỏng: &#x27; + esc(t) + &#x27;. Có hiệu lực từ &#x27; + gdT(s.pending.from) + &#x27; (giờ VN).&lt;/p&gt;&#x27;);
   }
@@ -2427,6 +2443,12 @@ function gdRender() {
     $(&#x27;gdRisk&#x27;).value = String(want.risk_pct);
     $(&#x27;gdStreak&#x27;).value = String(want.streak);
     if ($(&#x27;gdMax&#x27;)) $(&#x27;gdMax&#x27;).value = String(want.max_orders == null ? 5 : want.max_orders);
+    if ($(&#x27;gdGoal&#x27;)) {
+      const has = &#x27;goal_lock&#x27; in s.cfg;                                  // VPS cũ chưa có luật khoá gốc
+      $(&#x27;gdGoal&#x27;).checked = has ? want.goal_lock !== false : false;
+      $(&#x27;gdGoal&#x27;).disabled = !has;
+      if ($(&#x27;gdGoalOld&#x27;)) $(&#x27;gdGoalOld&#x27;).hidden = has;
+    }
   }
   ordSummary();
 }
@@ -2446,7 +2468,9 @@ function gdOrdLine(risk, perLot) {
   if (risk &gt; 0 &amp;&amp; risk &gt; cap * 1.005 + 0.005) {
     const step = (symSpec &amp;&amp; symSpec.volume_step) || 0.01, vmin = (symSpec &amp;&amp; symSpec.volume_min) || 0.01;
     const ml = perLot &gt; 0 ? Math.floor(cap / perLot / step + 1e-9) * step : 0;
-    const why = s.risk_cap != null &amp;&amp; cap &gt;= s.risk_cap - 0.005 ? &#x27;mỗi lệnh tối đa &#x27; + s.cfg.risk_pct + &#x27;%&#x27; : &#x27;giới hạn lỗ ngày &#x27; + s.cfg.day_pct + &#x27;%&#x27;;
+    const gr = s.goal &amp;&amp; s.goal.room != null ? Math.max(0, s.goal.room) : null;
+    const why = gr != null &amp;&amp; Math.abs(cap - gr) &lt; 0.005 ? &#x27;🔒 đã đạt mục tiêu ngày, gốc đang khoá: chỉ đánh bằng phần lãi&#x27;
+      : s.risk_cap != null &amp;&amp; cap &gt;= s.risk_cap - 0.005 ? &#x27;mỗi lệnh tối đa &#x27; + s.cfg.risk_pct + &#x27;%&#x27; : &#x27;giới hạn lỗ ngày &#x27; + s.cfg.day_pct + &#x27;%&#x27;;
     put(&#x27;🛑 Lệnh này nếu chạm SL mất &#x27; + risk.toFixed(2) + &#x27; &#x27; + ccy + &#x27;, quá mức được phép &#x27; + cap.toFixed(2) + &#x27; &#x27; + ccy + &#x27; (&#x27; + why + &#x27;): VPS sẽ từ chối. &#x27; +
       (ml &gt;= vmin - 1e-9 ? &#x27;Lot tối đa với SL này: &#x27; + ml.toFixed(2) + &#x27; (bấm 🧮 Tính lô theo SL).&#x27; : &#x27;Đặt SL gần hơn.&#x27;), &#x27;err&#x27;);
     return;
@@ -2461,6 +2485,7 @@ async function gdSave() {
   const n = id =&gt; Number(String($(id).value || &#x27;&#x27;).trim().replace(&#x27;,&#x27;, &#x27;.&#x27;));
   const body = { on: $(&#x27;gdOn&#x27;).checked, day_pct: n(&#x27;gdDay&#x27;), risk_pct: n(&#x27;gdRisk&#x27;), streak: n(&#x27;gdStreak&#x27;), block: false };
   if ($(&#x27;gdMax&#x27;)) body.max_orders = n(&#x27;gdMax&#x27;);
+  if ($(&#x27;gdGoal&#x27;) &amp;&amp; gdSt &amp;&amp; gdSt.cfg &amp;&amp; &#x27;goal_lock&#x27; in gdSt.cfg) body.goal_lock = $(&#x27;gdGoal&#x27;).checked;
   for (const k of [&#x27;day_pct&#x27;, &#x27;risk_pct&#x27;, &#x27;streak&#x27;, &#x27;max_orders&#x27;]) if (k in body) if (!Number.isFinite(body[k]) || body[k] &lt; 0) { gdSay(&#x27;Nhập số cho các ô (0 = tắt mức đó).&#x27;, &#x27;err&#x27;); return; }
   gdBusy = true;
   if (!(await secCheck(&#x27;Đổi Bảo vệ tài khoản&#x27;, gdSay))) { gdBusy = false; return; }
@@ -2479,7 +2504,7 @@ async function gdSave() {
 }
 function gdBind() {
   if (!$(&#x27;gdBox&#x27;)) return;
-  for (const id of [&#x27;gdOn&#x27;, &#x27;gdDay&#x27;, &#x27;gdRisk&#x27;, &#x27;gdStreak&#x27;, &#x27;gdMax&#x27;]) {
+  for (const id of [&#x27;gdOn&#x27;, &#x27;gdDay&#x27;, &#x27;gdRisk&#x27;, &#x27;gdStreak&#x27;, &#x27;gdMax&#x27;, &#x27;gdGoal&#x27;]) {
     if (!$(id)) continue;
     $(id).addEventListener(&#x27;input&#x27;, () =&gt; { gdDirty = true; });
     $(id).addEventListener(&#x27;change&#x27;, () =&gt; { gdDirty = true; });
@@ -2840,6 +2865,7 @@ else xkBoot();
       <summary>🛡️ Bảo vệ tài khoản <span id="gdSum" class="tr-sum">—</span></summary>
       <div id="gdStat" class="gd-stat"></div>
       <label class="tr-on"><input type="checkbox" id="gdOn" checked> Bật: VPS từ chối lệnh mới vượt luật (lệnh từ app và AI; lúc nóng đầu cũng không vượt được)</label>
+      <label class="tr-on"><input type="checkbox" id="gdGoal" checked> 🔒 Khoá gốc khi đạt mục tiêu ngày (% / ngày × vốn bậc Nhật Ký): lãi đã đóng chạm mục tiêu thì khoá số dư đầu ngày, chỉ đánh tiếp bằng phần lãi, lỗ hết lãi là nghỉ hết ngày <em id="gdGoalOld" class="gd-pend" hidden>(cần cập nhật VPS)</em></label>
       <div class="tr-row">
         <label class="tr-f">Lỗ tối đa trong ngày (% số dư đầu ngày)<input id="gdDay" type="text" inputmode="decimal" value="10"></label>
         <label class="tr-f">Rủi ro mỗi lệnh tối đa (% số dư)<input id="gdRisk" type="text" inputmode="decimal" value="10"></label>
@@ -2850,7 +2876,7 @@ else xkBoot();
       </div>
       <div class="tr-row"><button type="button" id="gdSave" class="tr-calc">💾 Lưu lên VPS</button></div>
       <p class="note" id="gdMsg" hidden></p>
-      <p class="note">Ngày giao dịch tính từ 5h sáng tới 5h sáng hôm sau (giờ VN). Lỗ trong ngày tính cả phần có thể mất: lệnh đã đóng, cộng lệnh đang mở và lệnh chờ nếu chạm SL, cộng lệnh mới nếu chạm SL. Vì vậy dù mọi lệnh cùng chạm SL, tổng lỗ cũng không vượt mức đặt. Lỗ đã đóng chạm mức, hoặc thua đủ số lệnh liên tiếp, thì VPS không nhận lệnh mới tới 5h sáng hôm sau và báo về điện thoại. Số lệnh một ngày tính cả lệnh đã vào hôm nay và lệnh chờ đang đặt; đủ số thì VPS không nhận lệnh mới (huỷ bớt lệnh chờ thì đặt được). Nới SL ra xa cũng bị kiểm tra. Siết luật có hiệu lực ngay. Nới luật (tắt, tăng %) chỉ có hiệu lực ngay khi hôm nay chưa thua lệnh nào; nếu không thì phải chờ sang ngày sau. Đặt 0 để tắt từng mức. Lệnh đặt tay trong app MT5 thì VPS không chặn được.</p>
+      <p class="note">Ngày giao dịch tính từ 5h sáng tới 5h sáng hôm sau (giờ VN). Lỗ trong ngày tính cả phần có thể mất: lệnh đã đóng, cộng lệnh đang mở và lệnh chờ nếu chạm SL, cộng lệnh mới nếu chạm SL. Vì vậy dù mọi lệnh cùng chạm SL, tổng lỗ cũng không vượt mức đặt. Lỗ đã đóng chạm mức, hoặc thua đủ số lệnh liên tiếp, thì VPS không nhận lệnh mới tới 5h sáng hôm sau và báo về điện thoại. Số lệnh một ngày tính cả lệnh đã vào hôm nay và lệnh chờ đang đặt; đủ số thì VPS không nhận lệnh mới (huỷ bớt lệnh chờ thì đặt được). Nới SL ra xa cũng bị kiểm tra. Siết luật có hiệu lực ngay. Nới luật (tắt, tăng %) chỉ có hiệu lực ngay khi hôm nay chưa thua lệnh nào; nếu không thì phải chờ sang ngày sau. Đặt 0 để tắt từng mức. 🔒 Khoá gốc: mục tiêu ngày lấy từ Nhật Ký (vd Bậc 1 vốn $200, 10% / ngày → +$20); lãi đã đóng hôm nay chạm mục tiêu thì số dư đầu ngày bị khoá, lệnh mới nếu chạm SL không được làm lãi ngày xuống dưới 0, lãi đã đóng về 0 thì VPS không nhận lệnh mới tới 5h sáng hôm sau. Lệnh đang mở giữ nguyên, VPS không tự đóng. Đã khoá gốc thì muốn tắt luật cũng phải chờ sang ngày sau. Lệnh đặt tay trong app MT5 thì VPS không chặn được.</p>
     </details>
     <details class="tr-more tr-trail pos-trail" id="trBox">
       <summary>🛡️ Tự dời SL <span id="trSum" class="tr-sum">đang tắt</span></summary>

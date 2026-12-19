@@ -1320,6 +1320,8 @@ def main():
         AGENT = agent_vps.Agent(mt5, LOCK, sorted(ALLOWED), os.path.dirname(os.path.abspath(__file__)), ALERTS, AI, GUARD, srv_offset_cached)
         ALERTS.on_push = AGENT.on_alert
         ALERTS.report_extra = AGENT.journal_week
+        if GUARD is not None:
+            GUARD.goal_fn = AGENT.day_goal                # 🔒 khoá gốc khi đạt mục tiêu ngày (% / ngày × vốn bậc Nhật Ký)
         AI.brain_fn = lambda: AGENT.cfg.get("brain")      # 🤖 AI trên VPS dùng chung bộ não chọn ở 🧠 AI Agent
         AI.claude_fn = AGENT.claude_analyze
         AGENT.start()

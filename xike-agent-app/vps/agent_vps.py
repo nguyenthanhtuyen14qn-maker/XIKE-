@@ -1338,6 +1338,26 @@ class Agent:
         return {"t": t, "lot": max(0.01, round(von * pct / 100 / (tp * 100), 2)), "von": round(von, 2), "real": round(real, 2),
                 "next": round(nxt, 2) if nxt else None, "need": round(max(0.0, nxt - real), 2) if nxt else 0.0, "src": src}
 
+    def day_goal(self, start_balance, currency):
+        """🎯 Mục tiêu lãi ngày cho 🔒 khoá gốc (bao_ve.py): % / ngày × vốn ban đầu của bậc Nhật Ký, bậc theo số dư đầu ngày
+        (Nhật Ký bật "lấy từ số dư") hoặc vốn theo Nhật Ký. amount tính theo tiền tài khoản (tài khoản cent ×100).
+        None khi app chưa gửi Nhật Ký lên VPS."""
+        d = (self.journal or {}).get("data")
+        if not d:
+            return None
+        cap, dpct = d["capital"], d.get("day_percent", d["percent"])
+        usc = str(currency).upper() == "USC"
+        if d.get("acct_sync"):
+            real = start_balance / 100.0 if usc else start_balance
+        else:
+            real = cap + sum(x["amt"] for x in d["days"])
+        t = 1
+        while t < MAX_TIER and real >= cap * 2 ** t:
+            t += 1
+        von = cap * 2 ** (t - 1)
+        amt = von * dpct / 100
+        return {"amount": round(amt * (100 if usc else 1), 2), "t": t, "von": round(von, 2), "pct": dpct}
+
     def tier_lot(self, balance, currency):
         """📓 Lô theo bậc Nhật Ký (app bật ô "Lô theo bậc"): (bậc, lô, vốn bậc). None = không dùng."""
         d = (self.journal or {}).get("data")

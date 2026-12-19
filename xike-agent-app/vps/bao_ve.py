@@ -7,6 +7,10 @@ Luật (mỗi mức đặt 0 = tắt luật đó):
 - streak: thua đủ số lệnh liên tiếp trong ngày thì nghỉ hết ngày (lệnh lỗ rất nhỏ coi như hoà vốn, không tính).
 - risk_pct: một lệnh nếu chạm SL không được lỗ quá risk_pct % số dư.
 - max_orders: một ngày vào tối đa max_orders lệnh (lệnh đã vào hôm nay + lệnh chờ đang đặt). Đủ số thì không nhận lệnh mới.
+- goal_lock: 🔒 khoá gốc khi đạt mục tiêu ngày. Mục tiêu = % / ngày × vốn ban đầu của bậc Nhật Ký (app gửi lên VPS,
+  bậc theo số dư đầu ngày; Bậc 1 vốn $200, 10% → +$20). Lãi đã đóng hôm nay chạm mục tiêu thì số dư đầu ngày bị khoá:
+  từ đó chỉ được đánh bằng phần lãi (lệnh mới nếu chạm SL không được làm lãi ngày xuống dưới 0), lãi đã đóng về 0 thì
+  nghỉ hết ngày. Lệnh đang mở giữ nguyên, VPS không tự đóng.
 - (đã bỏ luật giờ cấm 18h–22h: khoá "block" trong tệp cũ được giữ nhưng không còn tác dụng)
 Lệnh mới bắt buộc có SL (đã có sẵn ở /order). Nới SL ra xa cũng bị kiểm tra như lệnh mới.
 
@@ -23,7 +27,8 @@ from datetime import datetime, timezone
 
 VN = 7 * 3600
 DAY_HOUR = 5                      # ngày giao dịch bắt đầu lúc 5h sáng giờ VN
-DEFAULT = {"on": True, "day_pct": 10.0, "streak": 3, "risk_pct": 10.0, "max_orders": 5, "block": False}
+DEFAULT = {"on": True, "day_pct": 10.0, "streak": 3, "risk_pct": 10.0, "max_orders": 5, "block": False, "goal_lock": True}
+BOOL_KEYS = ("on", "block", "goal_lock")
 OLD_DEFAULT = {"day_pct": 5.0, "risk_pct": 2.0}   # mặc định của bản đầu: file cũ còn giữ thì đổi sang mặc định mới
 # Luật bạn chọn (SL 20 giá, mỗi lệnh 10% tài khoản, 1 ngày tối đa 5 lệnh, lỗ ngày chạm 10% thì nghỉ): tệp cũ đổi sang một lần
 RULE3 = {"day_pct": 10.0, "risk_pct": 10.0, "max_orders": 5}
@@ -51,7 +56,7 @@ def _inf(v):
 
 
 def looser(key, old, new):
-    if key in ("on", "block"):
+    if key in BOOL_KEYS:
         return bool(old) and not bool(new)
     return _inf(new) > _inf(old)
 
@@ -67,6 +72,7 @@ class Guard:
         self.path = path
         self.push = push                 # push(title, msg, priority, tags): gửi ntfy
         self.offset = offset             # offset(): giờ server MT5 lệch UTC (giây), người gọi đang giữ khoá
+        self.goal_fn = None              # goal_fn(số dư đầu ngày, tiền tệ) -> {"amount", "t", "von", "pct"} | None (server.py nối vào Nhật Ký)
         self.lk = threading.Lock()       # khoá cấu hình
         self.cfg = dict(DEFAULT)
         self.pending = None              # {"cfg": {...nới lỏng chờ...}, "from": epoch}
@@ -126,7 +132,7 @@ class Guard:
             if k not in data:
                 continue
             v = data[k]
-            if k in ("on", "block"):
+            if k in BOOL_KEYS:
                 out[k] = bool(v)
                 continue
             try:
@@ -149,7 +155,7 @@ class Guard:
         new = self._clean(data or {})
         with self.lock:
             s = self.stats_locked()
-        calm = s["calm"]
+        calm = s["calm"] and not (s.get("goal") or {}).get("hit")     # đã đạt mục tiêu (gốc đang khoá) thì nới luật phải chờ ngày sau
         now_on, later = [], []
         with self.lk:
             self._apply_pending()
@@ -172,7 +178,8 @@ class Guard:
         if later:
             msg = ("Phần siết luật có hiệu lực ngay. " if now_on else "") + \
                   "Phần nới lỏng chỉ có hiệu lực từ " + vn_text(day_bounds()[1]) + \
-                  " (giờ VN), vì hôm nay đã có lệnh thua hoặc đang có lệnh lỗ. Muốn huỷ thì đặt lại như cũ."
+                  " (giờ VN), vì hôm nay " + ("đã đạt mục tiêu ngày, gốc đang khoá" if (s.get("goal") or {}).get("hit") else "đã có lệnh thua hoặc đang có lệnh lỗ") + \
+                  ". Muốn huỷ thì đặt lại như cũ."
         return self.status(), msg
 
     # ----- tính toán (người gọi giữ khoá MT5) -----
@@ -258,6 +265,13 @@ class Guard:
             else:
                 open_worst += p.profit + p.swap
                 nosl.append(p.ticket)
+        ccy = getattr(a, "currency", "USD") if a else "USD"
+        goal = None
+        if self.goal_fn:
+            try:
+                goal = self.goal_fn(start_bal, ccy)
+            except Exception:
+                goal = None
         pend_worst = 0.0
         buy_types = (m.ORDER_TYPE_BUY_LIMIT, m.ORDER_TYPE_BUY_STOP)
         orders = m.orders_get() or ()
@@ -271,21 +285,36 @@ class Guard:
             limit = cfg["day_pct"] / 100 * start_bal if cfg["day_pct"] else math.inf
             worst = realized + open_worst + pend_worst
             lock = st.get("lock", "")
+            g_on = bool(cfg["on"] and cfg.get("goal_lock"))
+            if g_on and goal and goal.get("amount") and not st.get("goal_hit") and realized >= goal["amount"] - 0.005:
+                st["goal_hit"] = int(now)            # 🎯 đạt mục tiêu ngày: khoá gốc đầu ngày tới hết ngày giao dịch
+                st["goal"] = {k: goal.get(k) for k in ("amount", "t", "von", "pct")}
+                self._save()
+            hit = bool(g_on and st.get("goal_hit"))
             if cfg["on"] and not lock:
                 if cfg["day_pct"] and realized <= -limit:
                     lock = "day"
                 elif cfg["streak"] and streak >= cfg["streak"]:
                     lock = "streak"
+                elif hit and realized <= 0.005:
+                    lock = "goal"                    # lỗ hết phần lãi, về lại gốc đầu ngày
                 if lock:
                     st["lock"] = lock
                     st["lock_at"] = int(now)
                     self._save()
             pending = json.loads(json.dumps(self.pending)) if self.pending else None
+            g_at = st.get("goal") if hit else None
+            g_hit_at = int(st.get("goal_hit") or 0) if hit else 0
+        gsrc = g_at or goal
+        g_out = {"on": bool(cfg.get("goal_lock")), "nk": goal is not None, "hit": g_hit_at,
+                 "amount": gsrc.get("amount") if gsrc else None, "t": gsrc.get("t") if gsrc else None,
+                 "von": gsrc.get("von") if gsrc else None, "pct": gsrc.get("pct") if gsrc else None,
+                 "room": round(worst, 2) if g_hit_at else None}   # đã khoá gốc: còn được rủi ro bao nhiêu (phần lãi, tính cả lệnh mở / chờ chạm SL)
         risk_cap = cfg["risk_pct"] / 100 * balance if cfg["risk_pct"] else math.inf
         room = limit + worst
         out = {
             "cfg": cfg, "pending": pending, "day": {"start": start, "end": end},
-            "currency": getattr(a, "currency", "USD") if a else "USD",
+            "currency": ccy, "goal": g_out,
             "balance": round(balance, 2), "start_balance": round(start_bal, 2),
             "realized": round(realized, 2), "open_worst": round(open_worst, 2), "pending_worst": round(pend_worst, 2),
             "worst": round(worst, 2), "limit": None if limit == math.inf else round(limit, 2),
@@ -311,6 +340,11 @@ class Guard:
                     f"({-s['realized'] / s['start_balance'] * 100:.1f}% số dư đầu ngày), chạm giới hạn {s['cfg']['day_pct']:g}%. " + till)
         if s["lock"] == "streak":
             return f"Hôm nay đã thua {s['cfg']['streak']} lệnh liên tiếp. Nghỉ cho đầu óc tỉnh lại: " + till
+        if s["lock"] == "goal":
+            g = s.get("goal") or {}
+            return (f"Hôm nay đã đạt mục tiêu +{_money(g.get('amount') or 0)} {s['currency']}"
+                    + (f" ({g['pct']:g}% vốn Bậc {g['t']})" if g.get("t") and g.get("pct") else "")
+                    + f" rồi lỗ hết phần lãi, về lại gốc đầu ngày {_money(s['start_balance'])} {s['currency']}. 🔒 Khoá gốc: " + till)
         return ""
 
     def check_order_locked(self, sym, buy, vol, price, sl, info=None):
@@ -356,6 +390,13 @@ class Guard:
                     f"({-after / s['start_balance'] * 100:.1f}% số dư đầu ngày), quá giới hạn {cfg['day_pct']:g}% ({_money(s['limit'])} {ccy}). "
                     + (f"Hôm nay còn được rủi ro {_money(max(0.0, s['room']))} {ccy}: với SL này lot tối đa {ml:.2f}." if ml
                        else "Hôm nay không còn chỗ cho thêm rủi ro: chờ lệnh đang mở chạm TP / dời SL về hoà vốn, hoặc nghỉ tới mai."))
+        g = s.get("goal") or {}
+        if g.get("room") is not None and risk > g["room"] + 0.005:
+            ml = max_lot(max(0.0, g["room"]))
+            return (f"🔒 Hôm nay đã đạt mục tiêu ngày, gốc đầu ngày {_money(s['start_balance'])} {ccy} đang khoá: chỉ được đánh bằng phần lãi. "
+                    f"{what} nếu chạm SL mất {_money(risk)} {ccy}, lãi ngày còn {_money(g['room'] - risk)} {ccy} (ăn vào gốc). "
+                    + (f"Còn được rủi ro {_money(max(0.0, g['room']))} {ccy}: với SL này lot tối đa {ml:.2f}." if ml
+                       else "Phần lãi còn lại không đủ cho lệnh nhỏ nhất với SL này: đặt SL gần hơn, chờ lệnh đang mở dời SL về hoà vốn, hoặc nghỉ tới mai."))
         return None
 
     def check_modify_locked(self, p, new_sl, info=None):
@@ -386,6 +427,10 @@ class Guard:
         if s["room"] is not None and extra > s["room"] + 0.005:
             return (f"Nới SL lệnh #{p.ticket} thêm rủi ro {_money(extra)} {ccy}, nhưng hôm nay chỉ còn được "
                     f"{_money(max(0.0, s['room']))} {ccy} trước giới hạn {cfg['day_pct']:g}%.")
+        g = s.get("goal") or {}
+        if g.get("room") is not None and extra > g["room"] + 0.005:
+            return (f"🔒 Gốc đầu ngày đang khoá (đã đạt mục tiêu ngày): nới SL lệnh #{p.ticket} thêm rủi ro {_money(extra)} {ccy}, "
+                    f"nhưng phần lãi chỉ còn cho phép {_money(max(0.0, g['room']))} {ccy}.")
         return None
 
     # ----- cho app xem -----
@@ -424,7 +469,15 @@ class Guard:
             sent = self.state.setdefault("sent", [])
             todo = []
             if s["lock"] and s["lock"] not in sent:
-                todo.append((s["lock"], "XIKE 🛑 Nghỉ giao dịch hôm nay", s["why"], 5, "stop_sign"))
+                todo.append((s["lock"], "XIKE 🔒 Khoá gốc: nghỉ giao dịch hôm nay" if s["lock"] == "goal" else "XIKE 🛑 Nghỉ giao dịch hôm nay",
+                             s["why"], 5, "lock" if s["lock"] == "goal" else "stop_sign"))
+            g = s.get("goal") or {}
+            if g.get("hit") and "goal_hit" not in sent and not s["lock"]:
+                todo.append(("goal_hit", "XIKE 🎯 Đạt mục tiêu ngày: đã khoá gốc",
+                             f"Hôm nay đã lãi {_money(s['realized'])} {s['currency']}, đạt mục tiêu +{_money(g.get('amount') or 0)} {s['currency']}"
+                             + (f" ({g['pct']:g}% vốn Bậc {g['t']} ${_money(g['von'])})" if g.get("t") and g.get("pct") and g.get("von") else "")
+                             + f". Gốc đầu ngày {_money(s['start_balance'])} {s['currency']} đã khoá: từ giờ chỉ đánh bằng phần lãi, "
+                             f"lỗ hết lãi thì VPS ngưng nhận lệnh mới tới {vn_text(s['day']['end'])} (giờ VN).", 4, "dart"))
             # Sắp chạm giới hạn ngày: lỗ đã đóng quá 70% mức
             if s["limit"] and not s["lock"] and -s["realized"] >= 0.7 * s["limit"] and "near" not in sent:
                 todo.append(("near", "XIKE ⚠️ Sắp chạm giới hạn lỗ ngày",

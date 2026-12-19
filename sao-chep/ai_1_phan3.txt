@@ -1,34 +1,3 @@
-function loadInds() {
-  try {
-    const v = JSON.parse(localStorage.getItem(IND_KEY) || &#x27;null&#x27;);
-    if (Array.isArray(v)) {
-      // Thêm Stoch RSI PRO một lần cho danh sách chỉ báo đã lưu từ bản trước
-      let added = false;
-      try { added = localStorage.getItem(&#x27;xau-chart-srsi-added&#x27;) === &#x27;1&#x27;; } catch (err) { added = true; }
-      if (!added &amp;&amp; !v.some(x =&gt; x &amp;&amp; x.id === &#x27;stoch_rsi&#x27;)) v.splice(Math.max(0, v.length - 1), 0, { id: &#x27;stoch_rsi&#x27; });
-      try { localStorage.setItem(&#x27;xau-chart-srsi-added&#x27;, &#x27;1&#x27;); } catch (err) { /* bỏ qua */ }
-      // Thêm Gann Fan TRIX bản gốc một lần (chạy song song với Gann Fan vùng + MACD)
-      let gt = false;
-      try { gt = localStorage.getItem(&#x27;xau-chart-gtrix-added&#x27;) === &#x27;1&#x27;; } catch (err) { gt = true; }
-      if (!gt &amp;&amp; !v.some(x =&gt; x &amp;&amp; x.id === &#x27;gann_trix&#x27;)) v.push({ id: &#x27;gann_trix&#x27; });
-      try { localStorage.setItem(&#x27;xau-chart-gtrix-added&#x27;, &#x27;1&#x27;); } catch (err) { /* bỏ qua */ }
-      // Thêm Mô hình giá tự động một lần
-      let pa = false;
-      try { pa = localStorage.getItem(&#x27;xau-chart-pat-added&#x27;) === &#x27;1&#x27;; } catch (err) { pa = true; }
-      if (!pa &amp;&amp; !v.some(x =&gt; x &amp;&amp; x.id === &#x27;pattern&#x27;)) v.push({ id: &#x27;pattern&#x27; });
-      try { localStorage.setItem(&#x27;xau-chart-pat-added&#x27;, &#x27;1&#x27;); } catch (err) { /* bỏ qua */ }
-      // Thêm nhãn Lực MACD yếu đi một lần
-      let mwa = false;
-      try { mwa = localStorage.getItem(&#x27;xau-chart-mweak-added&#x27;) === &#x27;1&#x27;; } catch (err) { mwa = true; }
-      if (!mwa &amp;&amp; !v.some(x =&gt; x &amp;&amp; x.id === &#x27;mweak&#x27;)) v.push({ id: &#x27;mweak&#x27; });
-      try { localStorage.setItem(&#x27;xau-chart-mweak-added&#x27;, &#x27;1&#x27;); } catch (err) { /* bỏ qua */ }
-      S.inds = sanitizeInds(v);
-      return;
-    }
-  } catch (err) { /* bỏ qua dữ liệu hỏng */ }
-  S.inds = defaultInds();
-}
-
 // Nút BUY/SELL trên thanh công cụ: mở bảng công tắc nhãn tín hiệu, mỗi chỉ báo bật / tắt riêng
 const SIG_TOGGLES = {
   ema_zone: [{ k: &#x27;cross&#x27;, name: &#x27;BUY / SELL khi EMA cắt nhau&#x27; }, { k: &#x27;pull&#x27;, name: &#x27;BUY P / SELL P khi giá hồi về EMA&#x27; }],
