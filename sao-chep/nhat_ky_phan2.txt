@@ -1,5 +1,3 @@
-    $('tierTitle').textContent = 'Bậc ' + t + (t === state.currentTier ? '' : (t < state.currentTier ? ' (Đã qua)' : ' (Chưa tới)'));
-
     var doneInTier = 0;
     ensureTier(t);
     var totalProfitInTier = 0;
@@ -109,7 +107,7 @@
     renderFinance(); renderBottomBar(); renderAcct(); renderEquity();
   }
 
-  // ===== 📈 ĐƯỜNG VỐN: số dư cuối mỗi ngày (VPS dựng từ lịch sử MT5) hoặc vốn theo Nhật Ký, so với kế hoạch mỗi ngày = +X% tài khoản đầu ngày =====
+  // ===== 📈 ĐƯỜNG VỐN: số dư cuối mỗi ngày (VPS dựng từ lịch sử MT5) hoặc vốn theo Nhật Ký, so với kế hoạch mỗi ngày = đầu ngày + X% vốn ban đầu của bậc =====
   var EQ_REAL = '#c49300', EQ_PLAN = '#1aa9c9';
   var eq = { pts: null, at: 0, err: '', busy: false, cent: false };
   function isoDays(a, b){ return Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 86400000); }
@@ -123,9 +121,11 @@
     if(acct) return pts[i].v - (Number(pts[i].pnl) || 0);     // = số dư cuối ngày trước + nạp / rút trong ngày
     return i > 0 ? pts[i - 1].v : pts[i].v;
   }
-  function planOf(pts, i, acct){             // kế hoạch ngày = đầu ngày + dayPercent% tài khoản đầu ngày
+  function goalOf(sod){ return vonTier(tierForCap(state, sod)) * dayPct(); }   // mục tiêu ngày = dayPercent% vốn ban đầu của bậc (bậc theo vốn đầu ngày)
+  function planOf(pts, i, acct){             // kế hoạch ngày = đầu ngày + mục tiêu ngày
     if(!acct && i === 0) return pts[0].v;    // điểm vốn đầu của Nhật Ký: chưa phải ngày giao dịch
-    return sodOf(pts, i, acct) * (1 + dayPct());
+    var sod = sodOf(pts, i, acct);
+    return sod + goalOf(sod);
   }
   function bookSeries(){                     // vốn theo Nhật Ký: vốn đầu + lãi / lỗ các ngày đã ghi, cộng dồn theo ngày
     var by = {}, prevCount = 0;
@@ -184,10 +184,10 @@
     var S = eqSeries(), pts = S.pts, today = eqToday();
     $('eqRealLbl').textContent = S.acct ? 'Số dư MT5 thật' : 'Vốn theo Nhật Ký';
     var pctTxt = state.dayPercent.toFixed(1).replace(/\.0$/, '') + '%', accW = S.acct ? 'tài khoản' : 'vốn';
-    $('eqPlanLbl').textContent = 'Kế hoạch (+' + pctTxt + ' ' + accW + ' mỗi ngày)';
+    $('eqPlanLbl').textContent = 'Kế hoạch (+' + pctTxt + ' vốn bậc mỗi ngày)';
     var note = S.acct ? 'Số dư cuối mỗi ngày, VPS dựng từ lịch sử MT5 (đã gồm phí, swap, nạp / rút' + (eq.cent ? ', tài khoản cent đổi ra $' : '') + ') · cập nhật ' + fmtWhen(eq.at) + '.'
       : 'Vốn đầu + lãi / lỗ các ngày đã ghi.';
-    note += ' Kế hoạch mỗi ngày = ' + accW + ' đầu ngày + ' + pctTxt + ' (ngày giao dịch tính từ 5:00 sáng).';
+    note += ' Kế hoạch mỗi ngày = ' + accW + ' đầu ngày + ' + pctTxt + ' vốn ban đầu của bậc (ngày giao dịch tính từ 5:00 sáng).';
     if(!S.acct && state.acctSync){
       note += eq.err === 'old' ? ' VPS chưa có đường vốn: cập nhật VPS để vẽ theo số dư thật.'
         : eq.err === 'exn' ? ' Đường vốn theo số dư thật chỉ có khi VPS dùng MT5.'
@@ -198,15 +198,16 @@
     var last = pts[pts.length - 1], real = last.v, li = pts.length - 1;
     // kế hoạch hôm nay: dayPercent% tài khoản lúc đầu ngày giao dịch (cuối tuần: cho phiên kế tiếp, tính trên số dư hiện tại)
     var wk = isWeekend(today), hasToday = !wk && last.d >= today && (S.acct || li > 0);
-    var sod = hasToday ? sodOf(pts, li, S.acct) : real, goal = sod * dayPct(), gain = hasToday ? real - sod : 0;
+    var sod = hasToday ? sodOf(pts, li, S.acct) : real, goal = goalOf(sod), gain = hasToday ? real - sod : 0;
+    var gt = tierForCap(state, sod), gTxt = pctTxt + ' vốn Bậc ' + gt + ' $' + fmtUsd2(vonTier(gt));
     var head = (S.acct ? 'Số dư' : 'Vốn') + ' <b>$' + fmtUsd2(real) + '</b> · ';
     var sum;
     if(wk){
       var nd = nextTradeDay(today).split('-');
       sum = head + 'cuối tuần thị trường nghỉ · kế hoạch phiên ' + ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'][new Date(nextTradeDay(today) + 'T00:00:00').getDay()] + ' ' + nd[2] + '/' + nd[1]
-        + ': <b>+$' + fmtUsd2(goal) + '</b> (' + pctTxt + ' ' + accW + ' $' + fmtUsd2(sod) + ') → mục tiêu $' + fmtUsd2(sod + goal);
+        + ': <b>+$' + fmtUsd2(goal) + '</b> (' + gTxt + ') → mục tiêu $' + fmtUsd2(sod + goal);
     } else {
-      sum = head + 'kế hoạch hôm nay <b>+$' + fmtUsd2(goal) + '</b> (' + pctTxt + ' ' + accW + ' đầu ngày $' + fmtUsd2(sod) + ') → mục tiêu $' + fmtUsd2(sod + goal) + '<br>';
+      sum = head + 'kế hoạch hôm nay <b>+$' + fmtUsd2(goal) + '</b> (' + gTxt + ') → mục tiêu $' + fmtUsd2(sod + goal) + '<br>';
       var gs = (gain >= 0 ? '+' : '−') + '$' + fmtUsd2(Math.abs(gain));
       if(goal > 0 && gain >= goal - 0.005) sum += '<span class="up">✅ hôm nay ' + gs + ' · đã đạt kế hoạch' + (gain - goal >= 0.005 ? ', vượt $' + fmtUsd2(gain - goal) : '') + '</span>';
       else if(!hasToday && !S.acct) sum += 'hôm nay chưa ghi kết quả · cần +$' + fmtUsd2(goal) + ' để đạt kế hoạch';
@@ -219,7 +220,7 @@
     var span = Math.max(1, isoDays(x0, x1));
     var planPts = pts.map(function(p, i){ return { d: p.d, v: planOf(pts, i, S.acct) }; });
     if(!S.acct && planPts.length > 1) planPts.shift();             // điểm vốn đầu không có kế hoạch ngày
-    if(!wk && !hasToday && today > last.d) planPts.push({ d: today, v: real * (1 + dayPct()) });   // hôm nay chưa có điểm: mục tiêu hôm nay
+    if(!wk && !hasToday && today > last.d) planPts.push({ d: today, v: real + goalOf(real) });   // hôm nay chưa có điểm: mục tiêu hôm nay
     var vals = pts.map(function(p){ return p.v; }).concat(planPts.map(function(p){ return p.v; }));
     var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
     var t = tierForCap(state, real);
