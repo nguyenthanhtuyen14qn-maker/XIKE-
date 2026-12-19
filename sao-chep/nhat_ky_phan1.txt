@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-19T00:02:49Z">
+<meta name="xike-build" content="2026-12-19T01:10:42Z">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Nhật Ký Gấp Thếp Vàng XIKE GOLD · 10 Bậc</title>
 <script>
@@ -1559,3 +1559,20 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     }
     // thanh tiến độ: vốn thực tế đi được bao nhiêu từ vốn bậc hiện tại tới vốn bậc kế tiếp
     var c = state.currentTier, real = realCapOf(state), lo = vonTier(c), hi = vonTier(c + 1);
+    var pct = Math.max(0, Math.min(100, (real - lo) / (hi - lo) * 100));
+    $('progressLabel').textContent = 'Đang xem Bậc ' + state.viewTier + ' · Bậc ' + c + ' → ' + (c + 1) + ': $' + fmtVND(real) + ' / $' + fmtVND(hi) + ' (' + Math.round(pct) + '%)';
+    $('progressFill').style.width = Math.max(1, pct) + '%';
+    // tự cuộn tới bậc hiện tại khi mở trang hoặc khi đổi bậc (không giật khi bạn đang kéo xem)
+    var key = String(c);
+    if(chartAuto !== key){
+      chartAuto = key;
+      var wrap = chart.parentNode, col = chart.children[c - 1];
+      if(wrap && col) requestAnimationFrame(function(){ var x = Math.max(0, col.offsetLeft - wrap.clientWidth / 2 + col.offsetWidth / 2); try { wrap.scrollTo({ left: x, behavior: 'smooth' }); } catch(e) { wrap.scrollLeft = x; } });
+    }
+  }
+
+  function renderTierCard(){
+    var t = state.viewTier || state.currentTier;
+    var von = vonTier(t), win = winTier(t);
+    $('prevTierBtn').disabled = (t <= 1);
+    $('nextTierBtn').disabled = (t >= shownTiers() && t >= TIER_COUNT);

@@ -12,6 +12,7 @@ from bisect import bisect_right
 from datetime import datetime, timedelta, timezone
 
 VN = timezone(timedelta(hours=7))
+DAY_HOUR = 5                      # ngày giao dịch bắt đầu lúc 5h sáng giờ VN (như bao_ve.py, Nhật Ký tự ghi)
 DAYS = ["thứ Hai", "thứ Ba", "thứ Tư", "thứ Năm", "thứ Sáu", "thứ Bảy", "Chủ nhật"]
 # Phiên theo giờ VN lúc vào lệnh
 SESSIONS = (("phiên Á", 5, 14), ("phiên Âu", 14, 19), ("phiên Mỹ", 19, 24), ("đêm khuya", 0, 5))
@@ -89,8 +90,9 @@ def fetch(mt5, lock, frm, to, off):
 
 
 def balance_days(mt5, lock, days, off, balance, now=None):
-    """📈 Đường vốn: số dư cuối mỗi ngày (giờ VN) trong `days` ngày gần nhất, dựng ngược từ số dư hiện tại qua mọi deal
-    (lệnh, phí, swap, nạp / rút; tiền credit của sàn không tính vào số dư). Bỏ thứ Bảy / Chủ nhật không có deal nào.
+    """📈 Đường vốn: số dư cuối mỗi ngày giao dịch (5:00 sáng → 5:00 sáng hôm sau giờ VN, khớp Nhật Ký tự ghi và 🛡️ lỗ ngày)
+    trong `days` ngày gần nhất, dựng ngược từ số dư hiện tại qua mọi deal (lệnh, phí, swap, nạp / rút; tiền credit của sàn
+    không tính vào số dư). Lệnh đóng lúc 0:00–5:00 sáng (phiên Mỹ) thuộc ngày hôm trước. Bỏ thứ Bảy / Chủ nhật không có deal nào.
     Trả [{"d": "YYYY-MM-DD", "bal": số dư cuối ngày, "pnl": lãi/lỗ giao dịch trong ngày, "cash": nạp/rút trong ngày}] cũ → mới."""
     now = time.time() if now is None else now
     a = datetime.fromtimestamp(now + off - (days + 1) * 86400, timezone.utc)
@@ -103,11 +105,11 @@ def balance_days(mt5, lock, days, off, balance, now=None):
     for d in deals:
         if d.type == credit:
             continue
-        k = datetime.fromtimestamp(d.time - off, VN).strftime("%Y-%m-%d")
+        k = datetime.fromtimestamp(d.time - off - DAY_HOUR * 3600, VN).strftime("%Y-%m-%d")
         money = float(d.profit) + float(getattr(d, "commission", 0) or 0) + float(getattr(d, "swap", 0) or 0) + float(getattr(d, "fee", 0) or 0)
         box = cash if d.type in (bal_type, bonus) else pnl
         box[k] = box.get(k, 0.0) + money
-    today = datetime.fromtimestamp(now, VN).date()
+    today = datetime.fromtimestamp(now - DAY_HOUR * 3600, VN).date()
     out, bal = [], float(balance)
     for i in range(days + 1):
         day = today - timedelta(days=i)
