@@ -169,7 +169,7 @@ function nkPlanOf(d) {
   const pos = (v, f) =&gt; { v = Number(v); return Number.isFinite(v) &amp;&amp; v &gt; 0 ? v : f; };
   const cap = pos(d.capital, 1000), pct = pos(d.percent, 5), tp = pos(d.tpPrices, 10);
   let book = cap;
-  for (let t = 1; t &lt;= 10; t++) {
+  for (let t = 1; t &lt;= 60; t++) {
     const days = (d.tierDays || {})[t], amt = (d.tierDayAmt || {})[t] || [];
     if (Array.isArray(days)) days.forEach((v, i) =&gt; { if (v === 1 || v === -1) book += Number(amt[i]) || 0; });
   }
@@ -202,7 +202,7 @@ function nkTierNow() {
     src = &#x27;số dư MT5&#x27;;
   }
   let t = 1;
-  while (t &lt; 10 &amp;&amp; real &gt;= P.cap * Math.pow(2, t)) t++;
+  while (t &lt; 60 &amp;&amp; real &gt;= P.cap * Math.pow(2, t)) t++;           // bậc không giới hạn (60 là mốc chặn kỹ thuật)
   const von = P.cap * Math.pow(2, t - 1);
   return { t, von, real, src, lot: Math.max(0.01, Math.round(von * P.pct / 100 / (P.tp * 100) * 100) / 100) };
 }

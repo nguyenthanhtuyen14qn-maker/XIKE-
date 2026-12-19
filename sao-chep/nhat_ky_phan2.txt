@@ -1,12 +1,20 @@
-    $('progressLabel').textContent = 'Bậc ' + state.viewTier + ' / ' + TIER_COUNT + ' · Đang xem chi tiết';
-    $('progressFill').style.width = Math.min(100, totalCompletedDays()/totalDaysLimit()*100) + '%';
+    var pct = Math.max(0, Math.min(100, (real - lo) / (hi - lo) * 100));
+    $('progressLabel').textContent = 'Đang xem Bậc ' + state.viewTier + ' · Bậc ' + c + ' → ' + (c + 1) + ': $' + fmtVND(real) + ' / $' + fmtVND(hi) + ' (' + Math.round(pct) + '%)';
+    $('progressFill').style.width = Math.max(1, pct) + '%';
+    // tự cuộn tới bậc hiện tại khi mở trang hoặc khi đổi bậc (không giật khi bạn đang kéo xem)
+    var key = String(c);
+    if(chartAuto !== key){
+      chartAuto = key;
+      var wrap = chart.parentNode, col = chart.children[c - 1];
+      if(wrap && col) requestAnimationFrame(function(){ var x = Math.max(0, col.offsetLeft - wrap.clientWidth / 2 + col.offsetWidth / 2); try { wrap.scrollTo({ left: x, behavior: 'smooth' }); } catch(e) { wrap.scrollLeft = x; } });
+    }
   }
 
   function renderTierCard(){
     var t = state.viewTier || state.currentTier;
     var von = vonTier(t), win = winTier(t);
     $('prevTierBtn').disabled = (t <= 1);
-    $('nextTierBtn').disabled = (t >= TIER_COUNT);
+    $('nextTierBtn').disabled = (t >= shownTiers() && t >= TIER_COUNT);
     $('tierTitle').textContent = 'Bậc ' + t + (t === state.currentTier ? '' : (t < state.currentTier ? ' (Đã qua)' : ' (Chưa tới)'));
 
     var doneInTier = 0;
@@ -136,7 +144,7 @@
   function bookSeries(){                     // vốn theo Nhật Ký: vốn đầu + lãi / lỗ các ngày đã ghi, cộng dồn theo ngày
     var by = {}, prevCount = 0;
     for(var t = 1; t <= TIER_COUNT; t++){
-      ensureTier(t);
+      if(!Array.isArray(state.tierDays[t])) continue;
       for(var i = 0; i < state.tierDays[t].length; i++){
         if(state.tierDays[t][i] === 0) continue;
         var d = state.tierDayDate[t][i] || addDays(state.startDate, prevCount + i);
@@ -1202,6 +1210,14 @@
 
   $('prevTierBtn').onclick = function(){ if(state.viewTier > 1){ state.viewTier--; saveQuiet(); renderAll(); } };
   $('nextTierBtn').onclick = function(){ if(state.viewTier < TIER_COUNT){ state.viewTier++; saveQuiet(); renderAll(); } };
+  // Kéo ngang biểu đồ bậc bằng chuột (máy tính); trên điện thoại vuốt ngang sẵn
+  (function(){
+    var wrap = $('chart').parentNode, drag = null;
+    wrap.addEventListener('pointerdown', function(e){ if(e.pointerType === 'mouse') drag = { x: e.clientX, left: wrap.scrollLeft, moved: false }; });
+    window.addEventListener('pointermove', function(e){ if(!drag) return; var dx = e.clientX - drag.x; if(Math.abs(dx) > 4) drag.moved = true; wrap.scrollLeft = drag.left - dx; });
+    window.addEventListener('pointerup', function(){ if(drag && drag.moved) wrap.dataset.dragged = '1'; drag = null; setTimeout(function(){ delete wrap.dataset.dragged; }, 0); });
+    wrap.addEventListener('click', function(e){ if(wrap.dataset.dragged){ e.stopPropagation(); e.preventDefault(); } }, true);
+  })();
 
   $('bottomOk').onclick = function(){
     if(bottomIdx !== undefined && bottomIdx !== -1) openResultDialog(bottomIdx);

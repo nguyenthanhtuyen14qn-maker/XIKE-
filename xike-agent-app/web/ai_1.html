@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-18T23:19:13Z">
+<meta name="xike-build" content="2026-12-19T00:02:50Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1180,7 +1180,7 @@ html:not(.scifi) .hm-ring, html:not(.scifi) .hm-glow { display: none; }
 &lt;html lang="vi">
 &lt;head>
 &lt;meta charset="UTF-8">
-&lt;meta name="xike-build" content="2026-12-18T23:19:13Z">
+&lt;meta name="xike-build" content="2026-12-19T00:02:49Z">
 &lt;meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 &lt;title>Nhật Ký Gấp Thếp Vàng XIKE GOLD · 10 Bậc&lt;/title>
 &lt;script>
@@ -1396,23 +1396,25 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   .warn-box .warn-icon { font-size: 18px; flex-shrink: 0; filter: drop-shadow(0 0 8px var(--red-glow)); }
 
   /* 10-Bar Chart */
-  .chart-wrapper { width: 100%; overflow-x: auto; padding-bottom: 6px; scrollbar-width: none; }
+  .chart-wrapper { width: 100%; overflow-x: auto; padding-bottom: 6px; scrollbar-width: none; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; cursor: grab; }
+  .chart-hint { font-size: 10px; font-weight: 700; color: var(--text-dim); text-align: center; letter-spacing: .5px; margin: -2px 0 6px; }
   .chart-wrapper::-webkit-scrollbar { display: none; }
   .chart-container {
     display: flex;
     align-items: flex-end;
-    justify-content: space-between;
+    justify-content: flex-start;
     height: 160px;
     padding: 26px 2px 4px 2px;
     gap: 3px;
     min-width: 100%;
+    width: max-content;
   }
   .bar-col {
     display: flex;
     flex-direction: column;
     align-items: center;
-    flex: 1 1 0;
-    min-width: 0;
+    flex: 1 0 34px;
+    min-width: 34px;
     height: 100%;
     justify-content: flex-end;
     cursor: pointer;
@@ -2006,6 +2008,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
 
   &lt;div class="card">
     &lt;div class="chart-wrapper">&lt;div class="chart-container" id="chart">&lt;/div>&lt;/div>
+    &lt;div class="chart-hint">‹ kéo ngang để xem các bậc sau · không giới hạn số bậc ›&lt;/div>
     &lt;div class="legend-row">
       &lt;div class="legend-item">&lt;div class="dot" style="background:var(--green)">&lt;/div> Completed&lt;/div>
       &lt;div class="legend-item">&lt;div class="dot" style="background:var(--gold)">&lt;/div> Current&lt;/div>
@@ -2162,7 +2165,14 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
 &lt;script>
 (function(){
   'use strict';
-  var TIER_COUNT = 10;
+  var TIER_COUNT = 60;                 // bậc không giới hạn: 60 chỉ là mốc chặn kỹ thuật (vốn đầu × 2^59)
+  var RISK_TIER = 9;                   // từ bậc này tô đỏ (vốn rất lớn, rủi ro cao)
+  // Số cột hiện trên biểu đồ bậc: ít nhất 10, luôn hơn bậc hiện tại / bậc đang xem / bậc có dữ liệu cao nhất vài bậc
+  function shownTiers(){
+    var hi = 0;
+    Object.keys(state.tierDays || {}).forEach(function(k){ var t = parseInt(k, 10); if(t > hi &amp;&amp; (state.tierDays[k] || []).some(function(v){ return v !== 0; })) hi = t; });
+    return Math.min(TIER_COUNT, Math.max(10, state.currentTier + 5, (state.viewTier || 1) + 1, hi + 1));
+  }
   // Tên cũ trong bộ nhớ trình duyệt, chỉ dùng khi mở trang ngoài app
   var STORAGE_KEY = 'xike_gold_journal_app_data_10tiers';
   var IMG_BASE = 'https://aixike.local/img/';
@@ -2486,6 +2496,9 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   function fmtVND(n){ return Math.round(n).toLocaleString('vi-VN'); }
   function fmtLot(n){ return n.toLocaleString('vi-VN', {minimumFractionDigits:2, maximumFractionDigits:2}); }
   function fmtShort(n){
+    if(n >= 1e15) return n.toExponential(1).replace('e+', 'e');
+    if(n >= 1e12) return (Math.round((n/1e12)*10)/10) + 'T';
+    if(n >= 1e9) return (Math.round((n/1e9)*10)/10) + 'B';
     if(n >= 1e6) return (Math.round((n/1e6)*10)/10) + 'M';
     if(n >= 1e3) return (Math.round((n/1e3)*10)/10).toString().replace('.0','') + 'K';
     return Math.round(n).toString();
@@ -2501,10 +2514,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
 
   function totalCompletedDays(){
     var sum = 0;
-    for(var t=1; t&lt;=TIER_COUNT; t++){
-      ensureTier(t);
-      state.tierDays[t].forEach(function(v){ if(v !== 0) sum++; });
-    }
+    Object.keys(state.tierDays).forEach(function(t){ (state.tierDays[t] || []).forEach(function(v){ if(v !== 0) sum++; }); });
     return sum;
   }
 
@@ -2695,18 +2705,20 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   // ===== VẼ GIAO DIỆN =====
   function renderWarning(){
     var totDays = totalDaysLimit();
-    $('warnBox').innerHTML = '&lt;div class="warn-icon">⚠️&lt;/div> &lt;div>Mục tiêu: cứ ' + state.daysPerTier + ' ngày vốn gấp đôi (' + TIER_COUNT + ' bậc, bậc 10 cần $' + fmtVND(vonTier(10)) + '). Bậc đi theo &lt;b>vốn thực tế&lt;/b> (' + (acctOn(state) ? 'số dư tài khoản MT5' : 'vốn đầu + lãi / lỗ mọi ngày') + '): gấp đôi vốn bậc thì tự lên bậc, tụt dưới vốn bậc thì tự xuống bậc.&lt;/div>';
+    $('warnBox').innerHTML = '&lt;div class="warn-icon">⚠️&lt;/div> &lt;div>Mục tiêu: cứ ' + state.daysPerTier + ' ngày vốn gấp đôi, &lt;b>không giới hạn số bậc&lt;/b> (bậc 10 cần $' + fmtVND(vonTier(10)) + ', bậc 20 cần $' + fmtShort(vonTier(20)) + '). Bậc đi theo &lt;b>vốn thực tế&lt;/b> (' + (acctOn(state) ? 'số dư tài khoản MT5' : 'vốn đầu + lãi / lỗ mọi ngày') + '): gấp đôi vốn bậc thì tự lên bậc, tụt dưới vốn bậc thì tự xuống bậc.&lt;/div>';
   }
 
+  var chartAuto = '';                  // bậc hiện tại lần trước tự cuộn tới (cuộn lại khi đổi bậc)
   function renderChart(){
-    var maxVal = vonTier(TIER_COUNT), minVal = vonTier(1);
+    var N = shownTiers();
+    var maxVal = vonTier(N), minVal = vonTier(1);
     var chart = $('chart');
     chart.innerHTML = '';
-    for(var t=1; t&lt;=TIER_COUNT; t++){
+    for(var t=1; t&lt;=N; t++){
       var val = vonTier(t);
       var frac = (Math.log(val) - Math.log(minVal)) / (Math.log(maxVal) - Math.log(minVal) || 1);
       var h = 14 + frac * 85;
-      var risky = t >= TIER_COUNT - 1;
+      var risky = t >= RISK_TIER;
       var color = t &lt; state.currentTier ? 'var(--green)' : (t === state.currentTier ? 'var(--gold)' : (risky ? 'var(--red)' : 'var(--gray-col)'));
       var isViewing = (t === state.viewTier);
 
@@ -2723,15 +2735,25 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
       (function(idx){ col.addEventListener('click', function(){ state.viewTier = idx; saveQuiet(); renderAll(); }); })(t);
       chart.appendChild(col);
     }
-    $('progressLabel').textContent = 'Bậc ' + state.viewTier + ' / ' + TIER_COUNT + ' · Đang xem chi tiết';
-    $('progressFill').style.width = Math.min(100, totalCompletedDays()/totalDaysLimit()*100) + '%';
+    // thanh tiến độ: vốn thực tế đi được bao nhiêu từ vốn bậc hiện tại tới vốn bậc kế tiếp
+    var c = state.currentTier, real = realCapOf(state), lo = vonTier(c), hi = vonTier(c + 1);
+    var pct = Math.max(0, Math.min(100, (real - lo) / (hi - lo) * 100));
+    $('progressLabel').textContent = 'Đang xem Bậc ' + state.viewTier + ' · Bậc ' + c + ' → ' + (c + 1) + ': $' + fmtVND(real) + ' / $' + fmtVND(hi) + ' (' + Math.round(pct) + '%)';
+    $('progressFill').style.width = Math.max(1, pct) + '%';
+    // tự cuộn tới bậc hiện tại khi mở trang hoặc khi đổi bậc (không giật khi bạn đang kéo xem)
+    var key = String(c);
+    if(chartAuto !== key){
+      chartAuto = key;
+      var wrap = chart.parentNode, col = chart.children[c - 1];
+      if(wrap &amp;&amp; col) requestAnimationFrame(function(){ var x = Math.max(0, col.offsetLeft - wrap.clientWidth / 2 + col.offsetWidth / 2); try { wrap.scrollTo({ left: x, behavior: 'smooth' }); } catch(e) { wrap.scrollLeft = x; } });
+    }
   }
 
   function renderTierCard(){
     var t = state.viewTier || state.currentTier;
     var von = vonTier(t), win = winTier(t);
     $('prevTierBtn').disabled = (t &lt;= 1);
-    $('nextTierBtn').disabled = (t >= TIER_COUNT);
+    $('nextTierBtn').disabled = (t >= shownTiers() &amp;&amp; t >= TIER_COUNT);
     $('tierTitle').textContent = 'Bậc ' + t + (t === state.currentTier ? '' : (t &lt; state.currentTier ? ' (Đã qua)' : ' (Chưa tới)'));
 
     var doneInTier = 0;
@@ -2861,7 +2883,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   function bookSeries(){                     // vốn theo Nhật Ký: vốn đầu + lãi / lỗ các ngày đã ghi, cộng dồn theo ngày
     var by = {}, prevCount = 0;
     for(var t = 1; t &lt;= TIER_COUNT; t++){
-      ensureTier(t);
+      if(!Array.isArray(state.tierDays[t])) continue;
       for(var i = 0; i &lt; state.tierDays[t].length; i++){
         if(state.tierDays[t][i] === 0) continue;
         var d = state.tierDayDate[t][i] || addDays(state.startDate, prevCount + i);
@@ -3927,6 +3949,14 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
 
   $('prevTierBtn').onclick = function(){ if(state.viewTier > 1){ state.viewTier--; saveQuiet(); renderAll(); } };
   $('nextTierBtn').onclick = function(){ if(state.viewTier &lt; TIER_COUNT){ state.viewTier++; saveQuiet(); renderAll(); } };
+  // Kéo ngang biểu đồ bậc bằng chuột (máy tính); trên điện thoại vuốt ngang sẵn
+  (function(){
+    var wrap = $('chart').parentNode, drag = null;
+    wrap.addEventListener('pointerdown', function(e){ if(e.pointerType === 'mouse') drag = { x: e.clientX, left: wrap.scrollLeft, moved: false }; });
+    window.addEventListener('pointermove', function(e){ if(!drag) return; var dx = e.clientX - drag.x; if(Math.abs(dx) > 4) drag.moved = true; wrap.scrollLeft = drag.left - dx; });
+    window.addEventListener('pointerup', function(){ if(drag &amp;&amp; drag.moved) wrap.dataset.dragged = '1'; drag = null; setTimeout(function(){ delete wrap.dataset.dragged; }, 0); });
+    wrap.addEventListener('click', function(e){ if(wrap.dataset.dragged){ e.stopPropagation(); e.preventDefault(); } }, true);
+  })();
 
   $('bottomOk').onclick = function(){
     if(bottomIdx !== undefined &amp;&amp; bottomIdx !== -1) openResultDialog(bottomIdx);
@@ -11175,7 +11205,7 @@ function nkPlanOf(d) {
   const pos = (v, f) =&gt; { v = Number(v); return Number.isFinite(v) &amp;&amp; v &gt; 0 ? v : f; };
   const cap = pos(d.capital, 1000), pct = pos(d.percent, 5), tp = pos(d.tpPrices, 10);
   let book = cap;
-  for (let t = 1; t &lt;= 10; t++) {
+  for (let t = 1; t &lt;= 60; t++) {
     const days = (d.tierDays || {})[t], amt = (d.tierDayAmt || {})[t] || [];
     if (Array.isArray(days)) days.forEach((v, i) =&gt; { if (v === 1 || v === -1) book += Number(amt[i]) || 0; });
   }
@@ -11208,7 +11238,7 @@ function nkTierNow() {
     src = &#x27;số dư MT5&#x27;;
   }
   let t = 1;
-  while (t &lt; 10 &amp;&amp; real &gt;= P.cap * Math.pow(2, t)) t++;
+  while (t &lt; 60 &amp;&amp; real &gt;= P.cap * Math.pow(2, t)) t++;           // bậc không giới hạn (60 là mốc chặn kỹ thuật)
   const von = P.cap * Math.pow(2, t - 1);
   return { t, von, real, src, lot: Math.max(0.01, Math.round(von * P.pct / 100 / (P.tp * 100) * 100) / 100) };
 }
@@ -15659,7 +15689,7 @@ var AGT = (() => {
       let d;
       try { d = JSON.parse(raw); } catch (e) { return; }
       const days = [];
-      for (let t = 1; t <= 10; t++) {
+      for (let t = 1; t <= 60; t++) {                       // bậc không giới hạn (60 là mốc chặn kỹ thuật)
         const list = Array.isArray((d.tierDays || {})[t]) ? d.tierDays[t] : [];
         list.forEach((v, i) => {
           if (v !== 1 && v !== -1) return;
@@ -15667,7 +15697,7 @@ var AGT = (() => {
         });
       }
       const body = { capital: Number(d.capital) || 1000, percent: Number(d.percent) || 5, day_percent: Number(d.dayPercent) || 10, tp: Number(d.tpPrices) || 10,
-        days_per_tier: Math.max(1, Math.round(Number(d.daysPerTier) || 20)), tier: Math.min(10, Math.max(1, Number(d.currentTier) || 1)),
+        days_per_tier: Math.max(1, Math.round(Number(d.daysPerTier) || 20)), tier: Math.min(60, Math.max(1, Number(d.currentTier) || 1)),
         start: String(d.startDate || "").slice(0, 10), days: days.slice(-400),
         acct_sync: d.acctSync !== false && Number(d.acctBal) > 0, acct_bal: Number(d.acctBal) || 0,
         lot_tier: (() => { try { return localStorage.getItem("xike-ord-tierlot") !== "0"; } catch (e) { return true; } })() };
@@ -17861,7 +17891,7 @@ async function journalContext() {
   const dayPct = Number(data.dayPercent) || 10;
   const tp = Number(data.tpPrices) || 10;
   const days = Math.max(1, Math.round(Number(data.daysPerTier) || 20));
-  const currentTier = Math.min(10, Math.max(1, Number(data.currentTier) || 1));
+  const currentTier = Math.min(60, Math.max(1, Number(data.currentTier) || 1));
   const tierDays = data.tierDays || {};
   const tierDayAmt = data.tierDayAmt || {};
   const tierDayDate = data.tierDayDate || {};
@@ -17877,7 +17907,7 @@ async function journalContext() {
   let losses = 0;
   let maxLoss = 0;
   const done = [];
-  for (let t = 1; t <= 10; t++) {
+  for (let t = 1; t <= 60; t++) {
     const list = Array.isArray(tierDays[t]) ? tierDays[t] : [];
     list.forEach((v, i) => {
       if (v !== 1 && v !== -1) return;
@@ -17893,7 +17923,7 @@ async function journalContext() {
   const lines = [
     "NHẬT KÝ GẤP THẾP XIKE GOLD CỦA NGƯỜI DÙNG (1 pip = 0.1 giá, 10 giá = 100 pip, 1 lot = 100 oz):",
     "Kế hoạch: vốn đầu $" + usd(capital) + ", mỗi lệnh " + pct + "% vốn của bậc (dùng tính lô), mục tiêu mỗi ngày " + dayPct + "% vốn của bậc, TP " + tp + " giá (" + tp * 10 +
-      " pip), mục tiêu " + days + " ngày mỗi bậc, tổng 10 bậc, vốn bậc k = vốn đầu × 2^(k-1). Bậc đi theo vốn thực tế (" + (acctOn ? "số dư tài khoản MT5, app tự đọc mỗi phút" : "vốn đầu + lãi / lỗ mọi ngày") + "): " +
+      " pip), mục tiêu " + days + " ngày mỗi bậc, không giới hạn số bậc, vốn bậc k = vốn đầu × 2^(k-1). Bậc đi theo vốn thực tế (" + (acctOn ? "số dư tài khoản MT5, app tự đọc mỗi phút" : "vốn đầu + lãi / lỗ mọi ngày") + "): " +
       "gấp đôi vốn bậc thì tự lên bậc, tụt dưới vốn bậc thì tự xuống bậc."
   ];
   const curList = Array.isArray(tierDays[currentTier]) ? tierDays[currentTier] : [];
@@ -17906,7 +17936,7 @@ async function journalContext() {
   lines.push(
     "Đang ở Bậc " + currentTier + ", Ngày " + nextDay + " (mục tiêu " + days + " ngày): vốn bậc $" + usd(base(currentTier)) + ", lô " +
       lot(currentTier).toFixed(2) + ", mục tiêu " + signed(winDay(currentTier)) + " mỗi ngày. Lời / lỗ trong bậc " + signed(tierProfit) +
-      ". Vốn thực tế $" + usd(acctOn ? Number(data.acctBal) : capital + sum) + (acctOn ? " (số dư MT5)" : "") + (currentTier < 10 ? ", lên Bậc " + (currentTier + 1) + " khi đạt $" + usd(base(currentTier + 1)) : "") +
+      ". Vốn thực tế $" + usd(acctOn ? Number(data.acctBal) : capital + sum) + (acctOn ? " (số dư MT5)" : "") + (currentTier < 60 ? ", lên Bậc " + (currentTier + 1) + " khi đạt $" + usd(base(currentTier + 1)) : "") +
       (currentTier > 1 ? ", xuống Bậc " + (currentTier - 1) + " nếu dưới $" + usd(base(currentTier)) : "") + "."
   );
   const rate = wins + losses ? Math.round((wins / (wins + losses)) * 100) + "%" : "chưa có";

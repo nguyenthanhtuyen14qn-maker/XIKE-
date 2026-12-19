@@ -19,6 +19,7 @@ import nao_ai
 
 VN = timezone(timedelta(hours=7))
 KEEP_CHAT = 80              # số tin giữ lại trong cuộc trò chuyện
+MAX_TIER = 60               # 📓 Nhật Ký gấp thếp: bậc không giới hạn, 60 chỉ là mốc chặn kỹ thuật (vốn đầu × 2^59)
 # 💬 Chat AI của app khi chọn bộ não Claude (giống lời dặn của Chat AI trên điện thoại)
 CHAT_SYSTEM = """Bạn là trợ lý phân tích kỹ thuật XAUUSD (vàng) cho một trader Việt Nam.
 Luôn trả lời bằng tiếng Việt, văn bản thuần, không dùng Markdown (không dùng **, #, bảng).
@@ -92,7 +93,7 @@ TOOLS = [
                 "tp_gia": {"type": "number", "desc": "Khoảng cách TP tính bằng giá; bỏ trống = bằng SL (1R)"},
                 "tf": {"type": "string", "desc": "Khung; bỏ trống = khung Kết quả XIKE (thường M30)", "enum": ["M5", "M15", "M30", "H1", "H4"]}},
      "required": ["huong", "sl_gia"]},
-    {"name": "nhat_ky_gap_thep", "desc": "Nhật Ký gấp thếp của người dùng (app gửi lên VPS): kế hoạch (vốn, % mỗi lệnh, TP, số ngày mỗi bậc, 10 bậc gấp đôi), "
+    {"name": "nhat_ky_gap_thep", "desc": "Nhật Ký gấp thếp của người dùng (app gửi lên VPS): kế hoạch (vốn, % mỗi lệnh, TP, số ngày mỗi bậc, bậc gấp đôi không giới hạn), "
                                          "đang ở bậc / ngày nào, lot và mục tiêu mỗi ngày của bậc, kết quả thắng / thua từng ngày gần đây, chuỗi thua, lỗ lớn nhất.",
      "params": {"so_ngay": {"type": "integer", "desc": "Số ngày gần nhất muốn xem, 1 đến 60 (mặc định 20)"}}},
     {"name": "quy_tac", "desc": "Quy tắc giao dịch XIKE đầy đủ và các quy tắc riêng người dùng đã nhập trong app.",
@@ -1256,11 +1257,11 @@ class Agent:
                 t, i, v = int(x.get("t")), int(x.get("i")), int(x.get("v"))
             except (TypeError, ValueError):
                 continue
-            if v in (1, -1) and 1 <= t <= 10 and i >= 1:
+            if v in (1, -1) and 1 <= t <= MAX_TIER and i >= 1:
                 days.append({"t": t, "i": i, "v": v, "amt": round(num(x.get("amt"), 0.0), 2), "date": str(x.get("date") or "")[:10]})
         pct = num(d.get("percent"), 5.0)
         return {"capital": num(d.get("capital"), 1000.0), "percent": pct, "day_percent": num(d.get("day_percent"), pct), "tp": num(d.get("tp"), 10.0),
-                "days_per_tier": max(1, int(num(d.get("days_per_tier"), 20))), "tier": max(1, min(10, int(num(d.get("tier"), 1)))),
+                "days_per_tier": max(1, int(num(d.get("days_per_tier"), 20))), "tier": max(1, min(MAX_TIER, int(num(d.get("tier"), 1)))),
                 "start": str(d.get("start") or "")[:10], "days": days,
                 "acct_sync": bool(d.get("acct_sync")), "acct_bal": max(0.0, round(num(d.get("acct_bal"), 0.0), 2)),
                 "lot_tier": bool(d.get("lot_tier"))}
@@ -1289,17 +1290,17 @@ class Agent:
             except Exception:
                 pass
             tier = 1
-            while tier < 10 and real >= base(tier + 1):
+            while tier < MAX_TIER and real >= base(tier + 1):
                 tier += 1
         cur = [x for x in days if x["t"] == tier]
         out = ["Nhật Ký gấp thếp (app gửi lên lúc " + datetime.fromtimestamp(j.get("at", 0), VN).strftime("%H:%M %d/%m") + "):",
                "Kế hoạch: vốn đầu " + format(cap, ",.0f") + " $, mỗi lệnh " + format(pct, "g") + "% vốn của bậc (dùng tính lô), mục tiêu mỗi ngày " + format(dpct, "g") + "% vốn của bậc, TP " + format(tp, "g")
-               + " giá, mục tiêu " + str(per) + " ngày mỗi bậc, 10 bậc, vốn bậc k = vốn đầu × 2^(k-1)" + (", bắt đầu " + d["start"] if d.get("start") else "")
+               + " giá, mục tiêu " + str(per) + " ngày mỗi bậc, không giới hạn số bậc, vốn bậc k = vốn đầu × 2^(k-1)" + (", bắt đầu " + d["start"] if d.get("start") else "")
                + ". Bậc đi theo vốn thực tế (" + src + "): gấp đôi vốn bậc thì tự lên bậc, tụt dưới vốn bậc thì tự xuống bậc.",
                "Đang ở bậc " + str(tier) + ", đã ghi " + str(len(cur)) + " ngày (mục tiêu " + str(per) + "): vốn bậc " + format(base(tier), ",.0f")
                + " $, lot " + format(lot(tier), ".2f") + ", mục tiêu " + format(win_day(tier), ",.2f") + " $ mỗi ngày, lời của bậc tới giờ "
                + format(sum(x["amt"] for x in cur), "+,.2f") + " $. Vốn thực tế " + format(real, ",.2f") + " $" + (" (số dư MT5)" if d.get("acct_sync") else "")
-               + (" · lên bậc " + str(tier + 1) + " khi đạt " + format(base(tier + 1), ",.0f") + " $ (còn " + format(max(0.0, base(tier + 1) - real), ",.2f") + " $)" if tier < 10 else "")
+               + (" · lên bậc " + str(tier + 1) + " khi đạt " + format(base(tier + 1), ",.0f") + " $ (còn " + format(max(0.0, base(tier + 1) - real), ",.2f") + " $)" if tier < MAX_TIER else "")
                + (" · xuống bậc " + str(tier - 1) + " nếu dưới " + format(base(tier), ",.0f") + " $" if tier > 1 else "") + "."]
         if days:
             w = sum(1 for x in days if x["v"] == 1)
@@ -1330,10 +1331,10 @@ class Agent:
         else:
             real, src = cap + sum(x["amt"] for x in d["days"]), "nk"
         t = 1
-        while t < 10 and real >= cap * 2 ** t:
+        while t < MAX_TIER and real >= cap * 2 ** t:
             t += 1
         von = cap * 2 ** (t - 1)
-        nxt = cap * 2 ** t if t < 10 else None
+        nxt = cap * 2 ** t if t < MAX_TIER else None
         return {"t": t, "lot": max(0.01, round(von * pct / 100 / (tp * 100), 2)), "von": round(von, 2), "real": round(real, 2),
                 "next": round(nxt, 2) if nxt else None, "need": round(max(0.0, nxt - real), 2) if nxt else 0.0, "src": src}
 
@@ -1359,7 +1360,7 @@ class Agent:
 
         def tier_of(v):
             t = 1
-            while t < 10 and v >= base(t + 1):
+            while t < MAX_TIER and v >= base(t + 1):
                 t += 1
             return t
         usd = lambda v: "$" + format(v, ",.2f")
@@ -1377,13 +1378,13 @@ class Agent:
             real = cap + sum(x["amt"] for x in days)
             start, src = real - net, "vốn đầu + lãi / lỗ đã ghi"
         tier, t0 = tier_of(real), tier_of(start)
-        L = ["📓 Nhật Ký gấp thếp: Bậc " + str(tier) + "/10 · vốn bậc " + usd(base(tier)) + " · lô " + format(lot(tier), ".2f")
+        L = ["📓 Nhật Ký gấp thếp: Bậc " + str(tier) + " · vốn bậc " + usd(base(tier)) + " · lô " + format(lot(tier), ".2f")
              + " · TP " + format(tp, "g") + " giá"]
         if t0 != tier:
             L.append(("🎉 Tuần này lên Bậc " if tier > t0 else "⚠️ Tuần này xuống Bậc ") + str(t0) + " → Bậc " + str(tier)
                      + " (vốn " + usd(start) + " → " + usd(real) + ")")
         L.append("Vốn thực tế " + usd(real) + " (" + src + ")"
-                 + (" · lên Bậc " + str(tier + 1) + " khi đạt " + usd(base(tier + 1)) + " (còn " + usd(max(0.0, base(tier + 1) - real)) + ")" if tier < 10 else " · đã tới bậc cuối")
+                 + (" · lên Bậc " + str(tier + 1) + " khi đạt " + usd(base(tier + 1)) + " (còn " + usd(max(0.0, base(tier + 1) - real)) + ")" if tier < MAX_TIER else "")
                  + (" · xuống Bậc " + str(tier - 1) + " nếu dưới " + usd(base(tier)) if tier > 1 else ""))
         goal = win_day(tier) * 5
         L.append("Lãi tuần " + sgn(net) + " / mục tiêu tuần " + usd(goal) + " (5 ngày × " + usd(win_day(tier)) + ")"
@@ -1391,7 +1392,7 @@ class Agent:
         if wk:
             w = sum(1 for x in wk if x["v"] == 1)
             L.append("Nhật Ký tuần này: ghi " + str(len(wk)) + " ngày · thắng " + str(w) + " · thua " + str(len(wk) - w))
-        if tier < 10:
+        if tier < MAX_TIER:
             n = sum(1 for x in days if x["t"] == tier)
             gap = max(0.0, base(tier + 1) - real)
             if n < per:

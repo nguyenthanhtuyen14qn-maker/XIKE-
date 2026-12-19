@@ -213,7 +213,7 @@ class XikeWidget : AppWidgetProvider() {
             } else {
                 add(" · $" + num(nk.optDouble("real", Double.NaN), 0), C_TEXT)
                 val need = nk.optDouble("need", 0.0)
-                if (t >= 10 || nk.isNull("next")) add(" · bậc cuối", C_GOLD)
+                if (nk.isNull("next")) add(" · bậc cuối", C_GOLD)       // bậc không giới hạn: chỉ khi VPS không còn bậc kế tiếp
                 else if (need <= 0.0) add(" · đủ lên B" + (t + 1), C_UP)
                 else add(" · còn $" + num(need, 0), C_CYAN)
             }
