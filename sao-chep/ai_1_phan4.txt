@@ -1,102 +1,3 @@
-    mtSay(&#x27;Đã đăng nhập TK &#x27; + d.login + (d.name ? &#x27; (&#x27; + d.name + &#x27;)&#x27; : &#x27;&#x27;) + &#x27; · &#x27; + d.server + &#x27; · số dư &#x27; + acctNum(d.balance, d.currency) +
-      (d.algo_trading === false ? &#x27; — Lưu ý: MT5 đang tắt Algo Trading, chưa đặt lệnh được.&#x27; : &#x27;&#x27;), &#x27;ok&#x27;, true);
-  } catch (err) {
-    mtSay(String(err.message || &#x27;Lỗi không rõ.&#x27;).replace(/Lệnh CÓ THỂ đã (khớp|tới VPS): xem lại Lệnh đang mở trước khi đặt lại\./, &#x27;Thử lại sau.&#x27;), &#x27;err&#x27;, true);
-  } finally {
-    $(&#x27;mtPass&#x27;).value = &#x27;&#x27;;
-    bt.disabled = false;
-    bt.textContent = &#x27;Đăng nhập MT5&#x27;;
-    acctRefresh();
-  }
-}
-let mtOutArm = 0;
-async function mtLogoutClick() {
-  const vps = mtVps();
-  if (!vps) { mtSay(&#x27;Lưu địa chỉ VPS và token ở trên trước.&#x27;, &#x27;err&#x27;); return; }
-  const bt = $(&#x27;mtLogoutBtn&#x27;);
-  if (!mtOutArm) {
-    bt.textContent = &#x27;Xác nhận ngắt&#x27;;
-    mtOutArm = setTimeout(() =&gt; { mtOutArm = 0; bt.textContent = &#x27;Ngắt MT5&#x27;; }, 6000);
-    return;
-  }
-  clearTimeout(mtOutArm);
-  mtOutArm = 0;
-  bt.textContent = &#x27;Ngắt MT5&#x27;;
-  if (!(await secCheck(&#x27;Ngắt MT5 trên VPS&#x27;, (t, k) =&gt; mtSay(t, k, true)))) return;
-  try { await ordPost(vps.base, vps.token, &#x27;/logout&#x27;, {}); mtSay(&#x27;Đã ngắt MT5 trên VPS.&#x27;, &#x27;&#x27;, true); }
-  catch (err) { mtSay(err.message || &#x27;Lỗi không rõ.&#x27;, &#x27;err&#x27;, true); }
-  acctRefresh();
-}
-
-/* ===== Đặt lệnh MT5 qua VPS (POST /order, POST /close) =====
-   Chốt an toàn: tắt sẵn, bắt buộc SL, giới hạn lot, xác nhận hai lần, không tự gửi lại khi lỗi mạng. */
-const ORD_KEY = &#x27;xau-chart-order-v1&#x27;;      // mã, lot, lot tối đa, ghi chú (không lưu SL/TP, không lưu trạng thái bật)
-const ORD_ARM_MS = 6000;
-let ordArm = null, ordArmTimer = 0, ordBusy = false;
-
-function ordLoad() {
-  let v = {};
-  try { v = JSON.parse(localStorage.getItem(ORD_KEY) || &#x27;null&#x27;) || {}; } catch (err) { v = {}; }
-  if (v.sym) $(&#x27;ordSym&#x27;).value = v.sym;
-  if (v.vol) $(&#x27;ordVol&#x27;).value = v.vol;
-  if (v.note) $(&#x27;ordNote&#x27;).value = v.note;
-  if ($(&#x27;ordTier&#x27;)) { let tl = null; try { tl = localStorage.getItem(ORD_TIER_KEY); } catch (err) { tl = null; } $(&#x27;ordTier&#x27;).checked = tl !== &#x27;0&#x27;; }
-  $(&#x27;ordEnable&#x27;).checked = false;
-  ordSync();
-}
-function ordStep(dir) {
-  ordGap.volAuto = false;                 // tự chọn lô: thôi tự tính
-  const v = ordNum(&#x27;ordVol&#x27;);
-  const cur = Number.isFinite(v) &amp;&amp; v &gt; 0 ? v : 0.01;
-  const nx = Math.max(0.01, Math.round((cur + dir * 0.01) * 100) / 100);
-  $(&#x27;ordVol&#x27;).value = nx.toFixed(2);
-  $(&#x27;ordVol&#x27;).dispatchEvent(new Event(&#x27;input&#x27;));
-  ordStore();
-}
-// Giá tham khảo trên nút BUY/SELL (giá đóng nến mới nhất của biểu đồ live)
-// Giá trên nút Bán / Mua: bid / ask trực tiếp từ MT5 (tick dưới 15 giây), không có thì giá đóng nến mới nhất
-function ordQuote() {
-  const px = ordChartPrice();
-  if (tkBid &gt; 0 &amp;&amp; Date.now() - tkQuoteAt &lt; (tkLost ? 3000 : 15000)) return { bid: tkBid, ask: tkAsk &gt; 0 ? tkAsk : tkBid, live: true };
-  return px === null ? null : { bid: px, ask: px, live: false };
-}
-function ordPrices() {
-  const q = ordQuote();
-  const f = v =&gt; (Number.isFinite(v) ? (Math.round(v * 100) / 100).toFixed(2) : &#x27;—&#x27;);
-  const bid = q ? f(q.bid) : &#x27;—&#x27;, ask = q ? f(q.ask) : &#x27;—&#x27;;
-  for (const [id, t] of [[&#x27;qSellPx&#x27;, bid], [&#x27;qBuyPx&#x27;, ask], [&#x27;trSellPx&#x27;, bid], [&#x27;trBuyPx&#x27;, ask]]) { const el = $(id); if (el) el.textContent = t; }
-  if ($(&#x27;trade&#x27;) &amp;&amp; !$(&#x27;trade&#x27;).hidden) ordSummary();
-}
-/* ===== Khung đặt lệnh kiểu Mitrade: hướng Bán/Mua, loại lệnh, nút −/+, tóm tắt rủi ro ===== */
-let ordSide = &#x27;BUY&#x27;;
-function ordSetSide(side) {
-  ordSide = side === &#x27;SELL&#x27; ? &#x27;SELL&#x27; : &#x27;BUY&#x27;;
-  const buy = ordSide === &#x27;BUY&#x27;;
-  if ($(&#x27;trBuy&#x27;)) { $(&#x27;trBuy&#x27;).classList.toggle(&#x27;on&#x27;, buy); $(&#x27;trSell&#x27;).classList.toggle(&#x27;on&#x27;, !buy); }
-  $(&#x27;ordBuy&#x27;).hidden = !buy;
-  $(&#x27;ordSell&#x27;).hidden = buy;
-  const sym = $(&#x27;ordSym&#x27;).value.trim() || &#x27;XAUUSD&#x27;;
-  if ($(&#x27;trTitle&#x27;)) $(&#x27;trTitle&#x27;).textContent = (buy ? &#x27;Mua &#x27; : &#x27;Bán &#x27;) + sym;
-  ordDisarm();
-  ordSync();
-  ordSummary();
-}
-function ordKindSeg() {
-  for (const b of document.querySelectorAll(&#x27;#trKind button&#x27;)) b.classList.toggle(&#x27;on&#x27;, b.dataset.kind === ordKind());
-  if (XK_HOST) for (const b of XK_HOST.querySelectorAll(&#x27;#trKind button&#x27;)) b.classList.toggle(&#x27;on&#x27;, b.dataset.kind === ordKind());
-}
-// Nút −/+ cho giá đặt, SL, TP: mỗi bước 1 giá (10 pip với vàng). Ô trống thì lấy mốc từ giá hiện tại.
-function ordNudge(id, dir) {
-  const ref = ordEntryNow();
-  let v = ordNum(id);
-  if (!(v &gt; 0)) {
-    if (id === &#x27;ordPx&#x27;) v = ordPxDefault(ordKind());
-    else {
-      if (!(ref &gt; 0)) { ordSay(ordKind() === &#x27;market&#x27; ? &#x27;Chưa có giá: mở biểu đồ với nguồn VPS trước.&#x27; : &#x27;Nhập Giá đặt của lệnh chờ trước.&#x27;, &#x27;err&#x27;); return; }
-      const m = ORD_SL_FIX;                                            // SL mặc định 20 giá; TP gấp đôi
-      const away = id === &#x27;ordSl&#x27; ? -m : ORD_TP_X * m;
-      v = ref + (ordSide === &#x27;BUY&#x27; ? away : -away);
-    }
     if (!(v &gt; 0)) { ordSay(&#x27;Chưa có giá: mở biểu đồ với nguồn VPS trước.&#x27;, &#x27;err&#x27;); return; }
   } else {
     v += dir;
@@ -3206,3 +3107,94 @@ else xkBoot();
         <label>Khi còn lệnh mở<select id="alWk"><option value="off">Tắt</option><option value="remind" selected>Chỉ nhắc</option><option value="close">Nhắc + tự đóng</option></select></label>
         <label>Tự đóng trước<select id="alWkMin"><option value="5">5 phút</option><option value="10" selected>10 phút</option><option value="15">15 phút</option><option value="30">30 phút</option></select></label>
       </div>
+      <label class="vchk"><input type="checkbox" id="alWkOrd"> Khi tự đóng thì huỷ luôn lệnh chờ</label>
+      <p class="hint">Chỉ nhắc: báo trước 60 và 15 phút khi còn lệnh mở hoặc lệnh chờ. Nhắc + tự đóng: VPS đóng hết lệnh đang mở lúc còn số phút đã chọn.</p>
+      <p class="hint" id="alWkStat">Vàng nghỉ từ 04:00–05:00 sáng thứ Bảy tới 05:00–06:00 sáng thứ Hai (giờ VN, tuỳ mùa). Chưa tính ngày lễ (Giáng sinh, Năm mới, Thứ Sáu Tuần Thánh).</p>
+    </div>
+    <div class="card al-card" id="alc-rp">
+      <h2>📊 Báo cáo tuần</h2>
+      <label class="vchk"><input type="checkbox" id="rpOn" checked> Gửi báo cáo tuần về điện thoại (và Gmail nếu đã bật)</label>
+      <div class="al-news-opt al-watch-opt">
+        <label>Ngày gửi<select id="rpDay"><option value="5">Thứ Bảy</option><option value="6" selected>Chủ nhật</option></select></label>
+        <label>Giờ gửi (VN)<select id="rpHour"><option value="5">5:00</option><option value="6">6:00</option><option value="7">7:00</option><option value="8">8:00</option><option value="9" selected>9:00</option><option value="10">10:00</option><option value="11">11:00</option><option value="12">12:00</option><option value="13">13:00</option><option value="14">14:00</option><option value="15">15:00</option><option value="16">16:00</option><option value="17">17:00</option><option value="18">18:00</option><option value="19">19:00</option><option value="20">20:00</option><option value="21">21:00</option><option value="22">22:00</option></select></label>
+      </div>
+      <div class="row">
+        <button type="button" id="rpNow" class="btn">📊 Gửi báo cáo ngay</button>
+        <button type="button" id="rpView" class="btn">Xem bản gần nhất</button>
+      </div>
+      <p class="hint" id="rpStat">VPS tổng kết các lệnh đã đóng trong tuần từ lịch sử MT5: lãi/lỗ, tỉ lệ thắng, lệnh tốt và tệ nhất, giờ vào lệnh hay thua, lệnh theo hay ngược Kết quả XIKE, và lỗi hay mắc (không SL, vào lại ngay sau lệnh thua, tăng lot, gồng lỗ…).</p>
+      <div id="rpText" class="rp-text" hidden></div>
+    </div>
+    <div class="card al-card" id="alc-shot">
+      <h2>📸 Ảnh lệnh</h2>
+      <label class="vchk"><input type="checkbox" id="shOn" checked> VPS tự chụp biểu đồ lúc vào lệnh và lúc đóng lệnh</label>
+      <div class="al-news-opt al-watch-opt">
+        <label>Khung nến của ảnh<select id="shTf"><option value="M1">M1</option><option value="M5">M5</option><option value="M15" selected>M15</option><option value="M30">M30</option><option value="H1">H1</option></select></label>
+      </div>
+      <p class="hint" id="shStat">Ảnh có điểm vào, điểm ra, SL, TP và lãi/lỗ. Xem ở Vị thế → Lịch sử → bấm vào lệnh; tab Nhật Ký tự gắn ảnh khi bấm ⬇️ Nhập lệnh từ MT5. VPS giữ ảnh 45 ngày.</p>
+    </div>
+    <div class="card al-card" id="alc-health">
+      <h2>🩺 Sự cố VPS / MT5</h2>
+      <label class="vchk"><input type="checkbox" id="alHealth" checked> Báo khi MT5 mất kết nối sàn, tắt Algo Trading, giá đứng yên, cầu nối treo hoặc VPS khởi động lại</label>
+      <p class="note" id="alHealthStat">Tình trạng VPS: chưa tải.</p>
+      <p class="hint">Cầu nối treo / tắt: tác vụ "XIKE canh gac" trên VPS (cai_dat.ps1 tạo) kiểm tra mỗi 5 phút, tự mở lại rồi báo. VPS tắt hẳn hoặc mất mạng thì không còn máy nào gửi báo được: app hiện mất kết nối VPS khi bạn mở.</p>
+    </div>
+    <div class="card al-card" id="alc-ai">
+      <h2>🤖 AI trên VPS</h2>
+      <p class="hint">VPS tự chụp biểu đồ XIKE và nhờ Gemini phân tích theo bộ quy tắc XIKE có sẵn (Kết quả MACD, TRIX, Stoch RSI cùng chiều, xu hướng EMA 34/80, lực MACD, khung lớn, SL/TP) và quy tắc của bạn khi MACD hoặc TRIX cắt đường tín hiệu, hoặc Stoch RSI / lực MACD đổi trạng thái nếu bạn chọn (trên nến vừa đóng), kể cả khi tắt app. Kết quả hiện trong tab 💬 Phân tích, có ảnh vẽ entry/SL/TP và nút điền lệnh để bạn chốt.</p>
+      <label class="vchk"><input type="checkbox" id="aiOn"> Bật AI tự phân tích trên VPS</label>
+      <div class="al-sig">
+        <label class="vchk"><input type="checkbox" id="aiMacd" checked> MACD cắt đường tín hiệu</label>
+        <label class="vchk"><input type="checkbox" id="aiTrix" checked> TRIX cắt đường tín hiệu</label>
+        <label class="vchk"><input type="checkbox" id="aiSrsi"> Stoch RSI đổi trạng thái (vượt 80, rời 80, xuống 20, lên qua 50)</label>
+        <label class="vchk"><input type="checkbox" id="aiForce"> Lực MACD đổi trạng thái (lực mua / bán yếu dần 3 nến: coi chừng cắt ngược; mạnh lên trở lại)</label>
+        <div class="al-news-opt">
+          <label>Khung nến<select id="aiTf"><option value="M5">M5</option><option value="M15" selected>M15</option><option value="M30">M30</option><option value="H1">H1</option></select></label>
+          <label>Tối đa mỗi ngày<select id="aiDay"><option value="10">10 lần</option><option value="20" selected>20 lần</option><option value="40">40 lần</option></select></label>
+        </div>
+      </div>
+      <label>Khoá Gemini cho VPS (chỉ gửi lên VPS của bạn; để trống = giữ khoá cũ)
+        <input id="aiKey" type="password" autocomplete="off" spellcheck="false" placeholder="AIza... hoặc AQ....">
+      </label>
+      <details class="models">
+        <summary>Model AI trên VPS</summary>
+        <label>Model chính<input id="aiModel" list="chatModels" autocomplete="off" spellcheck="false"></label>
+        <label>Model dự phòng (khi model chính hết lượt)<input id="aiFallback" list="chatModels" autocomplete="off" spellcheck="false"></label>
+      </details>
+      <div class="row">
+        <button type="button" id="aiSave" class="btn">💾 Lưu</button>
+        <button type="button" id="aiRules" class="btn">📤 Gửi quy tắc</button>
+        <button type="button" id="aiRun" class="btn">▶️ Phân tích ngay</button>
+      </div>
+      <p class="note" id="aiStat">AI trên VPS: chưa tải.</p>
+    </div>
+    <div class="card al-card" id="alc-price">
+      <h2>🎯 Giá chạm mức</h2>
+      <p class="hint">VPS báo khi giá chạm mức bạn đặt (lên tới hoặc xuống tới), kể cả khi tắt app.</p>
+      <div class="row">
+        <input id="alLevel" type="text" inputmode="decimal" placeholder="Mức giá, vd 3680" class="al-in">
+        <input id="alNote" type="text" maxlength="60" placeholder="Ghi chú" class="al-in">
+        <button type="button" id="alAdd" class="btn gold">Thêm</button>
+      </div>
+      <div class="acct-pos" id="alList"></div>
+    </div>
+
+    </div>
+
+    <div class="set-pane" data-pane="agent" hidden>
+    <div class="card" id="aiBrainCard">
+      <h2>🧠 Bộ não AI</h2>
+      <p class="hint">Một lựa chọn cho cả 3 phần: <b>🧠 Agent VPS</b>, <b>🤖 AI trên VPS</b> (tự phân tích khi MACD / TRIX cắt) và <b>💬 Chat AI</b>. Đổi nhanh được ở tab AI.</p>
+      <div class="brain-pick" role="radiogroup" aria-label="Bộ não AI">
+        <button type="button" class="bp" id="bpGemini" data-b="gemini" role="radio" aria-checked="false"><b>Gemini</b><small>Miễn phí, có giới hạn lượt mỗi ngày</small><em id="bpGemSt"></em></button>
+        <button type="button" class="bp" id="bpClaude" data-b="claude" role="radio" aria-checked="false"><b>Claude</b><small>Trả phí theo lượt, suy luận và đọc ảnh tốt hơn</small><em id="bpClSt"></em></button>
+      </div>
+      <p class="note" id="bpStat">Đang đọc lựa chọn trên VPS…</p>
+    </div>
+    <div class="card al-card" id="alc-voice">
+      <h2>🗣️ Giọng nói</h2>
+      <p class="hint">Trong tab AI, bấm nút micro rồi nói: app tự gửi câu hỏi và đọc to câu trả lời. Bấm 🔊 dưới câu trả lời để nghe lại. Nói "dừng" để kết thúc. <b>Ấn giữ nút micro</b> để chọn nhanh giọng đọc. Giọng nói chỉ để hỏi đáp: gửi lệnh vẫn phải bấm ✅ và quét vân tay.</p>
+      <label class="vchk"><input type="checkbox" id="vcLoop"> 🔁 Trò chuyện liên tục: đọc xong tự nghe câu tiếp theo</label>
+      <label class="vchk"><input type="checkbox" id="vcAuto"> 🔊 Đọc to cả khi tôi gõ chữ</label>
+      <div class="al-news-opt">
+        <label id="vcVoiceBox" style="grid-column: 1 / -1">Giọng đọc<select id="vcVoice"></select></label>

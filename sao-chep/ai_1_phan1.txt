@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-23T10:46:16Z">
+<meta name="xike-build" content="2026-12-23T11:16:40Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -191,6 +191,8 @@ label select { margin-top: 4px; }
 .msg-box { position: relative; }
 .msg-box textarea { padding-right: 56px; }
 .mic { position: absolute; right: 7px; top: 3px; width: 42px; height: 42px; border-radius: 50%; border: 0; background: #004f50; color: #1ef3ea; padding: 0; display: grid; place-items: center; }
+.mic { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+.mic.hold { transform: scale(1.12); transition: transform .4s; }
 .mic svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .mic:active { background: #006a6b; }
 .mic:focus-visible { outline: 2px solid #1ef3ea; outline-offset: 2px; }
@@ -204,6 +206,18 @@ label select { margin-top: 4px; }
 @keyframes waveUp { from { transform: scaleY(.55); } to { transform: scaleY(1.35); } }
 .voice-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-top: 1px solid var(--line); background: var(--raised); font-size: 13px; }
 .voice-bar[hidden] { display: none; }
+/* Bảng chọn giọng đọc: ấn giữ nút micro */
+#view-chat { position: relative; }
+#voiceSheet[hidden], #vsBack[hidden] { display: none; }
+#voiceSheet h3 { margin: 6px 0 0; font-size: 13px; font-weight: 600; color: var(--muted); }
+#voiceSheet .note { margin: 0; min-height: 92px; box-sizing: border-box; }
+.vs-list { display: grid; gap: 6px; }
+.vs-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--raised); color: var(--text); text-align: left; font-size: 15px; }
+.vs-row span { flex: 1; min-width: 0; }
+.vs-row small { display: block; font-size: 12.5px; color: var(--muted); }
+.vs-row[aria-pressed="true"] { border-color: #1ef3ea; background: #04383a; }
+.vs-row i { font-style: normal; color: #1ef3ea; font-size: 16px; }
+.vs-row:disabled { opacity: .45; }
 .voice-bar .grow { min-width: 0; overflow-wrap: anywhere; }
 .voice-bar button { flex: none; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font-size: 13px; font-weight: 600; }
 .voice-bar button[aria-pressed="true"] { border-color: var(--gold); }
@@ -3954,3 +3968,25 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
       return fmtFullDate(p.c.d) + ' (' + slotName(p.c.t, p.c.idx) + '): đang ghi ' + money2(p.c.amt) + ', ' + (p.net === null ? 'MT5 không có lệnh đóng ngày này' : 'MT5 là ' + money2(p.net) + ' (' + p.n + ' lệnh)');
     });
     var canFix = plan.odd.filter(function(p){ return p.net !== null; }).length;
+    if(!L.add.length &amp;&amp; !L.fix.length &amp;&amp; !L.move.length &amp;&amp; !odd.length){
+      var early = Object.keys(m.byDay).filter(function(d){ return d &lt; state.startDate; }).length;
+      if(plan.own.some(function(p){ return !p.c.mt5; })) applyMt5(plan, m, c, { quiet: true });      // chỉ đánh dấu ô khớp MT5
+      toast('Nhật Ký đã khớp MT5: không có ngày mới hay ngày nào lệch.' + (early ? ' Có ' + early + ' ngày có lệnh trước ngày bắt đầu nhật ký (' + fmtFullDate(state.startDate) + '), không nhập.' : ''), 4500);
+      return;
+    }
+    var text = [];
+    if(L.add.length) text.push('GHI MỚI:\n' + L.add.join('\n'));
+    if(L.fix.length) text.push('SỬA CHO KHỚP MT5:\n' + L.fix.join('\n'));
+    if(L.move.length) text.push('XẾP LẠI ĐÚNG BẬC ĐẦU NGÀY:\n' + L.move.join('\n'));
+    if(odd.length) text.push('⚠️ Ô GHI TAY LỆCH VỚI MT5:\n' + odd.join('\n'));
+    ask({
+      title: '⬇️ Nhập từ MT5',
+      text: text.join('\n\n') + '\n\nLãi / lỗ đã gồm swap, phí. Ngày giao dịch tính từ 5h sáng tới 5h sáng hôm sau.',
+      ok: L.add.length || L.fix.length || L.move.length ? 'Nhập' : 'Sửa',
+      checkbox: canFix ? { label: 'Sửa cả ' + canFix + ' ô ghi tay ở trên theo số của MT5', checked: false } : null,
+      action: function(checked){
+        // dữ liệu có thể vừa đổi trong lúc hộp mở: so lại rồi mới ghi
+        applyMt5(planMt5(m, m.today), m, c, { fixOdd: !!(canFix &amp;&amp; checked) });
+      }
+    });
+  }

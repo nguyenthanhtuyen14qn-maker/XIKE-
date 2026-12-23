@@ -1197,6 +1197,32 @@ def agent_ask():
         return err(str(e) or "Dữ liệu không hợp lệ", 409 if "đang trả lời" in str(e) else 400)
 
 
+VOICE = None                     # giong_doc.Speaker: giọng đọc AI của Google cho phần 🗣️ Giọng nói
+
+
+@app.get("/voice")
+def voice_info():
+    """Giọng đọc AI: danh sách giọng, đã có khoá Gemini chưa, số lượt đã dùng hôm nay."""
+    if VOICE is None:
+        return err("Giọng đọc AI chỉ có ở chế độ MT5", 501)
+    return ok(VOICE.public())
+
+
+@app.post("/voice/tts")
+def voice_tts():
+    """Đọc một đoạn: {text, voice} hoặc {voice, sample: true} (câu mẫu). Trả file WAV; lỗi thì JSON {error, code} để app dùng giọng trong máy."""
+    if VOICE is None:
+        return err("Giọng đọc AI chỉ có ở chế độ MT5", 501)
+    from giong_doc import VoiceError
+    b = body()
+    try:
+        return Response(VOICE.say(b.get("text"), str(b.get("voice") or ""), b.get("sample") is True), mimetype="audio/wav")
+    except VoiceError as e:
+        return ok({"ok": False, "error": str(e), "code": e.code}, 503)
+    except ValueError as e:
+        return err(str(e))
+
+
 @app.route("/agent/chat", methods=["GET", "POST"])
 def agent_chat():
     """💬 Chat AI của app khi chọn bộ não Claude. POST {history, image, mime, extra} -> {id}; GET ?id= -> {done, text, model | error}."""
@@ -1356,7 +1382,7 @@ def restore():
 
 
 def main():
-    global EXN, ALERTS, AI, GUARD, SHOTS, AGENT
+    global EXN, ALERTS, AI, GUARD, SHOTS, AGENT, VOICE
     if len(TOKEN) < 24:
         raise SystemExit("Đặt biến XIKE_TOKEN dài ít nhất 24 ký tự trước khi chạy.")
     if MODE == "exness":
@@ -1406,6 +1432,8 @@ def main():
         print("AI trên VPS:", "đang bật" if AI.cfg["on"] else "đang tắt (bật trong app)", "· khoá Gemini:", "có" if AI.key else "chưa có")
         import agent_vps
         AGENT = agent_vps.Agent(mt5, LOCK, sorted(ALLOWED), os.path.dirname(os.path.abspath(__file__)), ALERTS, AI, GUARD, srv_offset_cached)
+        import giong_doc
+        VOICE = giong_doc.Speaker(lambda: AI.key, os.path.dirname(os.path.abspath(__file__)), AGENT.on_usage, AI._spent)
         ALERTS.on_push = AGENT.on_alert
         ALERTS.report_extra = AGENT.journal_week
         if GUARD is not None:

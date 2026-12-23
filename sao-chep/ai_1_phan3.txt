@@ -1,88 +1,3 @@
-  say(&#x27;Đã thêm &#x27; + def.label(p) + &#x27;.&#x27;);
-  closeSheet();
-}
-
-function removeInd(uid) {
-  const inst = S.inds.find(x =&gt; x.uid === uid);
-  if (!inst) return;
-  S.inds = S.inds.filter(x =&gt; x.uid !== uid);
-  touchInds();
-  say(&#x27;Đã bỏ &#x27; + IND_BY_ID[inst.id].label(inst.p) + &#x27; khỏi biểu đồ.&#x27;);
-  if (editUid === uid) showSheetView(&#x27;lib&#x27;);
-}
-
-function removeEditing() { if (editUid !== null) removeInd(editUid); }
-
-function buildChips() {
-  const box = $(&#x27;indChips&#x27;);
-  box.textContent = &#x27;&#x27;;
-  for (const g of GROUPS) {
-    const bt = document.createElement(&#x27;button&#x27;);
-    bt.type = &#x27;button&#x27;;
-    bt.className = &#x27;chip&#x27;;
-    bt.textContent = g[1];
-    bt.dataset.g = g[0];
-    bt.addEventListener(&#x27;click&#x27;, () =&gt; { libGroup = g[0]; renderLib(); });
-    box.appendChild(bt);
-  }
-}
-
-function renderChips() {
-  for (const bt of Array.from($(&#x27;indChips&#x27;).children)) {
-    const on = bt.dataset.g === libGroup;
-    bt.classList.toggle(&#x27;on&#x27;, on);
-    bt.setAttribute(&#x27;aria-pressed&#x27;, on ? &#x27;true&#x27; : &#x27;false&#x27;);
-  }
-}
-
-function renderLib() {
-  renderChips();
-  const q = normText(libQuery.trim());
-  const list = $(&#x27;libList&#x27;);
-  list.textContent = &#x27;&#x27;;
-  let count = 0;
-  for (const def of IND_LIST) {
-    if (libGroup !== &#x27;all&#x27; &amp;&amp; def.group !== libGroup) continue;
-    if (q &amp;&amp; !normText(def.name + &#x27; &#x27; + def.code + &#x27; &#x27; + def.keys).includes(q)) continue;
-    count++;
-    const li = document.createElement(&#x27;li&#x27;);
-    li.className = &#x27;irow&#x27;;
-    const body = document.createElement(&#x27;button&#x27;);
-    body.type = &#x27;button&#x27;;
-    body.className = &#x27;ibody&#x27;;
-    const txt = document.createElement(&#x27;div&#x27;);
-    const nm = document.createElement(&#x27;div&#x27;);
-    nm.className = &#x27;iname&#x27;;
-    nm.textContent = def.name;
-    const code = document.createElement(&#x27;span&#x27;);
-    code.className = &#x27;icode&#x27;;
-    code.textContent = def.code;
-    nm.appendChild(code);
-    const ds = document.createElement(&#x27;div&#x27;);
-    ds.className = &#x27;idesc&#x27;;
-    ds.textContent = def.desc;
-    txt.append(nm, ds);
-    body.appendChild(txt);
-    body.addEventListener(&#x27;click&#x27;, () =&gt; addInd(def.id));
-    const add = iconBtn(&#x27;plus&#x27;, &#x27;Thêm &#x27; + def.name);
-    add.addEventListener(&#x27;click&#x27;, () =&gt; addInd(def.id));
-    li.append(body, add);
-    list.appendChild(li);
-  }
-  $(&#x27;libEmpty&#x27;).hidden = count &gt; 0;
-}
-
-function renderActive() {
-  const list = $(&#x27;activeList&#x27;);
-  list.textContent = &#x27;&#x27;;
-  let scs = null;
-  try { scs = scNow(); } catch (err) { scs = null; }
-  $(&#x27;activeBox&#x27;).hidden = S.inds.length === 0;
-  for (const inst of S.inds) {
-    const def = IND_BY_ID[inst.id];
-    const li = document.createElement(&#x27;li&#x27;);
-    li.className = &#x27;irow&#x27;;
-    const sw = document.createElement(&#x27;span&#x27;);
     sw.className = &#x27;iswatch&#x27;;
     sw.style.background = def.color;
     const body = document.createElement(&#x27;button&#x27;);
@@ -3777,3 +3692,102 @@ async function mtLoginClick() {
   mtSay(&#x27;Đang đăng nhập &#x27; + login + &#x27; @ &#x27; + server + &#x27;...&#x27;, &#x27;&#x27;);
   try {
     const d = await ordPost(vps.base, vps.token, &#x27;/login&#x27;, { login, password: pass, server });
+    mtSay(&#x27;Đã đăng nhập TK &#x27; + d.login + (d.name ? &#x27; (&#x27; + d.name + &#x27;)&#x27; : &#x27;&#x27;) + &#x27; · &#x27; + d.server + &#x27; · số dư &#x27; + acctNum(d.balance, d.currency) +
+      (d.algo_trading === false ? &#x27; — Lưu ý: MT5 đang tắt Algo Trading, chưa đặt lệnh được.&#x27; : &#x27;&#x27;), &#x27;ok&#x27;, true);
+  } catch (err) {
+    mtSay(String(err.message || &#x27;Lỗi không rõ.&#x27;).replace(/Lệnh CÓ THỂ đã (khớp|tới VPS): xem lại Lệnh đang mở trước khi đặt lại\./, &#x27;Thử lại sau.&#x27;), &#x27;err&#x27;, true);
+  } finally {
+    $(&#x27;mtPass&#x27;).value = &#x27;&#x27;;
+    bt.disabled = false;
+    bt.textContent = &#x27;Đăng nhập MT5&#x27;;
+    acctRefresh();
+  }
+}
+let mtOutArm = 0;
+async function mtLogoutClick() {
+  const vps = mtVps();
+  if (!vps) { mtSay(&#x27;Lưu địa chỉ VPS và token ở trên trước.&#x27;, &#x27;err&#x27;); return; }
+  const bt = $(&#x27;mtLogoutBtn&#x27;);
+  if (!mtOutArm) {
+    bt.textContent = &#x27;Xác nhận ngắt&#x27;;
+    mtOutArm = setTimeout(() =&gt; { mtOutArm = 0; bt.textContent = &#x27;Ngắt MT5&#x27;; }, 6000);
+    return;
+  }
+  clearTimeout(mtOutArm);
+  mtOutArm = 0;
+  bt.textContent = &#x27;Ngắt MT5&#x27;;
+  if (!(await secCheck(&#x27;Ngắt MT5 trên VPS&#x27;, (t, k) =&gt; mtSay(t, k, true)))) return;
+  try { await ordPost(vps.base, vps.token, &#x27;/logout&#x27;, {}); mtSay(&#x27;Đã ngắt MT5 trên VPS.&#x27;, &#x27;&#x27;, true); }
+  catch (err) { mtSay(err.message || &#x27;Lỗi không rõ.&#x27;, &#x27;err&#x27;, true); }
+  acctRefresh();
+}
+
+/* ===== Đặt lệnh MT5 qua VPS (POST /order, POST /close) =====
+   Chốt an toàn: tắt sẵn, bắt buộc SL, giới hạn lot, xác nhận hai lần, không tự gửi lại khi lỗi mạng. */
+const ORD_KEY = &#x27;xau-chart-order-v1&#x27;;      // mã, lot, lot tối đa, ghi chú (không lưu SL/TP, không lưu trạng thái bật)
+const ORD_ARM_MS = 6000;
+let ordArm = null, ordArmTimer = 0, ordBusy = false;
+
+function ordLoad() {
+  let v = {};
+  try { v = JSON.parse(localStorage.getItem(ORD_KEY) || &#x27;null&#x27;) || {}; } catch (err) { v = {}; }
+  if (v.sym) $(&#x27;ordSym&#x27;).value = v.sym;
+  if (v.vol) $(&#x27;ordVol&#x27;).value = v.vol;
+  if (v.note) $(&#x27;ordNote&#x27;).value = v.note;
+  if ($(&#x27;ordTier&#x27;)) { let tl = null; try { tl = localStorage.getItem(ORD_TIER_KEY); } catch (err) { tl = null; } $(&#x27;ordTier&#x27;).checked = tl !== &#x27;0&#x27;; }
+  $(&#x27;ordEnable&#x27;).checked = false;
+  ordSync();
+}
+function ordStep(dir) {
+  ordGap.volAuto = false;                 // tự chọn lô: thôi tự tính
+  const v = ordNum(&#x27;ordVol&#x27;);
+  const cur = Number.isFinite(v) &amp;&amp; v &gt; 0 ? v : 0.01;
+  const nx = Math.max(0.01, Math.round((cur + dir * 0.01) * 100) / 100);
+  $(&#x27;ordVol&#x27;).value = nx.toFixed(2);
+  $(&#x27;ordVol&#x27;).dispatchEvent(new Event(&#x27;input&#x27;));
+  ordStore();
+}
+// Giá tham khảo trên nút BUY/SELL (giá đóng nến mới nhất của biểu đồ live)
+// Giá trên nút Bán / Mua: bid / ask trực tiếp từ MT5 (tick dưới 15 giây), không có thì giá đóng nến mới nhất
+function ordQuote() {
+  const px = ordChartPrice();
+  if (tkBid &gt; 0 &amp;&amp; Date.now() - tkQuoteAt &lt; (tkLost ? 3000 : 15000)) return { bid: tkBid, ask: tkAsk &gt; 0 ? tkAsk : tkBid, live: true };
+  return px === null ? null : { bid: px, ask: px, live: false };
+}
+function ordPrices() {
+  const q = ordQuote();
+  const f = v =&gt; (Number.isFinite(v) ? (Math.round(v * 100) / 100).toFixed(2) : &#x27;—&#x27;);
+  const bid = q ? f(q.bid) : &#x27;—&#x27;, ask = q ? f(q.ask) : &#x27;—&#x27;;
+  for (const [id, t] of [[&#x27;qSellPx&#x27;, bid], [&#x27;qBuyPx&#x27;, ask], [&#x27;trSellPx&#x27;, bid], [&#x27;trBuyPx&#x27;, ask]]) { const el = $(id); if (el) el.textContent = t; }
+  if ($(&#x27;trade&#x27;) &amp;&amp; !$(&#x27;trade&#x27;).hidden) ordSummary();
+}
+/* ===== Khung đặt lệnh kiểu Mitrade: hướng Bán/Mua, loại lệnh, nút −/+, tóm tắt rủi ro ===== */
+let ordSide = &#x27;BUY&#x27;;
+function ordSetSide(side) {
+  ordSide = side === &#x27;SELL&#x27; ? &#x27;SELL&#x27; : &#x27;BUY&#x27;;
+  const buy = ordSide === &#x27;BUY&#x27;;
+  if ($(&#x27;trBuy&#x27;)) { $(&#x27;trBuy&#x27;).classList.toggle(&#x27;on&#x27;, buy); $(&#x27;trSell&#x27;).classList.toggle(&#x27;on&#x27;, !buy); }
+  $(&#x27;ordBuy&#x27;).hidden = !buy;
+  $(&#x27;ordSell&#x27;).hidden = buy;
+  const sym = $(&#x27;ordSym&#x27;).value.trim() || &#x27;XAUUSD&#x27;;
+  if ($(&#x27;trTitle&#x27;)) $(&#x27;trTitle&#x27;).textContent = (buy ? &#x27;Mua &#x27; : &#x27;Bán &#x27;) + sym;
+  ordDisarm();
+  ordSync();
+  ordSummary();
+}
+function ordKindSeg() {
+  for (const b of document.querySelectorAll(&#x27;#trKind button&#x27;)) b.classList.toggle(&#x27;on&#x27;, b.dataset.kind === ordKind());
+  if (XK_HOST) for (const b of XK_HOST.querySelectorAll(&#x27;#trKind button&#x27;)) b.classList.toggle(&#x27;on&#x27;, b.dataset.kind === ordKind());
+}
+// Nút −/+ cho giá đặt, SL, TP: mỗi bước 1 giá (10 pip với vàng). Ô trống thì lấy mốc từ giá hiện tại.
+function ordNudge(id, dir) {
+  const ref = ordEntryNow();
+  let v = ordNum(id);
+  if (!(v &gt; 0)) {
+    if (id === &#x27;ordPx&#x27;) v = ordPxDefault(ordKind());
+    else {
+      if (!(ref &gt; 0)) { ordSay(ordKind() === &#x27;market&#x27; ? &#x27;Chưa có giá: mở biểu đồ với nguồn VPS trước.&#x27; : &#x27;Nhập Giá đặt của lệnh chờ trước.&#x27;, &#x27;err&#x27;); return; }
+      const m = ORD_SL_FIX;                                            // SL mặc định 20 giá; TP gấp đôi
+      const away = id === &#x27;ordSl&#x27; ? -m : ORD_TP_X * m;
+      v = ref + (ordSide === &#x27;BUY&#x27; ? away : -away);
+    }
