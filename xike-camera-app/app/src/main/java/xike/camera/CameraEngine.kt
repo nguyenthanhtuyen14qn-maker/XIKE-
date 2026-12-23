@@ -33,7 +33,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 enum class Mode(val label: String) {
-    ULTRA("8K PRO"), PHOTO("ẢNH"), RAW("RAW"), SENSOR("CẢM BIẾN GỐC")
+    ULTRA("8K"), PHOTO("ẢNH"), RAW("RAW"), SENSOR("CẢM BIẾN GỐC")
 }
 
 /** Thông số chụp do người dùng chọn. null = tự động. Chỉ sửa trên luồng giao diện. */
@@ -55,7 +55,7 @@ class ShotInfo(val iso: Int?, val exposureNs: Long?, val focalMm: Float?, val ap
 sealed interface Shot {
     val info: ShotInfo
     class Jpeg(val bytes: ByteArray, val dng: ByteArray?, override val info: ShotInfo) : Shot
-    class Burst(val frames: List<Frame>, override val info: ShotInfo) : Shot
+    class Single(val frame: Frame, override val info: ShotInfo) : Shot
 }
 
 /** Khả năng của một camera, đọc một lần khi mở. */
@@ -102,7 +102,7 @@ class CameraCaps(val id: String, val c: CameraCharacteristics) {
         it.width <= 1920 && it.height <= 1440
     }) ?: Size(640, 480)
 
-    /** Khung YUV để ghép: tối đa 26 MP cho vừa bộ nhớ. null nếu nhỏ hơn hẳn ảnh JPEG. */
+    /** Khung YUV để phóng lên 8K: tối đa 26 MP cho vừa bộ nhớ. null nếu nhỏ hơn hẳn ảnh JPEG. */
     val yuv: Size? = best(map.getOutputSizes(ImageFormat.YUV_420_888).orEmpty().filter {
         it.area() <= 26_000_000 && it.width % 2 == 0 && it.height % 2 == 0
     })?.takeIf { it.area() >= min(jpeg.area(), 26_000_000L) * 0.6 }
@@ -110,22 +110,27 @@ class CameraCaps(val id: String, val c: CameraCharacteristics) {
     val raw: Size? = if (has(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW))
         map.getOutputSizes(ImageFormat.RAW_SENSOR)?.maxByOrNull { it.area() } else null
 
-    /** Chế độ độ phân giải tối đa của cảm biến Quad/Nona-Bayer (48/50/108/200 MP), nếu hãng mở cho app ngoài. */
-    val full: Size?
-    val fullNeedsPixelMode: Boolean
+    /** Một cỡ JPEG; [maxMode] = cần bật chế độ độ phân giải tối đa của cảm biến Quad/Nona-Bayer. */
+    class Native(val size: Size, val maxMode: Boolean)
 
-    init {
-        val high = map.getHighResolutionOutputSizes(ImageFormat.JPEG)?.maxByOrNull { it.area() }
-        val ultra = if (Build.VERSION.SDK_INT >= 31 &&
+    private val natives: List<Native> = buildList {
+        map.getOutputSizes(ImageFormat.JPEG).forEach { add(Native(it, false)) }
+        map.getHighResolutionOutputSizes(ImageFormat.JPEG)?.forEach { add(Native(it, false)) }
+        if (Build.VERSION.SDK_INT >= 31 &&
             has(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_ULTRA_HIGH_RESOLUTION_SENSOR)
         ) c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP_MAXIMUM_RESOLUTION)?.let { m ->
-            (m.getOutputSizes(ImageFormat.JPEG).orEmpty().toList() +
-                m.getHighResolutionOutputSizes(ImageFormat.JPEG).orEmpty()).maxByOrNull { it.area() }
-        } else null
-        val pick = listOfNotNull(high, ultra).maxByOrNull { it.area() }
-        full = pick?.takeIf { it.area() > jpeg.area() * 1.2 }
-        fullNeedsPixelMode = full != null && full == ultra && full != high
+            m.getOutputSizes(ImageFormat.JPEG)?.forEach { add(Native(it, true)) }
+            m.getHighResolutionOutputSizes(ImageFormat.JPEG)?.forEach { add(Native(it, true)) }
+        }
     }
+
+    /** Cỡ nhỏ nhất đạt 8K (rộng từ 7680, từ 33 MP) mà máy chụp thẳng được. null = phải phóng lên 8K. */
+    val native8k: Native? = natives.filter { it.size.width >= 7680 && it.size.area() >= 7680L * 4320 }
+        .let { l -> l.filter { it.size.matches() }.ifEmpty { l } }.minByOrNull { it.size.area() }
+
+    /** Cỡ lớn nhất cảm biến cho phép, chỉ có ý nghĩa khi hơn hẳn các chế độ còn lại. */
+    val full: Native? = natives.maxByOrNull { it.size.area() }
+        ?.takeIf { it.size.area() > max(jpeg.area(), native8k?.size?.area() ?: 0) * 1.2 }
 
     val modes = Mode.entries.filter { it != Mode.RAW || raw != null }.filter { it != Mode.SENSOR || full != null }
 
@@ -153,7 +158,6 @@ class CameraEngine(context: Context, private val listener: Listener) {
         fun onError(message: String)
         fun onMeter(iso: Int?, exposureNs: Long?, focus: Float?)
         fun onFocus(ok: Boolean)
-        fun onBurst(done: Int, total: Int)
     }
 
     private val manager = context.getSystemService(CameraManager::class.java)!!
@@ -173,7 +177,9 @@ class CameraEngine(context: Context, private val listener: Listener) {
     private var lastResult: CaptureResult? = null
     private var shooting = false
     private var active: Capture? = null
-    private var burstAsJpeg = false
+    private var native: CameraCaps.Native? = null // cỡ lấy thẳng từ cảm biến
+    private var upscale = false // phóng một khung lên 8K
+    private var frameAsJpeg = false
     private var generation = 0 // vô hiệu callback của phiên cũ
     private var focusWait: ((Boolean) -> Unit)? = null
     private var focusFrame = Long.MAX_VALUE
@@ -193,7 +199,9 @@ class CameraEngine(context: Context, private val listener: Listener) {
         closeNow()
         val gen = ++generation
         caps = cp; mode = md; preview = surface; set = s
-        burstAsJpeg = cp.yuv == null
+        native = when (md) { Mode.ULTRA -> cp.native8k; Mode.SENSOR -> cp.full; else -> null }
+        upscale = md == Mode.ULTRA && native == null
+        frameAsJpeg = cp.yuv == null
         try {
             manager.openCamera(cp.id, object : CameraDevice.StateCallback() {
                 override fun onOpened(d: CameraDevice) {
@@ -242,10 +250,10 @@ class CameraEngine(context: Context, private val listener: Listener) {
         val d = device ?: return
         val cp = caps!!
         main?.close(); rawReader?.close(); rawReader = null
-        val pixelMode = mode == Mode.SENSOR && cp.fullNeedsPixelMode
-        main = when (mode) {
-            Mode.ULTRA -> if (burstAsJpeg) reader(cp.jpeg, ImageFormat.JPEG, 2) else reader(cp.yuv!!, ImageFormat.YUV_420_888, 4)
-            Mode.SENSOR -> reader(cp.full!!, ImageFormat.JPEG, 1)
+        val pixelMode = native?.maxMode == true
+        main = when {
+            native != null -> reader(native!!.size, ImageFormat.JPEG, 1)
+            upscale && !frameAsJpeg -> reader(cp.yuv!!, ImageFormat.YUV_420_888, 2)
             else -> reader(cp.jpeg, ImageFormat.JPEG, 2)
         }
         if (mode == Mode.RAW) rawReader = reader(cp.raw!!, ImageFormat.RAW_SENSOR, 2)
@@ -265,9 +273,14 @@ class CameraEngine(context: Context, private val listener: Listener) {
                 }
                 override fun onConfigureFailed(s: CameraCaptureSession) {
                     if (gen != generation) return
-                    if (mode == Mode.ULTRA && !burstAsJpeg) {
-                        // Máy đời thấp không cho YUV cỡ lớn kèm xem trước: chuyển sang chuỗi JPEG.
-                        burstAsJpeg = true
+                    if (mode == Mode.ULTRA && native != null) {
+                        // Máy khai báo có cỡ 8K nhưng không mở được: chụp cỡ thường rồi phóng.
+                        native = null
+                        upscale = true
+                        guarded { createSession(gen) }
+                    } else if (upscale && !frameAsJpeg) {
+                        // Máy đời thấp không cho YUV cỡ lớn kèm xem trước.
+                        frameAsJpeg = true
                         guarded { createSession(gen) }
                     } else listener.onError("Máy không hỗ trợ chế độ ${mode.label}")
                 }
@@ -439,8 +452,8 @@ class CameraEngine(context: Context, private val listener: Listener) {
 
     // ---- Chụp ------------------------------------------------------------------------------
 
-    /** [rotation]: góc xoay cần ghi vào ảnh. [burst]: số khung cho chế độ 8K. Gọi [done] đúng một lần. */
-    fun shoot(rotation: Int, burst: Int, done: (Result<Shot>) -> Unit) = h.post {
+    /** Chụp đúng một ảnh. [rotation]: góc xoay cần ghi vào ảnh. Gọi [done] đúng một lần. */
+    fun shoot(rotation: Int, done: (Result<Shot>) -> Unit) = h.post {
         if (session == null || shooting) { done(Result.failure(IllegalStateException("Camera chưa sẵn sàng"))); return@post }
         val gen = generation
         lockFocus {
@@ -448,24 +461,21 @@ class CameraEngine(context: Context, private val listener: Listener) {
                 done(Result.failure(IllegalStateException("Camera đã đóng")))
             } else {
                 shooting = true
-                Capture(gen, rotation, if (mode == Mode.ULTRA) burst else 1, done).also { active = it }.start()
+                Capture(gen, rotation, done).also { active = it }.start()
             }
         }
     }
 
-    /** Một lần bấm máy: gom đủ ảnh và kết quả rồi trả về, hoặc báo lỗi khi quá hạn. */
-    private inner class Capture(val gen: Int, val rotation: Int, val total: Int, val done: (Result<Shot>) -> Unit) {
-        private val frames = ArrayList<Frame>()
+    /** Một lần bấm máy: đợi đủ ảnh và kết quả rồi trả về, hoặc báo lỗi khi quá hạn. */
+    private inner class Capture(val gen: Int, val rotation: Int, val done: (Result<Shot>) -> Unit) {
+        private var frame: Frame? = null
         private var jpeg: ByteArray? = null
         private var raw: Image? = null
         private var result: TotalCaptureResult? = null
-        private var failed = 0
         private var finished = false
-        private val timeout = Runnable {
-            if (frames.isNotEmpty()) complete() else fail("Quá thời gian chờ camera")
-        }
+        private val timeout = Runnable { if (frame != null) complete() else fail("Quá thời gian chờ camera") }
 
-        fun abort() { if (frames.isNotEmpty()) complete() else fail("Camera đã đóng") }
+        fun abort() { if (frame != null) complete() else fail("Camera đã đóng") }
 
         fun start() = try {
             val cp = caps!!
@@ -475,33 +485,23 @@ class CameraEngine(context: Context, private val listener: Listener) {
             val b = build(CameraDevice.TEMPLATE_STILL_CAPTURE, true)
             b.addTarget(main!!.surface)
             rawReader?.let { b.addTarget(it.surface) }
-            if (mode == Mode.ULTRA) {
-                b.set(CaptureRequest.JPEG_ORIENTATION, 0) // hướng ảnh ghi vào EXIF sau khi ghép
-                b.set(CaptureRequest.JPEG_QUALITY, 98.toByte())
-                if (cp.aeLock && !set.manualExposure) b.set(CaptureRequest.CONTROL_AE_LOCK, true)
-                if (cp.awbLock) b.set(CaptureRequest.CONTROL_AWB_LOCK, true)
-                // Tắt làm nét/khử nhiễu của máy: chúng xoá mất chi tiết mà bước ghép cần.
-                if (CaptureRequest.EDGE_MODE_OFF in cp.edgeModes) b.set(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_OFF)
-                listOf(CaptureRequest.NOISE_REDUCTION_MODE_MINIMAL, CaptureRequest.NOISE_REDUCTION_MODE_OFF)
-                    .firstOrNull { it in cp.nrModes }?.let { b.set(CaptureRequest.NOISE_REDUCTION_MODE, it) }
-            } else {
-                b.set(CaptureRequest.JPEG_ORIENTATION, rotation)
-                b.set(CaptureRequest.JPEG_QUALITY, 98.toByte())
-                if (CaptureRequest.EDGE_MODE_HIGH_QUALITY in cp.edgeModes) b.set(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_HIGH_QUALITY)
-                if (CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY in cp.nrModes) {
-                    b.set(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY)
-                }
+            // Ảnh phóng 8K do app tự nén nên hướng được ghi vào EXIF sau.
+            b.set(CaptureRequest.JPEG_ORIENTATION, if (upscale) 0 else rotation)
+            b.set(CaptureRequest.JPEG_QUALITY, 98.toByte())
+            if (CaptureRequest.EDGE_MODE_HIGH_QUALITY in cp.edgeModes) b.set(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_HIGH_QUALITY)
+            if (CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY in cp.nrModes) {
+                b.set(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY)
             }
-            if (mode == Mode.SENSOR && cp.fullNeedsPixelMode && Build.VERSION.SDK_INT >= 31) {
+            if (native?.maxMode == true && Build.VERSION.SDK_INT >= 31) {
                 b.set(CaptureRequest.SENSOR_PIXEL_MODE, CaptureRequest.SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION)
                 // Toạ độ vùng đo thuộc hệ của chế độ thường nên không dùng được ở đây.
                 b.set(CaptureRequest.CONTROL_AF_REGIONS, null)
                 b.set(CaptureRequest.CONTROL_AE_REGIONS, null)
             }
             val expMs = (if (set.manualExposure) manualPair().second else meteredExp) / 1_000_000
-            h.postDelayed(timeout, 8_000 + total * (expMs * 2 + 700))
+            h.postDelayed(timeout, 15_000 + expMs * 2)
             s.stopRepeating()
-            s.captureBurst(List(total) { b.build() }, callback, h)
+            s.capture(b.build(), callback, h)
         } catch (e: Exception) {
             Log.e(TAG, "shoot", e)
             fail(e.message ?: "Không chụp được")
@@ -513,8 +513,7 @@ class CameraEngine(context: Context, private val listener: Listener) {
                 check()
             }
             override fun onCaptureFailed(s: CameraCaptureSession, r: CaptureRequest, f: CaptureFailure) {
-                failed++
-                check()
+                if (!finished) fail("Camera không trả về ảnh")
             }
         }
 
@@ -524,30 +523,24 @@ class CameraEngine(context: Context, private val listener: Listener) {
                 Log.e(TAG, "image", e)
                 fail(e.message ?: "Lỗi đọc ảnh")
             } catch (e: OutOfMemoryError) {
-                // Đã có vài khung thì ghép với số khung đó.
-                if (frames.isNotEmpty()) complete() else fail("Không đủ bộ nhớ")
+                fail("Không đủ bộ nhớ")
             }
         }
 
         private fun onMain(img: Image) {
-            if (img.format == ImageFormat.YUV_420_888) frames.add(yuvFrame(img))
+            if (img.format == ImageFormat.YUV_420_888) frame = yuvFrame(img)
             else {
                 val buf = img.planes[0].buffer
                 val bytes = ByteArray(buf.remaining()).also { buf.get(it) }
-                if (mode == Mode.ULTRA) frames.add(jpegFrame(bytes)) else jpeg = bytes
+                if (upscale) frame = jpegFrame(bytes) else jpeg = bytes
             }
-            if (mode == Mode.ULTRA) listener.onBurst(frames.size, total)
             check()
         }
 
         private fun check() {
             if (finished) return
-            val ok = when (mode) {
-                Mode.ULTRA -> frames.isNotEmpty() && frames.size + failed >= total && result != null
-                Mode.RAW -> jpeg != null && raw != null && result != null
-                else -> jpeg != null && result != null
-            }
-            if (ok) complete() else if (failed >= total) fail("Camera không trả về ảnh")
+            val image = if (upscale) frame != null else jpeg != null && (mode != Mode.RAW || raw != null)
+            if (image && result != null) complete()
         }
 
         private fun complete() {
@@ -556,7 +549,7 @@ class CameraEngine(context: Context, private val listener: Listener) {
                 val r: CaptureResult? = result ?: lastResult
                 val info = ShotInfo(r?.get(CaptureResult.SENSOR_SENSITIVITY), r?.get(CaptureResult.SENSOR_EXPOSURE_TIME),
                     r?.get(CaptureResult.LENS_FOCAL_LENGTH), r?.get(CaptureResult.LENS_APERTURE), rotation)
-                val shot = if (mode == Mode.ULTRA) Shot.Burst(frames, info) else {
+                val shot = if (upscale) Shot.Single(frame!!, info) else {
                     val dng = raw?.let { img ->
                         ByteArrayOutputStream(img.planes[0].buffer.remaining() + 1_000_000).also { o ->
                             DngCreator(caps!!.c, result!!).use { it.setOrientation(exifOrientation(rotation)).writeImage(o, img) }

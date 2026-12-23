@@ -13,8 +13,9 @@ import java.io.InputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
-/** Ghép và lưu ảnh vào thư viện (DCIM/XiKeCamera). Gọi trên luồng nền. */
+/** Lưu ảnh vào thư viện (DCIM/XiKeCamera). Gọi trên luồng nền. */
 class PhotoStore(private val ctx: Context) {
     class Saved(val uri: Uri, val w: Int, val h: Int, val note: String)
 
@@ -29,42 +30,32 @@ class PhotoStore(private val ctx: Context) {
                 android.graphics.BitmapFactory.decodeByteArray(shot.bytes, 0, shot.bytes.size, o)
                 Saved(uri, o.outWidth, o.outHeight, if (shot.dng != null) "JPEG + DNG" else "JPEG")
             }
-            is Shot.Burst -> burst(shot, wide, name, now, progress)
+            is Shot.Single -> enlarge(shot.frame, shot.info, wide, name, now, progress)
         }
     }
 
-    private fun burst(shot: Shot.Burst, wide: Boolean, name: String, now: Date, progress: (Float) -> Unit): Saved {
-        var frames = shot.frames
-        while (true) {
-            try {
-                return fuse(frames, shot.info, wide, name, now, progress)
-            } catch (e: OutOfMemoryError) {
-                // Thiếu bộ nhớ: bớt khung rồi thử lại, còn hơn mất ảnh.
-                if (frames.size == 1) throw IllegalStateException("Không đủ bộ nhớ để tạo ảnh 8K. Hãy đóng bớt ứng dụng.")
-                frames = frames.take(frames.size / 2)
-            }
-        }
-    }
-
-    private fun fuse(frames: List<Frame>, info: ShotInfo, wide: Boolean, name: String, now: Date, progress: (Float) -> Unit): Saved {
-        val f = frames[0]
-        val (crop, size) = Fusion.plan8k(f.w, f.h, wide)
-        val bmp = Bitmap.createBitmap(size[0], size[1], Bitmap.Config.ARGB_8888)
+    /** Phóng một khung hình lên 8K rồi lưu. */
+    private fun enlarge(f: Frame, info: ShotInfo, wide: Boolean, name: String, now: Date, progress: (Float) -> Unit): Saved {
+        val (crop, size) = Upscaler.plan8k(f.w, f.h, wide)
         val tmp = File(ctx.cacheDir, "$name.jpg")
+        var bmp: Bitmap? = null
         try {
-            bmp.setHasAlpha(false)
-            val st = Fusion.fuse(frames, crop, size[0], size[1], progress = { progress(it * 0.9f) }) { row, n, px ->
-                synchronized(bmp) { bmp.setPixels(px, 0, size[0], 0, row, size[0], n) }
+            val b = Bitmap.createBitmap(size[0], size[1], Bitmap.Config.ARGB_8888).also { bmp = it }
+            b.setHasAlpha(false)
+            Upscaler.render(f, crop, size[0], size[1], progress = { progress(it * 0.8f) }) { row, n, px ->
+                synchronized(b) { b.setPixels(px, 0, size[0], 0, row, size[0], n) }
             }
             tmp.outputStream().buffered(1 shl 16).use {
-                check(bmp.compress(Bitmap.CompressFormat.JPEG, 95, it)) { "Không nén được ảnh" }
+                check(b.compress(Bitmap.CompressFormat.JPEG, 95, it)) { "Không nén được ảnh" }
             }
             exif(tmp, info, now)
             val uri = tmp.inputStream().use { insert("$name.jpg", "image/jpeg", it) }
             progress(1f)
-            return Saved(uri, size[0], size[1], "ghép ${frames.size} khung, hiệu dụng %.1f".format(st.used))
+            return Saved(uri, size[0], size[1], "phóng từ ${(f.w.toLong() * f.h / 1e6).roundToInt()} MP")
+        } catch (e: OutOfMemoryError) {
+            throw IllegalStateException("Không đủ bộ nhớ để tạo ảnh 8K. Hãy đóng bớt ứng dụng.", e)
         } finally {
-            bmp.recycle()
+            bmp?.recycle()
             tmp.delete()
         }
     }

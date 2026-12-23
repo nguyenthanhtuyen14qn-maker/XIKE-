@@ -128,7 +128,7 @@ class MainActivity : Activity(), CameraEngine.Listener, SurfaceHolder.Callback {
         ui.removeCallbacks(histogramLoop)
         ui.removeCallbacks(countdown)
         count.text = ""
-        // Ảnh đang ghép vẫn được làm tiếp ở luồng nền; lần chụp dở dang sẽ báo lỗi và mở khoá nút.
+        // Ảnh đang xử lý vẫn được làm tiếp ở luồng nền; lần chụp dở dang sẽ báo lỗi và mở khoá nút.
         engine.close()
         super.onPause()
     }
@@ -161,7 +161,6 @@ class MainActivity : Activity(), CameraEngine.Listener, SurfaceHolder.Callback {
     override fun onReady() = onUi { ready = true; describe() }
     override fun onError(message: String) = onUi { ready = false; status.text = message }
     override fun onFocus(ok: Boolean) = onUi { overlay.focusResult(ok) }
-    override fun onBurst(done: Int, total: Int) = onUi { if (busy) status.text = "Giữ yên máy  $done/$total" }
     override fun onMeter(iso: Int?, exposureNs: Long?, focus: Float?) = onUi {
         meter = Triple(iso, exposureNs, focus)
         dialLabels()
@@ -197,23 +196,13 @@ class MainActivity : Activity(), CameraEngine.Listener, SurfaceHolder.Callback {
         status.text = "Giữ yên máy"
         val rot = if (c.front) (c.sensorRotation - deviceAngle + 360) % 360 else (c.sensorRotation + deviceAngle) % 360
         val crop = wide
-        engine.shoot(rot, burstSize(c)) { r ->
+        engine.shoot(rot) { r ->
             r.fold({ shot -> develop(shot, crop) }, { e -> onUi { idle("Chụp lỗi: ${e.message}") } })
         }
     }
 
-    /** Số khung vừa với bộ nhớ Java của máy; phơi sáng dài thì ít khung hơn để không phải giữ máy quá lâu. */
-    private fun burstSize(c: CameraCaps): Int {
-        val size = c.yuv ?: c.jpeg
-        val per = min(size.width.toLong() * size.height, 26_000_000L) * 3 / 2
-        val fit = (Runtime.getRuntime().maxMemory() * 0.45 / per).toInt()
-        val exp = s.exposureNs ?: 0
-        val limit = if (exp > 1_000_000_000L) 2 else if (exp > 250_000_000L) 4 else 8
-        return min(limit, fit).coerceAtLeast(1)
-    }
-
     private fun develop(shot: Shot, crop: Boolean) {
-        onUi { status.text = if (shot is Shot.Burst) "Đang ghép ảnh 8K, có thể hạ máy" else "Đang lưu" }
+        onUi { status.text = if (shot is Shot.Single) "Đang tạo ảnh 8K" else "Đang lưu" }
         val t0 = System.currentTimeMillis()
         worker.execute {
             val r = try {
@@ -316,14 +305,17 @@ class MainActivity : Activity(), CameraEngine.Listener, SurfaceHolder.Callback {
     private fun describe() {
         val c = cap ?: return
         status.text = when (mode) {
-            Mode.ULTRA -> {
+            Mode.ULTRA -> if (c.native8k != null) {
+                val z = c.native8k.size
+                "8K gốc ${z.width}×${z.height} · ${mp(z)} MP từ cảm biến"
+            } else {
                 val f = c.yuv ?: c.jpeg
-                val o = Fusion.plan8k(f.width, f.height, wide).second
-                "${o[0]}×${o[1]} · ghép ${burstSize(c)} khung từ ${mp(f)} MP"
+                val o = Upscaler.plan8k(f.width, f.height, wide).second
+                "${o[0]}×${o[1]} · một ảnh, phóng từ ${mp(f)} MP"
             }
             Mode.PHOTO -> "${c.jpeg.width}×${c.jpeg.height} · ${mp(c.jpeg)} MP · chụp nhanh"
             Mode.RAW -> "DNG ${c.raw!!.width}×${c.raw.height} + JPEG"
-            Mode.SENSOR -> "${c.full!!.width}×${c.full.height} · ${mp(c.full)} MP từ cảm biến"
+            Mode.SENSOR -> c.full!!.size.let { "${it.width}×${it.height} · ${mp(it)} MP từ cảm biến" }
         }
     }
 
@@ -384,7 +376,6 @@ class MainActivity : Activity(), CameraEngine.Listener, SurfaceHolder.Callback {
             Dial.WB -> apply(s.copy(awb = wbList()[p]))
             null -> Unit
         }
-        if (mode == Mode.ULTRA && dial == Dial.SHUTTER) describe()
     }
 
     private fun openDial(d: Dial?) {
@@ -418,7 +409,6 @@ class MainActivity : Activity(), CameraEngine.Listener, SurfaceHolder.Callback {
             null -> Unit
         }
         cap?.let(::syncSeek)
-        if (mode == Mode.ULTRA && ready && !busy) describe()
     }
 
     // ---- Giao diện -------------------------------------------------------------------------
@@ -577,9 +567,11 @@ class MainActivity : Activity(), CameraEngine.Listener, SurfaceHolder.Callback {
         bTorch.visibility = if (cap?.hasFlash == true) View.VISIBLE else View.INVISIBLE
         set(bTimer, if (timer == 0) "Hẹn giờ" else "Hẹn ${timer}s", timer > 0)
         set(bRatio, if (wide) "16:9" else "4:3", wide)
-        bRatio.visibility = if (mode == Mode.ULTRA) View.VISIBLE else View.INVISIBLE
+        // Ảnh lấy thẳng từ cảm biến được giữ nguyên bản, không cắt.
+        val canCrop = mode == Mode.ULTRA && cap?.native8k == null
+        bRatio.visibility = if (canCrop) View.VISIBLE else View.INVISIBLE
         set(bGrid, "Lưới", overlay.grid)
-        overlay.wide = wide && mode == Mode.ULTRA
+        overlay.wide = wide && canCrop
     }
 
     private fun dialLabels() {

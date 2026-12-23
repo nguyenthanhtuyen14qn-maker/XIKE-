@@ -91,7 +91,7 @@ try:
         shoot("raw")
         assert ".dng" in adb("shell", "ls", "/sdcard/DCIM/XiKeCamera"), "thiếu DNG"
     tap("Đổi")
-    tap("8K PRO")
+    tap("8K")
     shoot("front")
     adb("shell", "input", "keyevent", "3")
     time.sleep(2)
