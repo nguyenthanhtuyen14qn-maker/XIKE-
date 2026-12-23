@@ -3187,10 +3187,10 @@ function xkVerdict(bars, gann, tf) {
   let soft = &#x27;&#x27;;
   try { soft = nh ? &#x27;&#x27; : newsWarn(); } catch (err) { soft = &#x27;&#x27;; }
   if (soft) notes.push(soft.replace(/^⚠️ /, &#x27;&#x27;));
-  // Gợi ý vào lệnh theo luật của bạn: SL 20 giá (200 pip), TP gấp đôi (40 giá), giống khung Đặt lệnh
+  // Gợi ý vào lệnh theo luật của bạn: SL 20 giá (200 pip), TP 20 giá, giống khung Đặt lệnh
   let plan = null;
   if (lean) {
-    const buy = lean === &#x27;BUY&#x27;, slD = ORD_SL_FIX, tpD = ORD_SL_FIX * ORD_TP_X, r2 = x =&gt; Math.round(x * 100) / 100;
+    const buy = lean === &#x27;BUY&#x27;, slD = ORD_SL_FIX, tpD = ORD_TP_FIX, r2 = x =&gt; Math.round(x * 100) / 100;
     const sl = buy ? px - slD : px + slD, tp = buy ? px + tpD : px - tpD;
     plan = { bias: lean, entry: r2(px), sl: r2(sl), tp: r2(tp), rr: (tpD / slD).toFixed(1), src: &#x27;XIKE&#x27;, srcTxt: &#x27;SL &#x27; + slD + &#x27; giá, TP &#x27; + tpD + &#x27; giá&#x27; };
   }
@@ -3377,7 +3377,8 @@ async function xkBacktest(tfArg) {
   vars.push({ name: &#x27;Bỏ Stoch RSI (MACD, TRIX cùng chiều)&#x27;, s: run(v({ mode: &#x27;no_sr&#x27; })) });
   vars.push({ name: &#x27;Cách cũ hơn: theo MACD, Stoch RSI ngược chiều thì đứng ngoài, có đảo chiều sớm&#x27;, s: run(v({ mode: &#x27;prev&#x27; })) });
   vars.push({ name: &#x27;Cách cũ: 5 phiếu EMA 34/80, MACD, TRIX, Stoch RSI&#x27; + (hOld ? &#x27;, EMA khung &#x27; + hOld.id : &#x27;&#x27;), s: run(v({ mode: &#x27;old&#x27; })) });
-  vars.push({ name: &#x27;SL 20 giá, TP 40 giá (luật đặt lệnh)&#x27;, s: run(v({ fix: ORD_SL_FIX, rr: ORD_TP_X })) });
+  vars.push({ name: &#x27;SL &#x27; + ORD_SL_FIX + &#x27; giá, TP &#x27; + ORD_TP_FIX + &#x27; giá (luật đặt lệnh)&#x27;, s: run(v({ fix: ORD_SL_FIX, rr: ORD_TP_FIX / ORD_SL_FIX })) });
+  vars.push({ name: &#x27;SL 20 giá, TP 40 giá (mức trước)&#x27;, s: run(v({ fix: 20, rr: 2 })) });
   vars.push({ name: &#x27;TP bằng SL (1 : 1)&#x27;, s: run(v({ rr: 1 })) });
   vars.push({ name: &#x27;TP gấp đôi SL (1 : 2)&#x27;, s: run(v({ rr: 2 })) });
   const from = bars[BT_WARM].t, to = bars[bars.length - 1].t;
@@ -3555,7 +3556,7 @@ async function wrRender() {
   h.push(&#x27;&lt;p&gt;&#x27; + relTxt + &#x27; Những lúc như vậy trong quá khứ, lệnh &#x27; + side + &#x27; với SL &#x27; + kSl.toFixed(1) + &#x27; ATR, TP &#x27; + kTp.toFixed(1) + &#x27; ATR: thắng &lt;b&gt;&#x27; + s.w + &#x27;&lt;/b&gt;, thua &lt;b&gt;&#x27; + s.l + &#x27;&lt;/b&gt;.&lt;/p&gt;&#x27;);
   if (ev !== null) {
     const zero = Math.abs(ev) &lt; 0.005, sgn = ev &gt;= 0 ? &#x27;+&#x27; : &#x27;−&#x27;;
-    h.push(&#x27;&lt;p&gt;Cần &lt;b&gt;&#x27; + pct(be) + &#x27;&lt;/b&gt; để hoà vốn (TP gấp &#x27; + rr.toFixed(2).replace(/\.?0+$/, &#x27;&#x27;) + &#x27; lần SL). Kỳ vọng &lt;b&gt;&#x27; + (zero ? &#x27;≈ 0R&#x27; : sgn + Math.abs(ev).toFixed(2) + &#x27;R&#x27;) + &#x27;&lt;/b&gt; mỗi lệnh&#x27; +
+    h.push(&#x27;&lt;p&gt;Cần &lt;b&gt;&#x27; + pct(be) + &#x27;&lt;/b&gt; để hoà vốn (TP &#x27; + (Math.abs(rr - 1) &lt; 0.005 ? &#x27;bằng SL&#x27; : &#x27;gấp &#x27; + rr.toFixed(2).replace(/\.?0+$/, &#x27;&#x27;) + &#x27; lần SL&#x27;) + &#x27;). Kỳ vọng &lt;b&gt;&#x27; + (zero ? &#x27;≈ 0R&#x27; : sgn + Math.abs(ev).toFixed(2) + &#x27;R&#x27;) + &#x27;&lt;/b&gt; mỗi lệnh&#x27; +
       (!zero &amp;&amp; riskMoney &gt; 0 &amp;&amp; vol &gt; 0 ? &#x27; ≈ &lt;b&gt;&#x27; + sgn + Math.abs(ev * riskMoney).toFixed(2) + &#x27; &#x27; + ccy + &#x27;&lt;/b&gt; với &#x27; + vol.toFixed(2) + &#x27; lô&#x27; : &#x27;&#x27;) + &#x27;.&lt;/p&gt;&#x27;);
   }
   if (notes.length) h.push(&#x27;&lt;p class=&quot;wr-sub&quot;&gt;&#x27; + notes.join(&#x27; · &#x27;) + &#x27;.&lt;/p&gt;&#x27;);
@@ -3771,6 +3772,3 @@ let ordSide = &#x27;BUY&#x27;;
 function ordSetSide(side) {
   ordSide = side === &#x27;SELL&#x27; ? &#x27;SELL&#x27; : &#x27;BUY&#x27;;
   const buy = ordSide === &#x27;BUY&#x27;;
-  if ($(&#x27;trBuy&#x27;)) { $(&#x27;trBuy&#x27;).classList.toggle(&#x27;on&#x27;, buy); $(&#x27;trSell&#x27;).classList.toggle(&#x27;on&#x27;, !buy); }
-  $(&#x27;ordBuy&#x27;).hidden = !buy;
-  $(&#x27;ordSell&#x27;).hidden = buy;

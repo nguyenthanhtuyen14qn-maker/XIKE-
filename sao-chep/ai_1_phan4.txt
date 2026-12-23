@@ -1,3 +1,6 @@
+  if ($(&#x27;trBuy&#x27;)) { $(&#x27;trBuy&#x27;).classList.toggle(&#x27;on&#x27;, buy); $(&#x27;trSell&#x27;).classList.toggle(&#x27;on&#x27;, !buy); }
+  $(&#x27;ordBuy&#x27;).hidden = !buy;
+  $(&#x27;ordSell&#x27;).hidden = buy;
   const sym = $(&#x27;ordSym&#x27;).value.trim() || &#x27;XAUUSD&#x27;;
   if ($(&#x27;trTitle&#x27;)) $(&#x27;trTitle&#x27;).textContent = (buy ? &#x27;Mua &#x27; : &#x27;Bán &#x27;) + sym;
   ordDisarm();
@@ -16,8 +19,7 @@ function ordNudge(id, dir) {
     if (id === &#x27;ordPx&#x27;) v = ordPxDefault(ordKind());
     else {
       if (!(ref &gt; 0)) { ordSay(ordKind() === &#x27;market&#x27; ? &#x27;Chưa có giá: mở biểu đồ với nguồn VPS trước.&#x27; : &#x27;Nhập Giá đặt của lệnh chờ trước.&#x27;, &#x27;err&#x27;); return; }
-      const m = ORD_SL_FIX;                                            // SL mặc định 20 giá; TP gấp đôi
-      const away = id === &#x27;ordSl&#x27; ? -m : ORD_TP_X * m;
+      const away = id === &#x27;ordSl&#x27; ? -ORD_SL_FIX : ORD_TP_FIX;          // mặc định SL 20 giá, TP 20 giá
       v = ref + (ordSide === &#x27;BUY&#x27; ? away : -away);
     }
     if (!(v &gt; 0)) { ordSay(&#x27;Chưa có giá: mở biểu đồ với nguồn VPS trước.&#x27;, &#x27;err&#x27;); return; }
@@ -28,10 +30,10 @@ function ordNudge(id, dir) {
   $(id).dispatchEvent(new Event(&#x27;input&#x27;));
 }
 /* ===== SL/TP bám theo giá vào: giá chạy (lệnh thị trường) hoặc đổi Giá đặt (lệnh chờ) thì SL, TP chạy theo, giữ nguyên khoảng cách.
-   Luật của bạn: SL mỗi lệnh 20 giá (200 pip), TP gấp đôi; số lô tự tính để chạm SL mất không quá ô Rủi ro % số dư (mặc định 10%)
+   Luật của bạn: SL mỗi lệnh 20 giá (200 pip), TP 20 giá; số lô tự tính để chạm SL mất không quá ô Rủi ro % số dư (mặc định 10%)
    và không quá mức 🛡️ Bảo vệ tài khoản còn cho phép. Gõ hoặc bấm −/+ ở ô SL / TP là chọn khoảng cách khác (lô tính lại theo nó);
    gõ / bấm −+ ở ô lô là tự chọn lô. Nút &quot;SL 20 giá&quot; trở lại mặc định. ===== */
-const ORD_TP_X = 2;
+const ORD_TP_FIX = 20;              // TP mặc định: 20 giá, không đổi theo SL (bạn chọn 24/12, trước đó gấp đôi SL)
 const ORD_SL_FIX = 20;              // SL mặc định: 20 giá (200 pip vàng)
 const ORD_MIN_GAP = 1;              // SL gần hơn 1 giá (10 pip) thì không tự điền: dễ bị quét ngay
 let ordGap = { sl: 0, tp: 0, slAuto: true, tpAuto: true, volAuto: true };   // khoảng cách tới giá vào (đơn vị giá, 1 giá = 10 pip vàng)
@@ -162,7 +164,7 @@ function ordFollow() {
   const e = ordEntryNow();
   if (!(e &gt; 0)) return;
   if (ordGap.slAuto) ordGap.sl = ORD_SL_FIX;
-  if (ordGap.tpAuto) ordGap.tp = ordGap.sl &gt; 0 ? Math.round(ordGap.sl * ORD_TP_X * 100) / 100 : 0;
+  if (ordGap.tpAuto) ordGap.tp = ORD_TP_FIX;
   const g = ordSide === &#x27;BUY&#x27; ? 1 : -1;
   let act = null;
   try { act = (XK_HOST &amp;&amp; XK_HOST.activeElement) || document.activeElement; } catch (err) { act = null; }
@@ -186,13 +188,13 @@ function ordGapFrom(which) {
   if (which === &#x27;sl&#x27;) { ordGap.sl = gap; ordGap.slAuto = false; }
   else { ordGap.tp = gap; ordGap.tpAuto = false; }
 }
-// Nút &quot;🛡️ SL 20 giá&quot;: trở lại luật mặc định (SL 20 giá, TP gấp đôi, lô tự tính theo rủi ro)
+// Nút &quot;🛡️ SL 20 giá&quot;: trở lại luật mặc định (SL 20 giá, TP 20 giá, lô tự tính theo rủi ro)
 function ordSlMax() {
   ordGap = { sl: 0, tp: 0, slAuto: true, tpAuto: true, volAuto: true };
   ordFollow();
   ordSummary();
   const L = ordLot, ccy = (acctLast.account &amp;&amp; acctLast.account.currency) || &#x27;USD&#x27;;
-  ordSay(&#x27;SL cách giá vào &#x27; + ORD_SL_FIX + &#x27; giá (&#x27; + ORD_SL_FIX * 10 + &#x27; pip), TP &#x27; + ORD_SL_FIX * ORD_TP_X + &#x27; giá&#x27; +
+  ordSay(&#x27;SL cách giá vào &#x27; + ORD_SL_FIX + &#x27; giá (&#x27; + ORD_SL_FIX * 10 + &#x27; pip), TP &#x27; + ORD_TP_FIX + &#x27; giá&#x27; +
     (L ? &#x27;, lô &#x27; + L.lot.toFixed(2) + &#x27; (chạm SL mất ≈ &#x27; + (L.lot * L.per).toFixed(2) + &#x27; &#x27; + ccy + &#x27;)&#x27; : &#x27;&#x27;) + &#x27;. SL chạy theo giá cho tới khi bạn gửi lệnh.&#x27;, L &amp;&amp; L.short ? &#x27;err&#x27; : &#x27;ok&#x27;);
 }
 function ordGapReset() {
@@ -3089,7 +3091,7 @@ else xkBoot();
         </div>
         <label class="vchk"><input type="checkbox" id="alVdNews" checked> Không báo khi sắp có tin mạnh (30 phút trước tới 15 phút sau)</label>
       </div>
-      <p class="hint" id="alVdStat">VPS tính trên nến vừa đóng, đúng cách bảng Chỉ báo XIKE trong app (MACD và Stoch RSI cùng chiều là MUA / BÁN; TRIX, EMA 34/80, BOLL tham khảo; nên chọn khung M30), rồi gửi kèm gợi ý SL 1.5 ATR, TP 1.5 lần SL và tỉ lệ thắng theo thống kê.</p>
+      <p class="hint" id="alVdStat">VPS tính trên nến vừa đóng, đúng cách bảng Chỉ báo XIKE trong app (MACD và Stoch RSI cùng chiều là MUA / BÁN; TRIX, EMA 34/80, BOLL tham khảo; nên chọn khung M30), rồi gửi kèm gợi ý SL 20 giá, TP 20 giá và tỉ lệ thắng theo thống kê.</p>
     </div>
     <div class="card al-card" id="alc-cb">
       <h2>⚡ Cảnh báo đặc biệt: chỉ báo cùng chiều</h2>
@@ -3217,4 +3219,3 @@ else xkBoot();
       <h2>🗣️ Giọng nói</h2>
       <p class="hint">Trong tab AI, bấm nút micro rồi nói: app tự gửi câu hỏi và đọc to câu trả lời. Bấm 🔊 dưới câu trả lời để nghe lại. Nói "dừng" để kết thúc. <b>Ấn giữ nút micro</b> để chọn nhanh giọng đọc. Giọng nói chỉ để hỏi đáp: gửi lệnh vẫn phải bấm ✅ và quét vân tay.</p>
       <label class="vchk"><input type="checkbox" id="vcLoop"> 🔁 Trò chuyện liên tục: đọc xong tự nghe câu tiếp theo</label>
-      <label class="vchk"><input type="checkbox" id="vcAuto"> 🔊 Đọc to cả khi tôi gõ chữ</label>

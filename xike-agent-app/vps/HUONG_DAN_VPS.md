@@ -186,7 +186,7 @@ Cách VPS áp dụng luật:
 - **Nới SL ra xa** cũng bị kiểm tra như lệnh mới. Kéo SL về phía an toàn, đóng lệnh, đóng một phần thì luôn được.
 - **Đổi luật:** siết luật có hiệu lực ngay. Nới luật (tắt, tăng %, tăng số lệnh) chỉ có hiệu lực ngay khi hôm nay chưa thua lệnh nào và không có lệnh đang lỗ. Nếu không, phải chờ tới 5h sáng hôm sau. Đặt lại như cũ để huỷ việc nới. Đặt 0 để tắt từng mức.
 
-**Khung Đặt lệnh trong app:** SL mặc định cách giá vào **20 giá (200 pip)**, TP gấp đôi (40 giá), cả hai chạy theo giá cho tới lúc gửi. Số lô tự tính để chạm SL mất không quá ô Rủi ro (mặc định 10% số dư) và không quá mức 🛡️ còn cho phép; gõ hoặc bấm −/+ ở ô lô là tự chọn lô. Nút **🛡️ SL 20 giá** trả về mặc định. Ví dụ số dư 224 USD: 10% = 22.4 USD, lô 0.01 với SL 20 giá mất khoảng 20 USD.
+**Khung Đặt lệnh trong app:** SL mặc định cách giá vào **20 giá (200 pip)**, TP cách **20 giá**, cả hai chạy theo giá cho tới lúc gửi. Số lô tự tính để chạm SL mất không quá ô Rủi ro (mặc định 10% số dư) và không quá mức 🛡️ còn cho phép; gõ hoặc bấm −/+ ở ô lô là tự chọn lô. Nút **🛡️ SL 20 giá** trả về mặc định. Ví dụ số dư 224 USD: 10% = 22.4 USD, lô 0.01 với SL 20 giá mất khoảng 20 USD.
 
 Luật lưu ở `bao_ve.json`. VPS chỉ chặn được lệnh gửi qua VPS (từ app, từ nút điền lệnh của AI). Lệnh đặt tay trong app MT5 thì không chặn được, nhưng vẫn được tính vào lỗ trong ngày.
 
@@ -351,7 +351,7 @@ Mỗi khi nến của khung đã chọn đóng mà Kết quả vừa đổi sang
 - **Khung lớn**: Kết quả của 2 khung lớn hơn (vd M30 thì H1, H4), ✓ cùng hướng, ✗ ngược hướng, và tóm tắt thuận / ngược khung lớn (thẻ Kết quả trong app và widget cũng hiện);
 - MACD, Stoch RSI cùng chiều, TRIX thuận hay ngược, vị trí BOLL, **% sức mạnh xu hướng** theo cột MACD, cột cao dần hay thấp dần, Stoch RSI K bao nhiêu và đang ở trạng thái nào;
 - EMA 34/80 cùng chiều (xu hướng đã rõ) hay ngược chiều (xu hướng chưa rõ, lot nhỏ);
-- SL / TP gợi ý theo luật đặt lệnh: SL 20 giá (200 pip), TP 40 giá (giống khung Đặt lệnh trong app);
+- SL / TP gợi ý theo luật đặt lệnh: SL 20 giá (200 pip), TP 20 giá (giống khung Đặt lệnh trong app);
 - tỉ lệ thắng theo thống kê trên khoảng 1000 nến gần nhất.
 
 Nếu bật tuỳ chọn tin mạnh thì không báo từ 30 phút trước tới 15 phút sau tin mạnh (Kết quả là ĐỨNG NGOÀI). Không còn luật giờ cấm 18h–22h. Mỗi đợt MACD cùng một phía báo tối đa **hai lần**: một lần khi Kết quả đổi sang MUA / BÁN, một lần khi Stoch RSI vừa vượt 80 / xuống 20 cùng chiều thành **MUA MẠNH / BÁN MẠNH** (nếu hai việc xảy ra cùng nến thì chỉ một tin "Kết quả đổi sang MUA MẠNH"). K ra vào vùng nhiều lần trong cùng đợt thì không báo lại. Trong cùng đợt MACD, Kết quả lỡ về ĐỨNG NGOÀI vì 1 chỉ báo lệch chiều rồi quay lại thì không báo lại (trừ khi lý do là tin mạnh). Kết quả đổi về ĐỨNG NGOÀI thì không báo. Chỉ là gợi ý: tự kiểm tra trước khi vào lệnh.
