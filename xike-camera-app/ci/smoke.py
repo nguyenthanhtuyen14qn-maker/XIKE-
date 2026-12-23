@@ -80,8 +80,10 @@ try:
     shoot("8k-4x3")
     tap("4:3")
     shoot("8k-16x9", (7680, 4320))
-    tap("ISO")
-    show("iso")
+    # Camera giả lập có thể không cho chỉnh ISO; khi đó app ẩn nút và ta thử EV.
+    dial = "ISO" if any(k.startswith("ISO ") for k in nodes()) else "EV"
+    tap(dial)
+    show("dial-" + dial)
     tap("ẢNH")
     shoot("photo")
     if "RAW" in nodes():
