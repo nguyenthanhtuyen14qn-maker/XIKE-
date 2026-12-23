@@ -53,3 +53,22 @@ jobs:
           heap-size: 512M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back virtualscene -camera-front emulated
           script: python3 xike-camera-app/ci/smoke.py apk/*.apk
+  # Đăng APK đã qua kiểm thử lên Releases để tải thẳng bằng điện thoại.
+  release:
+    needs: smoke
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: XiKeCamera-apk
+          path: apk
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cp apk/*.apk XiKeCamera.apk
+          tag="camera-v1.0.${{ github.run_number }}"
+          gh release create "$tag" XiKeCamera.apk --target "$GITHUB_SHA" --title "XI KE Camera 1.0.${{ github.run_number }}" \
+            --notes "Tải XiKeCamera.apk, mở trên điện thoại Android 10 trở lên và cho phép cài đặt. Nếu báo không cập nhật được, gỡ bản cũ trước."

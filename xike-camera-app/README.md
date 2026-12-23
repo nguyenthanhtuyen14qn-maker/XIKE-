@@ -3,8 +3,8 @@
 App chụp ảnh Android (từ Android 10), ảnh ra 8K. Mỗi lần bấm chụp đúng một ảnh, không ghép nhiều ảnh. Chạy hoàn toàn trên máy, không cần mạng.
 
 ## Cài đặt
-1. Vào tab **Actions** của repo → workflow **Build XI KE Camera APK** → lần chạy mới nhất có dấu xanh.
-2. Tải **XiKeCamera-apk** ở mục Artifacts, giải nén, mở file `.apk` trên điện thoại và cho phép cài từ nguồn này.
+1. Mở trang **Releases** của repo bằng điện thoại, tải `XiKeCamera.apk` ở bản mới nhất.
+2. Mở file vừa tải và cho phép cài từ nguồn này.
 3. Mỗi lần build ký bằng khoá tạm khác nhau: nếu báo "không cài được bản cập nhật" thì gỡ bản cũ trước. Ảnh đã chụp không bị mất.
 
 ## Chế độ chụp
