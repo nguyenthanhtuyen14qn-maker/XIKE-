@@ -103,7 +103,14 @@ def check_token():
 
 
 def body():
-    return request.get_json(silent=True) or {}
+    """Nội dung JSON gửi lên, luôn là một bảng khoá → giá trị (gửi kiểu khác thì coi như trống)."""
+    b = request.get_json(silent=True)
+    return b if isinstance(b, dict) else {}
+
+
+def finite(*xs):
+    """Mọi số đều là số thật (không phải NaN / vô cực): lệnh có số hỏng thì không bao giờ được gửi đi."""
+    return all(math.isfinite(x) for x in xs)
 
 
 def mt5_error():
@@ -710,7 +717,9 @@ def order():
         vol = round(float(b.get("volume", 0)), 2)
         sl = float(b.get("sl", 0))
         tp = float(b.get("tp", 0) or 0)
-    except (TypeError, ValueError):
+        if not finite(vol, sl, tp):
+            raise ValueError
+    except (TypeError, ValueError, OverflowError):
         return err("Số liệu lệnh không hợp lệ")
     if not sym:
         return err("Mã " + asked + " không được phép trên VPS (XIKE_SYMBOLS: " + ", ".join(sorted(ALLOWED)) + ")")
@@ -727,6 +736,8 @@ def order():
         return err("Loại lệnh phải là market, limit hoặc stop")
     try:
         entry = float(b.get("price", 0) or 0)
+        if not finite(entry):
+            raise ValueError
     except (TypeError, ValueError):
         return err("Giá đặt lệnh chờ không hợp lệ")
     if kind != "market" and entry <= 0:
@@ -825,7 +836,7 @@ def close():
         if b.get("volume"):
             try:
                 want = snap_volume(info, float(b["volume"]))
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 return err("Khối lượng đóng không hợp lệ")
             vmin = info.volume_min
             if want < vmin:
@@ -857,7 +868,9 @@ def modify():
         ticket = int(b.get("ticket", 0))
         sl = float(b.get("sl", 0) or 0)
         tp = float(b.get("tp", 0) or 0)
-    except (TypeError, ValueError):
+        if not finite(sl, tp):
+            raise ValueError
+    except (TypeError, ValueError, OverflowError):
         return err("Số liệu không hợp lệ")
     if sl <= 0:
         return err("SL là bắt buộc")

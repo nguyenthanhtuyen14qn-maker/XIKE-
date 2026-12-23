@@ -146,6 +146,8 @@ class Guard:
                 continue
             v = data[k]
             if k in BOOL_KEYS:
+                if not isinstance(v, (bool, int)):       # giá trị rỗng / hỏng không được phép làm tắt luật
+                    raise ValueError("Ô bật / tắt " + k + " không hợp lệ")
                 out[k] = bool(v)
                 continue
             try:
