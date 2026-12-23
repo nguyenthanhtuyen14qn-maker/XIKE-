@@ -1143,6 +1143,36 @@ def boll_tag(q):
         or ("Nửa trên" if q["dir"] > 0 else "Nửa dưới" if q["dir"] < 0 else "Ở giữa")
 
 
+BOLL_STEP, BOLL_FLAT = 5, 0.3      # đo độ dốc đường giữa qua 5 nến; dốc dưới 0,3 độ lệch chuẩn coi là đi ngang
+
+
+def boll_trend(bars, i):
+    """Xu hướng theo BOLL ở nến i (cho Agent, không đổi Kết quả). Trả {"d": 1 tăng / -1 giảm / 0 chưa có, "strong", "flat", "slope", "text"}, None khi thiếu nến.
+    Tăng: đường giữa dốc lên và giá trên đường giữa; giảm: ngược lại; dốc một đằng giá một nẻo: đang đổi chiều. Mạnh: dải mở rộng và giá ở nửa ngoài của dải."""
+    a = max(0, i - BOLL_LOOK - BOLL_N - BOLL_STEP)
+    bs, k = bars[a:i + 1], i - a
+    c = [b[4] for b in bs]
+    arr = boll_arr(c)
+    q = boll_at(bs, k, arr)
+    mid = arr[0]
+    if not q or k < BOLL_STEP or not _fin(mid[k - BOLL_STEP]):
+        return None
+    sd = (q["u"] - q["m"]) / BOLL_K
+    slope = q["m"] - mid[k - BOLL_STEP]
+    s = 0 if sd <= 0 or abs(slope) < BOLL_FLAT * sd else _sgn(slope)
+    d = s if s and s == q["dir"] else 0
+    strong = bool(d and q["wide"] and (c[k] - q["m"]) * d >= sd)
+    side = sum(1 for j in range(k - BOLL_STEP + 1, k + 1) if _fin(mid[j]) and _sgn(c[j] - mid[j]) == q["dir"])
+    word = ("TĂNG" if d > 0 else "GIẢM") + (" MẠNH" if strong else "") if d else "ĐANG ĐỔI CHIỀU" if s else "ĐI NGANG"
+    where = "trên" if q["dir"] > 0 else "dưới" if q["dir"] < 0 else "ngay"
+    out = [("đường giữa dốc " + ("lên " if s > 0 else "xuống ") + _fmt(round(abs(slope), 2)) + " giá trong " + str(BOLL_STEP) + " nến") if s else "đường giữa gần như nằm ngang",
+           "giá " + where + " đường giữa " + _fmt(round(q["m"], 2)) + (" (" + str(side) + "/" + str(BOLL_STEP) + " nến gần nhất)" if q["dir"] else ""),
+           "dải đang mở rộng" if q["wide"] else "dải bó hẹp, chờ giá phá dải" if q["tight"] else "dải bình thường"]
+    if s and not d:
+        out.append("đà " + ("tăng" if s > 0 else "giảm") + " yếu đi, chờ đường giữa quay " + ("xuống" if s > 0 else "lên") + " hoặc giá về lại " + ("trên" if s > 0 else "dưới") + " đường giữa")
+    return {"d": d, "strong": strong, "flat": not s, "slope": slope, "m": q["m"], "word": word, "text": word + " · " + " · ".join(out)}
+
+
 def boll_note(q, side):
     """Lưu ý BOLL cho tín hiệu side (1 Mua / -1 Bán), giống lưu ý trong thẻ Kết quả của app. Trả danh sách câu."""
     out = []

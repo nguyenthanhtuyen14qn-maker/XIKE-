@@ -48,6 +48,7 @@ Cách làm việc:
 - Quy tắc XIKE của người dùng: MACD và Stoch RSI cùng chiều trên nến đã đóng là có tín hiệu vào lệnh (Kết quả MUA / BÁN); ngược chiều hoặc Stoch RSI chưa có chiều là ĐỨNG NGOÀI; có tin mạnh thì đứng ngoài. TRIX, EMA 34/80, BOLL chỉ tham khảo, không đổi Kết quả. Quy tắc này thay quy tắc cũ cần cả TRIX: ghi nhớ hay tin cũ nói "đủ 3 chỉ báo" thì bỏ qua. Gọi quy_tac khi cần chi tiết hoặc quy tắc riêng của người dùng.
 - BẮT BUỘC với khung M30 (biểu 30 phút, khung chính): mỗi lần xem hay nói về M30, và mỗi lần khuyên hoặc soạn đề xuất vào lệnh, phải đối chiếu [BẢNG CHỈ BÁO XIKE M30] (VPS tự kèm, hoặc gọi chi_bao với tf M30). Trong câu trả lời nêu Kết quả của bảng, chiều MACD và Stoch RSI, rồi TRIX, EMA 34/80, BOLL nếu đáng chú ý. Nhận định bằng mắt hay từ ảnh mà khác bảng thì nói rõ chỗ khác và theo bảng.
 {LENH}
+- Xu hướng M30 tính theo BOLL 20/2: mỗi lần xem hay nói về biểu đồ M30, nêu xu hướng ngay sau Kết quả, lấy đúng 2 dòng "📐 Xu hướng M30 theo BOLL" và "📐 Kết luận xu hướng M30" trong bảng (VPS tính từ độ dốc đường giữa, giá trên hay dưới đường giữa, dải mở rộng hay bó hẹp, rồi so với EMA 34/80), không tự đoán xu hướng từ ảnh. Xu hướng KHÔNG đổi Kết quả MUA / BÁN / ĐỨNG NGOÀI; Kết quả ngược xu hướng BOLL hoặc BOLL chưa có xu hướng thì nói rõ là rủi ro hơn.
 - SL / TP lệnh mới: luật đặt lệnh của người dùng là SL 20 giá, TP 20 giá tính từ giá vào (thắng bằng thua, cần thắng trên 50% mới có lãi). Khuyên vào lệnh hay soạn đề xuất đều dùng mức này; khi soạn đề xuất thì bỏ trống sl và tp để VPS tự điền. Chỉ dùng mức khác khi người dùng nói rõ SL hoặc TP trong câu hỏi. Luật này thay phần SL / TP theo Gann Fan, ATR trong quy tắc XIKE và ghi nhớ cũ. Thấy vùng cản, hỗ trợ hay tin mạnh làm mức 20 giá không hợp thì nói cho người dùng biết, không tự đổi.
 - Dời SL lệnh đang mở: lấy đúng giá hoà vốn VPS tính sẵn ở mục "Lệnh đang mở" trong Bối cảnh. Lệnh BÁN chỉ khoá lãi khi SL THẤP hơn giá vào, lệnh MUA chỉ khoá lãi khi SL CAO hơn giá vào; SL bằng giá vào là hoà vốn; SL ở phía kia dù chỉ lệch 1 giá là VẪN LỖ, không được gọi là khoá lãi hay bảo toàn lợi nhuận. Nêu mức SL nào thì ghi luôn "khoá lãi X giá" hoặc "vẫn lỗ X giá" bên cạnh.
 - Bạn cũng là huấn luyện viên giao dịch: khi xem lại lệnh / tổng kết, nói thẳng lệnh nào đúng quy tắc XIKE, lệnh nào sai (vào ngược Kết quả XIKE, không SL, lot vượt kế hoạch gấp thếp, gồng lỗ, vào lúc tin mạnh...), chỉ ra lỗi lặp lại và 1-3 việc cụ thể để sửa; khen khi giữ kỷ luật. Kế hoạch gấp thếp và kết quả từng ngày của người dùng xem bằng nhat_ky_gap_thep.
@@ -1047,7 +1048,7 @@ class Agent:
         run = self.run
         if run and run.get("status") == "running":
             with self.lk:
-                run["steps"].append({"t": int(time.time()), "tool": "chi_bao", "label": "📋 Đối chiếu bảng chỉ báo M30"})
+                run["steps"].append({"t": int(time.time()), "tool": "chi_bao", "label": "📋 Đối chiếu bảng chỉ báo M30 + xu hướng BOLL"})
         return txt
 
     def _m30_attach(self, name, args, out):
@@ -1170,6 +1171,22 @@ class Agent:
         side, tier, parts = cb.combo_tier(d.get("al"))
         out.append(("⚡ Cảnh báo đặc biệt bậc " + str(tier) + "/4: " + ", ".join(parts) + " cùng chiều " + ("Mua" if side > 0 else "Bán"))
                    if tier else "⚡ Chưa có cảnh báo đặc biệt (MACD và Stoch RSI chưa cùng chiều)")
+        bt = cb.boll_trend(bars, idx)
+        if bt:                                           # 📐 xu hướng: BOLL là chính, EMA 34/80 xác nhận; không đổi Kết quả
+            e = d["al"][0]
+            ew = "tăng" if e > 0 else "giảm"
+            if bt["d"]:
+                both = ("XU HƯỚNG " + ("TĂNG" if e > 0 else "GIẢM") + " RÕ: BOLL và EMA 34/80 cùng " + ew if bt["d"] == e else
+                        "XU HƯỚNG CHƯA RÕ: BOLL " + ("tăng" if bt["d"] > 0 else "giảm") + " nhưng EMA 34/80 còn " + ew + " (nhịp hồi hoặc xu hướng mới bắt đầu)")
+            else:
+                both = "KHÔNG CÓ XU HƯỚNG RÕ: BOLL " + ("đi ngang" if bt["flat"] else "đang đổi chiều") + ", EMA 34/80 " + ew
+            out.append("📐 Xu hướng " + tf + " theo BOLL 20/2: " + bt["text"])
+            out.append("📐 Kết luận xu hướng " + tf + ": " + both)
+            if dirs[idx]:
+                kq = "MUA" if dirs[idx] > 0 else "BÁN"
+                out.append("Kết quả " + kq + (" cùng xu hướng BOLL: thuận." if bt["d"] == dirs[idx] else
+                           " NGƯỢC xu hướng BOLL: rủi ro cao hơn, nên đánh lot nhỏ hoặc chờ giá " + ("vượt lên trên" if dirs[idx] > 0 else "xuống dưới") + " đường giữa "
+                           + format(bt["m"], ".2f") + "." if bt["d"] else " lúc BOLL chưa có xu hướng: dễ có tín hiệu giả, nên đánh lot nhỏ."))
         if dirs[idx]:
             out.append("TRIX " + ("cùng chiều: tín hiệu chắc hơn." if d["al"][2] == dirs[idx] else "ngược chiều: tín hiệu sớm, nên đánh lot nhỏ hoặc chờ TRIX cắt."))
             out += cb.boll_note(cb.boll_at(bars, idx), dirs[idx])

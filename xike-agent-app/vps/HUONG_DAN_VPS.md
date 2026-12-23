@@ -253,7 +253,9 @@ Mở app → tab **AI** → nút **🧠 Agent VPS**. Hỏi bằng lời thườn
 - 💰 tài khoản + 🛡️ Bảo vệ (còn được lỗ bao nhiêu hôm nay) · 📂 lệnh đang mở / lệnh chờ · 📜 lịch sử · 📊 báo cáo kèm lỗi hay mắc
 - 📏 quy tắc XIKE + quy tắc riêng của bạn · 🤖 các lần AI trên VPS phân tích gần đây · 📝 ghi nhớ điều bạn dặn (lần sau vẫn nhớ)
 **Biểu 30 phút (M30):** mỗi khi bạn hỏi về M30, gửi ảnh biểu đồ, hoặc Agent tự xem nến / ảnh M30 hay soạn lệnh mới, VPS luôn kèm
-**bảng chỉ báo XIKE M30** để Agent đối chiếu (app hiện bước "📋 Đối chiếu bảng chỉ báo M30"). Lệnh ngược bảng hoặc bảng đang đứng ngoài thì
+**bảng chỉ báo XIKE M30** để Agent đối chiếu (app hiện bước "📋 Đối chiếu bảng chỉ báo M30 + xu hướng BOLL"). Bảng có 2 dòng 📐: xu hướng theo BOLL 20/2 (đường giữa dốc
+lên / xuống qua 5 nến, giá trên / dưới đường giữa, dải mở rộng / bó hẹp: TĂNG, GIẢM, MẠNH, ĐI NGANG, ĐANG ĐỔI CHIỀU) và kết luận sau khi so với EMA 34/80.
+Xu hướng chỉ để tham khảo, không đổi Kết quả. Lệnh ngược bảng hoặc bảng đang đứng ngoài thì
 Agent phải nói rõ.
 
 Agent **không tự đặt, sửa hay đóng lệnh**. Khi bạn muốn vào / sửa / đóng lệnh (hoặc lệnh đang mở cần bảo vệ), Agent chỉ **soạn đề xuất**:
