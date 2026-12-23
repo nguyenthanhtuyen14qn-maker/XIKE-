@@ -2072,7 +2072,7 @@ class Alerts:
                 k = bao_cao.exit_kind({"reason": int(getattr(last, "reason", -1)), "cmt": str(getattr(last, "comment", "") or ""),
                                        "pin": float(p.get("price") or 0), "pout": float(last.price or 0),
                                        "side": 1 if p.get("side") == "BUY" else -1})
-                if k in ("be", "weekend"):
+                if k in ("be", "weekend", "ext"):
                     reason = bao_cao.EXIT_VI[k]
             except Exception:
                 pass

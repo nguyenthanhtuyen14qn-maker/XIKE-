@@ -20,7 +20,7 @@ REVENGE_MIN = 15          # vào lại trong ngần này phút sau lệnh thua
 BUSY_DAY = 10             # từng này lệnh một ngày trở lên là quá tay
 REASON_SL, REASON_TP, REASON_SO = 4, 5, 6
 EXIT_VI = {"tp": "chạm TP", "sl": "chạm SL", "be": "SL hoà vốn", "weekend": "trước cuối tuần", "manual": "đóng tay",
-           "so": "sàn cắt", "other": "khác"}
+           "so": "sàn cắt", "ext": "mở ngoài app, VPS đóng ngay", "other": "khác"}
 MAX_BYTES = 3800          # ntfy nhận tối đa 4096 byte mỗi tin
 
 
@@ -123,7 +123,7 @@ def balance_days(mt5, lock, days, off, balance, now=None):
 
 
 def exit_kind(t):
-    """Lệnh đóng vì đâu: tp / sl / be (SL đã dời về giá vào) / weekend / manual / so / other."""
+    """Lệnh đóng vì đâu: tp / sl / be (SL đã dời về giá vào) / weekend / ext (mở ngoài app) / manual / so / other."""
     r, c = t.get("reason", -1), (t.get("cmt") or "").lower()
     if r == REASON_TP:
         return "tp"
@@ -134,6 +134,8 @@ def exit_kind(t):
         return "so"
     if "cuoi tuan" in c:
         return "weekend"
+    if "lenh ngoai" in c:                               # 🚫 VPS đóng ngay lệnh mở ngoài app
+        return "ext"
     if r in (0, 1, 2):                                  # đóng trên điện thoại / máy tính / web
         return "manual"
     return "manual" if "close" in c else "other"

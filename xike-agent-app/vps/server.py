@@ -246,10 +246,16 @@ def positions():
 OFF_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "gio_server.json")
 
 
-def srv_offset():
-    """Giờ MT5 trả về là giờ của server broker. Đo độ lệch so với UTC (giây) từ tick mới nhất.
-    Chỉ đo được khi thị trường đang chạy (tick trong 2 phút); lúc nghỉ dùng số đo lần trước."""
-    now = time.time()
+_OFF_LIVE = [None]               # độ lệch đo được khi giá đang chạy (giây), None = chưa đo được từ lúc bật cầu nối
+_OFF_TICK = {}                   # mã -> (mốc tick mới nhất, lúc VPS thấy tick đó, độ lệch của lần trước)
+
+
+def off_sample(now=None):
+    """Đo giờ server MT5 lệch UTC từ tick VỪA TỚI (gọi khi đang giữ LOCK, vài giây một lần).
+    Chỉ tính khi thấy giá nhảy giữa hai lần xem gần nhau, và hai lần nhảy liền cho cùng một độ lệch. Lúc thị trường nghỉ
+    (5–6h sáng, cuối tuần) tick đứng yên: không đo, vì tick cũ vài tiếng trông y như server lệch vài tiếng
+    (cách đo cũ mắc lỗi này: cứ mỗi 30 phút lại ghi một độ lệch sai, làm lệnh bị tính sang ngày khác)."""
+    now = time.time() if now is None else now
     for sym in sorted(ALLOWED):
         try:
             tk = mt5.symbol_info_tick(sym)
@@ -257,20 +263,60 @@ def srv_offset():
             tk = None
         if not tk or not tk.time:
             continue
-        d = tk.time - now
+        ms = int(getattr(tk, "time_msc", 0) or 0) or int(tk.time) * 1000
+        old = _OFF_TICK.get(sym)
+        if old is None or ms == old[0] or now - old[1] > 60:
+            if old is None or ms != old[0]:
+                _OFF_TICK[sym] = (ms, now, None)         # lần đầu, hoặc lâu không xem: chưa biết tick này tới lúc nào
+            else:
+                _OFF_TICK[sym] = (ms, now, old[2])       # giá đứng yên: chỉ ghi lại lúc xem
+            continue
+        d = ms / 1000.0 - now
         off = int(round(d / 1800.0) * 1800)
-        if abs(off) <= 14 * 3600 and abs(d - off) < 120:
-            try:
-                with open(OFF_FILE, "w", encoding="utf-8") as f:
-                    json.dump({"offset": off, "at": int(now)}, f)
-            except OSError:
-                pass
+        good = abs(off) <= 14 * 3600 and abs(d - off) < 120
+        _OFF_TICK[sym] = (ms, now, off if good else None)
+        if good and old[2] == off:
+            if _OFF_LIVE[0] != off:
+                _OFF_LIVE[0] = off
+                try:
+                    tmp = OFF_FILE + ".tmp"
+                    with open(tmp, "w", encoding="utf-8") as f:
+                        json.dump({"offset": off, "at": int(now), "v": 2}, f)
+                    os.replace(tmp, OFF_FILE)
+                except OSError:
+                    pass
             return off
+    return None
+
+
+def off_loop():
+    """Luồng nền đo độ lệch giờ: nhanh trong 2 phút đầu (tới khi đo được), rồi 5 giây một lần."""
+    t0 = time.time()
+    while True:
+        try:
+            with LOCK:
+                if mt5.terminal_info() is not None:
+                    off_sample()
+        except Exception:
+            pass
+        time.sleep(0.5 if _OFF_LIVE[0] is None and time.time() - t0 < 120 else 5)
+
+
+def srv_offset():
+    """Giờ MT5 trả về là giờ của server broker: độ lệch so với UTC (giây). Dùng số đo lúc giá đang chạy (off_sample);
+    chưa đo được thì dùng số lưu lần trước. None = chưa biết."""
+    if _OFF_LIVE[0] is not None:
+        return _OFF_LIVE[0]
     try:
         with open(OFF_FILE, encoding="utf-8") as f:
-            return int(json.load(f)["offset"])
+            d = json.load(f)
+        off = int(d["offset"])
     except Exception:
         return None
+    # Tệp của bản cũ có thể đã lưu số đo sai lúc thị trường nghỉ: chỉ tin múi giờ thật của sàn (UTC+0 tới UTC+3)
+    if d.get("v") == 2 or (0 <= off <= 3 * 3600 and off % 3600 == 0):
+        return off
+    return None
 
 
 @app.get("/balance_days")
@@ -894,8 +940,11 @@ def vps_close(ticket, comment="XIKE cuoi tuan"):
         if not ps:
             return True, "lệnh đã đóng"
         p = ps[0]
+        mt5.symbol_select(p.symbol, True)                # lệnh mở ngoài app có thể ở mã chưa có trong Market Watch
         info = mt5.symbol_info(p.symbol)
         tick = mt5.symbol_info_tick(p.symbol)
+        if info is None or tick is None or not (tick.bid and tick.ask):
+            return False, "chưa có giá " + p.symbol
         is_buy = p.type == mt5.POSITION_TYPE_BUY
         r = send_trade({
             "action": mt5.TRADE_ACTION_DEAL, "symbol": p.symbol, "volume": p.volume, "position": p.ticket,
@@ -912,9 +961,19 @@ def vps_close(ticket, comment="XIKE cuoi tuan"):
 
 def vps_cancel(ticket):
     with LOCK:
+        if ensure_mt5():
+            return False, "MT5 chưa sẵn sàng"
+        a = mt5.account_info()
+        if not (a and a.login):
+            return False, "MT5 chưa đăng nhập tài khoản"
+        why = trade_block(a)
+        if why:
+            return False, why
+        if not mt5.orders_get(ticket=ticket):
+            return True, "lệnh chờ không còn"
         r = send_trade({"action": mt5.TRADE_ACTION_REMOVE, "order": ticket}, f"/cancel #{ticket}")
     if r is None or r.retcode != mt5.TRADE_RETCODE_DONE:
-        return False, (r.comment if r is not None else "MT5 không phản hồi")
+        return False, ((RETCODE_VI.get(r.retcode) or r.comment or "lỗi " + str(r.retcode)) if r is not None else "MT5 không phản hồi")
     return True, "đã huỷ"
 
 
@@ -1013,22 +1072,17 @@ def widget():
 
 
 GUARD = None                     # bao_ve.Guard: luật bảo vệ tài khoản (chế độ MT5)
-_OFF = [None, 0.0]
 
 
 def srv_offset_cached():
-    """Giờ server lệch UTC, đo lại mỗi 10 phút (người gọi đang giữ LOCK)."""
-    if _OFF[0] is None or time.time() - _OFF[1] > 600:
-        v = srv_offset()
-        if v is not None:
-            _OFF[0] = v
-        _OFF[1] = time.time()
-    return _OFF[0] or 0
+    """Giờ server lệch UTC (giây), chưa đo được thì 0. Luồng off_loop đo liên tục nên không phải hỏi MT5."""
+    return srv_offset() or 0
 
 
 @app.route("/guard", methods=["GET", "POST"])
 def guard():
-    """🛡️ Bảo vệ tài khoản. GET: luật + tình hình hôm nay. POST: on, day_pct, streak, risk_pct, block (0 = tắt mức đó).
+    """🛡️ Bảo vệ tài khoản. GET: luật + tình hình hôm nay. POST: on, day_pct, streak, risk_pct, max_orders (0 = tắt mức đó),
+    goal_lock (khoá gốc khi đạt mục tiêu ngày), ext_close (đóng ngay lệnh mở ngoài app).
     Siết luật có hiệu lực ngay; nới luật khi hôm nay đã thua / đang lỗ thì chờ tới ngày giao dịch sau."""
     if GUARD is None:
         return err("Bảo vệ tài khoản chỉ có ở chế độ MT5", 501)
@@ -1286,6 +1340,7 @@ def main():
             e = ensure_mt5()
         print("MT5:", e or "đã kết nối terminal")
         may_load()
+        threading.Thread(target=off_loop, name="xike-offset", daemon=True).start()      # đo giờ server lệch UTC
         import canh_bao
         ALERTS = canh_bao.Alerts(mt5, LOCK, sorted(ALLOWED), os.path.join(os.path.dirname(os.path.abspath(__file__)), "canh_bao.json"))
         ALERTS.reconnect, ALERTS.closer, ALERTS.canceller = ensure_mt5, vps_close, vps_cancel
@@ -1300,6 +1355,7 @@ def main():
         import bao_ve
         GUARD = bao_ve.Guard(mt5, LOCK, os.path.join(os.path.dirname(os.path.abspath(__file__)), "bao_ve.json"),
                              push=ALERTS.push, offset=srv_offset_cached)
+        GUARD.closer, GUARD.canceller = vps_close, vps_cancel      # 🚫 đóng ngay lệnh mở ngoài app
         GUARD.start()
         g = GUARD.cfg
         print("Bảo vệ tài khoản:", ("đang bật · lỗ ngày tối đa %g%% · thua liên tiếp %d · rủi ro mỗi lệnh %g%%" % (g["day_pct"], g["streak"], g["risk_pct"])) if g["on"] else "đang tắt")

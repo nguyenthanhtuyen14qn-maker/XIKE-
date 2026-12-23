@@ -11,6 +11,9 @@ Luật (mỗi mức đặt 0 = tắt luật đó):
   bậc theo số dư đầu ngày; Bậc 1 vốn $200, 10% → +$20). Lãi đã đóng hôm nay chạm mục tiêu thì số dư đầu ngày bị khoá:
   từ đó chỉ được đánh bằng phần lãi (lệnh mới nếu chạm SL không được làm lãi ngày xuống dưới 0), lãi đã đóng về 0 thì
   nghỉ hết ngày. Lệnh đang mở giữ nguyên, VPS không tự đóng.
+- ext_close: 🚫 lệnh mở ngoài app (đặt tay trong MT5, web, phần mềm khác) bị VPS đóng ngay, mỗi giây kiểm tra một lần;
+  lệnh chờ đặt ngoài app bị huỷ. Nhận ra lệnh của app nhờ mã MAGIC gắn vào mọi lệnh đặt qua /order. Lệnh ngoài app đã có
+  từ trước lúc bật luật (hoặc trước lúc đổi sang tài khoản MT5 khác) thì giữ nguyên.
 - (đã bỏ luật giờ cấm 18h–22h: khoá "block" trong tệp cũ được giữ nhưng không còn tác dụng)
 Lệnh mới bắt buộc có SL (đã có sẵn ở /order). Nới SL ra xa cũng bị kiểm tra như lệnh mới.
 
@@ -27,8 +30,10 @@ from datetime import datetime, timezone
 
 VN = 7 * 3600
 DAY_HOUR = 5                      # ngày giao dịch bắt đầu lúc 5h sáng giờ VN
-DEFAULT = {"on": True, "day_pct": 10.0, "streak": 3, "risk_pct": 10.0, "max_orders": 5, "block": False, "goal_lock": True}
-BOOL_KEYS = ("on", "block", "goal_lock")
+DEFAULT = {"on": True, "day_pct": 10.0, "streak": 3, "risk_pct": 10.0, "max_orders": 5, "block": False, "goal_lock": True, "ext_close": True}
+BOOL_KEYS = ("on", "block", "goal_lock", "ext_close")
+MAGIC = 14014                     # mã gắn vào mọi lệnh đặt từ app AI XIKE / Agent (server.py MAGIC)
+EXT_WAIT = 20                     # mới bật luật / mới đổi tài khoản: xem đủ 20 giây mới chốt danh sách lệnh có từ trước
 OLD_DEFAULT = {"day_pct": 5.0, "risk_pct": 2.0}   # mặc định của bản đầu: file cũ còn giữ thì đổi sang mặc định mới
 # Luật bạn chọn (SL 20 giá, mỗi lệnh 10% tài khoản, 1 ngày tối đa 5 lệnh, lỗ ngày chạm 10% thì nghỉ): tệp cũ đổi sang một lần
 RULE3 = {"day_pct": 10.0, "risk_pct": 10.0, "max_orders": 5}
@@ -76,6 +81,11 @@ class Guard:
         self.lk = threading.Lock()       # khoá cấu hình
         self.cfg = dict(DEFAULT)
         self.pending = None              # {"cfg": {...nới lỏng chờ...}, "from": epoch}
+        self.closer = None               # closer(ticket, ghi chú) -> (thành công, chữ): đóng lệnh (server.py gán)
+        self.canceller = None            # canceller(ticket) -> (thành công, chữ): huỷ lệnh chờ
+        self.ext = None                  # 🚫 {"login", "at", "keep": [ticket ngoài app có từ trước lúc bật luật]}
+        self._ext_new = None             # đang chốt danh sách: [login, lúc bắt đầu, {ticket}]
+        self._ext_try = {}               # ticket -> [số lần đóng hỏng, lúc thử tiếp, lý do]
         self.state = {}                  # {"day": đầu ngày, "lock": lý do nghỉ, "sent": [đã báo]}
         self.last = None                 # trạng thái gần nhất (để app xem khi MT5 bận)
         self.last_error = ""
@@ -89,6 +99,9 @@ class Guard:
                         self.cfg[k] = DEFAULT[k]
             self.pending = d.get("pending") or None
             self.state = d.get("state") or {}
+            x = d.get("ext")
+            if isinstance(x, dict) and isinstance(x.get("keep"), list):
+                self.ext = x
             if d.get("ver", 1) < 3:
                 self.cfg.update(RULE3)
                 self.cfg["on"] = True
@@ -106,7 +119,7 @@ class Guard:
         tmp = self.path + ".tmp"
         try:
             with open(tmp, "w", encoding="utf-8") as f:
-                json.dump({"ver": VER, "cfg": self.cfg, "pending": self.pending, "state": self.state}, f, ensure_ascii=False)
+                json.dump({"ver": VER, "cfg": self.cfg, "pending": self.pending, "state": self.state, "ext": self.ext}, f, ensure_ascii=False)
             os.replace(tmp, self.path)
         except OSError as e:
             self.last_error = "không lưu được bao_ve.json: " + str(e)[:120]
@@ -310,11 +323,16 @@ class Guard:
                  "amount": gsrc.get("amount") if gsrc else None, "t": gsrc.get("t") if gsrc else None,
                  "von": gsrc.get("von") if gsrc else None, "pct": gsrc.get("pct") if gsrc else None,
                  "room": round(worst, 2) if g_hit_at else None}   # đã khoá gốc: còn được rủi ro bao nhiêu (phần lãi, tính cả lệnh mở / chờ chạm SL)
+        keep = set((self.ext or {}).get("keep") or ())
+        x_out = {"on": bool(cfg.get("ext_close")), "ready": self.ext is not None,
+                 "kept": sum(1 for p in list(ps) + list(orders) if p.ticket in keep and int(getattr(p, "magic", 0) or 0) != MAGIC),
+                 "closed": int(st.get("ext_n") or 0), "cancelled": int(st.get("ext_c") or 0),
+                 "err": next((v[2] for v in list(self._ext_try.values()) if v[0] >= 2), "")}
         risk_cap = cfg["risk_pct"] / 100 * balance if cfg["risk_pct"] else math.inf
         room = limit + worst
         out = {
             "cfg": cfg, "pending": pending, "day": {"start": start, "end": end},
-            "currency": ccy, "goal": g_out,
+            "currency": ccy, "goal": g_out, "ext": x_out,
             "balance": round(balance, 2), "start_balance": round(start_bal, 2),
             "realized": round(realized, 2), "open_worst": round(open_worst, 2), "pending_worst": round(pend_worst, 2),
             "worst": round(worst, 2), "limit": None if limit == math.inf else round(limit, 2),
@@ -447,6 +465,135 @@ class Guard:
     # ----- luồng nền: báo về điện thoại khi bắt đầu nghỉ -----
     def start(self):
         threading.Thread(target=self._loop, name="xike-guard", daemon=True).start()
+        threading.Thread(target=self._ext_loop, name="xike-ngoai-app", daemon=True).start()
+
+    # ----- 🚫 đóng ngay lệnh mở ngoài app -----
+    def _ext_loop(self):
+        while True:
+            time.sleep(1)
+            try:
+                self.ext_tick()
+            except Exception as e:
+                self.last_error = "lỗi luồng đóng lệnh ngoài app: " + str(e)[:160]
+
+    @staticmethod
+    def _outside(x):
+        return int(getattr(x, "magic", 0) or 0) != MAGIC
+
+    def _side(self, x):
+        m = self.mt5
+        return "MUA" if x.type in (m.POSITION_TYPE_BUY, m.ORDER_TYPE_BUY_LIMIT, m.ORDER_TYPE_BUY_STOP, getattr(m, "ORDER_TYPE_BUY_STOP_LIMIT", 6)) else "BÁN"
+
+    def ext_tick(self, now=None):
+        """Một lượt kiểm tra (mỗi giây). Lệnh ngoài app mở sau khi bật luật: đóng ngay, hỏng thì thử lại dày rồi thưa dần."""
+        now = time.time() if now is None else now
+        m = self.mt5
+        with self.lk:
+            self._apply_pending()
+            if not (self.cfg["on"] and self.cfg.get("ext_close")):
+                self._ext_new = None
+                self._ext_try.clear()
+                if self.ext is not None:             # tắt luật: lần sau bật lại thì chốt danh sách mới
+                    self.ext = None
+                    self._save()
+                return
+        with self.lock:
+            a, t = m.account_info(), m.terminal_info()
+            if not (a and a.login and t and t.connected):
+                self._ext_new = None                 # mất kết nối: danh sách đang chốt có thể thiếu, chốt lại từ đầu
+                return
+            ps = m.positions_get()
+            od = m.orders_get()
+            off = 0
+            try:
+                off = int(self.offset() or 0) if self.offset else 0
+            except Exception:
+                off = 0
+        if ps is None:
+            return                                   # MT5 bận / lỗi đọc: lượt sau
+        out_p, out_o = [p for p in ps if self._outside(p)], [o for o in (od or ()) if self._outside(o)]
+        if self.ext is None or self.ext.get("login") != a.login:
+            # Mới bật luật hoặc mới đổi tài khoản: lệnh ngoài app đang có là lệnh có từ trước, giữ nguyên
+            if self._ext_new is None or self._ext_new[0] != a.login:
+                self._ext_new = [a.login, now, set()]
+            self._ext_new[2].update(x.ticket for x in out_p + out_o)
+            if now - self._ext_new[1] < EXT_WAIT:
+                return
+            keep = sorted(self._ext_new[2])
+            with self.lk:
+                self.ext = {"login": a.login, "at": int(self._ext_new[1]), "keep": keep}
+                self._ext_new = None
+                self._save()
+            live = [x for x in out_p + out_o if x.ticket in keep]
+            if live and self.push:
+                self.push("XIKE 🚫 Đã bật luật đóng lệnh ngoài app",
+                          "Có " + str(len(live)) + " lệnh ngoài app từ trước nên VPS giữ nguyên, bạn tự quyết: "
+                          + ", ".join(f"{self._side(x)} {getattr(x, 'volume', None) or getattr(x, 'volume_current', 0):g} {x.symbol} #{x.ticket}" for x in live[:8])
+                          + ".\nTừ giờ lệnh mở ngoài app AI XIKE sẽ bị đóng ngay.", 3, "no_entry")
+            return
+        keep, at = set(self.ext.get("keep") or ()), float(self.ext.get("at") or 0)
+        # Mở trước lúc bật luật mà lúc chốt chưa thấy (MT5 nạp chậm): cũng là lệnh có từ trước
+        late = [x.ticket for x in out_p + out_o if x.ticket not in keep
+                and 0 < float(getattr(x, "time", 0) or getattr(x, "time_setup", 0) or 0) - off < at - 5]
+        if late:
+            keep.update(late)
+            with self.lk:
+                self.ext["keep"] = sorted(keep)
+                self._save()
+        live = {x.ticket for x in out_p + out_o}
+        for k in [k for k in self._ext_try if k not in live]:
+            self._ext_try.pop(k, None)
+        done, bad = [], []
+        for x, pend in [(p, False) for p in out_p] + [(o, True) for o in out_o]:
+            tr = self._ext_try.get(x.ticket)
+            if x.ticket in keep or (tr and now < tr[1]):
+                continue
+            fn = self.canceller if pend else self.closer
+            if fn is None:
+                continue
+            ok, txt = fn(x.ticket) if pend else fn(x.ticket, "XIKE lenh ngoai")
+            if ok:
+                self._ext_try.pop(x.ticket, None)
+                done.append((x, pend, txt))
+            else:
+                n = (tr[0] if tr else 0) + 1
+                self._ext_try[x.ticket] = [n, now + (1, 2, 5, 15, 30)[min(n, 5) - 1], str(txt)[:160]]
+                if n == 2:                           # hỏng 2 lần liền mới báo (báo giá đổi lúc gửi thì lần sau được ngay)
+                    bad.append((x, pend, txt))
+        if done:
+            with self.lk:
+                st = self._day_state()
+                st["ext_n"] = int(st.get("ext_n") or 0) + sum(1 for d in done if not d[1])
+                st["ext_c"] = int(st.get("ext_c") or 0) + sum(1 for d in done if d[1])
+                self._save()
+        if self.push and done:
+            lines = []
+            for x, pend, txt in done:
+                if pend:
+                    lines.append(f"Lệnh chờ {self._side(x)} {getattr(x, 'volume_current', 0):g} {x.symbol} giá {x.price_open:.10g} #{x.ticket}: đã huỷ")
+                else:
+                    net = self._net(x)
+                    lines.append(f"{self._side(x)} {x.volume:g} {x.symbol} vào {x.price_open:.10g} #{x.ticket}: {txt}"
+                                 + (f", {'lãi' if net >= 0 else 'lỗ'} {_money(abs(net))} {getattr(a, 'currency', 'USD')}" if net is not None else ""))
+            np = sum(1 for d in done if not d[1])
+            self.push("XIKE 🚫 Đã đóng " + str(np) + " lệnh mở ngoài app" if np else "XIKE 🚫 Đã huỷ " + str(len(done)) + " lệnh chờ đặt ngoài app",
+                      "\n".join(lines) + "\nChỉ lệnh đặt từ app AI XIKE được giữ. Đổi luật này: Vị thế → 🛡️ Bảo vệ tài khoản.", 5, "no_entry")
+        if self.push and bad:
+            self.push("XIKE ⚠️ Chưa đóng được lệnh mở ngoài app",
+                      "\n".join(f"{'Lệnh chờ ' if pend else ''}{self._side(x)} {x.symbol} #{x.ticket}: {txt}" for x, pend, txt in bad)
+                      + "\nVPS vẫn thử lại liên tục. Cần gấp thì bạn tự đóng trong MT5.", 5, "warning")
+
+    def _net(self, p):
+        """Lãi/lỗ thật của lệnh vừa đóng (gồm phí, swap); chưa có trong lịch sử thì lấy số lúc đóng."""
+        m = self.mt5
+        try:
+            with self.lock:
+                ds = m.history_deals_get(position=p.ticket) or ()
+            if any(d.entry != m.DEAL_ENTRY_IN for d in ds):
+                return sum(d.profit + d.commission + d.swap + getattr(d, "fee", 0.0) for d in ds)
+            return float(p.profit) + float(p.swap)
+        except Exception:
+            return None
 
     def _loop(self):
         while True:

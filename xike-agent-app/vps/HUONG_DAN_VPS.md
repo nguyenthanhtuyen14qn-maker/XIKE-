@@ -394,9 +394,21 @@ Khoá Claude chỉ cần dán một lần ở thẻ 🧠 AI Agent (lưu trên VP
 - Bật / tắt ở app: Vị thế → 🛡️ Bảo vệ tài khoản → ô "🔒 Khoá gốc khi đạt mục tiêu ngày" (mặc định bật). Đã khoá gốc trong ngày thì muốn tắt phải chờ sang ngày sau. Lệnh đặt tay trong app MT5 thì VPS không chặn được.
 - Trạng thái xem qua `GET /guard` (trường `goal`: amount, t, von, pct, hit, room).
 
+## 🚫 Đóng ngay lệnh mở ngoài app (🛡️ Bảo vệ tài khoản)
+
+- VPS xem danh sách lệnh **mỗi giây**. Lệnh không đặt từ app AI XIKE / Agent (đặt tay trong MT5, web, phần mềm khác; mọi mã) bị đóng ngay theo giá thị trường, lệnh chờ đặt ngoài app bị huỷ, và báo về điện thoại kèm lãi / lỗ. Lệnh của app nhận ra nhờ mã `MAGIC` 14014 gắn lúc đặt lệnh.
+- Lệnh ngoài app **có từ trước** lúc bật luật (hoặc có sẵn trong tài khoản MT5 vừa đăng nhập) được giữ nguyên: VPS dành 20 giây đầu để ghi nhận.
+- Đóng hỏng (báo giá đổi, thị trường nghỉ, Algo Trading tắt...) thì thử lại liên tục, hỏng 2 lần liền mới báo. VPS tắt hoặc MT5 mất kết nối thì đóng khi chạy lại.
+- Các lệnh này vẫn tính vào số lệnh, thua liên tiếp và lỗ trong ngày, vì là lệnh thật trên tài khoản.
+- Bật / tắt ở app: Vị thế → 🛡️ Bảo vệ tài khoản (mặc định bật). Hôm nay đã thua hoặc đang khoá gốc thì muốn tắt phải chờ sang ngày sau.
+
+## 🕔 Giờ server MT5
+
+VPS đo độ lệch giữa giờ server của sàn và giờ thật từ giá **vừa nhảy** (hai lần liền cho cùng kết quả mới tính), lưu vào `gio_server.json`. Lúc thị trường nghỉ thì giữ số đã đo. Bản trước 23/12/2026 đo cả lúc nghỉ nên có thể lưu số sai, làm lệnh bị tính sang ngày khác.
+
 ## 📓 Lô theo bậc và 📈 Đường vốn (Nhật Ký)
 - **Lô theo bậc:** khung Đặt lệnh có ô **📓 Lô theo bậc Nhật Ký** (mặc định bật). Bật thì lô tự điền = lô của bậc hiện tại (vốn bậc × % vốn ÷ (TP × 100), giống Nhật Ký), bậc tính theo số dư MT5 nếu Nhật Ký bật "lấy từ số dư". 🛡️ Bảo vệ tài khoản vẫn là giới hạn cứng: lô bậc vượt mức rủi ro thì tự giảm và ghi rõ SL tối đa để đủ lô bậc. Agent soạn đề xuất cũng dùng lô bậc (trừ khi bạn nói rõ lot hoặc % rủi ro). Tắt ô này thì quay về tính lô theo ô Rủi ro %.
-- **Tự ghi kết quả ngày:** Nhật Ký (tab 📓 trong app) có ô **🔄 Tự ghi kết quả mỗi ngày từ MT5** (mặc định bật). Ngày giao dịch tính từ 5h sáng tới 5h sáng hôm sau (giờ VN, giống 🛡️), lệnh đóng lúc 1–4h sáng vẫn thuộc ngày hôm trước. Mở app (hoặc app đang mở, 10 phút kiểm tra một lần) là ngày đã xong mà chưa ghi được tự ghi lãi / lỗ (đã gồm swap, phí) kèm ảnh lệnh; ngày đã ghi tay thì giữ nguyên. Bản Nhật Ký mở trong tab AI Cloud không tự ghi để khỏi trùng. Cần VPS có `GET /history` (đã có từ lâu).
+- **Tự ghi kết quả ngày:** Nhật Ký có ô **🔄 Tự ghi kết quả mỗi ngày từ MT5** (mặc định bật). Ngày giao dịch tính từ 5h sáng tới 5h sáng hôm sau (giờ VN, giống 🛡️), lệnh đóng lúc 1–4h sáng vẫn thuộc ngày hôm trước. Mở app (không cần mở Nhật Ký) là ngày đã xong mà chưa ghi được tự ghi lãi / lỗ (đã gồm swap, phí) kèm ảnh lệnh, vào bậc của **số dư đầu ngày** đó, xếp theo thứ tự ngày; app đang mở thì 10 phút kiểm tra một lần. Ô do MT5 ghi mà thiếu lệnh hoặc nhầm ngày thì tự sửa; ô bạn ghi / sửa tay thì giữ nguyên, lệch với MT5 từ $1 trở lên thì nhắc, bấm **⬇️ Nhập lệnh từ MT5** để xem và chọn sửa. Ô trống ghi các ngày giao dịch kế tiếp (bỏ thứ Bảy, Chủ nhật).
 - **Widget màn hình chính:** cạnh chữ KẾT QUẢ có dòng **BẬC 3 · $1 033 · còn $567** (bậc Nhật Ký, vốn thực tế, còn bao nhiêu lên bậc tiếp; bật ẩn số dư thì chỉ hiện bậc). VPS gửi kèm trong `GET /widget` (khoá `nk`) khi app đã gửi Nhật Ký lên VPS; cần APK mới.
 - **Đường vốn:** Nhật Ký có thẻ **📈 ĐƯỜNG VỐN**: số dư MT5 cuối mỗi ngày giao dịch (5:00 sáng → 5:00 sáng hôm sau giờ VN, lệnh đóng lúc 0:00–5:00 thuộc ngày hôm trước; VPS dựng từ lịch sử lệnh qua `GET /balance_days?days=`, đã gồm phí, swap, nạp / rút) so với kế hoạch mỗi ngày = tài khoản đầu ngày + **% / ngày** (mặc định 10%) **của vốn ban đầu của bậc** (Bậc 1 vốn $200 → +$20 / ngày; bậc tính theo tài khoản đầu ngày), kèm các mốc vốn bậc. Dòng trên cùng ghi kế hoạch hôm nay (+$, mục tiêu), hôm nay đã lãi bao nhiêu và còn thiếu bao nhiêu; cuối tuần ghi kế hoạch cho phiên thứ Hai. Chạm vào biểu đồ để xem số liệu từng ngày. VPS bản cũ hoặc chế độ Exness API thì vẽ theo Nhật Ký (vốn đầu + lãi / lỗ đã ghi).
 

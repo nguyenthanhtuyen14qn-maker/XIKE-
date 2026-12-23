@@ -1,159 +1,3 @@
-<!-- CÀI ĐẶT -->
-<section id="view-settings" class="view">
-  <div class="scroll">
-    <!-- 4 mục, chọn bằng thanh nút ở dưới (giống thanh nút của tab Biểu đồ) -->
-    <div class="set-pane" data-pane="data">
-    <div class="card">
-      <h2>🎨 Màu tăng / giảm</h2>
-      <p class="hint">Màu cho nến, giá, lãi/lỗ, nút Mua/Bán. Mặc định: xanh = tăng / Mua, đỏ = giảm / Bán.</p>
-      <div class="seg3 color-seg" id="colorSeg" role="radiogroup" aria-label="Màu tăng giảm">
-        <button type="button" data-color="green-up">🟢 Xanh tăng · đỏ giảm</button>
-        <button type="button" data-color="red-up">🔴 Đỏ tăng</button>
-      </div>
-    </div>
-    <div class="card" id="skinCard">
-      <h2>✨ Giao diện</h2>
-      <p class="hint">Viễn tưởng: nền xanh đen, khung và nút phát sáng như màn hình điều khiển trong phim. Thường: giao diện cũ. Áp dụng cho cả tab Nhật Ký.</p>
-      <div class="seg3 color-seg" id="skinSeg" role="radiogroup" aria-label="Kiểu giao diện">
-        <button type="button" data-skin="scifi">🛸 Viễn tưởng</button>
-        <button type="button" data-skin="classic">Thường</button>
-      </div>
-      <label class="vchk"><input type="checkbox" id="whaleOn"> 🐋 Cá voi bơi trên màn Hệ thống</label>
-      <p class="hint">Giống XIKE Launcher: chạm vào cá voi để nó phun nước, chạm chỗ trống để gọi nó bơi tới. Lần đầu tải khoảng 2 MB rồi lưu trong máy. Tự dừng khi rời màn Hệ thống, tắt màn hình hoặc pin dưới 20%.</p>
-      <p class="hint" id="whaleStat"></p>
-    </div>
-    <div class="card" id="feed">
-      <h2>Nguồn dữ liệu biểu đồ</h2>
-      <p class="hint">Nến XAU/USD thật cho tab Biểu đồ và cho nút 🤖 AI.</p>
-      <label>Nhà cung cấp
-        <select id="fdProv">
-          <option value="oanda" selected>OANDA (giá thật, miễn phí)</option>
-          <option value="twelve">Twelve Data</option>
-          <option value="vps">Exness / MT5 (qua VPS): giá đúng tài khoản</option>
-        </select>
-      </label>
-      <div id="fdTwelve" hidden>
-        <p class="hint">Lấy khoá miễn phí ở twelvedata.com (gói Basic: 8 lần gọi/phút, 800 lần/ngày). Khoá chỉ dùng để đọc giá.</p>
-        <label>Khoá API Twelve Data
-          <input id="tdKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Dán khoá API">
-        </label>
-      </div>
-      <div id="fdVps" hidden>
-        <p class="hint"><b>Giá đúng tài khoản giao dịch của bạn</b>: nến lấy từ cầu nối VPS (chế độ Exness API hoặc MT5). Dùng địa chỉ và token ở mục <b>🏦 Tài khoản</b>, không cần khoá riêng. Mã để trống thì VPS dùng mã đầu tiên trong XIKE_SYMBOLS (ví dụ XAUUSDm).</p>
-      </div>
-      <div id="fdOanda">
-        <p class="hint"><b>Giá XAU/USD thật của OANDA</b> (cùng giá OANDA:XAUUSD trên TradingView): biểu đồ, chỉ báo và 🤖 AI tính trên đúng nến bạn đang xem. Tạo token ở OANDA, mục Manage API Access. Nên dùng tài khoản <b>demo (practice)</b>: giá vẫn là giá thật, còn token OANDA có quyền giao dịch nên dùng demo cho an toàn; app chỉ dùng để đọc giá.</p>
-        <label>Token OANDA
-          <input id="oaKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Dán token">
-        </label>
-        <label>Loại tài khoản
-          <select id="oaEnv">
-            <option value="practice">Demo (practice)</option>
-            <option value="live">Thật (live)</option>
-          </select>
-        </label>
-      </div>
-      <div class="row">
-        <button id="tdLoad" class="btn gold grow">Lưu và tải nến</button>
-        <button id="tdStop" class="btn">Dừng cập nhật</button>
-      </div>
-      <p class="note info" id="tdMsg">Chưa kết nối nguồn dữ liệu.</p>
-      <details class="models">
-        <summary>Mã, khung nến, tự cập nhật</summary>
-        <label>Mã
-          <input id="tdSym" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" value="XAU_USD">
-        </label>
-        <label>Khung nến gốc
-          <select id="tdTf">
-            <option value="M1">M1 (khoảng 3,5 ngày)</option>
-            <option value="M5">M5 (khoảng 17 ngày)</option>
-            <option value="M15" selected>M15 (khoảng 52 ngày)</option>
-            <option value="M30">M30 (khoảng 104 ngày)</option>
-            <option value="H1">H1 (khoảng 7 tháng)</option>
-            <option value="H4">H4 (khoảng 3 năm)</option>
-            <option value="D1">D1 (nhiều năm)</option>
-          </select>
-        </label>
-        <label>Tự cập nhật (giây, 0 = tắt)
-          <input id="tdEvery" type="text" inputmode="numeric" value="2">
-        </label>
-        <p class="hint"><b>Thời gian thực</b>: Exness/MT5 qua VPS đẩy <b>từng tick</b> về app ngay khi MT5 nhận được (cần server.py mới). OANDA cập nhật mỗi 1–2 giây. Twelve Data gói miễn phí chỉ 800 lượt/ngày nên tối thiểu 30 giây (nên để 120).</p>
-      </details>
-    </div>
-
-    </div>
-
-    <div class="set-pane" data-pane="acct" hidden>
-    <div class="card" id="lkCard">
-      <h2>🔒 Khoá app</h2>
-      <p class="hint">Quét vân tay (hoặc mã khoá màn hình) khi mở app và khi quay lại sau một lúc không dùng. Áp dụng cho cả AI Cloud và Nhật Ký. Khi bật, đổi Bảo vệ tài khoản, ngắt MT5 hay đổi địa chỉ/token VPS cũng phải quét.</p>
-      <label class="tr-on"><input type="checkbox" id="lkOn" checked> Bật khoá app (muốn tắt cũng phải quét)</label>
-      <label>Khoá lại khi rời app quá
-        <select id="lkIdle"><option value="1">1 phút</option><option value="5">5 phút</option><option value="15">15 phút</option><option value="30">30 phút</option></select>
-      </label>
-      <div class="row"><button type="button" id="lkNow" class="btn">🔒 Khoá ngay</button></div>
-      <p class="note info" id="lkMsg" hidden></p>
-    </div>
-    <div class="card" id="acct">
-      <h2>Tài khoản MT5 (qua VPS)</h2>
-      <p class="hint">Địa chỉ và token của cầu nối VPS. Dùng cho khung Đặt lệnh dưới biểu đồ.</p>
-      <label>Địa chỉ VPS (https)
-        <input id="acctUrl" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://ten-mien-cua-ban.com">
-      </label>
-      <label>Token
-        <input id="acctToken" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Token đặt trên VPS">
-      </label>
-      <div class="row">
-        <button id="acctSave" class="btn gold grow">Lưu và kết nối</button>
-        <button id="acctRefresh" class="btn">Làm mới</button>
-      </div>
-      <div class="note warn bk-offer" id="bkOffer" hidden>
-        <span id="bkOfferTxt"></span>
-        <div class="row"><button type="button" id="bkOfferYes" class="btn gold grow">♻️ Khôi phục</button><button type="button" id="bkOfferNo" class="btn">Bỏ qua</button></div>
-      </div>
-      <div class="login" id="login">
-        <h3>Đăng nhập MT5</h3>
-        <p class="hint">VPS sẽ đăng nhập tài khoản này trên MT5. App không lưu mật khẩu.</p>
-        <label>Số tài khoản
-          <input id="mtLogin" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="vd 12345678">
-        </label>
-        <label>Mật khẩu
-          <input id="mtPass" type="password" autocomplete="off" spellcheck="false" placeholder="Mật khẩu giao dịch (master)">
-        </label>
-        <label>Server
-          <input id="mtServer" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="vd Exness-MT5Real8">
-        </label>
-        <div class="row">
-          <button id="mtLoginBtn" class="btn grow">Đăng nhập MT5</button>
-          <button id="mtLogoutBtn" class="btn">Ngắt MT5</button>
-        </div>
-        <p class="note info" id="mtMsg">Lưu địa chỉ VPS và token ở trên trước.</p>
-      </div>
-      <p class="note info" id="acctMsgLine">Chưa kết nối.</p>
-      <div class="acct-bridges" id="acctBridges">
-        <div class="acct-br-row"><span>Trạng thái MT5</span><b id="br-health">Chưa kiểm tra</b></div>
-        <div class="acct-br-row"><span>Tài khoản</span><b id="br-account">Chưa kiểm tra</b></div>
-        <div class="acct-br-row"><span>Lệnh đang mở</span><b id="br-positions">Chưa kiểm tra</b></div>
-        <div class="acct-br-row"><span>Lịch sử lệnh</span><b id="br-history">Chưa kiểm tra</b></div>
-      </div>
-      <div class="acct-grid" id="acctGrid"></div>
-      <div class="acct-pos" id="acctPos"></div>
-      <h3 class="acct-sub">Lệnh đã đóng (7 ngày gần nhất)</h3>
-      <p class="hint" id="acctHistSum"></p>
-      <div class="acct-pos" id="acctHist"></div>
-    </div>
-    <div class="card" id="bkCard">
-      <h2>💾 Sao lưu cài đặt VPS</h2>
-      <p class="hint">Mỗi ngày, khi kết nối VPS, app tự lấy bản sao các cài đặt trên VPS và cất trong điện thoại (đã mã hoá): kênh thông báo, cảnh báo, Gmail, khoá Gemini, AI trên VPS, Bảo vệ tài khoản, Tự dời SL, Ảnh lệnh. App không hiện khoá và mật khẩu ra.<br><b>Đổi sang VPS mới:</b> cài XIKE Bridge trên VPS mới như lần đầu → nhập địa chỉ và token mới ở trên → app hỏi <b>Khôi phục</b> → quét vân tay là xong.</p>
-      <div class="acct-br-row"><span>Bản sao lưu</span><b id="bkLast">Chưa có</b></div>
-      <div class="row">
-        <button type="button" id="bkNow" class="btn grow">💾 Sao lưu ngay</button>
-        <button type="button" id="bkRestore" class="btn">♻️ Khôi phục</button>
-      </div>
-      <p class="note info" id="bkMsg" hidden></p>
-    </div>
-    <div class="card" id="clCard">
-      <h2>☁️ Sao lưu lên Supabase (đổi điện thoại)</h2>
       <p class="hint">Mỗi ngày app tự gửi lên Supabase của bạn: Nhật Ký (cả ảnh), lịch sử chat AI, cài đặt app, địa chỉ + token VPS, cài đặt VPS (cả khoá Gemini, mật khẩu Gmail). Mọi thứ được khoá bằng <b>mật khẩu sao lưu</b> ngay trên điện thoại rồi mới gửi đi, Supabase chỉ giữ bản đã khoá. <b>Quên mật khẩu này thì không khôi phục được</b>: ghi ra giấy.<br><b>Điện thoại mới:</b> cài app → 🔑 nhập địa chỉ và khoá Supabase → vào đây nhập mật khẩu sao lưu → <b>♻️ Khôi phục</b>. Khoá Gemini / Claude của app thì nhập lại.</p>
       <div class="acct-br-row"><span>Trạng thái</span><b id="clState">Chưa bật</b></div>
       <div id="clSetup">
@@ -1985,6 +1829,9 @@ var AGT = (() => {
       catch (e) { say(vpsErr(e), "err"); }
     });
     setInterval(() => { if (!document.hidden) journalSync(false); }, 30 * 60e3);
+    // Nhật Ký vừa lưu (trang trong khung báo qua localStorage): gửi lên VPS luôn để 🔒 khoá gốc, Agent và widget dùng số mới
+    let nkT = 0;
+    window.addEventListener("storage", (e) => { if (e.key === "xike-nk-saved") { clearTimeout(nkT); nkT = setTimeout(() => journalSync(false), 4000); } });
     $("agWTest").addEventListener("click", async () => {
       try { st = await post("/agent", { brief_now: true }); cardRender(); say("Đã xếp bản tin thử: khoảng 20–40 giây sau báo về điện thoại và hiện trong tab AI → 🧠 Agent.", "ok"); }
       catch (e) { say(vpsErr(e), "err"); }
@@ -3011,6 +2858,11 @@ function nkOpen() {
   if (!f.dataset.on) { f.dataset.on = "1"; f.srcdoc = $("nkSrc").value; return; }
   try { const j = f.contentWindow; if (j && typeof j.__nkReload === "function") j.__nkReload(); } catch (e) { /* bỏ qua */ }
 }
+// 📓 Tự ghi cuối ngày: mở app (đã nối VPS) là nạp ngầm trang Nhật Ký, để ngày đã xong tự vào sổ mà không cần mở Nhật Ký
+setTimeout(() => {
+  if (!window.AndroidBridge || $("nkFrame").dataset.on) return;
+  try { const c = JSON.parse(localStorage.getItem("xau-chart-acct-v1") || "null"); if (c && c.url && c.token) nkOpen(); } catch (e) { /* bỏ qua */ }
+}, 6000);
 function hmNodeGo(go) {
   userNav = true;
   // Nhật ký XAUUSD: mở trang Nhật Ký ngay trong AI Cloud

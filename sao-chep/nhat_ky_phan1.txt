@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-19T01:23:13Z">
+<meta name="xike-build" content="2026-12-23T04:00:30Z">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Nhật Ký Gấp Thếp Vàng XIKE GOLD · 10 Bậc</title>
 <script>
@@ -1036,6 +1036,8 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
       images: {},
       // Ảnh từng lệnh của ngày (lúc vào, lúc đóng) lấy từ VPS: khoá "bậc_ngày" -> [{ref, cap}]; images giữ ảnh ghép
       shots: {},
+      // Ô ngày do MT5 ghi (khoá "bậc_ngày" -> 1): lệch với lịch sử lệnh thì tự sửa lại. Ô bạn ghi / sửa tay thì không đụng tới
+      mt5: {},
       // Vốn thực tế lấy từ số dư tài khoản MT5 (qua VPS): acctBal = số dư đọc lần gần nhất ($), acctAt = lúc đọc (ms)
       acctSync: true, acctBal: 0, acctAt: 0,
       // Tự ghi kết quả ngày giao dịch đã xong (5h sáng tới 5h sáng hôm sau, giờ VN) từ lịch sử lệnh MT5
@@ -1122,6 +1124,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   }
   async function nkReload(){
     if(!ready || loadFailed || nkBusy()) return false;
+    if(Date.now() - autoInfo.at > 5 * 60000) setTimeout(autoImport, 1200);       // vừa mở lại Nhật Ký: xem có ngày nào chưa ghi
     var raw = '';
     try { await saveChain; raw = await Store.load(); } catch(e) { return false; }
     if(!raw) return false;
@@ -1265,6 +1268,12 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
         if(list.length) s.shots[k] = list;
       });
     }
+    if(src.mt5 && typeof src.mt5 === 'object'){
+      Object.keys(src.mt5).forEach(function(k){
+        var m = /^(\d+)_(\d+)$/.exec(k);
+        if(m && src.mt5[k] && s.tierDays[m[1]] && s.tierDays[m[1]][m[2]]) s.mt5[k] = 1;
+      });
+    }
     return s;
   }
 
@@ -1397,7 +1406,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   }
   function escHtml(t){ return String(t).replace(/[&<>"]/g, function(c){ return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   async function syncAcct(manual){
-    if(!ready || !state.acctSync || acctBusy || busy) return;
+    if(!ready || !state.acctSync || acctBusy || busy || !canWrite()) return;
     var c = vpsStored();
     if(!c){
       acctErr = 'chưa kết nối VPS (tab 🧠 AI Cloud → ⚙️ Cài đặt → Tài khoản MT5 (qua VPS))';
@@ -1510,7 +1519,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   async function applyDays(v){
     var snapshot = JSON.stringify(state);
     state.daysPerTier = v;
-    state.tierDays = {}; state.tierDayAmt = {}; state.tierDayDate = {}; state.images = {}; state.shots = {};
+    state.tierDays = {}; state.tierDayAmt = {}; state.tierDayDate = {}; state.images = {}; state.shots = {}; state.mt5 = {};
     state.currentTier = 1; state.viewTier = 1;
     try {
       await saveState();
@@ -1578,3 +1587,98 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     $('nextTierBtn').disabled = (t >= shownTiers() && t >= TIER_COUNT);
     $('tierTitle').textContent = 'Bậc ' + t + (t === state.currentTier ? '' : (t < state.currentTier ? ' (Đã qua)' : ' (Chưa tới)'));
 
+    var doneInTier = 0;
+    ensureTier(t);
+    var totalProfitInTier = 0;
+    state.tierDays[t].forEach(function(v, idx){
+      if(v !== 0){
+        doneInTier++;
+        totalProfitInTier += (state.tierDayAmt[t][idx] || 0);
+      }
+    });
+
+    $('tierSub').textContent = doneInTier + ' ngày đã ghi · mục tiêu ' + state.daysPerTier + ' ngày';
+    var pipsVal = (state.tpPrices || 10) * 10;
+    var isCur = t === state.currentTier;
+    var currentRealCap = realCapOf(state);
+    var nextVon = vonTier(Math.min(TIER_COUNT, t + 1));
+    var goal = isCur ? (t < TIER_COUNT ? '<div class="stat wide"><span class="k">Lên Bậc ' + (t + 1) + ' khi vốn đạt</span><span class="v" style="color:var(--green)">$ ' + fmtVND(nextVon)
+        + ' <small style="font-size:.6em;opacity:.8">(còn $' + fmtVND(Math.max(0, nextVon - currentRealCap)) + ')</small></span></div>' : '')
+      + (t > 1 ? '<div class="stat wide"><span class="k">Xuống Bậc ' + (t - 1) + ' nếu vốn dưới</span><span class="v" style="color:var(--red)">$ ' + fmtVND(von) + '</span></div>' : '') : '';
+
+    $('tierStats').innerHTML =
+      '<div class="stat wide"><span class="k">Bậc ' + t + ' — Vốn ban đầu</span><span class="v" style="color:var(--gold)">$ ' + fmtVND(von) + '</span></div>' +
+      '<div class="stat"><div class="k">%Vốn / lệnh</div><div class="v">' + state.percent.toFixed(1) + '%</div></div>' +
+      '<div class="stat"><div class="k">Lô</div><div class="v" style="color:var(--gold)">' + fmtLot(lotTier(t)) + '</div></div>' +
+      '<div class="stat"><div class="k">TP (Giá Vàng)</div><div class="v" style="color:var(--gold)">' + state.tpPrices + ' giá (' + pipsVal + ' pips)</div></div>' +
+      '<div class="stat"><div class="k">Win / ngày (' + state.dayPercent.toFixed(1).replace(/\.0$/, '') + '%)</div><div class="v" style="color:var(--green)">$ ' + fmtVND(win) + '</div></div>' +
+      '<div class="stat wide"><span class="k">1 lệnh chạm TP ≈ $ ' + fmtVND(tpWinTier(t)) + (lotTier(t) <= 0.01 && vonTier(t) * state.percent / 100 < tpWinTier(t) - 0.5 ? ' (lô nhỏ nhất 0,01)' : '') + '</span><span class="v" style="color:var(--gold);font-size:12px;white-space:nowrap">cần ' + Math.max(1, Math.ceil(win / Math.max(0.01, tpWinTier(t)) - 1e-9)) + ' lệnh thắng / ngày</span></div>' +
+      (isCur ? '<div class="stat wide"><span class="k">Vốn hiện tại (' + (acctOn(state) ? 'Số dư MT5' : 'Thực tế') + ')</span><span class="v" style="color:' + (currentRealCap >= von ? 'var(--gold)' : 'var(--red)') + '">$ ' + fmtVND(currentRealCap) + '</span></div>' + goal
+        : '<div class="stat wide"><span class="k">Lời / lỗ trong Bậc ' + t + '</span><span class="v" style="color:' + (totalProfitInTier >= 0 ? 'var(--green)' : 'var(--red)') + '">' + (totalProfitInTier >= 0 ? '+' : '-') + '$ ' + fmtVND(Math.abs(totalProfitInTier)) + '</span></div>');
+
+    $('daysTitle').textContent = 'CHI TIẾT KẾT QUẢ NGÀY — BẬC ' + t;
+  }
+
+  function renderDays(){
+    var t = state.viewTier || state.currentTier;
+    ensureTier(t);
+    if(t === state.currentTier) ensureSlot(t);
+    var grid = $('daysGrid');
+    grid.innerHTML = '';
+
+    var currentPendingIdx = state.tierDays[t].findIndex(function(v){ return v === 0; });
+    var dates = slotDates(t);
+
+    for(var i=0; i<state.tierDays[t].length; i++){
+      var v = state.tierDays[t][i];
+      var amt = state.tierDayAmt[t][i] || 0;
+      var dateFormatted = fmtFullDate(dates[i]);
+
+      var isCurrentActive = (t === state.currentTier && i === currentPendingIdx);
+      var el = document.createElement('div');
+      el.className = 'day' + (v===1 ? ' win' : v===-1 ? ' loss' : '') + (isCurrentActive ? ' current-day-pulse' : '');
+
+      var symHtml = '<span class="symbol">' + (v===1 ? '✓' : v===-1 ? '✕' : (i+1)) + '</span>';
+      var amtHtml = v !== 0 ? '<span class="amount-sub font-mono">' + (v===1 ? '+' : '-') + '$' + Math.abs(Math.round(amt)) + '</span>' : '';
+      var dateHtml = dateFormatted ? '<span class="date-sub font-mono">' + dateFormatted + '</span>' : '';
+
+      el.innerHTML = '<div class="overlay">' + symHtml + amtHtml + dateHtml + '</div>';
+
+      var ref = state.images[imgKey(t, i)];
+      if(ref){
+        el.style.backgroundImage = 'url("' + Store.url(ref) + '")';
+        var cam = document.createElement('div');
+        cam.className = 'cam-ic';
+        cam.textContent = '📷';
+        cam.title = 'Xem ảnh lớn';
+        // Chạm vào biểu tượng máy ảnh để xem phóng to ngay
+        (function(idx){
+          cam.onclick = function(e){
+            e.stopPropagation();
+            openDayGallery(t, idx);
+          };
+        })(i);
+        el.appendChild(cam);
+      }
+
+      (function(idx){ el.onclick = function(){ openResultDialog(idx); }; })(i);
+      grid.appendChild(el);
+    }
+  }
+
+  function renderFinance(){
+    var totals = computeTotals();
+    $('finProfit').className = 'fin' + (totals.profit >= 0 ? ' pos' : ' neg');
+    $('finProfit').querySelector('.v').textContent = (totals.profit >= 0 ? '+' : '-') + '$ ' + fmtVND(Math.abs(totals.profit));
+    $('finLoss').querySelector('.v').textContent = totals.maxLoss > 0 ? '-$ ' + fmtVND(totals.maxLoss) : '—';
+  }
+
+  function renderBottomBar(){
+    var t = state.viewTier || state.currentTier;
+    ensureTier(t);
+    if(t === state.currentTier) ensureSlot(t);
+    var idx = state.tierDays[t].findIndex(function(v){ return v === 0; });
+    if(idx === -1) idx = state.tierDays[t].length - 1;
+    $('bottomDayLbl').textContent = 'Ngày ' + (idx+1) + ' (Bậc ' + t + ')';
+    var existing = state.tierDays[t][idx] !== 0 && state.tierDayDate[t] ? state.tierDayDate[t][idx] : null;
+    $('bottomDate').value = existing || slotDates(t)[idx] || nextSlotDate(usedDates());

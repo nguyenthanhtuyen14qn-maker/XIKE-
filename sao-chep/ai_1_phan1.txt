@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-19T01:47:06Z">
+<meta name="xike-build" content="2026-12-23T04:06:21Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1183,7 +1183,7 @@ html:not(.scifi) .hm-ring, html:not(.scifi) .hm-glow { display: none; }
 &lt;html lang="vi">
 &lt;head>
 &lt;meta charset="UTF-8">
-&lt;meta name="xike-build" content="2026-12-19T01:23:13Z">
+&lt;meta name="xike-build" content="2026-12-23T04:00:30Z">
 &lt;meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 &lt;title>Nhật Ký Gấp Thếp Vàng XIKE GOLD · 10 Bậc&lt;/title>
 &lt;script>
@@ -2217,6 +2217,8 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
       images: {},
       // Ảnh từng lệnh của ngày (lúc vào, lúc đóng) lấy từ VPS: khoá "bậc_ngày" -> [{ref, cap}]; images giữ ảnh ghép
       shots: {},
+      // Ô ngày do MT5 ghi (khoá "bậc_ngày" -> 1): lệch với lịch sử lệnh thì tự sửa lại. Ô bạn ghi / sửa tay thì không đụng tới
+      mt5: {},
       // Vốn thực tế lấy từ số dư tài khoản MT5 (qua VPS): acctBal = số dư đọc lần gần nhất ($), acctAt = lúc đọc (ms)
       acctSync: true, acctBal: 0, acctAt: 0,
       // Tự ghi kết quả ngày giao dịch đã xong (5h sáng tới 5h sáng hôm sau, giờ VN) từ lịch sử lệnh MT5
@@ -2303,6 +2305,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   }
   async function nkReload(){
     if(!ready || loadFailed || nkBusy()) return false;
+    if(Date.now() - autoInfo.at > 5 * 60000) setTimeout(autoImport, 1200);       // vừa mở lại Nhật Ký: xem có ngày nào chưa ghi
     var raw = '';
     try { await saveChain; raw = await Store.load(); } catch(e) { return false; }
     if(!raw) return false;
@@ -2446,6 +2449,12 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
         if(list.length) s.shots[k] = list;
       });
     }
+    if(src.mt5 &amp;&amp; typeof src.mt5 === 'object'){
+      Object.keys(src.mt5).forEach(function(k){
+        var m = /^(\d+)_(\d+)$/.exec(k);
+        if(m &amp;&amp; src.mt5[k] &amp;&amp; s.tierDays[m[1]] &amp;&amp; s.tierDays[m[1]][m[2]]) s.mt5[k] = 1;
+      });
+    }
     return s;
   }
 
@@ -2578,7 +2587,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   }
   function escHtml(t){ return String(t).replace(/[&amp;&lt;>"]/g, function(c){ return { '&amp;': '&amp;amp;', '&lt;': '&amp;lt;', '>': '&amp;gt;', '"': '&amp;quot;' }[c]; }); }
   async function syncAcct(manual){
-    if(!ready || !state.acctSync || acctBusy || busy) return;
+    if(!ready || !state.acctSync || acctBusy || busy || !canWrite()) return;
     var c = vpsStored();
     if(!c){
       acctErr = 'chưa kết nối VPS (tab 🧠 AI Cloud → ⚙️ Cài đặt → Tài khoản MT5 (qua VPS))';
@@ -2691,7 +2700,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   async function applyDays(v){
     var snapshot = JSON.stringify(state);
     state.daysPerTier = v;
-    state.tierDays = {}; state.tierDayAmt = {}; state.tierDayDate = {}; state.images = {}; state.shots = {};
+    state.tierDays = {}; state.tierDayAmt = {}; state.tierDayDate = {}; state.images = {}; state.shots = {}; state.mt5 = {};
     state.currentTier = 1; state.viewTier = 1;
     try {
       await saveState();
@@ -2799,18 +2808,12 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     grid.innerHTML = '';
 
     var currentPendingIdx = state.tierDays[t].findIndex(function(v){ return v === 0; });
-    var prevDaysCount = 0;
-    for(var p = 1; p &lt; t; p++){
-      ensureTier(p);
-      state.tierDays[p].forEach(function(val){ if(val !== 0) prevDaysCount++; });
-    }
+    var dates = slotDates(t);
 
     for(var i=0; i&lt;state.tierDays[t].length; i++){
       var v = state.tierDays[t][i];
       var amt = state.tierDayAmt[t][i] || 0;
-      var computedDateISO = addDays(state.startDate, prevDaysCount + i);
-      var dateISO = state.tierDayDate[t][i] || computedDateISO;
-      var dateFormatted = fmtFullDate(dateISO);
+      var dateFormatted = fmtFullDate(dates[i]);
 
       var isCurrentActive = (t === state.currentTier &amp;&amp; i === currentPendingIdx);
       var el = document.createElement('div');
@@ -2858,12 +2861,15 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     var idx = state.tierDays[t].findIndex(function(v){ return v === 0; });
     if(idx === -1) idx = state.tierDays[t].length - 1;
     $('bottomDayLbl').textContent = 'Ngày ' + (idx+1) + ' (Bậc ' + t + ')';
-    var existing = state.tierDayDate[t] ? state.tierDayDate[t][idx] : null;
-    $('bottomDate').value = existing || todayISO();
+    var existing = state.tierDays[t][idx] !== 0 &amp;&amp; state.tierDayDate[t] ? state.tierDayDate[t][idx] : null;
+    $('bottomDate').value = existing || slotDates(t)[idx] || nextSlotDate(usedDates());
     bottomIdx = idx;
   }
 
+  var drawnHidden = false;               // lần vẽ gần nhất trang chưa hiện (mở ngầm trong AI Cloud)
   function renderAll(){
+    drawnHidden = !document.documentElement.clientWidth;
+    if(drawnHidden) chartAuto = '';
     renderWarning(); renderChart(); renderTierCard(); renderDays();
     renderFinance(); renderBottomBar(); renderAcct(); renderEquity();
   }
@@ -2877,6 +2883,41 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   }
   function isWeekend(iso){ var w = new Date(iso + 'T00:00:00').getDay(); return w === 0 || w === 6; }
   function nextTradeDay(iso){ var d = addDays(iso, 1); while(isWeekend(d)) d = addDays(d, 1); return d; }
+  function addTradeDays(iso, n){             // n ngày giao dịch sau ngày iso (iso là thứ Hai–thứ Sáu)
+    var w = Math.floor(n / 5), d = w ? addDays(iso, w * 7) : iso;
+    for(var i = w * 5; i &lt; n; i++) d = nextTradeDay(d);
+    return d;
+  }
+  // Ngày của ô trống kế tiếp: ngày giao dịch hôm nay; hôm nay đã ghi rồi thì ngày giao dịch sau.
+  // Cuối tuần: thứ Hai tới (đang ghi tay mà thứ Sáu chưa ghi thì là thứ Sáu)
+  function nextSlotDate(used){
+    var d = eqToday();
+    if(isWeekend(d)){
+      var fri = addDays(d, new Date(d + 'T00:00:00').getDay() === 0 ? -2 : -1);
+      d = !state.autoDay &amp;&amp; !used[fri] &amp;&amp; fri >= state.startDate ? fri : nextTradeDay(d);
+    }
+    if(d &lt; state.startDate) d = isWeekend(state.startDate) ? nextTradeDay(state.startDate) : state.startDate;
+    while(used[d]) d = nextTradeDay(d);
+    return d;
+  }
+  // Ngày hiện trên từng ô của bậc t: ô đã ghi = ngày đã ghi; ô trống = các ngày giao dịch kế tiếp (bỏ thứ Bảy, Chủ nhật).
+  // Bậc chưa tới: tính tiếp sau khi dùng hết ô trống của các bậc trước. Bậc đã qua: ô trống không có ngày
+  function slotDates(t){
+    var v = state.tierDays[t] || [], dd = state.tierDayDate[t] || [], used = usedDates(), d = '', out = [];
+    if(t >= state.currentTier){
+      d = nextSlotDate(used);
+      if(t > state.currentTier){
+        var free = (state.tierDays[state.currentTier] || []).filter(function(x){ return x === 0; }).length;
+        d = addTradeDays(d, free + (t - state.currentTier - 1) * state.daysPerTier);
+      }
+    }
+    for(var i = 0; i &lt; v.length; i++){
+      if(v[i] !== 0){ out.push(dd[i] || ''); continue; }
+      out.push(d);
+      if(d) do { d = nextTradeDay(d); } while(used[d]);
+    }
+    return out;
+  }
   function dayPct(){ return Math.max(0, Number(state.dayPercent) || 0) / 100; }
   function sodOf(pts, i, acct){              // số dư / vốn đầu ngày của điểm i
     if(acct) return pts[i].v - (Number(pts[i].pnl) || 0);     // = số dư cuối ngày trước + nạp / rút trong ngày
@@ -3069,8 +3110,9 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     var curStatus = state.tierDays[t][idx];
     var curAmt = state.tierDayAmt[t][idx];
     // Ngày mặc định: ngày đã ghi, hoặc ngày đang chọn ở thanh dưới, hoặc hôm nay
-    var bottomDate = $('bottomDate').value;
-    var curDate = state.tierDayDate[t][idx] || (idx === bottomIdx &amp;&amp; isISO(bottomDate) ? bottomDate : todayISO());
+    // (không lấy ngày còn ở tương lai của ô chưa tới)
+    var bottomDate = $('bottomDate').value, slot = nextSlotDate(usedDates());
+    var curDate = (curStatus !== 0 &amp;&amp; state.tierDayDate[t][idx]) || (idx === bottomIdx &amp;&amp; isISO(bottomDate) &amp;&amp; bottomDate &lt;= slot ? bottomDate : slot);
 
     $('dlgTitle').textContent = 'BẬC ' + t + ' — NGÀY ' + (idx + 1);
     $('dlgDate').value = curDate;
@@ -3221,7 +3263,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     ensureTier(t);
 
     var amtVal = parseFloat($('dlgAmount').value) || 0;
-    var dateVal = isISO($('dlgDate').value) ? $('dlgDate').value : todayISO();
+    var dateVal = isISO($('dlgDate').value) ? $('dlgDate').value : nextSlotDate(usedDates());
     var key = imgKey(t, idx);
     var oldRef = state.images[key] || '';
     var oldShots = state.shots[key] || null;
@@ -3238,8 +3280,11 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
       // Lưu ảnh trước, xong mới ghi kết quả, để không có kết quả trỏ tới ảnh chưa lưu
       if(dlgImage.data) newRef = await Store.putImage(dlgImage.data, 't' + t + 'd' + idx + '-' + Date.now());
       if(dlgImage.newShots &amp;&amp; dlgImage.newShots.length) newShots = await putShots(dlgImage.newShots, 't' + t + 'd' + idx + '-' + Date.now() + 's');
+      var amtNew = type === 1 ? Math.abs(amtVal) : -Math.abs(amtVal);
+      // Sửa tay số tiền hoặc ngày: ô này là của bạn, từ nay MT5 không tự sửa nữa (chỉ đổi ảnh thì vẫn theo MT5)
+      if(state.tierDays[t][idx] !== type || Math.abs(state.tierDayAmt[t][idx] - amtNew) >= 0.005 || state.tierDayDate[t][idx] !== dateVal) delete state.mt5[key];
       state.tierDays[t][idx] = type;
-      state.tierDayAmt[t][idx] = type === 1 ? Math.abs(amtVal) : -Math.abs(amtVal);
+      state.tierDayAmt[t][idx] = amtNew;
       state.tierDayDate[t][idx] = dateVal;
       if(newRef) state.images[key] = newRef;
       else if(dlgImage.removed) delete state.images[key];
@@ -3290,6 +3335,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     state.tierDayDate[t][idx] = null;
     delete state.images[key];
     delete state.shots[key];
+    delete state.mt5[key];
     var fromTier = state.currentTier;
     var moved = checkTierCompletion();
     try {
@@ -3612,8 +3658,8 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   $('btnImportMt5').onclick = importMt5;
 
   // ===== NHẬP LỆNH ĐÃ ĐÓNG TỪ MT5 (qua cầu nối VPS) =====
-  // Dùng chung địa chỉ VPS và token với tab AI Cloud (cùng bộ nhớ của app). Lãi/lỗ các lệnh được gộp theo ngày
-  // (giờ trên điện thoại), mỗi ngày ghi vào một ô ngày trống của bậc hiện tại. Ngày đã có trong nhật ký thì bỏ qua.
+  // Dùng chung địa chỉ VPS và token với tab AI Cloud (cùng bộ nhớ của app). Lãi/lỗ các lệnh gộp theo ngày giao dịch
+  // (5h sáng → 5h sáng hôm sau, giờ VN), mỗi ngày ghi vào một ô của bậc theo số dư đầu ngày đó, xếp theo thứ tự ngày.
   function vpsStored(){
     try {
       var v = JSON.parse(localStorage.getItem('xau-chart-acct-v1') || 'null') || {};
@@ -3635,10 +3681,6 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
       return x;
     });
   }
-  function isoOfSec(sec){
-    var d = new Date(sec * 1000);
-    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-  }
   function usedDates(){
     var used = {};
     for(var t = 1; t &lt;= TIER_COUNT; t++){
@@ -3646,639 +3688,174 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     }
     return used;
   }
+
+  // ===== 🔄 ĐỐI CHIẾU NHẬT KÝ VỚI MT5 =====
+  // Đọc lệnh đã đóng, gộp theo ngày giao dịch. Trả { trades, byDay: {ngày: {net, n, list}}, from, today, sod(ngày) }.
+  // Chỉ giữ các ngày VPS trả ĐỦ lệnh (từ `from`): ngày ở rìa khoảng đọc có thể thiếu lệnh, không dùng để ghi hay sửa.
+  async function readMt5(c, days){
+    var win = Math.min(90, days + 7);
+    var res = await vpsFetch(c, '/history?days=' + win + '&amp;limit=2000', 20000);
+    var data = await res.json().catch(function(){ return {}; });
+    if(res.status === 401) throw new Error('Sai token VPS');
+    if(!res.ok || data.ok === false) throw new Error(data.error || ('VPS trả lỗi ' + res.status));
+    var cent = /^usc$/i.test(String(data.currency || '')) ? 0.01 : 1;                    // tài khoản cent: đổi ra $
+    var trades = tradesOf(data), today = eqToday(), from = addDays(today, -Math.min(days, win - 1)), byDay = {};
+    trades = trades.filter(function(tr){ return Number(tr.time_out) > 0 &amp;&amp; isFinite(Number(tr.net)); });
+    trades.forEach(function(tr){ tr.net = Number(tr.net) * cent; tr.day = dayOfSec(tr.time_out); });
+    trades.sort(function(a, b){ return a.time_out - b.time_out; });
+    if(Number(data.count) > trades.length &amp;&amp; trades.length){                              // quá 2000 lệnh: ngày cũ nhất bị cắt bớt
+      var cutDay = addDays(trades[0].day, 1);
+      if(cutDay > from) from = cutDay;
+    }
+    trades.forEach(function(tr){
+      if(tr.day &lt; from) return;
+      var b = byDay[tr.day] || (byDay[tr.day] = { net: 0, n: 0, list: [] });
+      b.net += tr.net; b.n++; b.list.push(tr.net);
+    });
+    Object.keys(byDay).forEach(function(d){ byDay[d].net = Math.round(byDay[d].net * 100) / 100; });
+    // Số dư đầu từng ngày (để biết ngày đó đang ở bậc nào). VPS cũ không có cổng này: tính ngược từ số dư hiện tại
+    var sodMap = {};
+    if(acctOn(state)){
+      try {
+        var r2 = await vpsFetch(c, '/balance_days?days=' + win, 15000), d2 = await r2.json();
+        if(r2.ok &amp;&amp; Array.isArray(d2.days)) d2.days.forEach(function(x){ if(isISO(x.d) &amp;&amp; isFinite(Number(x.bal))) sodMap[x.d] = (Number(x.bal) - (Number(x.pnl) || 0)) * cent; });
+      } catch(e) { /* dùng cách tính ngược */ }
+    }
+    return { trades: trades, byDay: byDay, from: from, today: today, sod: function(d){
+      if(d in sodMap) return sodMap[d];
+      return state.acctBal - Object.keys(byDay).reduce(function(sum, x){ return x >= d ? sum + byDay[x].net : sum; }, 0);
+    } };
+  }
+  function cellsOf(s){
+    var out = [];
+    for(var t = 1; t &lt;= TIER_COUNT; t++){
+      var v = s.tierDays[t];
+      if(!Array.isArray(v)) continue;
+      for(var i = 0; i &lt; v.length; i++){
+        if(v[i] === 0) continue;
+        var k = imgKey(t, i);
+        out.push({ t: t, idx: i, v: v[i], amt: Number((s.tierDayAmt[t] || [])[i]) || 0, d: (s.tierDayDate[t] || [])[i] || '', mt5: !!s.mt5[k], img: s.images[k] || '', shots: s.shots[k] || null });
+      }
+    }
+    return out;
+  }
+  function near(a, b){ return Math.abs(a - b) &lt; 0.005; }
+  // Số tiền đang ghi có đúng bằng tổng của những lệnh ĐẦU ngày không (đã nhập lúc ngày chưa xong, thiếu các lệnh sau)
+  function partialOf(amt, list){
+    var sum = 0;
+    for(var i = 0; i &lt; list.length - 1; i++){ sum += list[i]; if(near(Math.round(sum * 100) / 100, amt)) return true; }
+    return false;
+  }
+  // So các ô đã ghi với MT5, chỉ xét tới hết ngày `upto`. Trả:
+  //  add: ngày có lệnh mà chưa ghi · fix: ô chắc chắn do nhập sai (thiếu lệnh / nhầm ngày) · own: ô do MT5 ghi, số đúng · odd: ô lệch cần bạn xem
+  function planMt5(m, upto){
+    var cells = cellsOf(state), at = {}, taken = {}, plan = { add: [], fix: [], own: [], odd: [], upto: upto };
+    cells.forEach(function(c){ if(c.d) at[c.d] = (at[c.d] || 0) + 1; });
+    var free = Object.keys(m.byDay).sort().filter(function(d){ return !at[d] &amp;&amp; d >= state.startDate &amp;&amp; d &lt;= upto &amp;&amp; !near(m.byDay[d].net, 0); });
+    cells.forEach(function(c){
+      if(!c.d || c.d &lt; m.from || (c.d > upto &amp;&amp; c.d &lt;= m.today)) return;
+      var day = m.byDay[c.d];
+      if(at[c.d] > 1){ return; }                                                          // hai ô cùng ngày: của bạn chia ra, để yên
+      if(day){
+        if(near(day.net, c.amt)) plan.own.push({ c: c, d: c.d, amt: day.net });
+        else if(c.mt5 || partialOf(c.amt, day.list)) plan.fix.push({ c: c, d: c.d, amt: day.net });
+        else if(Math.abs(day.net - c.amt) >= 1) plan.odd.push({ c: c, net: day.net, n: day.n });
+        return;
+      }
+      // Ngày này MT5 không có lệnh nào mà số tiền trùng từng xu với một ngày sát đó chưa ghi: ghi nhầm ngày
+      var hit = free.filter(function(d){ return !taken[d] &amp;&amp; near(m.byDay[d].net, c.amt) &amp;&amp; Math.abs(isoDays(c.d, d)) &lt;= 4; });
+      if(hit.length === 1){ taken[hit[0]] = true; plan.fix.push({ c: c, d: hit[0], amt: c.amt }); }
+      else if(c.mt5 || c.shots) plan.odd.push({ c: c, net: null, n: 0 });
+    });
+    plan.add = free.filter(function(d){ return !taken[d]; });
+    return plan;
+  }
+  // Áp kế hoạch vào bản sao của dữ liệu. Ngày do MT5 ghi nằm ở bậc của SỐ DƯ ĐẦU NGÀY đó, các ô trong bậc xếp theo ngày.
+  // Trả { state, cells: [ô vừa ghi / sửa / dời, kèm chỗ cũ (t, idx) và chỗ mới (nt, ni)] }
+  function nextMt5(plan, m, fixOdd){
+    var s = JSON.parse(JSON.stringify(state)), all = cellsOf(s), put = [], touched = {};
+    var find = function(c){ return all.filter(function(x){ return x.t === c.t &amp;&amp; x.idx === c.idx; })[0]; };
+    var set = function(c, d, amt, kind){
+      var x = find(c);
+      if(!x) return;
+      x.was = { d: x.d, amt: x.amt };
+      x.kind = kind; x.d = d; x.amt = amt; x.v = amt >= 0 ? 1 : -1;
+      x.place = kind !== 'own' || !x.mt5;               // ô MT5 đã xếp chỗ rồi thì không dời nữa
+      x.mt5 = true;
+      put.push(x);
+    };
+    plan.own.forEach(function(p){ set(p.c, p.d, p.amt, 'own'); });
+    plan.fix.forEach(function(p){ set(p.c, p.d, p.amt, 'fix'); });
+    if(fixOdd) plan.odd.forEach(function(p){ if(p.net !== null) set(p.c, p.c.d, p.net, 'fix'); });
+    plan.add.forEach(function(d){
+      var x = { t: 0, idx: 1e6, v: m.byDay[d].net >= 0 ? 1 : -1, amt: m.byDay[d].net, d: d, mt5: true, img: '', shots: null, kind: 'add', place: true };
+      all.push(x); put.push(x);
+    });
+    all.forEach(function(x){ x.nt = x.t; });
+    put.forEach(function(x){
+      if(!x.place) return;
+      x.sod = acctOn(s) ? m.sod(x.d) : all.reduce(function(sum, y){ return y !== x &amp;&amp; y.d &lt; x.d ? sum + y.amt : sum; }, s.capital);
+      x.nt = tierForCap(s, x.sod);
+      touched[x.nt] = true;
+      if(x.t) touched[x.t] = true;
+    });
+    // xếp lại các bậc có ô vừa ghi / dời: theo ngày, liền nhau từ ô 1 (ô không có ngày đi theo ô đứng trước nó)
+    Object.keys(touched).forEach(function(t){
+      (s.tierDays[t] || []).forEach(function(_, i){ var k = imgKey(t, i); delete s.images[k]; delete s.shots[k]; delete s.mt5[k]; });
+    });
+    Object.keys(touched).forEach(function(tk){
+      var t = Number(tk), last = '';
+      var list = all.filter(function(x){ return x.nt === t; }).sort(function(a, b){ return (a.t === t ? a.idx : 1e6) - (b.t === t ? b.idx : 1e6); });
+      list.forEach(function(x, i){ x.key = x.d || last; last = x.key; x.ord = i; });
+      list.sort(function(a, b){ return a.key &lt; b.key ? -1 : a.key > b.key ? 1 : a.ord - b.ord; });
+      var n = Math.min(MAX_SLOTS, Math.max(s.daysPerTier, list.length));
+      s.tierDays[t] = new Array(n).fill(0); s.tierDayAmt[t] = new Array(n).fill(0); s.tierDayDate[t] = new Array(n).fill(null);
+      list.slice(0, n).forEach(function(x, i){
+        var k = imgKey(t, i);
+        s.tierDays[t][i] = x.v; s.tierDayAmt[t][i] = x.amt; s.tierDayDate[t][i] = x.d || null;
+        if(x.img) s.images[k] = x.img;
+        if(x.shots) s.shots[k] = x.shots;
+        if(x.mt5) s.mt5[k] = 1;
+        x.ni = i;
+      });
+    });
+    put.forEach(function(x){ if(x.ni === undefined){ x.ni = x.idx; s.mt5[imgKey(x.t, x.idx)] = 1; } });
+    return { state: s, cells: put };
+  }
+  function money2(v){ return (v >= 0 ? '+' : '−') + '$' + fmtUsd2(Math.abs(v)); }
+  function slotName(t, i){ return 'Bậc ' + t + ' · Ngày ' + (i + 1); }
+  // Các thay đổi thành chữ: { add, fix, move }
+  function mt5Lines(r, m){
+    var out = { add: [], fix: [], move: [] };
+    r.cells.forEach(function(x){
+      var day = m.byDay[x.d], cnt = day ? ' (' + day.n + ' lệnh)' : '';
+      if(x.kind === 'add') out.add.push(fmtFullDate(x.d) + ': ' + money2(x.amt) + cnt + ' → ' + slotName(x.nt, x.ni) + (x.d === m.today ? ' · ngày chưa xong, xong ngày tự cập nhật' : ''));
+      else if(x.kind === 'fix' &amp;&amp; x.was.d !== x.d) out.fix.push(money2(x.amt) + ': ngày ' + fmtFullDate(x.was.d) + ' → ' + fmtFullDate(x.d));
+      else if(x.kind === 'fix') out.fix.push(fmtFullDate(x.d) + ': ' + money2(x.was.amt) + ' → ' + money2(x.amt) + cnt);
+      if(x.kind !== 'add' &amp;&amp; x.nt !== x.t) out.move.push(fmtFullDate(x.d) + ': ' + slotName(x.t, x.idx) + ' → ' + slotName(x.nt, x.ni) + (x.sod > 0 ? ' (đầu ngày có $' + fmtUsd2(x.sod) + ')' : ''));
+    });
+    return out;
+  }
+
   // ===== 🔄 TỰ GHI KẾT QUẢ NGÀY TỪ MT5 =====
-  // Chỉ bản Nhật Ký chính (tab 📓 trong app) tự ghi; bản mở trong tab AI Cloud không ghi để khỏi ghi trùng.
-  var autoInfo = { busy: false, at: 0, n: 0, err: '' };
-  var AUTO_MAIN = window.top === window;
+  // Trang Nhật Ký nằm trong AI Cloud (app bây giờ chỉ dùng trang này) là nơi tự ghi. Sau khi tải bản mới, app nạp thêm một trang
+  // Nhật Ký riêng nhưng để ẩn: trang ẩn không ghi gì, khỏi đè dữ liệu cũ lên trang đang dùng.
+  var EMBED = window.parent !== window, EMB_AT = 'xike-nk-embed', AUTO_LOG = 'xike-nk-autolog';
+  function embedBeat(){ if(EMBED) try { localStorage.setItem(EMB_AT, String(Date.now())); } catch(e) {} }
+  embedBeat();
+  setInterval(embedBeat, 60000);
+  function canWrite(){
+    if(EMBED || !HAS_BRIDGE) return true;
+    if(document.visibilityState === 'hidden') return false;
+    try { return Date.now() - (Number(localStorage.getItem(EMB_AT)) || 0) > 86400000; } catch(e) { return true; }
+  }
+  var autoInfo = { busy: false, at: 0, err: '', odd: 0 };
   function dialogOpen(){ return ['resultDialog', 'ask', 'imgModal'].some(function(id){ var e = $(id); return e &amp;&amp; e.style.display === 'flex'; }); }
+  function autoLog(text){ try { localStorage.setItem(AUTO_LOG, JSON.stringify({ at: Date.now(), text: String(text).slice(0, 400) })); } catch(e) {} }
   function renderAuto(){
     var el = $('autoLine');
     if(!el) return;
     el.classList.toggle('err', !!(state.autoDay &amp;&amp; autoInfo.err));
     if(!state.autoDay){ el.textContent = 'Đang tắt: bấm ⬇️ Nhập lệnh từ MT5 để ghi tay.'; return; }
-    if(!AUTO_MAIN){ el.textContent = 'Tự ghi chạy ở tab 📓 Nhật Ký của app (bản này không ghi để khỏi trùng).'; return; }
-    el.textContent = 'Chốt ngày lúc 5h sáng (giờ VN, khi vàng nghỉ cuối phiên): ngày đã xong mà chưa ghi thì tự ghi lãi / lỗ (đã gồm swap, phí) kèm ảnh lệnh.'
-      + (autoInfo.at ? ' Kiểm tra lúc ' + fmtWhen(autoInfo.at) + (autoInfo.n ? ' · đã tự ghi ' + autoInfo.n + ' ngày' : '') + '.' : '')
-      + (autoInfo.err ? ' Lỗi: ' + autoInfo.err + '.' : '');
-  }
-  async function autoImport(){
-    if(!ready || busy || autoInfo.busy || !state.autoDay || !AUTO_MAIN || dialogOpen()) return;
-    var c = vpsStored();
-    if(!c){ autoInfo.err = 'chưa kết nối VPS'; renderAuto(); return; }
-    autoInfo.busy = true;
-    try {
-      // đọc lại dữ liệu mới nhất: có thể vừa ghi ở bản Nhật Ký trong tab AI Cloud
-      try {
-        var raw = await Store.load();
-        if(raw){
-          var fresh = normalizeState(JSON.parse(raw));
-          if(JSON.stringify(fresh) !== JSON.stringify(state)){ state = fresh; writeInputs(); renderAll(); }
-        }
-      } catch(e) { /* đọc lỗi: dùng dữ liệu đang mở */ }
-      var today = dayOfSec(Date.now() / 1000);
-      var n = Math.max(2, Math.min(90, isoDays(state.startDate, today) + 2));
-      var res = await vpsFetch(c, '/history?days=' + n + '&amp;limit=2000', 20000);
-      var data = await res.json().catch(function(){ return {}; });
-      if(res.status === 401) throw new Error('Sai token VPS');
-      if(!res.ok || data.ok === false) throw new Error(data.error || ('VPS trả lỗi ' + res.status));
-      var trades = tradesOf(data), byDay = {};
-      trades.forEach(function(tr){
-        var sec = Number(tr.time_out), net = Number(tr.net);
-        if(!(sec > 0) || !isFinite(net)) return;
-        var d = dayOfSec(sec);
-        if(!byDay[d]) byDay[d] = { net: 0, n: 0 };
-        byDay[d].net += net;
-        byDay[d].n += 1;
-      });
-      Object.keys(byDay).forEach(function(d){ byDay[d].net = Math.round(byDay[d].net * 100) / 100; });
-      var used = usedDates();
-      var days = Object.keys(byDay).sort().filter(function(d){
-        return !used[d] &amp;&amp; d >= state.startDate &amp;&amp; d &lt; today &amp;&amp; Math.abs(byDay[d].net) >= 0.005;   // chỉ ngày đã xong
-      });
-      autoInfo.err = '';
-      autoInfo.at = Date.now();
-      if(days.length &amp;&amp; !busy &amp;&amp; !dialogOpen()) await applyMt5Days(days, byDay, c, trades, true);
-    } catch(e) {
-      autoInfo.err = e.name === 'AbortError' ? 'VPS không trả lời' : e.message;
-      autoInfo.at = Date.now();
-    } finally {
-      autoInfo.busy = false;
-      renderAuto();
-    }
-  }
-  function onAutoToggle(){
-    if(!ready) return;
-    state.autoDay = $('inAutoDay').checked;
-    autoInfo.err = '';
-    saveQuiet();
-    renderAuto();
-    if(state.autoDay) autoImport();
-  }
-
-  async function importMt5(){
-    if(!ready || busy) return;
-    var c = vpsStored();
-    if(!c){ toast('Chưa kết nối VPS: vào tab 🧠 AI Cloud → ⚙️ Cài đặt → Tài khoản MT5 (qua VPS).', 4500, true); return; }
-    var btn = $('btnImportMt5');
-    btn.disabled = true;
-    btn.textContent = 'Đang đọc MT5…';
-    var data;
-    try {
-      var ctl = new AbortController(), timer = setTimeout(function(){ ctl.abort(); }, 15000);
-      var res = await fetch(c.url + '/history?days=30', { headers: { 'X-Token': c.token }, cache: 'no-store', signal: ctl.signal });
-      clearTimeout(timer);
-      data = await res.json().catch(function(){ return {}; });
-      if(res.status === 401) throw new Error('Sai token VPS.');
-      if(!res.ok || data.ok === false) throw new Error(data.error || ('VPS trả lỗi ' + res.status));
-    } catch(e) {
-      toast('Không đọc được lịch sử lệnh: ' + (e.name === 'AbortError' ? 'hết thời gian chờ VPS.' : e.message), 4500, true);
-      return;
-    } finally {
-      btn.disabled = false;
-      btn.textContent = '⬇️ Nhập lệnh từ MT5';
-    }
-    var trades = tradesOf(data);
-    var byDay = {};
-    trades.forEach(function(tr){
-      var sec = Number(tr.time_out), net = Number(tr.net);
-      if(!(sec > 0) || !isFinite(net)) return;
-      var d = dayOfSec(sec);
-      if(!byDay[d]) byDay[d] = { net: 0, n: 0 };
-      byDay[d].net += net;
-      byDay[d].n += 1;
-    });
-    var used = usedDates();
-    var start = isISO(state.startDate) ? state.startDate : '';
-    var days = Object.keys(byDay).sort().filter(function(d){
-      return !used[d] &amp;&amp; (!start || d >= start) &amp;&amp; Math.abs(byDay[d].net) >= 0.005;
-    });
-    if(!days.length){
-      var early = Object.keys(byDay).filter(function(d){ return !used[d] &amp;&amp; start &amp;&amp; d &lt; start; }).length;
-      toast(early ? 'Có ' + early + ' ngày có lệnh đóng nhưng trước ngày bắt đầu nhật ký (' + fmtFullDate(start) + '), nên không nhập.'
-        : 'Không có ngày mới để nhập: các ngày có lệnh đóng trong 30 ngày đã có trong nhật ký.', 4500);
-      return;
-    }
-    var lines = days.map(function(d){
-      var v = byDay[d];
-      return fmtFullDate(d) + ': ' + (v.net >= 0 ? 'Thắng +' : 'Thua ') + v.net.toFixed(2) + ' $ (' + v.n + ' lệnh)';
-    });
-    ask({
-      title: '⬇️ Nhập ' + days.length + ' ngày từ MT5',
-      text: lines.join('\n') + '\n\nMỗi ngày ghi vào ô ngày trống tiếp theo của bậc hiện tại (lãi/lỗ đã gồm swap, phí).',
-      ok: 'Nhập',
-      action: function(){ applyMt5Days(days, byDay, c, trades); }
-    });
-  }
-  async function applyMt5Days(days, byDay, c, trades, auto){
-    var snapshot = JSON.stringify(state);
-    var done = 0, advanced = 0, fromTier = state.currentTier, cells = [];
-    for(var k = 0; k &lt; days.length; k++){
-      var t = state.currentTier;
-      ensureSlot(t);
-      var idx = state.tierDays[t].indexOf(0);
-      if(idx &lt; 0) break;                         // hết ô (quá 200 ngày một bậc)
-      var v = byDay[days[k]];
-      state.tierDays[t][idx] = v.net >= 0 ? 1 : -1;
-      state.tierDayAmt[t][idx] = v.net;
-      state.tierDayDate[t][idx] = days[k];
-      cells.push({ d: days[k], t: t, idx: idx });
-      done++;
-      checkTierCompletion();
-    }
-    advanced = state.currentTier > fromTier ? 1 : state.currentTier &lt; fromTier ? -1 : 0;
-    try {
-      await saveState();
-    } catch(e) {
-      state = JSON.parse(snapshot);
-      toast('Không lưu được: ' + e.message, 4000, true);
-      return;
-    }
-    renderAll();
-    if(auto){
-      autoInfo.n += done;
-      var one = done === 1 ? byDay[days[0]] : null;
-      toast('📓 Tự ghi vào Nhật Ký: ' + (one ? fmtFullDate(days[0]) + ' ' + (one.net >= 0 ? 'Thắng +' : 'Thua −') + '$' + fmtUsd2(Math.abs(one.net)) + ' (' + one.n + ' lệnh)'
-        : done + ' ngày (' + days.slice(0, done).map(fmtFullDate).join(', ') + ')') + '.', 5000);
-    }
-    else toast('Đã nhập ' + done + ' ngày từ MT5' + (done &lt; days.length ? ' (hết ô trống)' : '') + '.', 4000);
-    if(advanced) setTimeout(function(){ tierToast(advanced, fromTier); }, 4200);
-    if(c &amp;&amp; trades) setTimeout(function(){ attachDayShots(c, cells, trades); }, advanced ? 6500 : 4200);
-  }
-
-  // ===== ẢNH BIỂU ĐỒ LỆNH TỪ VPS =====
-  // VPS chụp biểu đồ lúc vào và lúc đóng mỗi lệnh (cổng /trade_img). Ô ngày giữ:
-  //  - ảnh ghép (ảnh nhỏ trên ô ngày): mỗi lệnh một hàng, bên trái lúc vào, bên phải lúc đóng (tối đa 3 lệnh);
-  //  - từng ảnh riêng của mọi lệnh trong ngày (tối đa 20 lệnh) để xem rõ, vuốt qua lại trong trình xem ảnh.
-  var SHOT_MAX = 3, SHOT_ALL = 20;
-  function hhmm(sec){
-    if(!(sec > 0)) return '—';
-    var d = new Date(sec * 1000);
-    return pad(d.getHours()) + ':' + pad(d.getMinutes());
-  }
-  async function vpsFetch(c, path, ms){
-    var ctl = new AbortController(), timer = setTimeout(function(){ ctl.abort(); }, ms || 15000);
-    try { return await fetch(c.url + path, { headers: { 'X-Token': c.token }, cache: 'no-store', signal: ctl.signal }); }
-    finally { clearTimeout(timer); }
-  }
-  async function vpsShotImg(c, ticket, kind){
-    try {
-      var res = await vpsFetch(c, '/trade_img?ticket=' + encodeURIComponent(ticket) + '&amp;kind=' + kind, 20000);
-      if(!res.ok) return null;
-      var blob = await res.blob();
-      var url = await new Promise(function(ok, bad){ var fr = new FileReader(); fr.onload = function(){ ok(fr.result); }; fr.onerror = bad; fr.readAsDataURL(blob); });
-      return { img: await loadImage(url), url: url };
-    } catch(e) { return null; }
-  }
-  function tradesOfDay(trades, d){
-    return trades.filter(function(tr){ return tr.img &amp;&amp; (tr.img.in || tr.img.out) &amp;&amp; dayOfSec(Number(tr.time_out)) === d; })
-      .sort(function(a, b){ return a.time_out - b.time_out; });
-  }
-  // Tải ảnh các lệnh trong ngày từ VPS. Trả null nếu không lấy được ảnh nào, không thì
-  // { merged: ảnh ghép (data URL), shots: [{data, cap}] từng ảnh riêng, count: số lệnh có ảnh }
-  async function loadDayShots(c, list){
-    var use = list.slice(0, SHOT_ALL), rows = [];
-    for(var i = 0; i &lt; use.length; i++){
-      var tr = use[i];
-      var a = tr.img.in ? await vpsShotImg(c, tr.ticket, 'in') : null;
-      var b = tr.img.out ? await vpsShotImg(c, tr.ticket, 'out') : null;
-      if(a || b) rows.push({ tr: tr, a: a, b: b });
-    }
-    if(!rows.length) return null;
-    var shots = [];
-    rows.forEach(function(r, k){
-      var tr = r.tr;
-      var cap = { n: k + 1, of: rows.length, buy: tr.side === 'BUY', net: Math.round((Number(tr.net) || 0) * 100) / 100,
-        line: (tr.side === 'BUY' ? 'Mua ' : 'Bán ') + Number(tr.volume).toFixed(2) + ' ' + tr.symbol + ' #' + tr.ticket + ' · ' + hhmm(Number(tr.time_in)) + ' → ' + hhmm(Number(tr.time_out)) };
-      if(r.a) shots.push({ data: r.a.url, cap: Object.assign({ k: 'in' }, cap) });
-      if(r.b) shots.push({ data: r.b.url, cap: Object.assign({ k: 'out' }, cap) });
-    });
-    return { merged: composeDay(rows, list.length), shots: shots, count: rows.length };
-  }
-  function composeDay(all, total){
-    var rows = all.slice(0, SHOT_MAX);
-    var CW = 520, HEAD = 46, GAP = 8, more = total - rows.length;
-    var hs = rows.map(function(r){ var im = (r.a || r.b).img; return Math.round(CW * im.naturalHeight / im.naturalWidth); });
-    var W = CW * 2 + GAP, H = hs.reduce(function(sum, h){ return sum + HEAD + h + GAP; }, 0) + (more > 0 ? 44 : 0);
-    var cv = document.createElement('canvas');
-    cv.width = W; cv.height = H;
-    var g = cv.getContext('2d');
-    g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
-    g.textBaseline = 'middle';
-    var y = 0;
-    rows.forEach(function(r, k){
-      var tr = r.tr, net = Number(tr.net) || 0, buy = tr.side === 'BUY';
-      g.fillStyle = '#15151b'; g.fillRect(0, y, W, HEAD);
-      g.font = 'bold 22px sans-serif'; g.fillStyle = buy ? '#00c853' : '#ff1744'; g.textAlign = 'left';
-      var left = (buy ? 'Mua ' : 'Bán ') + Number(tr.volume).toFixed(2) + ' ' + tr.symbol;
-      g.fillText(left, 12, y + HEAD / 2);
-      var lw = g.measureText(left).width;
-      g.font = '19px sans-serif'; g.fillStyle = '#c8c8d0';
-      g.fillText('#' + tr.ticket + ' · ' + hhmm(Number(tr.time_in)) + ' → ' + hhmm(Number(tr.time_out)), 26 + lw, y + HEAD / 2);
-      g.textAlign = 'right'; g.font = 'bold 22px sans-serif'; g.fillStyle = net >= 0 ? '#00c853' : '#ff1744';
-      g.fillText((net >= 0 ? '+' : '') + net.toFixed(2) + ' $', W - 12, y + HEAD / 2);
-      y += HEAD;
-      [r.a, r.b].forEach(function(sh, j){
-        var x = j * (CW + GAP);
-        if(sh){ g.drawImage(sh.img, x, y, CW, hs[k]); return; }
-        g.fillStyle = '#0d0d12'; g.fillRect(x, y, CW, hs[k]);
-        g.fillStyle = '#6a6a74'; g.font = '20px sans-serif'; g.textAlign = 'center';
-        g.fillText(j ? 'Chưa có ảnh lúc đóng' : 'Không có ảnh lúc vào', x + CW / 2, y + hs[k] / 2);
-      });
-      y += hs[k] + GAP;
-    });
-    if(more > 0){
-      g.fillStyle = '#c8c8d0'; g.font = '19px sans-serif'; g.textAlign = 'left';
-      g.fillText('… và ' + more + ' lệnh nữa: chạm vào ảnh rồi vuốt ngang để xem từng lệnh', 12, y + 20);
-    }
-    return cv.toDataURL('image/jpeg', 0.85);
-  }
-  // Sau khi nhập từ MT5: gắn ảnh cho các ô ngày vừa ghi mà chưa có ảnh
-  async function attachDayShots(c, cells, trades){
-    var todo = cells.filter(function(x){ return !state.images[imgKey(x.t, x.idx)] &amp;&amp; tradesOfDay(trades, x.d).length; });
-    if(!todo.length) return;
-    var done = 0;
-    for(var k = 0; k &lt; todo.length; k++){
-      var x = todo[k];
-      toast('📸 Đang gắn ảnh biểu đồ ' + (k + 1) + '/' + todo.length + '…', 20000);
-      var ref = '', refs = null;
-      try {
-        var got = await loadDayShots(c, tradesOfDay(trades, x.d));
-        if(!got) continue;
-        // người dùng vừa sửa ô này trong lúc chờ: không ghi đè
-        if(state.images[imgKey(x.t, x.idx)] || !state.tierDayDate[x.t] || state.tierDayDate[x.t][x.idx] !== x.d) continue;
-        var base = 't' + x.t + 'd' + x.idx + '-' + Date.now();
-        ref = await Store.putImage(got.merged, base);
-        refs = await putShots(got.shots, base + 's');
-        state.images[imgKey(x.t, x.idx)] = ref;
-        state.shots[imgKey(x.t, x.idx)] = refs;
-        await saveState();
-        done++;
-      } catch(e) {          // ô sau; bỏ file đã lưu dở
-        if(ref &amp;&amp; state.images[imgKey(x.t, x.idx)] !== ref){ Store.delImage(ref); dropShots(refs); }
-      }
-    }
-    renderAll();
-    toast(done ? '📸 Đã gắn ảnh biểu đồ cho ' + done + ' ngày (chạm 📷 trên ô ngày để xem).' : 'Không tải được ảnh biểu đồ từ VPS.', 4000, !done);
-  }
-  // Nút 📈 trong hộp ghi ngày: lấy ảnh các lệnh đóng trong ngày đang chọn
-  window.pickVpsShots = async function(){
-    if(currentEditDayIdx === null) return;
-    var c = vpsStored();
-    if(!c){ toast('Chưa kết nối VPS: vào tab 🧠 AI Cloud → ⚙️ Cài đặt → Tài khoản MT5 (qua VPS).', 4500, true); return; }
-    var d = isISO($('dlgDate').value) ? $('dlgDate').value : todayISO();
-    var ago = Math.ceil((Date.now() - new Date(d + 'T00:00:00').getTime()) / 86400000) + 1;
-    if(ago > 90){ toast('VPS chỉ giữ ảnh lệnh 45 ngày gần nhất.', 3500, true); return; }
-    var session = currentEditTier + '_' + currentEditDayIdx;
-    $('dlgImgStatus').textContent = 'Đang lấy ảnh từ VPS…';
-    try {
-      var res = await vpsFetch(c, '/history?days=' + Math.max(1, ago) + '&amp;limit=2000', 15000);
-      var data = await res.json().catch(function(){ return {}; });
-      if(res.status === 401) throw new Error('Sai token VPS.');
-      if(!res.ok || data.ok === false) throw new Error(data.error || ('VPS trả lỗi ' + res.status));
-      var list = tradesOfDay(tradesOf(data), d);
-      if(!list.length) throw new Error('Ngày ' + fmtFullDate(d) + ' không có lệnh nào có ảnh trên VPS. VPS chỉ chụp các lệnh đóng sau khi cập nhật cầu nối bản mới.');
-      var got = await loadDayShots(c, list);
-      if(!got) throw new Error('Không tải được ảnh từ VPS.');
-      if(session !== currentEditTier + '_' + currentEditDayIdx) return;
-      dlgImage.data = got.merged;
-      dlgImage.removed = false;
-      dlgImage.newShots = got.shots;
-      toast('Đã lấy ' + got.shots.length + ' ảnh của ' + got.count + ' lệnh (chạm 🔍 Xem Lớn rồi vuốt ngang để xem từng ảnh). Bấm Lưu để giữ.', 5000);
-    } catch(e) {
-      toast(e.name === 'AbortError' ? 'Hết thời gian chờ VPS.' : e.message, 5000, true);
-    }
-    updateDlgImageUI();
-  };
-
-  // ===== CÀI ĐẶT, CHUYỂN BẬC, THANH DƯỚI =====
-  ['inStartDate','inCapital','inPercent','inDayPercent','inTpPrices'].forEach(function(id){
-    $(id).addEventListener('change', function(){ onSettingChange(id); });
-  });
-  $('inDaysPerTier').addEventListener('change', onDaysChange);
-  $('inAcctSync').addEventListener('change', onAcctToggle);
-  $('btnAcctNow').onclick = function(){ syncAcct(true); };
-  $('btnAcctCap').onclick = useBalAsCapital;
-  $('btnEqReload').onclick = function(){ loadEq(true); syncAcct(true); };
-  $('inAutoDay').addEventListener('change', onAutoToggle);
-  setInterval(function(){ if(document.visibilityState !== 'hidden') autoImport(); }, 10 * 60000);
-  document.addEventListener('visibilitychange', function(){
-    if(document.visibilityState === 'visible' &amp;&amp; Date.now() - autoInfo.at > 5 * 60000) autoImport();
-  });
-  document.addEventListener('pointerdown', function(ev){ var w = $('eqWrap'); if(w &amp;&amp; !w.contains(ev.target)) eqHideTip(); });
-  window.addEventListener('resize', function(){ if(ready) renderEquity(); });
-  setInterval(function(){ if(document.visibilityState !== 'hidden') loadEq(false); }, 120000);
-  // Số dư MT5: đọc lúc mở, mỗi phút khi đang xem, và khi quay lại trang
-  setInterval(function(){ if(document.visibilityState !== 'hidden') syncAcct(false); }, 60000);
-  document.addEventListener('visibilitychange', function(){
-    if(document.visibilityState === 'visible' &amp;&amp; Date.now() - state.acctAt > 20000) syncAcct(false);
-  });
-
-  $('prevTierBtn').onclick = function(){ if(state.viewTier > 1){ state.viewTier--; saveQuiet(); renderAll(); } };
-  $('nextTierBtn').onclick = function(){ if(state.viewTier &lt; TIER_COUNT){ state.viewTier++; saveQuiet(); renderAll(); } };
-  // Kéo ngang biểu đồ bậc bằng chuột (máy tính); trên điện thoại vuốt ngang sẵn
-  (function(){
-    var wrap = $('chart').parentNode, drag = null;
-    wrap.addEventListener('pointerdown', function(e){ if(e.pointerType === 'mouse') drag = { x: e.clientX, left: wrap.scrollLeft, moved: false }; });
-    window.addEventListener('pointermove', function(e){ if(!drag) return; var dx = e.clientX - drag.x; if(Math.abs(dx) > 4) drag.moved = true; wrap.scrollLeft = drag.left - dx; });
-    window.addEventListener('pointerup', function(){ if(drag &amp;&amp; drag.moved) wrap.dataset.dragged = '1'; drag = null; setTimeout(function(){ delete wrap.dataset.dragged; }, 0); });
-    wrap.addEventListener('click', function(e){ if(wrap.dataset.dragged){ e.stopPropagation(); e.preventDefault(); } }, true);
-  })();
-
-  $('bottomOk').onclick = function(){
-    if(bottomIdx !== undefined &amp;&amp; bottomIdx !== -1) openResultDialog(bottomIdx);
-  };
-
-  $('btnCopySignal').onclick = async function(){
-    if(!ready) return;
-    var t = state.viewTier || state.currentTier;
-    var lot = fmtLot(lotTier(t));
-    var tpVal = state.tpPrices || 10;
-    var text = 'XIKE GOLD | Bậc ' + t + ' | Khối lượng: ' + lot + ' lot | Target: ' + tpVal + ' giá (' + tpVal * 10 + ' pips)';
-    try {
-      if(HAS_BRIDGE) await api('copy', { text: text });
-      else await navigator.clipboard.writeText(text);
-      toast('Đã sao chép: ' + text, 3500);
-    } catch(e) {
-      toast('Lệnh: ' + text, 6000);
-    }
-  };
-
-  // ===== PHÁO HOA (giữ nguyên bản gốc) =====
-  function launchConfetti(){
-    var canvas = $('confettiCanvas');
-    var ctx = canvas.getContext('2d');
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
-
-    var pieces = [];
-    var count = 75;
-    var colors = ['#ffd700', '#00e676', '#00e5ff', '#ff1744', '#ffffff'];
-
-    for(var i=0; i&lt;count; i++){
-      pieces.push({
-        x: canvas.width / 2,
-        y: canvas.height / 2,
-        vx: (Math.random() - 0.5) * 15,
-        vy: (Math.random() - 0.7) * 18,
-        size: Math.random() * 6 + 4,
-        color: colors[Math.floor(Math.random() * colors.length)],
-        rotation: Math.random() * 360,
-        rSpeed: (Math.random() - 0.5) * 8,
-        life: 1
-      });
-    }
-
-    function animate(){
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      var alive = false;
-      pieces.forEach(function(p){
-        p.x += p.vx;
-        p.y += p.vy;
-        p.vy += 0.45;
-        p.rotation += p.rSpeed;
-        p.life -= 0.015;
-
-        if(p.life > 0){
-          alive = true;
-          ctx.save();
-          ctx.translate(p.x, p.y);
-          ctx.rotate((p.rotation * Math.PI) / 180);
-          ctx.fillStyle = p.color;
-          ctx.globalAlpha = p.life;
-          ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
-          ctx.restore();
-        }
-      });
-
-      if(alive) requestAnimationFrame(animate);
-      else ctx.clearRect(0, 0, canvas.width, canvas.height);
-    }
-    requestAnimationFrame(animate);
-  }
-
-  // ===== VỀ AI CLOUD (app không còn thanh tab trên cùng) =====
-  // App Android bắt link aixike://tab?name=ai; nhấn giữ nút để xem phiên bản trang
-  (function(){
-    var b = $('btnGoAi'), hold = 0, long = false;
-    if(!b) return;
-    var EMB = window.parent !== window;
-    var go = function(n){
-      // Nằm trong AI Cloud: gọi thẳng trang cha; app bản cũ (hai tab): đổi tab qua link aixike://tab
-      if(EMB &amp;&amp; n === 'ai'){ try { window.parent.show('home'); return; } catch(e) {} }
-      try { (EMB ? window.parent : window).location.href = 'aixike://tab?name=' + n; } catch(e) {}
-    };
-    b.addEventListener('pointerdown', function(){ long = false; clearTimeout(hold); hold = setTimeout(function(){ long = true; go('version'); }, 700); });
-    ['pointerup','pointerleave','pointercancel'].forEach(function(ev){ b.addEventListener(ev, function(){ clearTimeout(hold); }); });
-    b.addEventListener('contextmenu', function(e){ e.preventDefault(); });
-    b.addEventListener('click', function(){ if(!long) go('ai'); });
-  })();
-
-  // ===== NÚT QUAY LẠI CỦA ĐIỆN THOẠI =====
-  window.onBack = function(){
-    if($('imgModal').style.display === 'flex'){ closeModal(); return true; }
-    if($('ask').style.display === 'flex'){ closeAsk(true); return true; }
-    if($('resultDialog').style.display === 'flex'){ closeDialog(); return true; }
-    return false;
-  };
-
-  // ===== KHỞI ĐỘNG =====
-  async function init(){
-    var raw = '', note = '', parsed = null;
-    try {
-      raw = await Store.load();
-    } catch(e) {
-      loadFailed = true;
-      note = 'Không đọc được dữ liệu: ' + e.message;
-    }
-    if(raw){
-      try {
-        parsed = JSON.parse(raw);
-      } catch(e) {
-        var bak = '';
-        try { bak = await Store.loadBak(); } catch(e2) { bak = ''; }
-        try {
-          parsed = JSON.parse(bak);
-          note = 'File dữ liệu bị lỗi, đã mở bản lưu dự phòng gần nhất.';
-        } catch(e3) {
-          parsed = null;
-          note = 'File dữ liệu bị lỗi và không có bản dự phòng, đang mở bảng trống.';
-        }
-      }
-    }
-    state = normalizeState(parsed);
-    ready = true;
-    writeInputs();
-    renderAll();
-    // Dữ liệu dạng v4 trước đã đổi sang dạng gốc: ghi lại ngay
-    if(parsed &amp;&amp; parsed.cfg) saveQuiet();
-    if(note) toast(note, 6000, true);
-    syncAcct(false);
-    loadEq(true);
-    setTimeout(autoImport, 2500);                        // mở app: tự ghi các ngày đã xong mà chưa ghi
-  }
-
-  init();
-})();
-&lt;/script>
-&lt;script>
-/* ===== 🔒 Khoá app: quét vân tay / mã khoá màn hình khi mở app và khi quay lại sau N phút =====
-   Dùng chung cho AI Cloud và Nhật Ký (hai trang chung localStorage):
-   xike-act-v1 lần cuối có trang đang mở khoá hiện trên màn hình · xike-unl-v1 lần mở khoá cuối · xike-lka-v1 lần khoá cuối.
-   Mở khoá ở trang này thì trang kia cũng mở; khoá ở trang này thì trang kia cũng khoá. */
-(function () {
-  if (window.parent !== window) return;               // Nhật Ký nằm trong AI Cloud: khoá app do AI Cloud lo
-  var EN = "xike-applock-v1", IDL = "xike-applock-idle", ACT = "xike-act-v1", UNL = "xike-unl-v1", LKA = "xike-lka-v1", PRM = "xike-prm-v1";
-  // WHY: "nosupport" = APK không hiện được bảng quét 2 lần liền → thôi khoá. ST: kết quả lần quét gần nhất (để Cài đặt báo).
-  var WHY = "xike-applock-why2", ST = "xike-applock-st", NS = "xike-applock-ns";
-  var root = document.documentElement;
-  function g(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
-  function s(k, v) { try { localStorage.setItem(k, String(v)); } catch (e) { /* bỏ qua */ } }
-  function n(k) { return Number(g(k)) || 0; }
-  function on() { return g(EN) !== "0"; }
-  var skip = false;                                    // phiên này máy không khoá được (chưa cài khoá màn hình...)
-  function usable() { return on() &amp;&amp; !skip &amp;&amp; g(WHY) !== "nosupport"; }
-  function idle() { var m = Number(g(IDL)); return (m > 0 ? m : 5) * 60000; }
-  function vis() { return document.visibilityState !== "hidden"; }
-  function stale() { return Date.now() - n(ACT) > idle(); }
-  var locked = root.classList.contains("xk-locked"), since = 0, okAt = n(UNL), away = false, auto = false, busy = false;
-  var me = Math.random().toString(36).slice(2, 8);      // phân biệt trang này với trang kia khi cùng muốn hỏi vân tay
-  if (locked) { since = Date.now(); s(LKA, since); }
-
-  // Hỏi vân tay: trang AI Cloud đã có window.xkAuth; Nhật Ký thì tự gắn cầu nối aixike://auth
-  var waits = {};
-  function ownAuth(reason, title, wait) {
-    if (!window.__xkAuth) window.__xkAuth = function (id, st) { var w = waits[id]; if (w) w(st); };
-    return new Promise(function (resolve) {
-      var id = "l" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), shown = false, done = false, t1 = 0, t2 = 0;
-      function fin(r) { if (done) return; done = true; delete waits[id]; clearTimeout(t1); clearTimeout(t2); resolve(r); }
-      waits[id] = function (st) { if (st === "shown") shown = true; else fin(st); };
-      t1 = setTimeout(function () { if (!shown) fin("nosupport"); }, wait || 2500);
-      t2 = setTimeout(function () { fin("timeout"); }, 120000);
-      try { location.href = "aixike://auth?id=" + id + "&amp;reason=" + encodeURIComponent(String(reason || "").slice(0, 80)) + (title ? "&amp;title=" + encodeURIComponent(String(title).slice(0, 40)) : ""); }
-      catch (e) { fin("nosupport"); }
-    });
-  }
-  if (typeof window.xkAuth !== "function") window.xkAuth = ownAuth;
-  function ask(reason, title, wait) {
-    try { return Promise.resolve(window.xkAuth(reason, title, wait)).catch(function () { return "nosupport"; }); }
-    catch (e) { return Promise.resolve("nosupport"); }
-  }
-
-  var box = null;
-  function msg(t) { var m = document.getElementById("xkLockMsg"); if (m) m.textContent = t || ""; }
-  function build() {
-    if (box || !document.body) return;
-    box = document.createElement("div");
-    box.id = "xkLock";
-    box.setAttribute("role", "dialog");
-    box.setAttribute("aria-modal", "true");
-    box.setAttribute("aria-label", "App đang khoá");
-    box.innerHTML = '&lt;svg class="xl-ic" viewBox="0 0 24 24" aria-hidden="true">&lt;rect x="4.5" y="10.5" width="15" height="10" rx="2.2"/>&lt;path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>&lt;path d="M12 14.6v2.4"/>&lt;/svg>' +
-      '&lt;h2>AI XIKE đang khoá&lt;/h2>&lt;p>Quét vân tay hoặc nhập mã khoá màn hình để mở.&lt;/p>' +
-      '&lt;button type="button" id="xkLockBtn">Mở khoá&lt;/button>&lt;div class="xl-msg" id="xkLockMsg" role="status">&lt;/div>';
-    document.body.appendChild(box);
-    document.getElementById("xkLockBtn").addEventListener("click", function () { auto = true; prompt(); });
-  }
-  function notify() { try { var f = window.xkAppLock &amp;&amp; window.xkAppLock.onchange; if (typeof f === "function") f(locked); } catch (e) { /* bỏ qua */ } }
-  function beat() { if (!locked &amp;&amp; !away &amp;&amp; vis()) s(ACT, Date.now()); }
-  function unlock(t) {
-    locked = false; okAt = t || Date.now(); auto = false;
-    root.classList.remove("xk-locked");
-    msg("");
-    beat();
-    notify();
-  }
-  function lock() {
-    if (locked) return;
-    locked = true; since = Date.now(); auto = false;
-    s(LKA, since);
-    build();
-    root.classList.add("xk-locked");
-    try { if (document.activeElement &amp;&amp; document.activeElement.blur) document.activeElement.blur(); } catch (e) { /* bỏ qua */ }
-    msg("");
-    notify();
-    maybePrompt();
-  }
-  function prompt() {
-    if (busy || !locked) return;
-    busy = true;
-    s(PRM, me + ":" + Date.now());
-    msg("");
-    // Chờ app báo "đã hiện bảng quét" tới 8 giây: lúc mới mở app máy còn bận nạp hai trang
-    ask("Mở khoá app XIKE", "XIKE: mở khoá", 8000).then(function (r) {
-      busy = false;
-      if (String(g(PRM) || "").split(":")[0] === me) s(PRM, "");   // xong lượt hỏi của trang này
-      if (r === "ok" || r === "none" || r === "nosupport") {
-        // none: máy chưa cài khoá màn hình · nosupport: app không hiện bảng quét.
-        // Không khoá được thì không nhốt người dùng ngoài app; lần mở app sau thử lại (nosupport 2 lần liền mới thôi).
-        s(ST, r);
-        if (r === "ok") { s(NS, 0); s(WHY, ""); }
-        else {
-          skip = true;
-          if (r === "nosupport") { var c = n(NS) + 1; s(NS, c); if (c >= 2) s(WHY, "nosupport"); }
-        }
-        var t = Date.now();
-        s(UNL, t); s(ACT, t);
-        unlock(t);
-        return;
-      }
-      if (locked) msg(r === "timeout" ? "Hết thời gian quét. Bấm Mở khoá để thử lại." : "Chưa mở khoá. Bấm Mở khoá để thử lại.");
-    });
-  }
-  // Tự hiện bảng quét một lần cho mỗi lần khoá, chỉ ở trang đang hiện; huỷ thì chờ bấm nút (tránh hỏi lặp)
-  function maybePrompt() {
-    if (!locked || auto || busy || away || !vis()) return;
-    if (other()) return;
-    auto = true;
-    // Lệch giờ ngẫu nhiên rồi xem lại: hai trang cùng mở lúc khởi động thì chỉ một trang hỏi
-    setTimeout(function () { if (other()) { auto = false; return; } prompt(); }, 150 + Math.floor(Math.random() * 250));
-  }
-  function other() {                                   // trang kia đang hỏi vân tay
-    var p = String(g(PRM) || "").split(":");
-    return p[0] !== me &amp;&amp; p[0] !== "" &amp;&amp; Date.now() - (Number(p[1]) || 0) &lt; 4000;
-  }
-  function check() {
-    if (!usable()) { if (locked) unlock(n(UNL)); return; }
-    if (locked) {
-      if (n(UNL) > since &amp;&amp; !stale()) { unlock(n(UNL)); return; }
-      maybePrompt();
-      return;
-    }
-    if (n(LKA) > okAt || stale()) { lock(); return; }
-    beat();
-  }
-
-  document.addEventListener("visibilitychange", function () {
-    if (vis()) check();
-    else if (!locked) s(ACT, Date.now());
-  });
-  window.addEventListener("pageshow", check);
-  window.addEventListener("storage", function (e) { if (!e.key || [EN, IDL, UNL, LKA, WHY].indexOf(e.key) >= 0) check(); });
-  setInterval(check, 5000);
-  // APK bản mới gọi khi app ra nền / quay lại (MainActivity onPause / onResume)
-  window.__xkAway = function () { if (!locked) s(ACT, Date.now()); away = true; };
-  window.__xkBack = function () { away = false; check(); };
-
-  window.xkAppLock = {
-    on: on,
-    why: function () { var w = g(ST) || ""; return w === "ok" ? "" : w; },
-    idle: function () { return idle() / 60000; },
-    setIdle: function (m) { s(IDL, m); },
-    setOn: function (v) {
-      // Bật: ghi giờ mở khoá trước rồi mới bật, để trang kia không thấy "bật + lâu không dùng" mà khoá ngay
-      if (v) { var t = Date.now(); s(WHY, ""); s(NS, 0); s(ST, ""); skip = false; s(UNL, t); s(ACT, t); okAt = t; }
-      s(EN, v ? "1" : "0");
-      check();
-    },
-    lockNow: function () { if (!on()) return false; s(WHY, ""); s(NS, 0); s(ST, ""); skip = false; auto = false; lock(); return true; }
-  };
-
-  function start() { build(); if (locked) maybePrompt(); else beat(); }
-  if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
-})();
-&lt;/script>
-&lt;/body>
-&lt;/html>
-</textarea>
-</section>
-
+    var log = null;
+    try { log = JSON.parse(localStorage.getItem(AUTO_LOG) || 'null'); } catch(e) { log = null; }
