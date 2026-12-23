@@ -70,6 +70,8 @@ def shoot(name, want=None):
     print(f"SHOT {name}-photo {base64.b64encode(b.getvalue()).decode()}", flush=True)
 
 
+# Máy ảo chậm hay báo ứng dụng hệ thống "isn't responding", che mất app. Lỗi sập của app vẫn được bắt qua logcat.
+adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
 adb("install", "-r", sys.argv[1])
 adb("shell", "pm", "grant", PKG, "android.permission.CAMERA")
 adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity")
