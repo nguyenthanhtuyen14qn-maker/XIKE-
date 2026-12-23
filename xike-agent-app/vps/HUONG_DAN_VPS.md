@@ -289,6 +289,8 @@ hoà vốn cần Y%" (xanh khi hơn hoà vốn 5% trở lên, đỏ khi thấp h
 **💰 Lượt / tiền:** thẻ Agent hiện hôm nay đã gọi AI bao nhiêu lần, token Gemini, tiền Claude ước tính (giá theo bảng của model, chỉ để
 ước tính) và mấy ngày trước; báo về điện thoại khi dùng 80% / hết lượt mỗi ngày và khi tiền Claude tới 80% / 100% **hạn mức tiền mỗi ngày**
 (mặc định 3 $, chọn 1 / 3 / 10 / 30 $ hoặc không giới hạn); tới hạn mức thì Agent tạm dừng tới 0:00 giờ VN.
+**📏 Giá hoà vốn:** mọi câu hỏi đều kèm sẵn các lệnh đang mở với giá hoà vốn và vùng SL khoá được lãi. Đề xuất sửa SL ghi rõ "SL mới X = khoá lãi Y giá"
+hoặc "vẫn lỗ Y giá nếu chạm". Câu trả lời nào có khuyên dời SL thì VPS tự tính lại theo giá vào thật và ghi thêm dòng "📏 VPS tính SL" ở cuối (chưa gồm phí, swap, trượt giá).
 **📸 Gửi ảnh:** nút 📎 Ảnh trong Chat Agent: gửi ảnh biểu đồ (TradingView, MT5...) kèm câu hỏi hoặc không; Agent đọc ảnh rồi đối chiếu số liệu
 thật trên VPS. Ảnh chỉ gửi cho AI ở câu hỏi đó; VPS cất một ảnh nhỏ để hiện lại trong Chat.
 **🔕 Chỉ nhận bản tin Agent** (mục Trực 24/7, mặc định tắt): cảnh báo gốc của các sự kiện Agent trực (⚡, Kết quả, tin, lệnh quay đầu, lệnh đóng)

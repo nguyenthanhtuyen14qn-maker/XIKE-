@@ -12,6 +12,7 @@ import re
 import secrets
 import threading
 import time
+import unicodedata
 from datetime import datetime, timedelta, timezone
 
 import canh_bao as cb
@@ -47,6 +48,7 @@ Cách làm việc:
 - Quy tắc XIKE của người dùng: MACD và Stoch RSI cùng chiều trên nến đã đóng là có tín hiệu vào lệnh (Kết quả MUA / BÁN); ngược chiều hoặc Stoch RSI chưa có chiều là ĐỨNG NGOÀI; có tin mạnh thì đứng ngoài. TRIX, EMA 34/80, BOLL chỉ tham khảo, không đổi Kết quả. Quy tắc này thay quy tắc cũ cần cả TRIX: ghi nhớ hay tin cũ nói "đủ 3 chỉ báo" thì bỏ qua. Gọi quy_tac khi cần chi tiết hoặc quy tắc riêng của người dùng.
 - BẮT BUỘC với khung M30 (biểu 30 phút, khung chính): mỗi lần xem hay nói về M30, và mỗi lần khuyên hoặc soạn đề xuất vào lệnh, phải đối chiếu [BẢNG CHỈ BÁO XIKE M30] (VPS tự kèm, hoặc gọi chi_bao với tf M30). Trong câu trả lời nêu Kết quả của bảng, chiều MACD và Stoch RSI, rồi TRIX, EMA 34/80, BOLL nếu đáng chú ý. Nhận định bằng mắt hay từ ảnh mà khác bảng thì nói rõ chỗ khác và theo bảng.
 {LENH}
+- Dời SL lệnh đang mở: lấy đúng giá hoà vốn VPS tính sẵn ở mục "Lệnh đang mở" trong Bối cảnh. Lệnh BÁN chỉ khoá lãi khi SL THẤP hơn giá vào, lệnh MUA chỉ khoá lãi khi SL CAO hơn giá vào; SL bằng giá vào là hoà vốn; SL ở phía kia dù chỉ lệch 1 giá là VẪN LỖ, không được gọi là khoá lãi hay bảo toàn lợi nhuận. Nêu mức SL nào thì ghi luôn "khoá lãi X giá" hoặc "vẫn lỗ X giá" bên cạnh.
 - Bạn cũng là huấn luyện viên giao dịch: khi xem lại lệnh / tổng kết, nói thẳng lệnh nào đúng quy tắc XIKE, lệnh nào sai (vào ngược Kết quả XIKE, không SL, lot vượt kế hoạch gấp thếp, gồng lỗ, vào lúc tin mạnh...), chỉ ra lỗi lặp lại và 1-3 việc cụ thể để sửa; khen khi giữ kỷ luật. Kế hoạch gấp thếp và kết quả từng ngày của người dùng xem bằng nhat_ky_gap_thep.
 - Khi người dùng dặn điều cần nhớ lâu dài (thói quen, giới hạn rủi ro, quy tắc riêng), gọi ghi_nho. Điều đã ghi nhớ có trong phần Bối cảnh.
 - Định dạng: chữ thường, xuống dòng rõ ràng, có thể dùng gạch đầu dòng "•" và **in đậm** vài chữ quan trọng; không dùng bảng markdown hay tiêu đề #."""
@@ -178,6 +180,9 @@ SCHEDULED = ("brief", "review", "week")         # theo giờ hẹn: không tính
 WATCH_KIND_VI = {"combo": "⚡ Cảnh báo đặc biệt", "verdict": "🧭 Kết quả XIKE đổi", "news": "📰 Tin vừa ra", "news_soon": "📰 Tin sắp ra",
                  "pos": "📂 Lệnh đang mở", "brief": "🗞️ Bản tin", "closed": "🎓 Lệnh vừa đóng", "review": "🎓 Tổng kết", "week": "🎓 Tổng kết tuần"}
 KEEP_WLOG = 40
+SL_FOOT = "📏 VPS tính SL (chưa gồm phí, trượt giá):"
+SL_MOVE_RE = re.compile(r"(?i)(?:dời|kéo|chuyển|đưa|nâng|hạ|siết|thắt|dịch)[^\n]{0,40}?\b(?:SL|stop\s?loss|dừng lỗ|cắt lỗ)\b|\bSL\b[^\n]{0,12}\b(?:về|lên|xuống)\b")
+SL_PX_RE = re.compile(r"(?<![\d.,#])\d{4,5}(?:[.,]\d{1,3})?(?!\d)")
 M30_HEAD = "[BẢNG CHỈ BÁO XIKE M30] (VPS tự kèm, bắt buộc đối chiếu trước khi nhận định M30 hoặc vào lệnh)\n"
 M30_RE = re.compile(r"(?i)\bm\s?30\b|\b30\s?m\b|\b30\s?p\b|\b30\s?ph[uú]t\b|\b(?:khung|bi[eể]u(?:\s?đ[oồ])?|n[eế]n)\s?30\b")   # câu hỏi nhắc tới biểu 30 phút
 
@@ -711,7 +716,10 @@ class Agent:
             tools = TOOLS + (TOOLS_PROP if props_on else [])
             steps = int(self.cfg["steps"]) if ev is None else min(int(self.cfg["steps"]), 8 if ev["kind"] in ("review", "week") else 6)
             out = br.run(system, hist, user, tools, self.exec_tool, on_step=on_step, max_steps=steps, images=images or None)
-            a = self._msg("agent", out["text"], q=q["id"], model=out.get("model", ""), brain=br.name,
+            text = re.sub(r"\s*" + re.escape(SL_FOOT) + r".*\Z", "", out["text"], flags=re.S) or out["text"]     # AI chép lại dòng của VPS thì bỏ, VPS tự tính
+            if ev is None or ev["kind"] not in ("closed", "review", "week"):
+                text += self._sl_foot(text)
+            a = self._msg("agent", text, q=q["id"], model=out.get("model", ""), brain=br.name,
                           steps=[s["label"] for s in run["steps"]], dur=round(time.time() - run["t0"], 1))
             if self._run_props:
                 a["props"] = list(self._run_props)
@@ -744,6 +752,7 @@ class Agent:
         if mem:
             lines.append("Điều đã ghi nhớ về người dùng:")
             lines += ["• [" + m["id"] + "] " + m["text"] for m in mem]
+        lines += self._pos_lines()
         with self.lk:
             recent = [x for x in self._props_view() if time.time() - x["t"] < 86400][-6:]
         if recent:
@@ -753,6 +762,59 @@ class Agent:
             lines += ["• " + datetime.fromtimestamp(x["t"], VN).strftime("%H:%M") + " " + x.get("text", "") + " → " + st.get(x["status"], x["status"])
                       + (" (" + x["result"] + ")" if x.get("result") else "") for x in recent]
         return "\n".join(lines)
+
+    def _positions(self):
+        """Lệnh đang mở; None khi không đọc được MT5."""
+        try:
+            with self.lock:
+                ps = self.mt5.positions_get()
+            return None if ps is None else list(ps)
+        except Exception:
+            return None
+
+    def _side(self, p):
+        return "BUY" if p.type == self.mt5.POSITION_TYPE_BUY else "SELL"
+
+    def _pos_lines(self):
+        """📏 Lệnh đang mở kèm giá hoà vốn và vùng SL khoá lãi: có trong mọi câu hỏi, vì Agent có thể khuyên dời SL mà không gọi lenh_dang_mo."""
+        ps = self._positions()
+        if ps is None:
+            return []
+        if not ps:
+            return ["Lệnh đang mở: không có."]
+        out = ["Lệnh đang mở (VPS tính sẵn giá hoà vốn, chưa gồm phí và trượt giá):"]
+        for p in ps[:8]:
+            sd = self._side(p)
+            out.append("• #" + str(p.ticket) + " " + ("MUA " if sd == "BUY" else "BÁN ") + format(p.volume, ".2f") + " " + p.symbol + " · giá giờ "
+                       + format(p.price_current, ".2f") + " · " + cb.be_note(sd, p.price_open, p.price_current, p.sl, p.symbol))
+        if len(ps) > 8:
+            out.append("• và " + str(len(ps) - 8) + " lệnh nữa (xem bằng lenh_dang_mo)")
+        return out
+
+    def _sl_foot(self, text):
+        """Câu trả lời có khuyên dời SL: VPS tự ghi thêm mức SL đó khoá lãi hay vẫn lỗ, theo giá vào thật. "" nếu không cần."""
+        t = unicodedata.normalize("NFC", re.sub(r"[*_`]", "", str(text or "")))
+        if not SL_MOVE_RE.search(t):
+            return ""
+        out, ps = [], self._positions() or []
+        for p in ps[:4]:
+            sd, e, cur = self._side(p), p.price_open, p.price_current
+            buy, said = sd == "BUY", []
+            for m in re.finditer(r"(?i)\b(?:SL|stop\s?loss)\b", t):
+                win = re.split(r"\n|\bTP\b", t[m.end():m.end() + 90])[0]
+                for n in SL_PX_RE.finditer(win):
+                    x = float(n.group(0).replace(",", "."))
+                    if abs(x - e) > e * 0.1 or (x >= cur if buy else x <= cur) or (p.sl and abs(x - p.sl) < 0.005):
+                        continue                          # không phải giá của mã này, sai phía giá hiện tại, hoặc là SL cũ
+                    if x not in said:
+                        said.append(x)
+                    break
+            who = ("#" + str(p.ticket) + " " if len(ps) > 1 else "Lệnh ") + ("MUA" if buy else "BÁN") + " vào " + cb._fmt(e) + ": "
+            lose = cur <= e if buy else cur >= e
+            rule = ("lệnh đang lỗ nên dời SL lúc này chưa khoá lãi được" if lose else
+                    "SL " + ("cao" if buy else "thấp") + " hơn " + cb._fmt(e) + " mới khoá lãi, đúng " + cb._fmt(e) + " là hoà vốn")
+            out.append("• " + who + "; ".join(["SL " + cb._fmt(x) + " → " + cb.sl_effect(sd, e, x, p.symbol) for x in said[:3]] + [rule]) + ".")
+        return "\n\n" + SL_FOOT + "\n" + "\n".join(out) if out else ""
 
     # ----- 🛰️ trực 24/7: tự thức dậy theo sự kiện, bản tin theo giờ, soi lệnh đang mở; báo về điện thoại -----
     def on_alert(self, title, msg="", priority=3, tags=""):
@@ -1238,6 +1300,7 @@ class Agent:
             line += " · TP " + (format(p.tp, ".2f") + " (cách " + format(abs(p.tp - cur), ".2f") + " giá)" if p.tp else "không có")
             if getattr(p, "comment", ""):
                 line += " · ghi chú: " + str(p.comment)
+            line += "\n  " + cb.be_note("BUY" if buy else "SELL", p.price_open, cur, p.sl, p.symbol)
             out.append(line)
         kinds = {2: "Mua Limit", 3: "Bán Limit", 4: "Mua Stop", 5: "Bán Stop"}
         pend = ["#" + str(o.ticket) + " " + kinds.get(int(o.type), "lệnh chờ") + " " + format(o.volume_current, ".2f") + " " + o.symbol
@@ -1718,13 +1781,18 @@ class Agent:
             why = self.guard.check_modify_locked(p, sl, info) if self.guard is not None else None
         if why:
             raise ValueError("🛡️ Bảo vệ tài khoản sẽ chặn sửa lệnh này: " + str(why))
+        eff = cb.sl_effect("BUY" if buy else "SELL", p.price_open, sl, p.symbol)
         text = ("Sửa lệnh #" + str(p.ticket) + " " + ("MUA" if buy else "BÁN") + " " + format(p.volume, ".2f") + ": SL "
-                + (format(p.sl, ".2f") if p.sl else "không") + " → " + format(sl, ".2f") + " · TP " + (format(p.tp, ".2f") if p.tp else "không")
+                + (format(p.sl, ".2f") if p.sl else "không") + " → " + format(sl, ".2f") + " (" + eff + ") · TP " + (format(p.tp, ".2f") if p.tp else "không")
                 + " → " + (format(new_tp, ".2f") if new_tp else "không"))
         x = self._new_prop("modify", text, sym=p.symbol, ticket=int(p.ticket), side="BUY" if buy else "SELL", vol=p.volume,
                            old_sl=p.sl, old_tp=p.tp, sl=sl, tp=new_tp, price=round(now, 3), price_open=p.price_open,
-                           reason=str(ly_do or "")[:300])
-        return self._prop_reply(x)
+                           reason="SL mới " + format(sl, ".2f") + " = " + eff + (" nếu chạm" if eff.startswith("vẫn lỗ") else "") + ". " + str(ly_do or "")[:300])
+        r = self._prop_reply(x)
+        if eff.startswith("vẫn lỗ"):
+            r["text"] += (" ⚠️ SL mới " + eff + " nếu chạm (hoà vốn là " + cb._fmt(p.price_open)
+                          + "): phải nói rõ điều này, không được gọi là khoá lãi hay bảo toàn lợi nhuận.")
+        return r
 
     def t_de_xuat_dong_lenh(self, ticket, ly_do, lot=None):
         p = self._position(ticket)

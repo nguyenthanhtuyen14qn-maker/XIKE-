@@ -51,6 +51,7 @@
 - SL: lấy SL của Gann Fan nếu Gann cùng hướng và cách giá 0,5 đến 4 ATR; không thì SL cách giá 1,5 ATR.
 - TP: lấy TP1 của Gann nếu cùng hướng và cách giá ít nhất nửa quãng SL; không thì TP bằng 1,5 lần quãng SL (R:R 1 : 1,5).
 - Đang có lệnh mà Kết quả đổi ngược chiều lệnh: nói rõ nên dời SL, chốt bớt hay đóng.
+- Dời SL khoá lãi: lệnh BÁN thì SL phải thấp hơn giá vào, lệnh MUA thì SL phải cao hơn giá vào; bằng giá vào là hoà vốn, phía kia là vẫn lỗ.
 
 ## L. EMA 34 / EMA 80 (giá hay phản ứng ở đây, phải theo sát)
 - Giá chạm EMA 34 hoặc EMA 80 thường phản ứng: bật lại theo xu hướng hoặc xuyên qua. Khi giá chạm EMA 34 / 80 phải xem cùng lúc MACD và Stoch RSI để biết bật lại hay phá.

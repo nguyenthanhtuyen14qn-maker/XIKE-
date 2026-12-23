@@ -444,6 +444,27 @@ def _gap_text(sym, d):
     return _fmt(round(d, 3)) + " giá" + (f" ≈ {d * 10:.0f} pip" if "XAU" in sym.upper() else "")
 
 
+def sl_effect(side, entry, sl, sym=""):
+    """Giá chạm SL thì lệnh còn gì: "khoá lãi X giá", "hoà vốn" hay "vẫn lỗ X giá" (chưa gồm phí, swap, trượt giá)."""
+    d = (sl - entry) if side == "BUY" else (entry - sl)
+    if abs(d) < abs(entry) * 1e-6:
+        return "hoà vốn"
+    return ("khoá lãi " if d > 0 else "vẫn lỗ ") + _gap_text(sym, d)
+
+
+def be_note(side, entry, cur, sl, sym=""):
+    """Giá hoà vốn của một lệnh đang mở, kèm vùng SL khoá được lãi: để AI không phải tự suy ra."""
+    buy = side == "BUY"
+    gain = (cur - entry) if buy else (entry - cur)
+    out = "hoà vốn " + _fmt(entry) + " · SL phải " + ("CAO" if buy else "THẤP") + " HƠN " + _fmt(entry) + " mới khoá lãi"
+    if gain > 0:
+        lo, hi = sorted((entry, cur))
+        out += " (đang lời " + _gap_text(sym, gain) + ": vùng SL khoá lãi " + _fmt(lo) + " – " + _fmt(hi) + ")"
+    else:
+        out += " (lệnh đang lỗ " + _gap_text(sym, gain) + ": lúc này dời SL chưa khoá lãi được)"
+    return out + " · " + ("chạm SL hiện tại " + _fmt(sl) + ": " + sl_effect(side, entry, sl, sym) if sl else "KHÔNG CÓ SL")
+
+
 def trail_plan(side, entry, tp, sl0, tc, digits=3):
     """Các bước tự dời SL của một lệnh. tc: cấu hình "trail".
     Bước 1: giá đi s1.at % quãng tới TP -> SL còn s1.sl % khoảng cách SL ban đầu (0 = hoà vốn).

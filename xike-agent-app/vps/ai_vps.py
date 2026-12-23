@@ -471,7 +471,7 @@ class VpsAI:
                 except Exception:
                     news = []
             snap = chup_bieu_do.snapshot(as_dict(bars), tf, sym, pos, htf=htf, news=news)
-            prompt = self._prompt(reasons, snap["text"])
+            prompt = self._prompt(reasons, snap["text"], ps)
             self.busy = "AI đang phân tích " + tf
             img_b64 = snap["image"].split(",", 1)[1]
             text, model = self._ask_ai(prompt, img_b64)
@@ -501,8 +501,10 @@ class VpsAI:
             self._write(self.feed_path, self.items)
         return item
 
-    def _prompt(self, reasons, data):
+    def _prompt(self, reasons, data, ps=()):
         rules = ""
+        be = "\n".join("- " + ("MUA " if s == "BUY" else "BÁN ") + p.symbol + " #" + str(p.ticket) + ": " + cb.be_note(s, p.price_open, p.price_current, p.sl, p.symbol)
+                       for p, s in ((p, "BUY" if p.type == self.mt5.POSITION_TYPE_BUY else "SELL") for p in list(ps)[:8]))
         for r in self.rules:
             block = r["text"].strip().replace("\n", " / ")      # dòng đầu của quy tắc là tên quy tắc
             if len(rules) + len(block) > RULES_MAX_CHARS:
@@ -515,7 +517,8 @@ class VpsAI:
                 + ("\n\nQUY TẮC GIAO DỊCH XIKE (luôn áp dụng; Kết quả XIKE trong Bảng tín hiệu đã tính theo đúng các quy tắc này; "
                    "khi quy tắc của tôi bên dưới mâu thuẫn với phần này thì theo phần này):\n" + xk if xk else "")
                 + ("\n\nQUY TẮC CỦA TÔI:\n" + rules if rules else "")
-                + "\n\nDỮ LIỆU:\n" + data)
+                + "\n\nDỮ LIỆU:\n" + data
+                + ("\n\nGIÁ HOÀ VỐN CÁC LỆNH ĐANG MỞ (VPS tính sẵn; khuyên dời SL thì ghi rõ mức đó khoá lãi hay vẫn lỗ bao nhiêu giá):\n" + be if be else ""))
 
     def _gemini(self, prompt, img_b64):
         """Gọi Gemini (model chính rồi model dự phòng). Lỗi tạm thời (quá tải 429/5xx, chờ quá lâu, mất mạng):
