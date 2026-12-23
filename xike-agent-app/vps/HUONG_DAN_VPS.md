@@ -371,7 +371,7 @@ Thẻ Kết quả trên màn Hệ thống hiện dải màu cùng bậc (vàng /
 (bật / tắt, khung nến, báo từ bậc 2, 3 hoặc 4). Đây là tín hiệu, VPS không tự vào lệnh: kiểm tra tin mạnh và SL trước khi vào.
 
 ## 🔺🔻 Thông báo đặc biệt: BOLL chạm dải trên / dải dưới
-Mặc định **bật**, khung **M30**. VPS xem giá vài giây một lần, giá chạm dải BOLL 20/2 là báo ngay (mức cao), không đợi đóng nến:
+Mặc định **bật**, **chỉ báo khung M30** (không đổi khung được). VPS xem giá vài giây một lần, giá chạm dải BOLL 20/2 là báo ngay (mức cao), không đợi đóng nến:
 - **🔺 BOLL CHẠM DẢI TRÊN** / **🔻 BOLL CHẠM DẢI DƯỚI**, kèm mức ba dải, giá cách đường giữa bao nhiêu, xu hướng BOLL và bảng tín hiệu nến vừa đóng.
 - Râu nến quét nhanh giữa hai lần xem giá thì báo lúc nến đóng.
 - Giá bám dải nhiều nến liền chỉ báo một lần; báo lại khi giá đã về đường giữa, hoặc rời dải hơn 3 nến, rồi chạm lần nữa.

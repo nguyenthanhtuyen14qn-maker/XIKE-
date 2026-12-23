@@ -1,3 +1,7 @@
+    rm.addEventListener(&#x27;click&#x27;, () =&gt; removeInd(inst.uid));
+    // Chỉ báo có nhãn tín hiệu: nút BUY/SELL bật / tắt nhãn của riêng chỉ báo này
+    if (SIG_TOGGLES[inst.id] &amp;&amp; inst.p) {
+      const on = sigInstOn(inst);
       const sg = document.createElement(&#x27;button&#x27;);
       sg.type = &#x27;button&#x27;;
       sg.className = &#x27;icon-btn sig-tag&#x27; + (on ? &#x27; on&#x27; : &#x27;&#x27;);
@@ -3776,9 +3780,3 @@ function ordNudge(id, dir) {
   if (!(v &gt; 0)) {
     if (id === &#x27;ordPx&#x27;) v = ordPxDefault(ordKind());
     else {
-      if (!(ref &gt; 0)) { ordSay(ordKind() === &#x27;market&#x27; ? &#x27;Chưa có giá: mở biểu đồ với nguồn VPS trước.&#x27; : &#x27;Nhập Giá đặt của lệnh chờ trước.&#x27;, &#x27;err&#x27;); return; }
-      const away = id === &#x27;ordSl&#x27; ? -ORD_SL_FIX : ORD_TP_FIX;          // mặc định SL 20 giá, TP 20 giá
-      v = ref + (ordSide === &#x27;BUY&#x27; ? away : -away);
-    }
-    if (!(v &gt; 0)) { ordSay(&#x27;Chưa có giá: mở biểu đồ với nguồn VPS trước.&#x27;, &#x27;err&#x27;); return; }
-  } else {

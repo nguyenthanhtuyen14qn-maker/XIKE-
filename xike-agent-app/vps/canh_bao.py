@@ -524,7 +524,7 @@ def default_config():
         # ⚡ cảnh báo đặc biệt khi các chỉ báo cùng chiều trên nến vừa đóng: MACD + Stoch RSI (bậc 2), thêm TRIX hoặc EMA 34/80 (bậc 3),
         # cả 4 (bậc 4). min: báo từ bậc này trở lên. Mỗi đợt cùng chiều chỉ báo khi lên bậc cao hơn.
         "combo": {"on": True, "tf": "M30", "min": 2},
-        # 🔺🔻 thông báo đặc biệt khi giá chạm dải trên / dải dưới BOLL 20/2: báo ngay lúc chạm (nến đang chạy), mỗi đợt chạm một lần
+        # 🔺🔻 thông báo đặc biệt khi giá chạm dải trên / dải dưới BOLL 20/2: báo ngay lúc chạm (nến đang chạy), mỗi đợt chạm một lần. Chỉ khung M30 (BOLL_TF)
         "boll": {"on": True, "tf": "M30"},
         # 📉 lực mua / lực bán theo cột MACD đang yếu đi (cột thấp dần) và tụt về pct % trở xuống: báo một lần mỗi đợt MACD
         # ema: bỏ qua khi EMA 34 và EMA 80 đi sát nhau (cách nhau dưới ema × ATR, giá đi ngang); 0 = không lọc; atr: chu kỳ ATR
@@ -1175,6 +1175,7 @@ def boll_trend(bars, i):
     return {"d": d, "strong": strong, "flat": not s, "slope": slope, "m": q["m"], "word": word, "text": word + " · " + " · ".join(out)}
 
 
+BOLL_TF = "M30"                     # thông báo chạm dải chỉ theo khung M30 (người dùng yêu cầu), không đổi được từ app
 BOLL_GAP = 3                        # đủ 3 nến liền không chạm (hoặc giá đã về đường giữa) thì lần chạm sau là đợt mới
 
 
@@ -1455,6 +1456,8 @@ class Alerts:
         vd = cfg.get("verdict")
         if isinstance(vd, dict) and vd.get("rule") != 3:     # quy tắc mới (MACD, TRIX, Stoch RSI cùng chiều): tính trên khung M30
             vd["tf"], vd["rule"] = "M30", 3
+        if isinstance(cfg.get("boll"), dict):
+            cfg["boll"]["tf"] = BOLL_TF
         rp = cfg.get("report")
         if isinstance(rp, dict) and rp.get("rv") != 2:       # bạn yêu cầu: báo cáo tuần gửi 6:00 sáng thứ Bảy (đổi 1 lần, sau đó chỉnh trong app vẫn giữ)
             rp["day"], rp["hour"], rp["rv"] = 5, 6, 2
@@ -1629,8 +1632,7 @@ class Alerts:
                 w = c.setdefault("boll", default_config()["boll"])
                 if "on" in bb:
                     w["on"] = bool(bb["on"])
-                if bb.get("tf") in TF_SEC and bb["tf"] != "D1":
-                    w["tf"] = bb["tf"]
+                w["tf"] = BOLL_TF                        # app bản cũ còn gửi khung khác: bỏ qua
                 self._bb_run.clear()
                 self.boll_now = {}
             mw = body.get("mweak")
@@ -2489,8 +2491,8 @@ class Alerts:
         Râu nến chạm giữa hai lần đọc thì báo lúc nến đóng. Giá bám dải nhiều nến chỉ báo một lần (boll_fresh)."""
         with self.cfg_lock:
             w = dict(self.cfg.get("boll") or {})
-        tf = w.get("tf", "M30")
-        if not w.get("on") or tf not in TF_SEC:
+        tf = BOLL_TF
+        if not w.get("on"):
             self.boll_now = {}
             return
         m = self.mt5
