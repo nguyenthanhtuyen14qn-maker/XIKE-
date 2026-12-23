@@ -1,24 +1,3 @@
-  async function applyMt5(plan, m, c, opt){
-    var snapshot = JSON.stringify(state), fromTier = state.currentTier;
-    var r = nextMt5(plan, m, opt.fixOdd), L = mt5Lines(r, m);
-    state = r.state;
-    var moved = checkTierCompletion();
-    try {
-      await saveState();
-    } catch(e) {
-      state = JSON.parse(snapshot);
-      renderAll();
-      toast('Không lưu được: ' + e.message, 4000, true);
-      return;
-    }
-    if(opt.fixOdd) autoInfo.odd = 0;
-    renderAll();
-    var n = L.add.length + L.fix.length + L.move.length;
-    if(n &amp;&amp; !opt.quiet){
-      var parts = (L.add.length ? ['Ghi ' + L.add.join('; ')] : []).concat(L.fix.length ? ['Sửa ' + L.fix.join('; ')] : [], L.move.length ? ['Xếp lại ' + L.move.join('; ')] : []);
-      if(opt.auto) autoLog(parts.join('. ') + '.');
-      renderAuto();
-      toast(opt.auto ? '📓 Tự ghi từ MT5: ' + (n &lt;= 2 ? parts.join('. ') : 'ghi ' + L.add.length + ' ngày, sửa ' + L.fix.length + ' ngày, xếp lại ' + L.move.length + ' ngày') + '.'
         : 'Đã nhập từ MT5: ghi ' + L.add.length + ' ngày, sửa ' + L.fix.length + ' ngày' + (L.move.length ? ', xếp lại ' + L.move.length + ' ngày' : '') + '.', 5000);
     }
     if(moved) setTimeout(function(){ tierToast(moved, fromTier); }, 4200);
@@ -1120,6 +1099,20 @@ function smaArr(a, n) {
   }
   return out;
 }
+// BOLL: đường giữa SMA n, hai dải cách k lần độ lệch chuẩn
+function bollArr(c, n, k) {
+  const N = c.length, mid = smaArr(c, n), up = NAN_ARR(N), lo = NAN_ARR(N);
+  for (let i = n - 1; i &lt; N; i++) {
+    const m = mid[i];
+    if (!Number.isFinite(m)) continue;
+    let s2 = 0;
+    for (let j = i - n + 1; j &lt;= i; j++) { const d = c[j] - m; s2 += d * d; }
+    const sd = Math.sqrt(s2 / n);
+    up[i] = m + k * sd;
+    lo[i] = m - k * sd;
+  }
+  return { mid, up, lo };
+}
 
 // Max hoặc min trượt bằng hàng đợi đơn điệu, chạy trong O(N).
 function rollExt(a, n, wantMax) {
@@ -2078,34 +2071,24 @@ const IND_ALL = [
     calc: (bars, p) =&gt; { const c = closesOf(bars), v = ema(c, p.n); return { lines: [{ name: &#x27;EMA&#x27;, v, color: PAL.violet }], marks: sigOn(p) ? crossMarks(c, v) : [] }; }
   },
   {
-    id: &#x27;bb&#x27;, name: &#x27;Dải Bollinger&#x27;, code: &#x27;BB&#x27;, group: &#x27;trend&#x27;, pane: false, color: PAL.cyan, dec: 2,
-    desc: &#x27;Đường giữa là SMA; hai dải cách đường giữa k lần độ lệch chuẩn.&#x27;,
-    keys: &#x27;bollinger bb bands dai&#x27;,
+    id: &#x27;bb&#x27;, name: &#x27;BOLL · Dải Bollinger&#x27;, code: &#x27;BOLL&#x27;, group: &#x27;trend&#x27;, pane: false, color: PAL.cyan, dec: 2,
+    desc: &#x27;BOLL 20/2: đường giữa là trung bình 20 nến, hai dải cách đường giữa 2 lần độ lệch chuẩn. Dải bó hẹp: giá đi ngang, sắp chạy mạnh. Giá chạm dải trên / dưới: dễ hồi về đường giữa.&#x27;,
+    keys: &#x27;boll bollinger bb bands dai&#x27;,
     params: [
       { k: &#x27;n&#x27;, label: &#x27;Chu kỳ&#x27;, def: 20, min: 2, max: 1000 },
       { k: &#x27;k&#x27;, label: &#x27;Độ lệch chuẩn&#x27;, def: 2, min: 0.1, max: 10, float: true },
       { k: &#x27;sig&#x27;, label: &#x27;Nhãn BUY/SELL (1 = hiện, 0 = ẩn)&#x27;, def: 0, min: 0, max: 1 }
     ],
-    label: p =&gt; &#x27;BB &#x27; + p.n + &#x27; &#x27; + p.k,
+    label: p =&gt; &#x27;BOLL &#x27; + p.n + &#x27; &#x27; + p.k,
     calc: (bars, p) =&gt; {
-      const c = closesOf(bars), N = c.length;
-      const mid = smaArr(c, p.n), up = NAN_ARR(N), lo = NAN_ARR(N);
-      for (let i = p.n - 1; i &lt; N; i++) {
-        const m = mid[i];
-        if (!Number.isFinite(m)) continue;
-        let s2 = 0;
-        for (let j = i - p.n + 1; j &lt;= i; j++) { const d = c[j] - m; s2 += d * d; }
-        const sd = Math.sqrt(s2 / p.n);
-        up[i] = m + p.k * sd;
-        lo[i] = m - p.k * sd;
-      }
+      const c = closesOf(bars), { mid, up, lo } = bollArr(c, p.n, p.k);
       return {
         lines: [
           { name: &#x27;Trên&#x27;, v: up, color: PAL.cyan },
           { name: &#x27;Giữa&#x27;, v: mid, color: PAL.cyan, thin: true },
           { name: &#x27;Dưới&#x27;, v: lo, color: PAL.cyan }
         ],
-        band: { a: 0, b: 2, up: &#x27;rgba(79,209,231,0.10)&#x27;, dn: &#x27;rgba(79,209,231,0.10)&#x27; },
+        band: { a: 0, b: 2, up: &#x27;rgba(79,209,231,0.05)&#x27;, dn: &#x27;rgba(79,209,231,0.05)&#x27; },
         // BUY: giá đóng quay lại trên dải dưới; SELL: quay lại dưới dải trên
         marks: sigOn(p) ? crossMarks(c, lo).filter(m =&gt; m.up).concat(crossMarks(c, up).filter(m =&gt; !m.up)).sort((x, y) =&gt; x.i - y.i) : []
       };
@@ -2418,7 +2401,7 @@ const IND_ALL = [
 
 // Thư viện chỉ hiện các chỉ báo trong IND_ON, theo đúng thứ tự này. Mã của mọi chỉ báo vẫn nằm trong IND_ALL.
 // Muốn hiện lại một chỉ báo, thêm id của nó vào IND_ON.
-const IND_ON = [&#x27;ema_zone&#x27;, &#x27;trix&#x27;, &#x27;macd&#x27;, &#x27;stoch_rsi&#x27;, &#x27;gann_fan&#x27;, &#x27;gann_trix&#x27;, &#x27;pattern&#x27;, &#x27;mweak&#x27;];
+const IND_ON = [&#x27;ema_zone&#x27;, &#x27;bb&#x27;, &#x27;trix&#x27;, &#x27;macd&#x27;, &#x27;stoch_rsi&#x27;, &#x27;gann_fan&#x27;, &#x27;gann_trix&#x27;, &#x27;pattern&#x27;, &#x27;mweak&#x27;];
 const IND_BY_ID = {};
 for (const d of IND_ALL) IND_BY_ID[d.id] = d;
 const IND_LIST = IND_ON.map(id =&gt; IND_BY_ID[id]).filter(Boolean);
@@ -3640,6 +3623,11 @@ function loadInds() {
       try { mwa = localStorage.getItem(&#x27;xau-chart-mweak-added&#x27;) === &#x27;1&#x27;; } catch (err) { mwa = true; }
       if (!mwa &amp;&amp; !v.some(x =&gt; x &amp;&amp; x.id === &#x27;mweak&#x27;)) v.push({ id: &#x27;mweak&#x27; });
       try { localStorage.setItem(&#x27;xau-chart-mweak-added&#x27;, &#x27;1&#x27;); } catch (err) { /* bỏ qua */ }
+      // Thêm BOLL một lần
+      let bba = false;
+      try { bba = localStorage.getItem(&#x27;xau-chart-boll-added&#x27;) === &#x27;1&#x27;; } catch (err) { bba = true; }
+      if (!bba &amp;&amp; !v.some(x =&gt; x &amp;&amp; x.id === &#x27;bb&#x27;)) v.push({ id: &#x27;bb&#x27; });
+      try { localStorage.setItem(&#x27;xau-chart-boll-added&#x27;, &#x27;1&#x27;); } catch (err) { /* bỏ qua */ }
       S.inds = sanitizeInds(v);
       return;
     }
@@ -3770,3 +3758,32 @@ function renderActive() {
     const li = document.createElement(&#x27;li&#x27;);
     li.className = &#x27;irow&#x27;;
     const sw = document.createElement(&#x27;span&#x27;);
+    sw.className = &#x27;iswatch&#x27;;
+    sw.style.background = def.color;
+    const body = document.createElement(&#x27;button&#x27;);
+    body.type = &#x27;button&#x27;;
+    body.className = &#x27;ibody&#x27;;
+    const txt = document.createElement(&#x27;div&#x27;);
+    const nm = document.createElement(&#x27;div&#x27;);
+    nm.className = &#x27;iname&#x27;;
+    nm.textContent = def.label(inst.p);
+    const sub = document.createElement(&#x27;div&#x27;);
+    sub.className = &#x27;idesc&#x27;;
+    sub.textContent = def.name + (inst.on ? &#x27;&#x27; : &#x27; · đang ẩn&#x27;);
+    txt.append(nm, sub);
+    // Điểm tín hiệu ở khung đang xem; chạm để mở bảng chấm điểm đủ các khung
+    const mine = scs ? scs.rows.filter(r =&gt; r.uid === inst.uid) : [];
+    if (mine.length) {
+      const sc = document.createElement(&#x27;div&#x27;);
+      sc.className = &#x27;iscore&#x27;;
+      const parts = mine.map(r =&gt; {
+        const x = scs.res[r.key], pc = scPct(x), t = scTone(x);
+        const sp = document.createElement(&#x27;span&#x27;);
+        sp.className = t;
+        sp.textContent = (mine.length &gt; 1 ? (/:cross$/.test(r.key) ? &#x27;cắt nhau &#x27; : &#x27;hồi về EMA &#x27;) : &#x27;&#x27;) +
+          (pc === null ? &#x27;—&#x27; : pc + &#x27;% đúng&#x27;) + &#x27; · &#x27; + scDone(x) + &#x27; tín hiệu&#x27;;
+        return sp;
+      });
+      sc.append(&#x27;🎯 &#x27;);
+      parts.forEach((sp, k) =&gt; { if (k) sc.append(&#x27; | &#x27;); sc.append(sp); });
+      sc.append(&#x27; (&#x27; + tfLabel(S.tf) + &#x27;)&#x27;);

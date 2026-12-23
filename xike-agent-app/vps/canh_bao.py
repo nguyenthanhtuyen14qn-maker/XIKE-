@@ -955,7 +955,7 @@ def sr_cross_dir(cx, kk, trend, weak):
     return 0
 
 
-XK3 = ("MACD", "TRIX", "Stoch RSI")
+XK_RULE = 4                 # 4: MACD và Stoch RSI cùng chiều (3: cần thêm TRIX). App đọc để biết VPS đã theo quy tắc mới chưa
 
 
 def _sgn(x):
@@ -964,10 +964,10 @@ def _sgn(x):
 
 def verdict_dirs(bars, detail_from=None):
     """Hướng Kết quả trên từng nến đã đóng: 1 Mua, -1 Bán, 0 đứng ngoài (chưa tính tin mạnh). Giống bảng Chỉ báo XIKE (xk4At trong app).
-    Quy tắc của bạn: MACD (trên / dưới đường tín hiệu), TRIX (trên / dưới đường tín hiệu) và Stoch RSI theo sr_state
-    (đang mua, mua mạnh = Mua; đang bán, bán mạnh = Bán; chưa qua 50, chưa rõ = chưa có chiều) cả 3 cùng chiều mới MUA / BÁN.
+    Quy tắc của bạn (23/12): MACD (trên / dưới đường tín hiệu) và Stoch RSI theo sr_state (đang mua, mua mạnh = Mua; đang bán,
+    bán mạnh = Bán; chưa qua 50, chưa rõ = chưa có chiều) cùng chiều là MUA / BÁN.
     Stoch RSI ở vùng 80 / 20 cùng chiều là MUA MẠNH / BÁN MẠNH (vẫn là 1 / -1, info["strong"]).
-    EMA 34/80 là xu hướng, chỉ tham khảo: info["ema"], info["clear"] (cùng chiều tín hiệu: xu hướng đã rõ).
+    TRIX, EMA 34/80 chỉ tham khảo: info["trix"], info["ema"], info["clear"] (EMA cùng chiều tín hiệu: xu hướng đã rõ).
     bars: [(t, o, h, l, c), ...] cũ → mới. detail_from: chỉ số nến bắt đầu ghi chi tiết (để viết thông báo)."""
     n = len(bars)
     c = [b[4] for b in bars]
@@ -985,7 +985,7 @@ def verdict_dirs(bars, detail_from=None):
             continue
         sc = st[i]
         al = [_sgn(ev), _sgn(hist), _sgn(tv), 1 if sc in (1, 2) else -1 if sc in (-1, -2) else 0]
-        d = al[1] if al[1] and al[2] == al[1] and al[3] == al[1] else 0
+        d = al[1] if al[1] and al[3] == al[1] else 0
         dirs[i] = d
         if detail_from is not None and i >= detail_from:
             info[i] = {"hist": hist, "macd": al[1], "trix": al[2], "ema": al[0], "al": al, "trend": al[1], "k": k[i], "sst": sc,
@@ -1067,15 +1067,70 @@ def mweak_scan(bars, idx, thr, ema_k=0.0, atr_len=14):
 
 
 def vd_wait(d):
-    """Vì sao đứng ngoài khi MACD, TRIX, Stoch RSI chưa cùng chiều, vd "mới 2/3 Mua (MACD Mua, TRIX Bán, Stoch RSI Mua)"."""
+    """Vì sao đứng ngoài khi MACD, Stoch RSI chưa cùng chiều, vd "MACD Mua, Stoch RSI Bán (chưa cùng chiều)"."""
     al = d.get("al") or [0, 0, 0, 0]
-    sm = al[1] + al[2] + al[3]
-    near = 1 if sm > 0 else -1 if sm < 0 else al[1]
 
     def w(x):
-        return "Mua" if x > 0 else "Bán" if x < 0 else "chưa rõ"
-    same = sum(1 for j in (1, 2, 3) if al[j] == near)
-    return "mới " + str(same) + "/3 chỉ báo " + w(near) + " (" + ", ".join(XK3[j - 1] + " " + w(al[j]) for j in (1, 2, 3)) + ")"
+        return "Mua" if x > 0 else "Bán" if x < 0 else "chưa có chiều"
+    return "MACD " + w(al[1]) + ", Stoch RSI " + w(al[3]) + " (chưa cùng chiều)"
+
+
+BOLL_N, BOLL_K, BOLL_LOOK = 20, 2, 120
+
+
+def boll_arr(c, n=BOLL_N, k=BOLL_K):
+    """BOLL giống bollArr trong app: đường giữa SMA n, hai dải cách k lần độ lệch chuẩn. Trả (giữa, trên, dưới)."""
+    mid = sma(c, n)
+    up, lo = [NAN] * len(c), [NAN] * len(c)
+    for i in range(n - 1, len(c)):
+        m = mid[i]
+        if not _fin(m):
+            continue
+        s2 = 0.0
+        for j in range(i - n + 1, i + 1):
+            s2 += (c[j] - m) * (c[j] - m)
+        sd = math.sqrt(s2 / n)
+        up[i], lo[i] = m + k * sd, m - k * sd
+    return mid, up, lo
+
+
+def boll_at(bars, i, arr=None):
+    """BOLL 20/2 ở nến i (giống bollAt trong app), chỉ tham khảo. dir: 1 trên / -1 dưới đường giữa; pos: 2 đóng trên dải trên,
+    1 chạm dải trên, -1 chạm dải dưới, -2 đóng dưới dải dưới, 0 trong dải; tight: dải bó hẹp; wide: dải đang mở rộng."""
+    if arr is None:                                     # chỉ tính trên đoạn cần dùng
+        a = max(0, i - BOLL_LOOK - BOLL_N - 5)
+        bars, i = bars[a:i + 1], i - a
+        arr = boll_arr([b[4] for b in bars])
+    mid, up, lo = arr
+    u, m, l_ = up[i], mid[i], lo[i]
+    if not (_fin(u) and _fin(m) and _fin(l_)):
+        return None
+    w = u - l_
+    ws = [up[j] - lo[j] for j in range(max(0, i - BOLL_LOOK), i) if _fin(up[j]) and _fin(lo[j])]
+    rank = int(math.floor(sum(1 for x in ws if x < w) / len(ws) * 100 + 0.5)) if len(ws) >= 50 else None
+    w5 = up[i - 5] - lo[i - 5] if i >= 5 else NAN
+    _t, _o, h, low, c = bars[i][:5]
+    d = _sgn(c - m)
+    hi_t, lo_t = h >= u, low <= l_
+    pos = 2 if c > u else -2 if c < l_ else 1 if hi_t and (not lo_t or d >= 0) else -1 if lo_t else 0
+    return {"u": u, "m": m, "l": l_, "w": w, "dir": d, "pos": pos, "rank": rank,
+            "tight": rank is not None and rank <= 20, "wide": bool(_fin(w5) and w5 > 0 and w >= 1.2 * w5)}
+
+
+def boll_tag(q):
+    return {2: "Vượt dải trên", 1: "Chạm dải trên", -1: "Chạm dải dưới", -2: "Thủng dải dưới"}.get(q["pos"]) \
+        or ("Nửa trên" if q["dir"] > 0 else "Nửa dưới" if q["dir"] < 0 else "Ở giữa")
+
+
+def boll_note(q, side):
+    """Lưu ý BOLL cho tín hiệu side (1 Mua / -1 Bán), giống lưu ý trong thẻ Kết quả của app. Trả danh sách câu."""
+    out = []
+    if q and side and q["pos"] * side > 0:
+        out.append("Giá đang " + ("vượt ra ngoài" if q["pos"] * side == 2 else "chạm") + " dải BOLL " + ("trên" if side > 0 else "dưới")
+                   + " (" + _fmt(round(q["u"] if side > 0 else q["l"], 2)) + "): dễ hồi về đường giữa " + _fmt(round(q["m"], 2)) + ", cân nhắc chờ.")
+    if q and side and q["tight"]:
+        out.append("BOLL đang bó hẹp: giá đi ngang, dễ có tín hiệu giả, chờ giá phá dải thì chắc hơn.")
+    return out
 
 
 def candle_pat(bars, i, A):
@@ -1117,33 +1172,34 @@ SR_TAG = {2: "Mua mạnh", 1: "Đang mua", 0: "Chưa rõ", -1: "Đang bán", -2:
 
 
 def sig_table(bars, idx, tf, when="", info=None):
-    """Bảng tín hiệu các chỉ báo ở nến idx, giống bảng hiện khi chạm vào nến trong app: Kết quả (MACD, TRIX, Stoch RSI
-    cùng chiều; chưa tính tin mạnh), MACD (cột %, lực), TRIX, Stoch RSI (trạng thái, K), EMA 34/80 và mẫu nến (tham khảo).
+    """Bảng tín hiệu các chỉ báo ở nến idx, giống bảng hiện khi chạm vào nến trong app: Kết quả (MACD, Stoch RSI
+    cùng chiều; chưa tính tin mạnh), MACD (cột %, lực), Stoch RSI (trạng thái, K); TRIX, EMA 34/80, BOLL và mẫu nến (tham khảo).
     info: chi tiết verdict_dirs ở nến idx nếu đã có. Trả chuỗi nhiều dòng, rỗng nếu chưa đủ nến."""
     if info is None:
         info = verdict_dirs(bars, detail_from=idx)[1].get(idx)
     if not info:
         return ""
     e, m, t, sd = info.get("al") or [0, 0, 0, 0]
-    d = m if m and t == m and sd == m else 0
+    d = m if m and sd == m else 0
     if d:
         res = ("MUA" if d > 0 else "BÁN") + (" MẠNH" if info.get("strong") else "")
     else:
-        sm = m + t + sd
-        near = 1 if sm > 0 else -1 if sm < 0 else m
-        res = "ĐỨNG NGOÀI · " + str(sum(1 for x in (m, t, sd) if x == near)) + "/3 " + ("Mua" if near > 0 else "Bán")
+        res = "ĐỨNG NGOÀI · " + vd_wait(info)
     pw = info.get("pow")
     f = macd_force(pw)
     k = info.get("k", NAN)
     cps = candle_pat(bars, idx, atr14(bars)[idx])
+    bo = boll_at(bars, idx)
     return "\n".join([
         "📋 Bảng tín hiệu " + tf + (" · " + when if when else "") + ":",
         "Kết quả: " + res,
         "• MACD: " + ("Mua" if m > 0 else "Bán") + (" · cột " + str(pw["pct"]) + "%" if pw else "")
         + (" · " + f["tag"].replace(" đang ", " ").lower() if f else ""),
-        "• TRIX: " + ("Mua" if t > 0 else "Bán") + " · " + ("trên" if t > 0 else "dưới") + " đường tín hiệu",
         "• Stoch RSI: " + SR_TAG.get(info.get("sst", 0), "Chưa rõ") + (" · K " + str(round(k)) if _fin(k) else ""),
-        "• EMA 34/80: " + ("Tăng" if e > 0 else "Giảm") + " · xu hướng, tham khảo",
+        "• TRIX: " + ("Mua" if t > 0 else "Bán") + " · " + ("trên" if t > 0 else "dưới") + " đường tín hiệu, tham khảo",
+        "• EMA 34/80: " + ("Tăng" if e > 0 else "Giảm") + " · xu hướng, tham khảo"]
+        + (["• BOLL: " + boll_tag(bo) + " · " + _fmt(round(bo["l"], 2)) + " – " + _fmt(round(bo["u"], 2)) + ", giữa " + _fmt(round(bo["m"], 2))
+            + (" · bó hẹp" if bo["tight"] else " · mở rộng" if bo["wide"] else "") + " · tham khảo"] if bo else []) + [
         "• Mẫu nến: " + (cps[0][0].split(" (")[0].split(" / ")[0] if cps else "Không rõ") + " · tham khảo"])
 
 
@@ -1247,6 +1303,7 @@ class Alerts:
         self._vd_last = {}        # (mã, khung) -> (kết quả cuối cùng, hướng chỉ báo, lý do đứng ngoài, MẠNH)
         self._vd_leg = {}                           # (mã, khung) -> [hướng MACD, đã báo MUA/BÁN, đã báo MẠNH trong đợt này]
         self.verdict_now = {}     # mã -> kết quả gần nhất để app hiện
+        self._vd_sent = {}        # (mã, khung) -> (nến, hướng) của lần báo 🧭 gần nhất: ⚡ bậc 2 cùng nến không báo lại
         self._cb_at = 0.0
         self._cb_bar = {}         # ⚡ (mã, khung) -> nến đã xét
         self._cb_run = {}         # ⚡ (mã, khung) -> đợt cùng chiều {dir, max (bậc cao nhất đã báo), on (nến cùng chiều gần nhất)}
@@ -2217,7 +2274,7 @@ class Alerts:
             final = 0 if stand else lean
             strong = 1 if final and d.get("strong") else 0
             pw = d.get("pow") or {}
-            self.verdict_now[sym] = {"tf": tf, "bar": bars[idx][0], "final": final, "lean": lean, "trend": d.get("trend", 0),
+            self.verdict_now[sym] = {"tf": tf, "rule": XK_RULE, "bar": bars[idx][0], "final": final, "lean": lean, "trend": d.get("trend", 0),
                                      "strong": bool(lean and d.get("strong")), "sst": d.get("sst", 0),
                                      "al": d.get("al") or [0, 0, 0, 0], "clear": bool(d.get("clear")),
                                      "pct": pw.get("pct"), "grow": pw.get("grow", 0),
@@ -2244,7 +2301,7 @@ class Alerts:
                 self._verdict_push(sym, tf, bars, idx, dirs, d, final, prev, tk, True)
             elif final != prev[0]:
                 if leg[1] and prev[1] == final and not prev[2].startswith("tin mạnh") and last_on and closed - last_on <= 3 * TF_SEC[tf]:
-                    continue                             # cùng đợt MACD, chỉ đứng ngoài 1–2 nến (1 chỉ báo nhấp nháy) rồi về lại: không báo lại
+                    continue                             # cùng đợt MACD, chỉ đứng ngoài 1–2 nến (Stoch RSI nhấp nháy) rồi về lại: không báo lại
                 leg[1] = True
                 self._verdict_push(sym, tf, bars, idx, dirs, d, final, prev, tk, bool(strong))
 
@@ -2296,6 +2353,8 @@ class Alerts:
             run["on"] = closed
             if tier > run["max"] and tier >= lo:
                 run["max"] = tier
+                if tier == 2 and self._vd_sent.get(key) == (closed, side):
+                    continue                             # 🧭 Kết quả vừa báo đúng tín hiệu này (đã ghi bậc ⚡): không báo hai lần
                 self._combo_push(sym, tf, bars, idx, d, side, tier, parts)
 
     def _combo_push(self, sym, tf, bars, idx, d, side, tier, parts):
@@ -2316,7 +2375,8 @@ class Alerts:
         pw = d.get("pow")
         if pw:
             lines.append(pow_word(pw["pct"]) + ": cột MACD cao hơn " + str(pw["pct"]) + "% số cột trong " + str(MACD_PCT_N) + " nến gần nhất.")
-        lines.append("Cảnh báo đặc biệt chỉ cho biết các chỉ báo cùng chiều, chưa phải lệnh: kiểm tra tin mạnh và SL trước khi vào.")
+        lines += boll_note(boll_at(bars, idx), side)
+        lines.append("MACD và Stoch RSI cùng chiều là tín hiệu vào lệnh theo Kết quả XIKE. Bạn tự quyết: kiểm tra tin mạnh và SL trước khi vào.")
         tab = sig_table(bars, idx, tf, self._when(bars[idx][0]), info=d)
         if tab:
             lines += ["", tab]
@@ -2399,7 +2459,7 @@ class Alerts:
                   txt + self._sig_block(sym, tf), 4, "chart_with_downwards_trend" if buy else "chart_with_upwards_trend")
 
     def htf_dirs(self, sym, tf):
-        """Kết quả trên 2 khung lớn hơn tf (nến đã đóng gần nhất, MACD, TRIX, Stoch RSI cùng chiều, chưa tính tin):
+        """Kết quả trên 2 khung lớn hơn tf (nến đã đóng gần nhất, MACD, Stoch RSI cùng chiều, chưa tính tin):
         [{tf, d: 1 / -1 / 0 / None (chưa đủ nến), strong}]. Mỗi khung tính lại tối đa 1 lần mỗi phút. Gọi khi KHÔNG giữ lock."""
         out, now, m = [], time.time(), self.mt5
         for h in HTF2.get(tf, ()):
@@ -2474,7 +2534,8 @@ class Alerts:
         if news:
             stand = "tin mạnh"
         if not lean and d.get("al"):
-            stand = vd_wait(d).split(" (")[0]
+            al = d["al"]                                 # ngắn cho vừa widget: "MACD ▲ RSI ▼"
+            stand = " ".join(n + " " + ("▲" if x > 0 else "▼" if x < 0 else "–") for n, x in (("MACD", al[1]), ("RSI", al[3])))
         final = 0 if stand else lean
         pw = d.get("pow") or {}
         return {"tf": tf, "final": final, "strong": bool(final and d.get("strong")), "trend": d.get("trend", 0),
@@ -2482,6 +2543,7 @@ class Alerts:
                 "pct": pw.get("pct"), "stand": stand, "bar": closed, "htf": self.htf_dirs(sym, tf)}
 
     def _verdict_push(self, sym, tf, bars, idx, dirs, d, side, prev, tk, strong=False):
+        self._vd_sent[(sym, tf)] = (bars[idx][0], side)
         buy = side > 0
         word = ("MUA" if buy else "BÁN") + (" MẠNH" if strong else "")
         atr = atr14(bars)
@@ -2503,11 +2565,17 @@ class Alerts:
         kk = d.get("k", math.nan)
         tab = sig_table(bars, idx, tf, self._when(bars[idx][0]), info=d)
         lines = ["Nến " + tf + " đóng " + _fmt(bars[idx][4]) + "."] + ([tab, ""] if tab else []) + [
-                 "Cả 3 chỉ báo cùng " + ("Mua" if buy else "Bán") + ": Stoch RSI"
+                 "MACD và Stoch RSI cùng " + ("Mua" if buy else "Bán") + ": Stoch RSI"
                  + (" K " + str(round(kk)) if _fin(kk) else "") + " " + sr_text(d.get("sst", 0), d.get("srun", 1))
                  + (" · cột MACD " + ", ".join(why) if why else "") + ".",
                  ("EMA 34/80 cùng chiều (EMA 34 " + ("trên" if buy else "dưới") + " EMA 80): xu hướng đã rõ.") if al[0] == side else
                  ("EMA 34/80 còn ngược chiều (xu hướng " + ("giảm" if buy else "tăng") + "): xu hướng chưa rõ, nên đánh lot nhỏ.")]
+        lines.append("TRIX cùng chiều: tín hiệu chắc hơn." if al[2] == side else
+                     "TRIX còn ngược chiều: tín hiệu sớm, nên đánh lot nhỏ hoặc chờ TRIX cắt " + ("lên" if buy else "xuống") + ".")
+        lines += boll_note(boll_at(bars, idx), side)
+        _cs, tier, parts = combo_tier(al)
+        if tier:
+            lines.append(COMBO_LOOK[tier][0] + " Bậc " + str(tier) + "/4: " + " + ".join(parts) + " cùng " + ("Mua" if buy else "Bán") + ".")
         if htf:
             lines.append("Khung lớn: " + htf + ".")
         f = macd_force(pw)

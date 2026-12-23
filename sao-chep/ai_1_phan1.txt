@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-23T11:16:40Z">
+<meta name="xike-build" content="2026-12-23T12:38:27Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -3990,3 +3990,24 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
       }
     });
   }
+  async function applyMt5(plan, m, c, opt){
+    var snapshot = JSON.stringify(state), fromTier = state.currentTier;
+    var r = nextMt5(plan, m, opt.fixOdd), L = mt5Lines(r, m);
+    state = r.state;
+    var moved = checkTierCompletion();
+    try {
+      await saveState();
+    } catch(e) {
+      state = JSON.parse(snapshot);
+      renderAll();
+      toast('Không lưu được: ' + e.message, 4000, true);
+      return;
+    }
+    if(opt.fixOdd) autoInfo.odd = 0;
+    renderAll();
+    var n = L.add.length + L.fix.length + L.move.length;
+    if(n &amp;&amp; !opt.quiet){
+      var parts = (L.add.length ? ['Ghi ' + L.add.join('; ')] : []).concat(L.fix.length ? ['Sửa ' + L.fix.join('; ')] : [], L.move.length ? ['Xếp lại ' + L.move.join('; ')] : []);
+      if(opt.auto) autoLog(parts.join('. ') + '.');
+      renderAuto();
+      toast(opt.auto ? '📓 Tự ghi từ MT5: ' + (n &lt;= 2 ? parts.join('. ') : 'ghi ' + L.add.length + ' ngày, sửa ' + L.fix.length + ' ngày, xếp lại ' + L.move.length + ' ngày') + '.'

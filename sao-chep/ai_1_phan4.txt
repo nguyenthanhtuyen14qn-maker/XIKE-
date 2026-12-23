@@ -1,3 +1,25 @@
+  const sym = $(&#x27;ordSym&#x27;).value.trim() || &#x27;XAUUSD&#x27;;
+  if ($(&#x27;trTitle&#x27;)) $(&#x27;trTitle&#x27;).textContent = (buy ? &#x27;Mua &#x27; : &#x27;Bán &#x27;) + sym;
+  ordDisarm();
+  ordSync();
+  ordSummary();
+}
+function ordKindSeg() {
+  for (const b of document.querySelectorAll(&#x27;#trKind button&#x27;)) b.classList.toggle(&#x27;on&#x27;, b.dataset.kind === ordKind());
+  if (XK_HOST) for (const b of XK_HOST.querySelectorAll(&#x27;#trKind button&#x27;)) b.classList.toggle(&#x27;on&#x27;, b.dataset.kind === ordKind());
+}
+// Nút −/+ cho giá đặt, SL, TP: mỗi bước 1 giá (10 pip với vàng). Ô trống thì lấy mốc từ giá hiện tại.
+function ordNudge(id, dir) {
+  const ref = ordEntryNow();
+  let v = ordNum(id);
+  if (!(v &gt; 0)) {
+    if (id === &#x27;ordPx&#x27;) v = ordPxDefault(ordKind());
+    else {
+      if (!(ref &gt; 0)) { ordSay(ordKind() === &#x27;market&#x27; ? &#x27;Chưa có giá: mở biểu đồ với nguồn VPS trước.&#x27; : &#x27;Nhập Giá đặt của lệnh chờ trước.&#x27;, &#x27;err&#x27;); return; }
+      const m = ORD_SL_FIX;                                            // SL mặc định 20 giá; TP gấp đôi
+      const away = id === &#x27;ordSl&#x27; ? -m : ORD_TP_X * m;
+      v = ref + (ordSide === &#x27;BUY&#x27; ? away : -away);
+    }
     if (!(v &gt; 0)) { ordSay(&#x27;Chưa có giá: mở biểu đồ với nguồn VPS trước.&#x27;, &#x27;err&#x27;); return; }
   } else {
     v += dir;
@@ -1469,12 +1491,12 @@ function alExtraRender() {
   $(&#x27;alVdNews&#x27;).checked = v.news !== false;
   const vn = alCfg.verdict_now &amp;&amp; Object.values(alCfg.verdict_now)[0];
   const word = x =&gt; (x &gt; 0 ? &#x27;MUA&#x27; : x &lt; 0 ? &#x27;BÁN&#x27; : &#x27;ĐỨNG NGOÀI&#x27;);
-  $(&#x27;alVdStat&#x27;).textContent = !v.on ? &#x27;Đang tắt. Bật để VPS tính Kết quả trên nến vừa đóng (MACD, TRIX và Stoch RSI cả 3 cùng chiều mới MUA / BÁN, EMA 34/80 để xem xu hướng đã rõ chưa; giống bảng Chỉ báo XIKE; nên chọn khung M30) và báo kèm % sức mạnh xu hướng theo cột MACD, gợi ý SL/TP, tỉ lệ thắng.&#x27;
+  $(&#x27;alVdStat&#x27;).textContent = !v.on ? &#x27;Đang tắt. Bật để VPS tính Kết quả trên nến vừa đóng (MACD và Stoch RSI cùng chiều là MUA / BÁN; TRIX, EMA 34/80, BOLL tham khảo; giống bảng Chỉ báo XIKE; nên chọn khung M30) và báo kèm % sức mạnh xu hướng theo cột MACD, gợi ý SL/TP, tỉ lệ thắng.&#x27;
     : !vn ? &#x27;Đang bật: VPS tính ở lần đóng nến &#x27; + (v.tf || &#x27;M30&#x27;) + &#x27; kế tiếp.&#x27;
       : !(&#x27;trend&#x27; in vn) ? &#x27;Cầu nối VPS còn bản cũ (tính kèm EMA 34/80 và khung lớn): chạy lại cai_dat.ps1 rồi mở lại XIKE Bridge.&#x27;
         : !(&#x27;sst&#x27; in vn) ? &#x27;Cầu nối VPS còn bản cũ (luật Stoch RSI cũ): chạy lại cai_dat.ps1 rồi mở lại XIKE Bridge.&#x27;
-        : !(&#x27;al&#x27; in vn) ? &#x27;Cầu nối VPS còn bản cũ (chưa theo quy tắc MACD, TRIX, Stoch RSI cùng chiều): chạy lại cai_dat.ps1 rồi mở lại XIKE Bridge.&#x27;
-        : &#x27;Nến &#x27; + vn.tf + &#x27; đóng gần nhất (&#x27; + alWhen(vn.bar) + &#x27;): &#x27; + word(vn.final) + (vn.final &amp;&amp; vn.strong ? &#x27; MẠNH&#x27; : &#x27;&#x27;) + &#x27; · &#x27; + [&#x27;EMA 34/80 (xu hướng)&#x27;, &#x27;MACD&#x27;, &#x27;TRIX&#x27;, &#x27;Stoch RSI&#x27;].map((n, j) =&gt; n + (vn.al[j] &gt; 0 ? &#x27; ▲&#x27; : vn.al[j] &lt; 0 ? &#x27; ▼&#x27; : &#x27; –&#x27;)).join(&#x27; &#x27;)
+        : !(vn.rule &gt;= 4) ? &#x27;Cầu nối VPS còn bản cũ (còn bắt cả TRIX cùng chiều, chưa theo quy tắc mới MACD + Stoch RSI): chạy lại cai_dat.ps1 rồi mở lại XIKE Bridge.&#x27;
+        : &#x27;Nến &#x27; + vn.tf + &#x27; đóng gần nhất (&#x27; + alWhen(vn.bar) + &#x27;): &#x27; + word(vn.final) + (vn.final &amp;&amp; vn.strong ? &#x27; MẠNH&#x27; : &#x27;&#x27;) + &#x27; · &#x27; + [[&#x27;MACD&#x27;, 1], [&#x27;Stoch RSI&#x27;, 3], [&#x27;TRIX&#x27;, 2], [&#x27;EMA 34/80&#x27;, 0]].map(([n, j]) =&gt; n + (vn.al[j] &gt; 0 ? &#x27; ▲&#x27; : vn.al[j] &lt; 0 ? &#x27; ▼&#x27; : &#x27; –&#x27;)).join(&#x27; &#x27;)
           + (Number.isFinite(vn.pct) ? &#x27; · cột MACD &#x27; + vn.pct + &#x27;%&#x27; : &#x27;&#x27;) + (vn.stand ? &#x27; · đứng ngoài vì &#x27; + vn.stand : &#x27;&#x27;) + &#x27;. Chỉ báo khi đổi sang MUA / BÁN và khi lên MUA MẠNH / BÁN MẠNH.&#x27;;
   if ($(&#x27;alCb&#x27;)) {                                // ⚡ cảnh báo đặc biệt (VPS: combo)
     const c = alCfg.combo, cn = alCfg.combo_now &amp;&amp; Object.values(alCfg.combo_now)[0];
@@ -3067,7 +3089,7 @@ else xkBoot();
         </div>
         <label class="vchk"><input type="checkbox" id="alVdNews" checked> Không báo khi sắp có tin mạnh (30 phút trước tới 15 phút sau)</label>
       </div>
-      <p class="hint" id="alVdStat">VPS tính trên nến vừa đóng, đúng cách bảng Chỉ báo XIKE trong app (MACD, TRIX và Stoch RSI cả 3 cùng chiều mới MUA / BÁN, EMA 34/80 để xem xu hướng đã rõ chưa; nên chọn khung M30), rồi gửi kèm gợi ý SL 1.5 ATR, TP 1.5 lần SL và tỉ lệ thắng theo thống kê.</p>
+      <p class="hint" id="alVdStat">VPS tính trên nến vừa đóng, đúng cách bảng Chỉ báo XIKE trong app (MACD và Stoch RSI cùng chiều là MUA / BÁN; TRIX, EMA 34/80, BOLL tham khảo; nên chọn khung M30), rồi gửi kèm gợi ý SL 1.5 ATR, TP 1.5 lần SL và tỉ lệ thắng theo thống kê.</p>
     </div>
     <div class="card al-card" id="alc-cb">
       <h2>⚡ Cảnh báo đặc biệt: chỉ báo cùng chiều</h2>
@@ -3079,11 +3101,11 @@ else xkBoot();
         </div>
       </div>
       <div class="cb-legend">
-        <div class="cb-tier t2">⚡ Bậc 2 · MACD và Stoch RSI cùng chiều<span>Báo thường, tiêu đề 1 tia sét.</span></div>
+        <div class="cb-tier t2">⚡ Bậc 2 · MACD và Stoch RSI cùng chiều<span>Tín hiệu vào lệnh. Báo thường, tiêu đề 1 tia sét.</span></div>
         <div class="cb-tier t3">⚡⚡ Bậc 3 · thêm TRIX hoặc EMA 34/80 cùng chiều<span>Báo mức cao, biểu tượng 🔥.</span></div>
         <div class="cb-tier t4">⚡⚡⚡ Bậc 4 · cả 4 cùng chiều (MACD, Stoch RSI, TRIX, EMA 34/80)<span>Báo khẩn, biểu tượng 🚨, mạnh nhất.</span></div>
       </div>
-      <p class="hint" id="alCbStat">Mỗi đợt cùng chiều chỉ báo khi lên bậc cao hơn. Chỉ báo cùng chiều chưa phải lệnh: kiểm tra tin mạnh và SL trước khi vào.</p>
+      <p class="hint" id="alCbStat">Mỗi đợt cùng chiều chỉ báo khi lên bậc cao hơn. Bậc 2 là đủ tín hiệu vào lệnh theo Kết quả XIKE, bậc 3 và 4 chắc hơn. App không tự vào lệnh: kiểm tra tin mạnh và SL trước khi vào.</p>
     </div>
     <div class="card al-card" id="alc-mw">
       <h2>📉 Lực mua / bán MACD yếu đi</h2>
@@ -3141,7 +3163,7 @@ else xkBoot();
     </div>
     <div class="card al-card" id="alc-ai">
       <h2>🤖 AI trên VPS</h2>
-      <p class="hint">VPS tự chụp biểu đồ XIKE và nhờ Gemini phân tích theo bộ quy tắc XIKE có sẵn (Kết quả MACD, TRIX, Stoch RSI cùng chiều, xu hướng EMA 34/80, lực MACD, khung lớn, SL/TP) và quy tắc của bạn khi MACD hoặc TRIX cắt đường tín hiệu, hoặc Stoch RSI / lực MACD đổi trạng thái nếu bạn chọn (trên nến vừa đóng), kể cả khi tắt app. Kết quả hiện trong tab 💬 Phân tích, có ảnh vẽ entry/SL/TP và nút điền lệnh để bạn chốt.</p>
+      <p class="hint">VPS tự chụp biểu đồ XIKE và nhờ Gemini phân tích theo bộ quy tắc XIKE có sẵn (Kết quả MACD, Stoch RSI cùng chiều, TRIX, EMA 34/80, BOLL tham khảo, lực MACD, khung lớn, SL/TP) và quy tắc của bạn khi MACD hoặc TRIX cắt đường tín hiệu, hoặc Stoch RSI / lực MACD đổi trạng thái nếu bạn chọn (trên nến vừa đóng), kể cả khi tắt app. Kết quả hiện trong tab 💬 Phân tích, có ảnh vẽ entry/SL/TP và nút điền lệnh để bạn chốt.</p>
       <label class="vchk"><input type="checkbox" id="aiOn"> Bật AI tự phân tích trên VPS</label>
       <div class="al-sig">
         <label class="vchk"><input type="checkbox" id="aiMacd" checked> MACD cắt đường tín hiệu</label>
@@ -3196,5 +3218,3 @@ else xkBoot();
       <p class="hint">Trong tab AI, bấm nút micro rồi nói: app tự gửi câu hỏi và đọc to câu trả lời. Bấm 🔊 dưới câu trả lời để nghe lại. Nói "dừng" để kết thúc. <b>Ấn giữ nút micro</b> để chọn nhanh giọng đọc. Giọng nói chỉ để hỏi đáp: gửi lệnh vẫn phải bấm ✅ và quét vân tay.</p>
       <label class="vchk"><input type="checkbox" id="vcLoop"> 🔁 Trò chuyện liên tục: đọc xong tự nghe câu tiếp theo</label>
       <label class="vchk"><input type="checkbox" id="vcAuto"> 🔊 Đọc to cả khi tôi gõ chữ</label>
-      <div class="al-news-opt">
-        <label id="vcVoiceBox" style="grid-column: 1 / -1">Giọng đọc<select id="vcVoice"></select></label>

@@ -134,7 +134,7 @@ Cầu nối (chế độ MT5) tự theo dõi trên VPS, kể cả khi app XIKE �
 
 Mỗi thông báo giao dịch (Kết quả đổi MUA / BÁN, tín hiệu chỉ báo, chạm giá, mở / đóng lệnh, sắp chạm TP, lệnh có thể quay đầu)
 gửi kèm **📋 Bảng tín hiệu** của nến vừa đóng, giống bảng hiện khi chạm vào nến trong app: Kết quả, MACD (cột %, lực mua / bán),
-TRIX, Stoch RSI (trạng thái, K), EMA 34/80 và mẫu nến (tham khảo). Khung theo khung Kết quả (mặc định M30), riêng thông báo
+Stoch RSI (trạng thái, K), rồi TRIX, EMA 34/80, BOLL và mẫu nến (tham khảo). Khung theo khung Kết quả (mặc định M30), riêng thông báo
 tín hiệu / quay đầu theo khung của thông báo đó. Giờ nến ghi theo giờ VN.
 
 Cài app **ntfy** (CH Play), bấm **+**, nhập đúng **tên kênh** hiện trong app XIKE → ⚙️ Cài đặt → 🔔 Cảnh báo, rồi bấm **Gửi thử**.
@@ -202,7 +202,7 @@ thì VPS làm các bước dưới. Chạm EMA 34/80 và tín hiệu EMA không 
 Các bước:
 1. Mở trang biểu đồ XIKE bằng Chrome chạy ngầm (`xike_chart.html`), chụp ảnh và lấy số liệu chỉ báo, lệnh đang mở.
 2. Lấy **Bảng tín hiệu các chỉ báo** giống trong app: Kết quả XIKE, từng chỉ báo, lý do đứng ngoài, lưu ý, khung lớn (VPS tải nến khung lớn từ MT5), lịch tin mạnh, gợi ý SL/TP, Gann Fan, chấm điểm. AI phải bám theo Kết quả của bảng: bảng ĐỨNG NGOÀI thì không vào lệnh.
-3. Gửi cho Gemini cùng **bộ quy tắc giao dịch XIKE có sẵn** (file `C:\xike\vps\quy_tac_xike.md`: Kết quả MACD, TRIX, Stoch RSI cùng chiều, xu hướng EMA 34/80, lực MACD, khung lớn, giảm lot, SL/TP; sửa bằng Notepad là lần phân tích sau dùng ngay, chạy lại cai_dat.ps1 sẽ ghi đè bằng bản mới) và **quy tắc của bạn** (tab 📚 Quy tắc, bấm "📤 Gửi quy tắc" để đưa lên VPS).
+3. Gửi cho Gemini cùng **bộ quy tắc giao dịch XIKE có sẵn** (file `C:\xike\vps\quy_tac_xike.md`: Kết quả MACD, Stoch RSI cùng chiều, xu hướng EMA 34/80, lực MACD, khung lớn, giảm lot, SL/TP; sửa bằng Notepad là lần phân tích sau dùng ngay, chạy lại cai_dat.ps1 sẽ ghi đè bằng bản mới) và **quy tắc của bạn** (tab 📚 Quy tắc, bấm "📤 Gửi quy tắc" để đưa lên VPS).
 4. Báo về điện thoại qua kênh cảnh báo: hướng BUY/SELL/ĐỨNG NGOÀI, entry, SL, TP và lý do.
 5. Lưu kết quả. Mở app, kết quả hiện trong tab 💬 **Phân tích**, ảnh đã vẽ entry/SL/TP. Bấm **📋 Điền vào Đặt lệnh** để điền sẵn hướng, giá, SL, TP; bạn kiểm tra lot rồi bấm BUY/SELL hai lần để chốt.
 
@@ -248,10 +248,14 @@ Cần bản app Android mới (APK) một lần; phần nghe và đọc do đi�
 ## 🧠 AI Agent: trợ lý có bộ công cụ, tự lấy số liệu trên VPS
 Mở app → tab **AI** → nút **🧠 Agent VPS**. Hỏi bằng lời thường ("H1 với H4 đang thế nào?", "lệnh của tôi nên giữ không?",
 "hôm nay tôi thua vì sao?"). Agent tự chọn công cụ, gọi nhiều bước rồi mới trả lời; app hiện từng bước Agent đang làm:
-- 💲 giá · 🕯️ nến các khung · 📋 bảng tín hiệu XIKE (Kết quả, MACD, TRIX, Stoch RSI, EMA 34/80, ⚡ cảnh báo đặc biệt, ATR, khung lớn, tin mạnh)
+- 💲 giá · 🕯️ nến các khung · 📋 bảng tín hiệu XIKE (Kết quả, MACD, Stoch RSI, TRIX, EMA 34/80, BOLL, ⚡ cảnh báo đặc biệt, ATR, khung lớn, tin mạnh)
 - 🧭 Kết quả XIKE mọi khung M5 → D1 · 📸 chụp ảnh biểu đồ XIKE (chậm, chỉ khi cần nhìn hình) · 📰 lịch tin (số thực tế, tin sắp ra)
 - 💰 tài khoản + 🛡️ Bảo vệ (còn được lỗ bao nhiêu hôm nay) · 📂 lệnh đang mở / lệnh chờ · 📜 lịch sử · 📊 báo cáo kèm lỗi hay mắc
 - 📏 quy tắc XIKE + quy tắc riêng của bạn · 🤖 các lần AI trên VPS phân tích gần đây · 📝 ghi nhớ điều bạn dặn (lần sau vẫn nhớ)
+**Biểu 30 phút (M30):** mỗi khi bạn hỏi về M30, gửi ảnh biểu đồ, hoặc Agent tự xem nến / ảnh M30 hay soạn lệnh mới, VPS luôn kèm
+**bảng chỉ báo XIKE M30** để Agent đối chiếu (app hiện bước "📋 Đối chiếu bảng chỉ báo M30"). Lệnh ngược bảng hoặc bảng đang đứng ngoài thì
+Agent phải nói rõ.
+
 Agent **không tự đặt, sửa hay đóng lệnh**. Khi bạn muốn vào / sửa / đóng lệnh (hoặc lệnh đang mở cần bảo vệ), Agent chỉ **soạn đề xuất**:
 🧾 vào lệnh (thị trường / Limit / Stop, VPS tự tính lot theo % rủi ro mặc định và phần lỗ còn được phép hôm nay của 🛡️ Bảo vệ),
 sửa SL / TP, đóng cả hoặc một phần, huỷ lệnh chờ. VPS kiểm tra trước (SL / TP đúng phía, 🛡️ Bảo vệ) rồi lưu đề xuất, KHÔNG gửi sang MT5.
@@ -314,18 +318,19 @@ Nhật ký canh gác: `C:\xike\canh_gac.log`. Chạy thử (chỉ kiểm tra, kh
 ## 🧭 Báo khi Kết quả XIKE đổi sang MUA / BÁN
 **Cách tính Kết quả** (bảng Chỉ báo XIKE trong app và VPS tính giống hệt nhau, trên nến đã đóng **khung M30**):
 - **MACD**: trên đường tín hiệu là Mua, dưới là Bán.
-- **TRIX**: trên đường tín hiệu là Mua, dưới là Bán.
 - **Stoch RSI** (K) theo luật của bạn:
   - Vượt lên **80**: **lực mua mạnh**.
   - Đang ở trên cao (từ 80, thường sát 100) mà xuống dưới **80**: **đang bán**. Giữ "đang bán" tới khi K lại vượt 80 hoặc xuống dưới 20.
   - Xuống dưới **20**: **lực bán mạnh**.
   - Đang dưới 20 mà lên qua **50**: **đang mua**. Lên khỏi 20 mà chưa qua 50 thì **chưa có chiều**. Giữ "đang mua" tới khi K xuống dưới 20 hoặc vượt 80.
   - Đang mua / mua mạnh tính là Mua; đang bán / bán mạnh tính là Bán.
-- **Cả 3 cùng Mua** là **MUA**, **cả 3 cùng Bán** là **BÁN** (Stoch RSI ở vùng 80 / 20 thì **MUA MẠNH / BÁN MẠNH**). Thiếu 1 chỉ báo là **ĐỨNG NGOÀI**, thẻ Kết quả ghi mới mấy/3 chỉ báo và chờ chỉ báo nào.
+- **MACD và Stoch RSI cùng Mua** là **MUA**, **cùng Bán** là **BÁN** (Stoch RSI ở vùng 80 / 20 thì **MUA MẠNH / BÁN MẠNH**). Ngược chiều nhau, hoặc Stoch RSI chưa có chiều, là **ĐỨNG NGOÀI**; thẻ Kết quả ghi đang chờ chỉ báo nào. (Bản trước cần thêm TRIX cùng chiều.)
+- **TRIX** chỉ để tham khảo: cùng chiều thì tín hiệu chắc hơn; ngược chiều là tín hiệu sớm, nên đánh lot nhỏ hoặc chờ TRIX cắt.
+- **BOLL 20/2** chỉ để tham khảo: giá chạm dải cùng phía tín hiệu thì dễ hồi về đường giữa; dải bó hẹp là giá đi ngang, dễ có tín hiệu giả.
 - **EMA 34/80** là xu hướng, chỉ để tham khảo (không đổi Kết quả): EMA 34 trên EMA 80 là xu hướng tăng, dưới là giảm. Cùng chiều tín hiệu thì ghi **xu hướng đã rõ**; ngược chiều thì ghi "xu hướng chưa rõ, nên đánh lot nhỏ".
-- Thẻ Kết quả có 2 hàng: **Tín hiệu** (MACD, TRIX, Stoch RSI ▲ / ▼) và **Xu hướng** (EMA 34/80), cùng ô **Stoch RSI · mua / bán** (thang 0–100, vạch 20 / 50 / 80, đường K 40 nến gần nhất).
+- Thẻ Kết quả có 3 hàng: **Tín hiệu** (MACD, Stoch RSI ▲ / ▼), **Xu hướng** (EMA 34/80) và **Tham khảo** (TRIX, BOLL), cùng ô **Stoch RSI · mua / bán** (thang 0–100, vạch 20 / 50 / 80, đường K 40 nến gần nhất).
 - Kết quả luôn tính trên M30, dù biểu đồ đang xem khung nào. Khung lớn: H1 và H4, cùng quy tắc.
-- Phần 🧪 Kiểm tra trên dữ liệu cũ (khung M30) có các dòng so sánh: chỉ vào khi xu hướng đã rõ (thêm EMA 34/80 cùng chiều), chỉ vào khi MUA MẠNH / BÁN MẠNH, cùng chiều và cột MACD từ 70%, bỏ Stoch RSI, bản trước (theo MACD, có đảo chiều sớm), cách cũ.
+- Phần 🧪 Kiểm tra trên dữ liệu cũ (khung M30) có các dòng so sánh: quy tắc trước (thêm TRIX, cả 3 cùng chiều), thêm BOLL, chỉ vào khi xu hướng đã rõ (thêm EMA 34/80 cùng chiều), chỉ vào khi MUA MẠNH / BÁN MẠNH, cùng chiều và cột MACD từ 70%, bỏ Stoch RSI, bản trước (theo MACD, có đảo chiều sớm), cách cũ.
 
 **% sức mạnh xu hướng theo cột MACD** (cột Hist = MACD − đường tín hiệu):
 - Lấy độ cao cột MACD của nến vừa đóng, so với **200 cột gần nhất** (không kể màu xanh hay đỏ). Cột này cao hơn bao nhiêu % số cột đó thì xu hướng mạnh bấy nhiêu %. Ví dụ "Tăng 85%": cột xanh hiện tại cao hơn 85% số cột trong 200 nến.
@@ -342,7 +347,7 @@ EMA 34/80 và khung lớn không đổi Kết quả, chỉ để tham khảo.
 
 Mỗi khi nến của khung đã chọn đóng mà Kết quả vừa đổi sang MUA hoặc BÁN, VPS báo kèm:
 - **Khung lớn**: Kết quả của 2 khung lớn hơn (vd M30 thì H1, H4), ✓ cùng hướng, ✗ ngược hướng, và tóm tắt thuận / ngược khung lớn (thẻ Kết quả trong app và widget cũng hiện);
-- MACD, TRIX, Stoch RSI cùng chiều, **% sức mạnh xu hướng** theo cột MACD, cột cao dần hay thấp dần, Stoch RSI K bao nhiêu và đang ở trạng thái nào;
+- MACD, Stoch RSI cùng chiều, TRIX thuận hay ngược, vị trí BOLL, **% sức mạnh xu hướng** theo cột MACD, cột cao dần hay thấp dần, Stoch RSI K bao nhiêu và đang ở trạng thái nào;
 - EMA 34/80 cùng chiều (xu hướng đã rõ) hay ngược chiều (xu hướng chưa rõ, lot nhỏ);
 - SL / TP gợi ý theo luật đặt lệnh: SL 20 giá (200 pip), TP 40 giá (giống khung Đặt lệnh trong app);
 - tỉ lệ thắng theo thống kê trên khoảng 1000 nến gần nhất.
@@ -351,13 +356,13 @@ Nếu bật tuỳ chọn tin mạnh thì không báo từ 30 phút trước tớ
 
 ## ⚡ Cảnh báo đặc biệt: chỉ báo cùng chiều
 Mặc định **bật**, khung **M30**, báo **từ bậc 2**. Trên nến vừa đóng:
-- **⚡ Bậc 2**: MACD và Stoch RSI cùng chiều (báo thường, biểu tượng ⚡).
+- **⚡ Bậc 2**: MACD và Stoch RSI cùng chiều, tức là Kết quả MUA / BÁN (báo thường, biểu tượng ⚡). Nếu 🧭 Báo Kết quả đang bật và vừa báo cùng nến đó thì không báo thêm bậc 2.
 - **⚡⚡ Bậc 3**: thêm TRIX hoặc EMA 34/80 cùng chiều đó (báo mức cao, biểu tượng 🔥).
 - **⚡⚡⚡ Bậc 4**: cả 4 cùng chiều: MACD, Stoch RSI, TRIX, EMA 34/80 (báo khẩn, biểu tượng 🚨).
 
 Một đợt cùng chiều (MACD và Stoch RSI giữ cùng một hướng) chỉ báo khi lên bậc cao hơn bậc đã báo; lệch 1–2 nến rồi về lại vẫn tính đợt cũ.
 Thẻ Kết quả trên màn Hệ thống hiện dải màu cùng bậc (vàng / cam / hồng tím nhấp nháy). Chỉnh trong app: ⚙️ Cài đặt → 🔔 Cảnh báo → nút **⚡ Đặc biệt**
-(bật / tắt, khung nến, báo từ bậc 2, 3 hoặc 4). Đây chỉ là các chỉ báo cùng chiều, chưa phải lệnh: kiểm tra tin mạnh và SL trước khi vào.
+(bật / tắt, khung nến, báo từ bậc 2, 3 hoặc 4). Đây là tín hiệu, VPS không tự vào lệnh: kiểm tra tin mạnh và SL trước khi vào.
 
 ## 📉 Báo khi lực mua / bán MACD yếu đi
 Mặc định **bật**, khung **M30**, mức **46%**, lọc EMA 34/80 sát nhau **0,5 ATR**. Trên biểu đồ, chỉ báo "Lực MACD yếu đi" vẽ BUY (lực bán yếu) / SELL (lực mua yếu) theo cùng luật, **chỉ tính trên khung đã chọn** (mặc định M30, trùng đúng các lần VPS báo). Xem khung khác thì tín hiệu M30 vẫn hiện trên khung đó với nhãn "BUY M30" / "SELL M30": khung nhỏ hơn (1m, 5m, 15m) đặt vào cây nến cuối của nến M30 (lúc nến M30 đóng) để xem giá ở khung nhỏ; khung lớn hơn đặt vào cây nến chứa nến M30 đó. Mức % chỉnh riêng cho lực mua (→ SELL) và lực bán (→ BUY). Chỉnh trong app: ⚙️ Cài đặt → 🔔 Cảnh báo → nút **📉 Lực MACD**.

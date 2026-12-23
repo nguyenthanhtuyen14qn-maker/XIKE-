@@ -44,7 +44,8 @@ Cách làm việc:
 - Người dùng có thể gửi kèm ảnh (biểu đồ chụp từ app khác như TradingView, MT5): đọc ảnh, rồi đối chiếu với số liệu thật bằng công cụ; ảnh và số liệu VPS khác nhau thì nói rõ.
 - Trước khi khuyên hay soạn đề xuất vào lệnh, nên xem thong_ke_qua_khu (tỉ lệ thắng trong quá khứ với cùng SL / TP khi Kết quả XIKE cùng hướng) và so với tỉ lệ hoà vốn.
 - Chọn công cụ vừa đủ: câu hỏi nhanh về xu hướng thì chi_bao / nhieu_khung; chỉ chụp ảnh biểu đồ (xem_bieu_do, chậm) khi thật cần nhìn hình.
-- Quy tắc XIKE của người dùng: Kết quả MUA / BÁN khi MACD, TRIX và Stoch RSI cùng chiều trên nến đã đóng (EMA 34/80 chỉ tham khảo xu hướng); có tin mạnh thì đứng ngoài. Gọi quy_tac khi cần chi tiết hoặc quy tắc riêng của người dùng.
+- Quy tắc XIKE của người dùng: MACD và Stoch RSI cùng chiều trên nến đã đóng là có tín hiệu vào lệnh (Kết quả MUA / BÁN); ngược chiều hoặc Stoch RSI chưa có chiều là ĐỨNG NGOÀI; có tin mạnh thì đứng ngoài. TRIX, EMA 34/80, BOLL chỉ tham khảo, không đổi Kết quả. Quy tắc này thay quy tắc cũ cần cả TRIX: ghi nhớ hay tin cũ nói "đủ 3 chỉ báo" thì bỏ qua. Gọi quy_tac khi cần chi tiết hoặc quy tắc riêng của người dùng.
+- BẮT BUỘC với khung M30 (biểu 30 phút, khung chính): mỗi lần xem hay nói về M30, và mỗi lần khuyên hoặc soạn đề xuất vào lệnh, phải đối chiếu [BẢNG CHỈ BÁO XIKE M30] (VPS tự kèm, hoặc gọi chi_bao với tf M30). Trong câu trả lời nêu Kết quả của bảng, chiều MACD và Stoch RSI, rồi TRIX, EMA 34/80, BOLL nếu đáng chú ý. Nhận định bằng mắt hay từ ảnh mà khác bảng thì nói rõ chỗ khác và theo bảng.
 {LENH}
 - Bạn cũng là huấn luyện viên giao dịch: khi xem lại lệnh / tổng kết, nói thẳng lệnh nào đúng quy tắc XIKE, lệnh nào sai (vào ngược Kết quả XIKE, không SL, lot vượt kế hoạch gấp thếp, gồng lỗ, vào lúc tin mạnh...), chỉ ra lỗi lặp lại và 1-3 việc cụ thể để sửa; khen khi giữ kỷ luật. Kế hoạch gấp thếp và kết quả từng ngày của người dùng xem bằng nhat_ky_gap_thep.
 - Khi người dùng dặn điều cần nhớ lâu dài (thói quen, giới hạn rủi ro, quy tắc riêng), gọi ghi_nho. Điều đã ghi nhớ có trong phần Bối cảnh.
@@ -68,11 +69,11 @@ TOOLS = [
                 "so_nen": {"type": "integer", "desc": "Số nến, 10 đến 150 (mặc định 50)"}},
      "required": ["tf"]},
     {"name": "chi_bao", "desc": "Bảng tín hiệu XIKE trên nến vừa đóng của một khung: Kết quả MUA / BÁN / ĐỨNG NGOÀI, MACD (cột %, lực), "
-                                "TRIX, Stoch RSI, EMA 34/80, mẫu nến, cảnh báo đặc biệt cùng chiều, ATR, đồng thuận khung lớn, có tin mạnh không.",
+                                "Stoch RSI, TRIX, EMA 34/80, BOLL, mẫu nến, cảnh báo đặc biệt cùng chiều, ATR, đồng thuận khung lớn, có tin mạnh không.",
      "params": {"tf": {"type": "string", "desc": "Khung", "enum": list(TFS)}}, "required": ["tf"]},
     {"name": "nhieu_khung", "desc": "Kết quả XIKE trên nến vừa đóng của mọi khung M5, M15, M30, H1, H4, D1 (mỗi khung một dòng) để xem đồng thuận.",
      "params": {}},
-    {"name": "xem_bieu_do", "desc": "Chụp ảnh biểu đồ XIKE (nến, EMA, MACD, TRIX, Stoch RSI, lệnh đang mở) kèm bảng tín hiệu chi tiết. "
+    {"name": "xem_bieu_do", "desc": "Chụp ảnh biểu đồ XIKE (nến, EMA, BOLL, MACD, TRIX, Stoch RSI, lệnh đang mở) kèm bảng tín hiệu chi tiết. "
                                     "Chậm (tới 1 phút): chỉ dùng khi cần nhìn hình (vùng giá, mẫu hình, cản).",
      "params": {"tf": {"type": "string", "desc": "Khung", "enum": ["M5", "M15", "M30", "H1", "H4"]}}, "required": ["tf"]},
     {"name": "tin_tuc", "desc": "Lịch tin kinh tế: tin đã ra trong 24 giờ (có số thực tế, ảnh hưởng tới vàng) và tin sắp ra.",
@@ -177,6 +178,8 @@ SCHEDULED = ("brief", "review", "week")         # theo giờ hẹn: không tính
 WATCH_KIND_VI = {"combo": "⚡ Cảnh báo đặc biệt", "verdict": "🧭 Kết quả XIKE đổi", "news": "📰 Tin vừa ra", "news_soon": "📰 Tin sắp ra",
                  "pos": "📂 Lệnh đang mở", "brief": "🗞️ Bản tin", "closed": "🎓 Lệnh vừa đóng", "review": "🎓 Tổng kết", "week": "🎓 Tổng kết tuần"}
 KEEP_WLOG = 40
+M30_HEAD = "[BẢNG CHỈ BÁO XIKE M30] (VPS tự kèm, bắt buộc đối chiếu trước khi nhận định M30 hoặc vào lệnh)\n"
+M30_RE = re.compile(r"(?i)\bm\s?30\b|\b30\s?m\b|\b30\s?p\b|\b30\s?ph[uú]t\b|\b(?:khung|bi[eể]u(?:\s?đ[oồ])?|n[eế]n)\s?30\b")   # câu hỏi nhắc tới biểu 30 phút
 
 
 def watch_default():
@@ -681,8 +684,10 @@ class Agent:
             hist = [{"role": m["role"], "text": m["text"][:HIST_CHARS] + (" [có gửi kèm ảnh]" if m.get("img") else "")} for m in turns]
             if hist and hist[0]["role"] == "agent":          # tin đầu phải là của người dùng
                 hist = hist[1:]
+            self._m30_seen = False                       # lượt này đã đưa bảng chỉ báo M30 cho AI chưa
             if ev is None:
-                user = self._context() + "\n\n[CÂU HỎI]\n" + q["text"] + (VOICE_NOTE if q.get("voice") else "")
+                tab = self._m30_table() if images or M30_RE.search(q["text"]) else ""
+                user = self._context() + ("\n\n" + tab if tab else "") + "\n\n[CÂU HỎI]\n" + q["text"] + (VOICE_NOTE if q.get("voice") else "")
             elif ev["kind"] == "brief":
                 user = self._context() + "\n\n[CÂU HỎI]\n" + BRIEF_PROMPT.replace("{name}", ev["title"])
             elif ev["kind"] in ("review", "week"):
@@ -958,17 +963,55 @@ class Agent:
         self._wlog_add(ev, "đã báo", "" if sent else "chưa gửi được thông báo (xem kênh ntfy)")
 
     # ----- công cụ (chỉ đọc) -----
+    def _m30_table(self):
+        """📋 Bảng chỉ báo XIKE M30 kèm vào lượt đang chạy (mỗi lượt một lần), hiện thành một bước trong app. "" nếu đã có hoặc chưa tính được."""
+        if getattr(self, "_m30_seen", False):
+            return ""
+        try:
+            txt = M30_HEAD + self.t_chi_bao("M30")["text"]
+        except Exception:
+            return ""
+        self._m30_seen = True
+        run = self.run
+        if run and run.get("status") == "running":
+            with self.lk:
+                run["steps"].append({"t": int(time.time()), "tool": "chi_bao", "label": "📋 Đối chiếu bảng chỉ báo M30"})
+        return txt
+
+    def _m30_attach(self, name, args, out):
+        """Agent xem M30 (nến, ảnh biểu đồ) hoặc soạn lệnh mới thì kết quả công cụ luôn kèm bảng chỉ báo M30; lệnh ngược bảng thì nhắc rõ."""
+        tf = str((args or {}).get("tf") or "").upper()
+        if name == "chi_bao" and tf == "M30" and not out.get("error"):
+            self._m30_seen = True
+            return out
+        if not (name == "de_xuat_lenh" or (name in ("nen", "xem_bieu_do") and tf == "M30")):
+            return out
+        tab, extra = self._m30_table(), ""
+        if name == "de_xuat_lenh" and not out.get("error"):
+            try:
+                bars = self._bars(self.symbols[0], "M30", 600)
+                d = cb.verdict_dirs(bars)[0][len(bars) - 2]
+                side = 1 if str((args or {}).get("huong") or "").strip().upper() in ("MUA", "BUY") else -1
+                if d != side:
+                    extra = ("⚠️ Đề xuất này " + ("NGƯỢC Kết quả M30 (" + ("MUA" if d > 0 else "BÁN") + ")" if d else "không có tín hiệu M30 (Kết quả đang ĐỨNG NGOÀI)")
+                             + ": phải nói rõ điều này với người dùng trong câu trả lời.")
+            except Exception:
+                extra = ""
+        add = "\n\n".join(x for x in (extra, tab) if x)
+        return dict(out, text=str(out.get("text", "")) + "\n\n" + add) if add else out
+
     def exec_tool(self, name, args):
         fn = getattr(self, "t_" + str(name), None)
         if fn is None or name not in LABEL or (name in PROP_TOOLS and not self.cfg.get("props", True)):
             return {"text": "Không có công cụ " + str(name), "error": True}
         try:
             out = fn(**{k: v for k, v in (args or {}).items() if isinstance(k, str)})
-            return out if isinstance(out, dict) else {"text": str(out)}
+            out = out if isinstance(out, dict) else {"text": str(out)}
         except TypeError as e:
-            return {"text": "Sai tham số cho " + name + ": " + str(e)[:160], "error": True}
+            out = {"text": "Sai tham số cho " + name + ": " + str(e)[:160], "error": True}
         except Exception as e:
-            return {"text": "Lỗi khi chạy " + name + ": " + str(e)[:200], "error": True}
+            out = {"text": "Lỗi khi chạy " + name + ": " + str(e)[:200], "error": True}
+        return self._m30_attach(name, args, out)
 
     def _sym(self, ma=None):
         ma = str(ma or "").strip().upper()
@@ -1055,6 +1098,9 @@ class Agent:
         side, tier, parts = cb.combo_tier(d.get("al"))
         out.append(("⚡ Cảnh báo đặc biệt bậc " + str(tier) + "/4: " + ", ".join(parts) + " cùng chiều " + ("Mua" if side > 0 else "Bán"))
                    if tier else "⚡ Chưa có cảnh báo đặc biệt (MACD và Stoch RSI chưa cùng chiều)")
+        if dirs[idx]:
+            out.append("TRIX " + ("cùng chiều: tín hiệu chắc hơn." if d["al"][2] == dirs[idx] else "ngược chiều: tín hiệu sớm, nên đánh lot nhỏ hoặc chờ TRIX cắt."))
+            out += cb.boll_note(cb.boll_at(bars, idx), dirs[idx])
         run = 0
         for i in range(idx, max(cb.BT_WARM, idx - 300), -1):
             if dirs[i] != dirs[idx]:
@@ -1067,19 +1113,18 @@ class Agent:
         if self.alerts is not None:
             try:
                 v = self.alerts.verdict_for(sym, tf)
-                if v and v.get("stand"):
+                if v and v.get("stand") and dirs[idx]:   # có tín hiệu mà vẫn đứng ngoài: sắp có tin mạnh
                     out.append("Thẻ Kết quả trong app đang ĐỨNG NGOÀI vì: " + str(v["stand"]))
-                if v and v.get("htf"):
-                    hs = ["%s %s" % (h, "Mua" if x > 0 else "Bán" if x < 0 else "đứng ngoài") for h, x in (v["htf"] or {}).items()]
-                    if hs:
-                        out.append("Khung lớn: " + " · ".join(hs))
+                hs = self.alerts.htf_text((v or {}).get("htf") or [], (v or {}).get("final") or dirs[idx])
+                if hs:
+                    out.append("Khung lớn: " + hs)
             except Exception:
                 pass
         return {"text": "\n".join(x for x in out if x)}
 
     def t_nhieu_khung(self):
         sym = self.symbols[0]
-        out = ["Kết quả XIKE trên nến vừa đóng (MACD · TRIX · Stoch RSI; EMA 34/80 tham khảo):"]
+        out = ["Kết quả XIKE trên nến vừa đóng (MACD và Stoch RSI cùng chiều; TRIX, EMA 34/80 tham khảo):"]
         for tf in ("M5", "M15", "M30", "H1", "H4", "D1"):
             try:
                 bars = self._bars(sym, tf, 600)
@@ -1089,11 +1134,11 @@ class Agent:
                     out.append(tf + ": chưa đủ nến")
                     continue
                 e, mc, tr, sr = d["al"]
-                dd = mc if mc and tr == mc and sr == mc else 0
+                dd = mc if mc and sr == mc else 0
                 res = (("MUA" if dd > 0 else "BÁN") + (" MẠNH" if d.get("strong") else "")) if dd else "ĐỨNG NGOÀI"
                 w = lambda x: "Mua" if x > 0 else "Bán" if x < 0 else "chưa rõ"
-                out.append(tf + ": " + res + " · MACD " + w(mc) + " · TRIX " + w(tr) + " · Stoch RSI "
-                           + cb.SR_TAG.get(d.get("sst", 0), "Chưa rõ") + " · EMA " + ("tăng" if e > 0 else "giảm"))
+                out.append(tf + ": " + res + " · MACD " + w(mc) + " · Stoch RSI "
+                           + cb.SR_TAG.get(d.get("sst", 0), "Chưa rõ") + " · TRIX " + w(tr) + " · EMA " + ("tăng" if e > 0 else "giảm"))
             except Exception as ex:
                 out.append(tf + ": lỗi " + str(ex)[:80])
         return {"text": "\n".join(out)}
