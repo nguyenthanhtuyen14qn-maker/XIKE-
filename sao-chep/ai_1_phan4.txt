@@ -1,29 +1,3 @@
-  if ($(&#x27;trBuy&#x27;)) { $(&#x27;trBuy&#x27;).classList.toggle(&#x27;on&#x27;, buy); $(&#x27;trSell&#x27;).classList.toggle(&#x27;on&#x27;, !buy); }
-  $(&#x27;ordBuy&#x27;).hidden = !buy;
-  $(&#x27;ordSell&#x27;).hidden = buy;
-  const sym = $(&#x27;ordSym&#x27;).value.trim() || &#x27;XAUUSD&#x27;;
-  if ($(&#x27;trTitle&#x27;)) $(&#x27;trTitle&#x27;).textContent = (buy ? &#x27;Mua &#x27; : &#x27;Bán &#x27;) + sym;
-  ordDisarm();
-  ordSync();
-  ordSummary();
-}
-function ordKindSeg() {
-  for (const b of document.querySelectorAll(&#x27;#trKind button&#x27;)) b.classList.toggle(&#x27;on&#x27;, b.dataset.kind === ordKind());
-  if (XK_HOST) for (const b of XK_HOST.querySelectorAll(&#x27;#trKind button&#x27;)) b.classList.toggle(&#x27;on&#x27;, b.dataset.kind === ordKind());
-}
-// Nút −/+ cho giá đặt, SL, TP: mỗi bước 1 giá (10 pip với vàng). Ô trống thì lấy mốc từ giá hiện tại.
-function ordNudge(id, dir) {
-  const ref = ordEntryNow();
-  let v = ordNum(id);
-  if (!(v &gt; 0)) {
-    if (id === &#x27;ordPx&#x27;) v = ordPxDefault(ordKind());
-    else {
-      if (!(ref &gt; 0)) { ordSay(ordKind() === &#x27;market&#x27; ? &#x27;Chưa có giá: mở biểu đồ với nguồn VPS trước.&#x27; : &#x27;Nhập Giá đặt của lệnh chờ trước.&#x27;, &#x27;err&#x27;); return; }
-      const away = id === &#x27;ordSl&#x27; ? -ORD_SL_FIX : ORD_TP_FIX;          // mặc định SL 20 giá, TP 20 giá
-      v = ref + (ordSide === &#x27;BUY&#x27; ? away : -away);
-    }
-    if (!(v &gt; 0)) { ordSay(&#x27;Chưa có giá: mở biểu đồ với nguồn VPS trước.&#x27;, &#x27;err&#x27;); return; }
-  } else {
     v += dir;
   }
   $(id).value = (Math.round(v * 100) / 100).toFixed(2);
@@ -1510,6 +1484,17 @@ function alExtraRender() {
           : &#x27;Nến &#x27; + cn.tf + &#x27; đóng gần nhất (&#x27; + alWhen(cn.bar) + &#x27;): &#x27; + (cn.tier ? &#x27;⚡&#x27;.repeat(cn.tier - 1) + &#x27; bậc &#x27; + cn.tier + &#x27; · &#x27; + cn.parts.join(&#x27; + &#x27;) + &#x27; cùng &#x27; + (cn.dir &gt; 0 ? &#x27;Mua&#x27; : &#x27;Bán&#x27;)
             : &#x27;chưa có (MACD và Stoch RSI chưa cùng chiều)&#x27;) + &#x27;. Mỗi đợt cùng chiều chỉ báo khi lên bậc cao hơn&#x27; + ((c.min || 2) &gt; 2 ? &#x27;, từ bậc &#x27; + c.min : &#x27;&#x27;) + &#x27;.&#x27;;
   }
+  if ($(&#x27;alBb&#x27;)) {                                // 🔺🔻 BOLL chạm dải (VPS: boll)
+    const b = alCfg.boll, bn = alCfg.boll_now &amp;&amp; Object.values(alCfg.boll_now)[0];
+    for (const id of [&#x27;alBb&#x27;, &#x27;alBbTf&#x27;]) $(id).disabled = !b;
+    if (b) { $(&#x27;alBb&#x27;).checked = !!b.on; $(&#x27;alBbTf&#x27;).value = b.tf || &#x27;M30&#x27;; }
+    const last = t =&gt; (t ? &#x27;nến &#x27; + alWhen(t) : &#x27;chưa có&#x27;);
+    $(&#x27;alBbStat&#x27;).textContent = !b ? &#x27;Cầu nối VPS còn bản cũ: chạy lại cai_dat.ps1 trên VPS để có thông báo BOLL chạm dải.&#x27;
+      : !b.on ? &#x27;Đang tắt. Bật để VPS báo ngay khi giá chạm dải trên / dải dưới.&#x27;
+        : !bn ? &#x27;Đang bật khung &#x27; + (b.tf || &#x27;M30&#x27;) + &#x27;: chờ VPS đọc giá.&#x27;
+          : &#x27;Đang bật khung &#x27; + bn.tf + &#x27;. Dải trên &#x27; + bn.u.toFixed(2) + &#x27; · giữa &#x27; + bn.m.toFixed(2) + &#x27; · dưới &#x27; + bn.l.toFixed(2) + &#x27; · giá &#x27; + bn.px.toFixed(2)
+            + &#x27;. Chạm gần nhất: dải trên &#x27; + last(bn.up) + &#x27;, dải dưới &#x27; + last(bn.dn) + &#x27;.&#x27;;
+  }
   if (alCfg.mweak) mwSetCfg(alCfg.mweak);
   if ($(&#x27;alMw&#x27;)) {
     const mw = alCfg.mweak || { on: true, tf: &#x27;M30&#x27;, pct: 46, ema: 0.5 }, mn = alCfg.mweak_now &amp;&amp; Object.values(alCfg.mweak_now)[0];
@@ -1633,6 +1618,12 @@ function alExtraBind() {
     const tierTxt = { 2: &#x27;từ bậc 2 (MACD + Stoch RSI)&#x27;, 3: &#x27;từ bậc 3 (thêm TRIX hoặc EMA 34/80)&#x27;, 4: &#x27;chỉ khi cả 4 cùng chiều&#x27; };
     for (const id of [&#x27;alCb&#x27;, &#x27;alCbTf&#x27;, &#x27;alCbMin&#x27;]) {
       $(id).addEventListener(&#x27;change&#x27;, () =&gt; alPost(cbBody(), $(&#x27;alCb&#x27;).checked ? &#x27;Đã lưu: cảnh báo đặc biệt khung &#x27; + $(&#x27;alCbTf&#x27;).value + &#x27;, &#x27; + tierTxt[$(&#x27;alCbMin&#x27;).value] + &#x27;.&#x27; : &#x27;Đã tắt cảnh báo đặc biệt.&#x27;));
+    }
+  }
+  if ($(&#x27;alBb&#x27;)) {
+    for (const id of [&#x27;alBb&#x27;, &#x27;alBbTf&#x27;]) {
+      $(id).addEventListener(&#x27;change&#x27;, () =&gt; alPost({ boll: { on: $(&#x27;alBb&#x27;).checked, tf: $(&#x27;alBbTf&#x27;).value } },
+        $(&#x27;alBb&#x27;).checked ? &#x27;Đã lưu: báo khi giá chạm dải trên / dải dưới BOLL khung &#x27; + $(&#x27;alBbTf&#x27;).value + &#x27;.&#x27; : &#x27;Đã tắt báo BOLL chạm dải.&#x27;));
     }
   }
   if (!$(&#x27;alVd&#x27;)) return;
@@ -3023,7 +3014,7 @@ else xkBoot();
     </div>
 
     <div class="set-pane" data-pane="alert" hidden>
-    <div class="al-nav" role="navigation" aria-label="Các mục cảnh báo"><button type="button" data-card="alertsCard">🔔 Kênh</button><button type="button" data-card="alc-gmail">📧 Gmail</button><button type="button" data-card="alc-sig">📈 Tín hiệu</button><button type="button" data-card="alc-watch">🛰️ Lệnh chạy</button><button type="button" data-card="alc-vd">🧭 Kết quả</button><button type="button" data-card="alc-cb">⚡ Đặc biệt</button><button type="button" data-card="alc-mw">📉 Lực MACD</button><button type="button" data-card="alc-wk">⏰ Cuối tuần</button><button type="button" data-card="alc-rp">📊 Báo cáo</button><button type="button" data-card="alc-shot">📸 Ảnh lệnh</button><button type="button" data-card="alc-health">🩺 Sự cố</button><button type="button" data-card="alc-ai">🤖 AI VPS</button><button type="button" data-card="alc-agent" data-tab="agent">🧠 Agent ›</button><button type="button" data-card="alc-price">🎯 Giá</button></div>
+    <div class="al-nav" role="navigation" aria-label="Các mục cảnh báo"><button type="button" data-card="alertsCard">🔔 Kênh</button><button type="button" data-card="alc-gmail">📧 Gmail</button><button type="button" data-card="alc-sig">📈 Tín hiệu</button><button type="button" data-card="alc-watch">🛰️ Lệnh chạy</button><button type="button" data-card="alc-vd">🧭 Kết quả</button><button type="button" data-card="alc-cb">⚡ Đặc biệt</button><button type="button" data-card="alc-bb">🔺 BOLL</button><button type="button" data-card="alc-mw">📉 Lực MACD</button><button type="button" data-card="alc-wk">⏰ Cuối tuần</button><button type="button" data-card="alc-rp">📊 Báo cáo</button><button type="button" data-card="alc-shot">📸 Ảnh lệnh</button><button type="button" data-card="alc-health">🩺 Sự cố</button><button type="button" data-card="alc-ai">🤖 AI VPS</button><button type="button" data-card="alc-agent" data-tab="agent">🧠 Agent ›</button><button type="button" data-card="alc-price">🎯 Giá</button></div>
     <div class="card al-card" id="alertsCard">
       <h2>🔔 Cảnh báo về điện thoại</h2>
       <p class="hint">VPS tự theo dõi và gửi thông báo qua app <b>ntfy</b> (miễn phí trên CH Play), kể cả khi app XIKE đang tắt. Cài ntfy → bấm <b>+</b> → nhập đúng <b>tên kênh</b> dưới đây → Subscribe. Giữ kín tên kênh như mật khẩu.</p>
@@ -3108,6 +3099,17 @@ else xkBoot();
         <div class="cb-tier t4">⚡⚡⚡ Bậc 4 · cả 4 cùng chiều (MACD, Stoch RSI, TRIX, EMA 34/80)<span>Báo khẩn, biểu tượng 🚨, mạnh nhất.</span></div>
       </div>
       <p class="hint" id="alCbStat">Mỗi đợt cùng chiều chỉ báo khi lên bậc cao hơn. Bậc 2 là đủ tín hiệu vào lệnh theo Kết quả XIKE, bậc 3 và 4 chắc hơn. App không tự vào lệnh: kiểm tra tin mạnh và SL trước khi vào.</p>
+    </div>
+    <div class="card al-card" id="alc-bb">
+      <h2>🔺🔻 Thông báo đặc biệt: BOLL chạm dải</h2>
+      <label class="vchk"><input type="checkbox" id="alBb" checked> Báo ngay khi giá chạm dải trên hoặc dải dưới BOLL 20/2</label>
+      <div class="al-sig">
+        <div class="al-news-opt al-watch-opt">
+          <label>Khung nến<select id="alBbTf"><option value="M5">M5</option><option value="M15">M15</option><option value="M30" selected>M30</option><option value="H1">H1</option><option value="H4">H4</option></select></label>
+        </div>
+      </div>
+      <p class="hint" id="alBbStat">VPS xem giá vài giây một lần, chạm dải là báo ngay, không đợi đóng nến.</p>
+      <p class="hint">Giá bám dải nhiều nến liền chỉ báo một lần. Báo lại khi giá đã về đường giữa, hoặc rời dải hơn 3 nến, rồi chạm lần nữa. Chạm dải chưa phải tín hiệu vào lệnh: vẫn theo Kết quả XIKE.</p>
     </div>
     <div class="card al-card" id="alc-mw">
       <h2>📉 Lực mua / bán MACD yếu đi</h2>
@@ -3215,7 +3217,3 @@ else xkBoot();
       </div>
       <p class="note" id="bpStat">Đang đọc lựa chọn trên VPS…</p>
     </div>
-    <div class="card al-card" id="alc-voice">
-      <h2>🗣️ Giọng nói</h2>
-      <p class="hint">Trong tab AI, bấm nút micro rồi nói: app tự gửi câu hỏi và đọc to câu trả lời. Bấm 🔊 dưới câu trả lời để nghe lại. Nói "dừng" để kết thúc. <b>Ấn giữ nút micro</b> để chọn nhanh giọng đọc. Giọng nói chỉ để hỏi đáp: gửi lệnh vẫn phải bấm ✅ và quét vân tay.</p>
-      <label class="vchk"><input type="checkbox" id="vcLoop"> 🔁 Trò chuyện liên tục: đọc xong tự nghe câu tiếp theo</label>

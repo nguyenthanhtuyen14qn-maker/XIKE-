@@ -524,6 +524,8 @@ def default_config():
         # ⚡ cảnh báo đặc biệt khi các chỉ báo cùng chiều trên nến vừa đóng: MACD + Stoch RSI (bậc 2), thêm TRIX hoặc EMA 34/80 (bậc 3),
         # cả 4 (bậc 4). min: báo từ bậc này trở lên. Mỗi đợt cùng chiều chỉ báo khi lên bậc cao hơn.
         "combo": {"on": True, "tf": "M30", "min": 2},
+        # 🔺🔻 thông báo đặc biệt khi giá chạm dải trên / dải dưới BOLL 20/2: báo ngay lúc chạm (nến đang chạy), mỗi đợt chạm một lần
+        "boll": {"on": True, "tf": "M30"},
         # 📉 lực mua / lực bán theo cột MACD đang yếu đi (cột thấp dần) và tụt về pct % trở xuống: báo một lần mỗi đợt MACD
         # ema: bỏ qua khi EMA 34 và EMA 80 đi sát nhau (cách nhau dưới ema × ATR, giá đi ngang); 0 = không lọc; atr: chu kỳ ATR
         # zone: không BUY khi cả cây nến nằm trên vùng EMA 34–80, không SELL khi cả cây nến nằm dưới vùng
@@ -1173,6 +1175,41 @@ def boll_trend(bars, i):
     return {"d": d, "strong": strong, "flat": not s, "slope": slope, "m": q["m"], "word": word, "text": word + " · " + " · ".join(out)}
 
 
+BOLL_GAP = 3                        # đủ 3 nến liền không chạm (hoặc giá đã về đường giữa) thì lần chạm sau là đợt mới
+
+
+def boll_hit(bars, arr, j, s):
+    """Nến j có chạm dải trên (s = 1) / dải dưới (s = -1) không."""
+    band = arr[1][j] if s > 0 else arr[2][j]
+    return bool(_fin(band) and arr[1][j] > arr[2][j] and (bars[j][2] >= band if s > 0 else bars[j][3] <= band))
+
+
+def boll_fresh(bars, arr, j, s, last):
+    """Lần chạm dải phía s ở nến j có phải đợt mới không; last = giờ mở của nến chạm gần nhất cùng phía (None = chưa có).
+    Giá bám dải nhiều nến liền là một đợt; đợt mới khi đã về tới đường giữa hoặc đủ BOLL_GAP nến không chạm."""
+    k = next((x for x in range(j, -1, -1) if bars[x][0] == last), None) if last else None
+    if k is None:
+        return not last or last < bars[0][0]
+    if j - k > BOLL_GAP or (k < j and _fin(arr[0][k]) and (bars[k][4] - arr[0][k]) * s <= 0):      # chạm rồi đóng nến bên kia đường giữa: đợt cũ đã hết
+        return True
+    return any(_fin(arr[0][x]) and (bars[x][3] <= arr[0][x] if s > 0 else bars[x][2] >= arr[0][x]) for x in range(k + 1, j))
+
+
+def boll_read(bt, s):
+    """Chạm dải phía s (1 trên, -1 dưới) nên hiểu thế nào theo xu hướng BOLL bt (boll_trend)."""
+    up = s > 0
+    if not bt:
+        return ""
+    if bt["d"] == s and bt["strong"]:
+        return ("Xu hướng BOLL " + bt["word"] + ", dải đang mở rộng: giá có thể bám dải đi tiếp, đừng " + ("bán đón đỉnh" if up else "mua bắt đáy") + " chỉ vì chạm dải.")
+    if bt["d"] == s:
+        return ("Xu hướng BOLL " + bt["word"] + ": thuận chiều nhưng giá đã đi xa đường giữa, " + ("mua" if up else "bán") + " đuổi lúc này dễ gặp nhịp hồi về đường giữa.")
+    if bt["d"] == -s:
+        return ("Xu hướng BOLL còn " + bt["word"] + ": cú chạm này ngược xu hướng, có thể chỉ là nhịp hồi, chờ nến đóng cửa để xác nhận.")
+    return ("BOLL " + ("đi ngang" if bt["flat"] else "đang đổi chiều") + ", chưa có xu hướng: giá có thể quay về đường giữa, hoặc phá dải nếu nến đóng cửa "
+            + ("trên dải trên" if up else "dưới dải dưới") + ".")
+
+
 def boll_note(q, side):
     """Lưu ý BOLL cho tín hiệu side (1 Mua / -1 Bán), giống lưu ý trong thẻ Kết quả của app. Trả danh sách câu."""
     out = []
@@ -1359,6 +1396,8 @@ class Alerts:
         self._cb_bar = {}         # ⚡ (mã, khung) -> nến đã xét
         self._cb_run = {}         # ⚡ (mã, khung) -> đợt cùng chiều {dir, max (bậc cao nhất đã báo), on (nến cùng chiều gần nhất)}
         self.combo_now = {}       # ⚡ mã -> bậc trên nến vừa đóng (app hiện)
+        self._bb_run = {}         # 🔺🔻 (mã, khung) -> {1: nến chạm dải trên gần nhất, -1: dải dưới, "bar": nến đóng đã xét, "back": đã về đường giữa chưa}
+        self.boll_now = {}        # 🔺🔻 mã -> ba dải và lần chạm gần nhất (app hiện)
         self._mw_bar = {}         # (mã, khung) -> nến đã xét cho báo lực MACD yếu đi
         self._mw_state = {}       # (mã, khung) -> {"wave": giờ nến đầu đợt MACD, "sent": đã báo trong đợt}
         self.mweak_now = {}       # mã -> lực MACD trên nến vừa đóng để app hiện
@@ -1468,6 +1507,7 @@ class Alerts:
         out["week_open"] = week_open(now)
         out["verdict_now"] = dict(self.verdict_now)
         out["combo_now"] = dict(self.combo_now)
+        out["boll_now"] = dict(self.boll_now)
         out["mweak_now"] = dict(self.mweak_now)
         out.setdefault("mweak", dict(default_config()["mweak"]))
         out["mweak"].setdefault("ema", default_config()["mweak"]["ema"])
@@ -1584,6 +1624,15 @@ class Alerts:
                 self._cb_bar.clear()
                 self._cb_run.clear()
                 self.combo_now = {}
+            bb = body.get("boll")
+            if isinstance(bb, dict):
+                w = c.setdefault("boll", default_config()["boll"])
+                if "on" in bb:
+                    w["on"] = bool(bb["on"])
+                if bb.get("tf") in TF_SEC and bb["tf"] != "D1":
+                    w["tf"] = bb["tf"]
+                self._bb_run.clear()
+                self.boll_now = {}
             mw = body.get("mweak")
             if isinstance(mw, dict):
                 w = c.setdefault("mweak", default_config()["mweak"])
@@ -1714,7 +1763,7 @@ class Alerts:
                 errs.append(name + ": " + (str(e) or "không hợp lệ")[:160])
 
         nobid = lambda s: None                                           # noqa: E731
-        for k in ("signals", "positions", "trail", "watch", "news", "health", "verdict", "combo", "mweak", "weekend", "report"):
+        for k in ("signals", "positions", "trail", "watch", "news", "health", "verdict", "combo", "boll", "mweak", "weekend", "report"):
             if k in cfg:
                 part(k, lambda k=k: self.update({k: cfg[k]}, nobid))
         pw = re.sub(r"\s+", "", str(mail_pass or ""))
@@ -2064,6 +2113,7 @@ class Alerts:
         if time.time() - self._mw_at > 10:
             self._mw_at = time.time()
             self._check_mweak()
+        self._check_boll()
         self._check_prices()
         self._check_positions()
         self._check_watch()
@@ -2433,6 +2483,67 @@ class Alerts:
             lines += ["", tab]
         title = icon + " XIKE ĐẶC BIỆT " + tf + ": " + ("CẢ 4 CÙNG " + word if tier == 4 else " + ".join(parts) + " cùng " + word) + " · " + sym
         self.push(title, "\n".join(lines), pr, tag)
+
+    def _check_boll(self):
+        """🔺🔻 Giá chạm dải trên / dải dưới BOLL 20/2: báo ngay khi giá đang chạy tới dải (dải tính cả nến đang chạy, giống biểu đồ).
+        Râu nến chạm giữa hai lần đọc thì báo lúc nến đóng. Giá bám dải nhiều nến chỉ báo một lần (boll_fresh)."""
+        with self.cfg_lock:
+            w = dict(self.cfg.get("boll") or {})
+        tf = w.get("tf", "M30")
+        if not w.get("on") or tf not in TF_SEC:
+            self.boll_now = {}
+            return
+        m = self.mt5
+        for sym in self.symbols:
+            key = (sym, tf)
+            with self.lock:
+                rates = m.copy_rates_from_pos(sym, getattr(m, "TIMEFRAME_" + tf), 0, BOLL_N + 30)
+            if rates is None or len(rates) < BOLL_N + 5:
+                continue
+            bars = [(int(r["time"]), float(r["open"]), float(r["high"]), float(r["low"]), float(r["close"])) for r in rates]
+            arr, i = boll_arr([b[4] for b in bars]), len(bars) - 1
+            px, run, fire = bars[i][4], self._bb_run.get(key), []
+            if run is None:                              # lần đầu sau khi mở: ghi nhận đợt chạm đang có, không báo lại
+                run = self._bb_run[key] = {s: next((bars[j][0] for j in range(i, BOLL_N - 1, -1) if boll_hit(bars, arr, j, s)), None) for s in (1, -1)}
+                run["bar"], run["back"] = bars[i - 1][0], {1: False, -1: False}
+            back = run["back"]                           # đã thấy giá về đường giữa sau lần chạm gần nhất (kể cả trong cùng nến)
+            for s in (1, -1):
+                if run["bar"] != bars[i - 1][0] and boll_hit(bars, arr, i - 1, s) and (run[s] or 0) < bars[i - 1][0]:
+                    if back[s] or boll_fresh(bars, arr, i - 1, s, run[s]):
+                        fire.append((s, i - 1))
+                    run[s], back[s] = bars[i - 1][0], False
+                band = arr[1][i] if s > 0 else arr[2][i]
+                if arr[1][i] > arr[2][i] and (px - band) * s >= 0:
+                    if (back[s] and run[s] != bars[i][0]) or boll_fresh(bars, arr, i, s, run[s]):
+                        fire.append((s, i))
+                    run[s], back[s] = bars[i][0], False
+                elif run[s] and (px - arr[0][i]) * s <= 0:
+                    back[s] = True
+            run["bar"] = bars[i - 1][0]
+            self.boll_now[sym] = {"tf": tf, "u": round(arr[1][i], 2), "m": round(arr[0][i], 2), "l": round(arr[2][i], 2), "px": px,
+                                  "up": run[1], "dn": run[-1], "t": int(time.time())}
+            for s, j in fire:
+                self._boll_push(sym, tf, bars, arr, j, s, j == i)
+
+    def _boll_push(self, sym, tf, bars, arr, j, s, live):
+        up = s > 0
+        name, band, px = "dải " + ("trên" if up else "dưới"), arr[1][j] if up else arr[2][j], bars[-1][4]
+        f2 = lambda x: format(x, ".2f")                              # noqa: E731
+        if live:
+            lines = ["Giá " + f2(px) + " vừa chạm " + name + " BOLL 20/2 (" + f2(band) + "), nến " + tf + " đang chạy."]
+        else:
+            lines = ["Nến " + tf + " " + self._when(bars[j][0])[4:] + " đã chạm " + name + " BOLL 20/2 (" + f2(band) + "), đóng " + f2(bars[j][4]) + "."]
+        lines.append("Dải trên " + f2(arr[1][j]) + " · giữa " + f2(arr[0][j]) + " · dưới " + f2(arr[2][j]) + ". Giá cách đường giữa " + f2(abs(px - arr[0][j])) + " giá.")
+        try:
+            with self.lock:
+                rates = self.mt5.copy_rates_from_pos(sym, getattr(self.mt5, "TIMEFRAME_" + tf), 0, 400)
+            full = [(int(r["time"]), float(r["open"]), float(r["high"]), float(r["low"]), float(r["close"])) for r in rates]
+            lines.append(boll_read(boll_trend(full, len(full) - 2), s))
+        except Exception:
+            pass
+        lines.append("Chạm dải BOLL chưa phải tín hiệu vào lệnh: vẫn theo Kết quả XIKE (MACD và Stoch RSI cùng chiều), kiểm tra tin mạnh và SL trước khi vào.")
+        self.push(("🔺" if up else "🔻") + " XIKE ĐẶC BIỆT " + tf + ": BOLL CHẠM " + ("DẢI TRÊN " if up else "DẢI DƯỚI ") + f2(band) + " · " + sym,
+                  "\n".join(x for x in lines if x) + self._sig_block(sym, tf), 4, "bell")
 
     def _check_mweak(self):
         """📉 Lực mua / bán theo cột MACD (giống "cột X% · lực ... yếu đi" trong bảng tín hiệu): trên nến vừa đóng, cột đang thấp dần

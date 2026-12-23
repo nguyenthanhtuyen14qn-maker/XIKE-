@@ -370,6 +370,14 @@ Một đợt cùng chiều (MACD và Stoch RSI giữ cùng một hướng) chỉ
 Thẻ Kết quả trên màn Hệ thống hiện dải màu cùng bậc (vàng / cam / hồng tím nhấp nháy). Chỉnh trong app: ⚙️ Cài đặt → 🔔 Cảnh báo → nút **⚡ Đặc biệt**
 (bật / tắt, khung nến, báo từ bậc 2, 3 hoặc 4). Đây là tín hiệu, VPS không tự vào lệnh: kiểm tra tin mạnh và SL trước khi vào.
 
+## 🔺🔻 Thông báo đặc biệt: BOLL chạm dải trên / dải dưới
+Mặc định **bật**, khung **M30**. VPS xem giá vài giây một lần, giá chạm dải BOLL 20/2 là báo ngay (mức cao), không đợi đóng nến:
+- **🔺 BOLL CHẠM DẢI TRÊN** / **🔻 BOLL CHẠM DẢI DƯỚI**, kèm mức ba dải, giá cách đường giữa bao nhiêu, xu hướng BOLL và bảng tín hiệu nến vừa đóng.
+- Râu nến quét nhanh giữa hai lần xem giá thì báo lúc nến đóng.
+- Giá bám dải nhiều nến liền chỉ báo một lần; báo lại khi giá đã về đường giữa, hoặc rời dải hơn 3 nến, rồi chạm lần nữa.
+
+Chỉnh trong app: ⚙️ Cài đặt → 🔔 Cảnh báo → nút **🔺 BOLL**. Chạm dải chưa phải tín hiệu vào lệnh, Kết quả XIKE không đổi; Agent trực 24/7 không thức dậy vì tin này nên không tốn lượt AI.
+
 ## 📉 Báo khi lực mua / bán MACD yếu đi
 Mặc định **bật**, khung **M30**, mức **46%**, lọc EMA 34/80 sát nhau **0,5 ATR**. Trên biểu đồ, chỉ báo "Lực MACD yếu đi" vẽ BUY (lực bán yếu) / SELL (lực mua yếu) theo cùng luật, **chỉ tính trên khung đã chọn** (mặc định M30, trùng đúng các lần VPS báo). Xem khung khác thì tín hiệu M30 vẫn hiện trên khung đó với nhãn "BUY M30" / "SELL M30": khung nhỏ hơn (1m, 5m, 15m) đặt vào cây nến cuối của nến M30 (lúc nến M30 đóng) để xem giá ở khung nhỏ; khung lớn hơn đặt vào cây nến chứa nến M30 đó. Mức % chỉnh riêng cho lực mua (→ SELL) và lực bán (→ BUY). Chỉnh trong app: ⚙️ Cài đặt → 🔔 Cảnh báo → nút **📉 Lực MACD**.
 
