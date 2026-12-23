@@ -1,3 +1,9 @@
+        await saveChain;
+        var raw = await Store.load();
+        if(raw){
+          var fresh = normalizeState(JSON.parse(raw));
+          if(JSON.stringify(fresh) !== JSON.stringify(state) &amp;&amp; !busy &amp;&amp; !dialogOpen()){ state = fresh; writeInputs(); renderAll(); }
+        }
       } catch(e) { /* đọc lỗi: dùng dữ liệu đang mở */ }
       var m = await readMt5(c, mt5Span());
       autoInfo.err = '';
@@ -3641,6 +3647,3 @@ function updateLegend(li) {
   if (!LAY.hideMain) {
     const chev = VIEW.inds ? &#x27;M4 10 L8 6 L12 10&#x27; : &#x27;M4 6 L8 10 L12 6&#x27;;
     parts.push(&#x27;&lt;button type=&quot;button&quot; class=&quot;lg-tog&quot; data-tog=&quot;1&quot; aria-label=&quot;&#x27; + (VIEW.inds ? &#x27;Thu gọn thông số&#x27; : &#x27;Hiện thông số&#x27;) +
-      &#x27;&quot;&gt;&lt;svg width=&quot;16&quot; height=&quot;16&quot; viewBox=&quot;0 0 16 16&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;1.8&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot;&gt;&lt;path d=&quot;&#x27; + chev + &#x27;&quot;/&gt;&lt;/svg&gt;&lt;/button&gt;&#x27;);
-  }
-  // Đang phóng to một ô: nút Thu nhỏ ở góc trên phải (chạm 2 lần lên biểu đồ cũng được)

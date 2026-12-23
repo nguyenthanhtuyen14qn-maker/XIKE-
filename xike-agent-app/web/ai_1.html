@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-23T04:27:13Z">
+<meta name="xike-build" content="2026-12-23T05:00:18Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1183,7 +1183,7 @@ html:not(.scifi) .hm-ring, html:not(.scifi) .hm-glow { display: none; }
 &lt;html lang="vi">
 &lt;head>
 &lt;meta charset="UTF-8">
-&lt;meta name="xike-build" content="2026-12-23T04:00:30Z">
+&lt;meta name="xike-build" content="2026-12-23T05:00:18Z">
 &lt;meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 &lt;title>Nhật Ký Gấp Thếp Vàng XIKE GOLD · 10 Bậc&lt;/title>
 &lt;script>
@@ -2923,11 +2923,13 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     if(acct) return pts[i].v - (Number(pts[i].pnl) || 0);     // = số dư cuối ngày trước + nạp / rút trong ngày
     return i > 0 ? pts[i - 1].v : pts[i].v;
   }
-  function goalOf(sod){ return vonTier(tierForCap(state, sod)) * dayPct(); }   // mục tiêu ngày = dayPercent% vốn ban đầu của bậc (bậc theo vốn đầu ngày)
+  function goalOf(open){ return vonTier(tierForCap(state, open)) * dayPct(); }   // mục tiêu ngày = dayPercent% vốn ban đầu của bậc (bậc theo số dư lúc mở ngày)
+  // Số dư lúc mở ngày = cuối ngày trước, CHƯA tính nạp / rút trong ngày: rút tiền giữa ngày không làm ngày đó tụt bậc (giống 🛡️ trên VPS)
+  function openOf(pts, i, acct){ return acct ? sodOf(pts, i, acct) - (Number(pts[i].cash) || 0) : sodOf(pts, i, acct); }
   function planOf(pts, i, acct){             // kế hoạch ngày = đầu ngày + mục tiêu ngày
     if(!acct &amp;&amp; i === 0) return pts[0].v;    // điểm vốn đầu của Nhật Ký: chưa phải ngày giao dịch
     var sod = sodOf(pts, i, acct);
-    return sod + goalOf(sod);
+    return sod + goalOf(openOf(pts, i, acct));
   }
   function bookSeries(){                     // vốn theo Nhật Ký: vốn đầu + lãi / lỗ các ngày đã ghi, cộng dồn theo ngày
     var by = {}, prevCount = 0;
@@ -3000,8 +3002,8 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     var last = pts[pts.length - 1], real = last.v, li = pts.length - 1;
     // kế hoạch hôm nay: dayPercent% tài khoản lúc đầu ngày giao dịch (cuối tuần: cho phiên kế tiếp, tính trên số dư hiện tại)
     var wk = isWeekend(today), hasToday = !wk &amp;&amp; last.d >= today &amp;&amp; (S.acct || li > 0);
-    var sod = hasToday ? sodOf(pts, li, S.acct) : real, goal = goalOf(sod), gain = hasToday ? real - sod : 0;
-    var gt = tierForCap(state, sod), gTxt = pctTxt + ' vốn Bậc ' + gt + ' $' + fmtUsd2(vonTier(gt));
+    var sod = hasToday ? sodOf(pts, li, S.acct) : real, open = hasToday ? openOf(pts, li, S.acct) : real, goal = goalOf(open), gain = hasToday ? real - sod : 0;
+    var gt = tierForCap(state, open), gTxt = pctTxt + ' vốn Bậc ' + gt + ' $' + fmtUsd2(vonTier(gt));
     var head = (S.acct ? 'Số dư' : 'Vốn') + ' &lt;b>$' + fmtUsd2(real) + '&lt;/b> · ';
     var sum;
     if(wk){
@@ -3713,12 +3715,12 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
       b.net += tr.net; b.n++; b.list.push(tr.net);
     });
     Object.keys(byDay).forEach(function(d){ byDay[d].net = Math.round(byDay[d].net * 100) / 100; });
-    // Số dư đầu từng ngày (để biết ngày đó đang ở bậc nào). VPS cũ không có cổng này: tính ngược từ số dư hiện tại
+    // Số dư đầu từng ngày, chưa tính nạp / rút trong ngày (để biết ngày đó đang ở bậc nào). VPS cũ không có cổng này: tính ngược từ số dư hiện tại
     var sodMap = {};
     if(acctOn(state)){
       try {
         var r2 = await vpsFetch(c, '/balance_days?days=' + win, 15000), d2 = await r2.json();
-        if(r2.ok &amp;&amp; Array.isArray(d2.days)) d2.days.forEach(function(x){ if(isISO(x.d) &amp;&amp; isFinite(Number(x.bal))) sodMap[x.d] = (Number(x.bal) - (Number(x.pnl) || 0)) * cent; });
+        if(r2.ok &amp;&amp; Array.isArray(d2.days)) d2.days.forEach(function(x){ if(isISO(x.d) &amp;&amp; isFinite(Number(x.bal))) sodMap[x.d] = (Number(x.bal) - (Number(x.pnl) || 0) - (Number(x.cash) || 0)) * cent; });
       } catch(e) { /* dùng cách tính ngược */ }
     }
     return { trades: trades, byDay: byDay, from: from, today: today, sod: function(d){
