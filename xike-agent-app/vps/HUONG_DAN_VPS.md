@@ -234,10 +234,10 @@ XIKE Bridge. Gõ token đó (cả dấu gạch ngang) vào app: Cài đặt → 
 
 Cần bản app Android mới (APK) một lần; phần nghe và đọc do điện thoại làm, không tốn thêm tiền AI.
 
-- Bấm **🎤** trong ô nhập (💬 Chat AI hoặc 🧠 Agent VPS), nói câu hỏi: chữ hiện dần, nói xong app tự gửi và **đọc to câu trả lời**. Lần đầu điện thoại hỏi quyền micro: bấm Cho phép.
+- Bấm **nút micro tròn màu xanh** trong ô nhập (💬 Chat AI hoặc 🧠 Agent VPS), nói câu hỏi: chữ hiện dần, nói xong app tự gửi và **đọc to câu trả lời**. Lần đầu điện thoại hỏi quyền micro: bấm Cho phép.
 - **🔊 Đọc** dưới mỗi câu trả lời để nghe lại; **⏹ Dừng** để ngừng.
 - **🔁 Liên tục**: đọc xong tự nghe câu tiếp theo. Nói "dừng", "thôi" hoặc "tạm biệt" để kết thúc.
-- Cài đặt → 🧠 AI Agent → **🗣️ Giọng nói**: đọc to cả khi gõ chữ, tốc độ đọc, nghe thử, tải giọng Việt.
+- Cài đặt → 🧠 AI Agent → **🗣️ Giọng nói**: chọn giọng đọc (giọng "nét, cần mạng" thường trong nhất), độ trong, tốc độ, đọc to cả khi gõ chữ, tải giọng Việt. Đổi mục nào app đọc thử ngay mục đó. Mạng yếu thì app tự đọc tiếp bằng giọng không cần mạng.
 - Giọng nói chỉ để hỏi đáp. Agent soạn đề xuất thì app nhắc xem màn hình và ngừng nghe: gửi lệnh vẫn phải bấm ✅ và quét vân tay.
 - Rời tab AI, tắt màn hình hoặc chuyển app khác thì micro và giọng đọc tắt ngay.
 - VPS bản mới: câu hỏi bằng giọng nói được Agent trả lời ngắn 3-6 câu cho dễ nghe (VPS cũ vẫn trả lời, nhưng dài hơn).

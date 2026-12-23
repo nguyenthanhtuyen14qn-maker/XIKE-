@@ -36,13 +36,22 @@ class VoiceBox(private val activity: MainActivity, private val emit: (JSONObject
     private var rec: SpeechRecognizer? = null
     private var hearNo = 0
     private var waitPermission = false
+    private var levelAt = 0L
 
     // ----- đọc -----
+    // Một lần đọc: các câu, tốc độ, độ cao (cao hơn 1 nghe trong hơn), tên giọng ("" = tự chọn), bộ đọc ("" = tự chọn), số lần đọc
+    private class Say(val list: List<String>, val speed: Float, val pitch: Float, val voice: String, val engine: String, val no: Int)
+
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var ttsState = ""                       // "" đang mở / ok / novoice (máy chưa có giọng Việt) / none (không có bộ đọc)
-    private var ttsEngine: String? = null
-    private var waiting: Triple<List<String>, Float, Int>? = null
+    private var ttsAsked = ""                       // bộ đọc trang yêu cầu khi mở lần này
+    private var ttsUsed = ""                        // bộ đọc đang dùng thật
+    private val ttsTry = ArrayDeque<String>()       // các bộ đọc sẽ thử tiếp nếu bộ đang mở không có tiếng Việt ("" = mặc định của máy)
+    private var waiting: Say? = null
+    private var now: Say? = null
+    private var wantList = false                    // trang đang chờ danh sách giọng
+    private var netBadUntil = 0L                    // giọng cần mạng vừa lỗi: tạm dùng giọng không cần mạng tới giờ này
     private var sayNo = 0
     private var focus: AudioFocusRequest? = null
 
@@ -56,6 +65,7 @@ class VoiceBox(private val activity: MainActivity, private val emit: (JSONObject
         .put("hear", SpeechRecognizer.isRecognitionAvailable(activity))
         .put("mic", activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
         .put("tts", ttsState)
+        .put("voice", if (ttsState == "ok") tts?.voice?.name.orEmpty() else "")
 
     // ===== NGHE =====
     fun listen() = main.post {
@@ -89,7 +99,13 @@ class VoiceBox(private val activity: MainActivity, private val emit: (JSONObject
         r.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) { if (no == hearNo) send("hear", "ready") }
             override fun onBeginningOfSpeech() { if (no == hearNo) send("hear", "speech") }
-            override fun onRmsChanged(rmsdB: Float) {}
+            // Độ to của tiếng nói (khoảng -2..10 dB) cho dải sóng âm trên màn hình, tối đa 12 lần mỗi giây
+            override fun onRmsChanged(rmsdB: Float) {
+                val t = System.currentTimeMillis()
+                if (no != hearNo || t - levelAt < 80) return
+                levelAt = t
+                send("hear", "level", "v" to ((rmsdB + 2f) / 12f).coerceIn(0f, 1f).toDouble())
+            }
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() { if (no == hearNo) send("hear", "end") }
             override fun onPartialResults(partial: Bundle?) {
@@ -147,7 +163,7 @@ class VoiceBox(private val activity: MainActivity, private val emit: (JSONObject
     }
 
     // ===== ĐỌC =====
-    fun speak(parts: JSONArray?, rate: Double) = main.post {
+    fun speak(parts: JSONArray?, rate: Double, pitch: Double, voice: String, engine: String) = main.post {
         stopHearing()
         stopSpeaking()
         val list = ArrayList<String>()
@@ -160,92 +176,139 @@ class VoiceBox(private val activity: MainActivity, private val emit: (JSONObject
             send("say", "done")
             return@post
         }
-        val speed = rate.toFloat().coerceIn(0.6f, 1.8f)
-        if (tts != null && ttsReady && ttsState == "ok") {
-            sayNow(list, speed, no)
+        val s = Say(list, rate.toFloat().coerceIn(0.6f, 1.8f), pitch.toFloat().coerceIn(0.7f, 1.5f), voice, engine, no)
+        if (ttsState == "ok" && ttsReady && ttsAsked == engine) {
+            sayNow(s, 0)
             return@post
         }
-        waiting = Triple(list, speed, no)
-        // Chưa mở, hoặc lần trước máy chưa có giọng Việt (có thể vừa tải xong): mở lại từ đầu
-        if (tts == null || ttsReady) openTts(null)
+        waiting = s
+        needTts(engine)
     }
 
-    private fun openTts(engine: String?) {
+    // Danh sách giọng Việt của bộ đọc, để người dùng nghe thử và chọn
+    fun list(engine: String) = main.post {
+        wantList = true
+        if (ttsState == "ok" && ttsReady && ttsAsked == engine) sendList() else needTts(engine)
+    }
+
+    private fun sendList() {
+        wantList = false
+        val t = tts
+        val voices = JSONArray()
+        val engines = JSONArray()
+        if (t != null && ttsState == "ok") {
+            for (v in viVoices(t).sortedWith(compareBy({ it.name.removeSuffix("-network").removeSuffix("-local") }, { !it.isNetworkConnectionRequired }))) {
+                voices.put(JSONObject().put("name", v.name).put("net", v.isNetworkConnectionRequired).put("quality", v.quality))
+            }
+            try {
+                for (e in t.engines) engines.put(JSONObject().put("name", e.name).put("label", e.label ?: e.name))
+            } catch (e: Exception) { /* không đọc được danh sách bộ đọc */ }
+        }
+        send("voices", if (ttsState == "ok") "ok" else "error", "code" to ttsState, "voices" to voices, "engines" to engines, "engine" to ttsUsed)
+    }
+
+    // Mở bộ đọc: bộ người dùng chọn → bộ đọc của Google (giọng nét hơn) → bộ mặc định của máy
+    private fun needTts(engine: String) {
+        if (tts != null && !ttsReady && ttsAsked == engine) return      // đang mở đúng bộ này rồi
+        ttsAsked = engine
+        ttsTry.clear()
+        if (engine.isNotEmpty()) ttsTry.add(engine)
+        if (hasGoogleTts() && engine != GOOGLE_TTS) ttsTry.add(GOOGLE_TTS)
+        ttsTry.add("")
+        openTts(ttsTry.removeFirst())
+    }
+
+    private fun openTts(engine: String) {
         closeTts()
         ttsState = ""
-        ttsEngine = engine
+        ttsUsed = engine
         lateinit var made: TextToSpeech
         val cb = TextToSpeech.OnInitListener { status -> main.post { if (tts === made) onTtsOpen(status) } }
-        made = if (engine == null) TextToSpeech(activity.applicationContext, cb) else TextToSpeech(activity.applicationContext, cb, engine)
+        made = if (engine.isEmpty()) TextToSpeech(activity.applicationContext, cb) else TextToSpeech(activity.applicationContext, cb, engine)
         tts = made
     }
 
     private fun onTtsOpen(status: Int) {
         val t = tts ?: return
-        val vi = Locale.forLanguageTag("vi-VN")
-        val ok = status == TextToSpeech.SUCCESS && t.setLanguage(vi) >= TextToSpeech.LANG_AVAILABLE
+        val ok = status == TextToSpeech.SUCCESS && t.setLanguage(Locale.forLanguageTag("vi-VN")) >= TextToSpeech.LANG_AVAILABLE
         if (!ok) {
-            // Bộ đọc mặc định của máy không có tiếng Việt: thử bộ đọc của Google
-            if (ttsEngine == null && hasGoogleTts(t, status)) {
-                openTts(GOOGLE_TTS)
+            if (ttsTry.isNotEmpty()) {              // bộ đọc này không có tiếng Việt: thử bộ kế tiếp
+                openTts(ttsTry.removeFirst())
                 return
             }
             ttsReady = true
             ttsState = if (status == TextToSpeech.SUCCESS) "novoice" else "none"
+            val had = waiting != null
             waiting = null
-            send("say", "error", "code" to ttsState)
+            if (wantList) sendList()
+            if (had) send("say", "error", "code" to ttsState)
             return
         }
-        pickVoice(t)
+        if (ttsUsed.isEmpty()) ttsUsed = t.defaultEngine.orEmpty()
         t.setAudioAttributes(speechAttrs())
         t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String?) { main.post { if (mine(id) && idx(id) == 0) send("say", "start") } }
             override fun onDone(id: String?) { main.post { if (mine(id) && id!!.endsWith(":end")) finishSay("done") } }
             @Deprecated("Android cũ")
-            override fun onError(id: String?) { main.post { if (mine(id)) finishSay("error", "other") } }
-            override fun onError(id: String?, errorCode: Int) {
-                main.post {
-                    val net = errorCode == TextToSpeech.ERROR_NETWORK || errorCode == TextToSpeech.ERROR_NETWORK_TIMEOUT
-                    val noData = errorCode == TextToSpeech.ERROR_NOT_INSTALLED_YET
-                    if (mine(id)) finishSay("error", if (net) "network" else if (noData) "novoice" else "other")
-                }
-            }
+            override fun onError(id: String?) { main.post { if (mine(id)) sayFailed(id, 0) } }
+            override fun onError(id: String?, errorCode: Int) { main.post { if (mine(id)) sayFailed(id, errorCode) } }
         })
         ttsReady = true
         ttsState = "ok"
+        if (wantList) sendList()
         val w = waiting
         waiting = null
-        if (w != null && w.third == sayNo) sayNow(w.first, w.second, w.third)
+        if (w != null && w.no == sayNo) sayNow(w, 0)
     }
 
-    private fun hasGoogleTts(t: TextToSpeech, status: Int): Boolean =
-        if (status == TextToSpeech.SUCCESS) t.defaultEngine != GOOGLE_TTS && t.engines.any { it.name == GOOGLE_TTS }
-        else try {
-            activity.packageManager.getPackageInfo(GOOGLE_TTS, 0)
-            true
-        } catch (e: PackageManager.NameNotFoundException) { false }
+    private fun sayFailed(id: String?, code: Int) {
+        val s = now
+        val net = code == TextToSpeech.ERROR_NETWORK || code == TextToSpeech.ERROR_NETWORK_TIMEOUT
+        // Giọng nét cần mạng mà mạng yếu: đọc tiếp ngay từ câu đang dở bằng giọng không cần mạng
+        if (s != null && tts?.voice?.isNetworkConnectionRequired == true && System.currentTimeMillis() >= netBadUntil) {
+            netBadUntil = System.currentTimeMillis() + 5 * 60_000L
+            sayNow(Say(s.list, s.speed, s.pitch, s.voice, s.engine, ++sayNo), maxOf(0, idx(id)))
+            return
+        }
+        finishSay("error", if (net) "network" else if (code == TextToSpeech.ERROR_NOT_INSTALLED_YET) "novoice" else "other")
+    }
 
-    // Chọn giọng Việt đã tải sẵn, chất lượng cao nhất, không cần mạng (đọc nhanh hơn); không có thì để giọng mặc định
-    private fun pickVoice(t: TextToSpeech) {
+    private fun hasGoogleTts(): Boolean = try {
+        activity.packageManager.getPackageInfo(GOOGLE_TTS, 0)
+        true
+    } catch (e: PackageManager.NameNotFoundException) { false }
+
+    private fun viVoices(t: TextToSpeech): List<TtsVoice> = try {
+        t.voices.orEmpty().filter { it.locale.language == "vi" && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty() }
+            .sortedBy { it.name }                   // thứ tự cố định: lần nào mở app cũng tự chọn cùng một giọng
+    } catch (e: Exception) { emptyList() }
+
+    // Giọng người dùng chọn; không chọn thì lấy giọng nét nhất (bản qua mạng của Google nét hơn bản trong máy)
+    private fun applyVoice(t: TextToSpeech, name: String) {
         try {
-            val v = t.voices.orEmpty()
-                .filter { it.locale.language == "vi" && !it.isNetworkConnectionRequired && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty() }
-                .maxByOrNull { v: TtsVoice -> v.quality }
-            if (v != null) t.voice = v
+            val offline = System.currentTimeMillis() < netBadUntil
+            val all = viVoices(t)
+            val usable = all.filter { !offline || !it.isNetworkConnectionRequired }
+            val picked = usable.firstOrNull { it.name == name }
+                ?: usable.firstOrNull { name.endsWith("-network") && it.name == name.removeSuffix("-network") + "-local" }
+                ?: usable.maxWithOrNull(compareBy<TtsVoice>({ it.quality }, { it.isNetworkConnectionRequired }))
+            if (picked != null) t.voice = picked
         } catch (e: Exception) { /* bộ đọc không cho chọn giọng: dùng giọng mặc định */ }
     }
 
     private fun mine(id: String?) = id != null && id.startsWith("$sayNo:")
     private fun idx(id: String?) = id?.split(":")?.getOrNull(1)?.toIntOrNull() ?: -1
 
-    private fun sayNow(list: List<String>, speed: Float, no: Int) {
+    private fun sayNow(s: Say, from: Int) {
         val t = tts ?: return
-        t.setSpeechRate(speed)
+        now = s
+        applyVoice(t, s.voice)
+        t.setSpeechRate(s.speed)
+        t.setPitch(s.pitch)
         takeFocus()
-        list.forEachIndexed { i, s ->
-            val id = "$no:$i" + if (i == list.size - 1) ":end" else ""
-            if (t.speak(s, if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, id) != TextToSpeech.SUCCESS) {
-                ttsReady = true
+        for (i in from until s.list.size) {
+            val id = "${s.no}:$i" + if (i == s.list.size - 1) ":end" else ""
+            if (t.speak(s.list[i], if (i == from) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, id) != TextToSpeech.SUCCESS) {
                 ttsState = "none"                   // bộ đọc bị tắt giữa chừng: lần sau mở lại
                 finishSay("error", "other")
                 return
@@ -255,6 +318,7 @@ class VoiceBox(private val activity: MainActivity, private val emit: (JSONObject
 
     private fun finishSay(state: String, code: String = "") {
         sayNo++
+        now = null
         if (state == "error") tts?.stop()
         dropFocus()
         send("say", state, "code" to code)
@@ -263,6 +327,7 @@ class VoiceBox(private val activity: MainActivity, private val emit: (JSONObject
     private fun stopSpeaking() {
         sayNo++
         waiting = null
+        now = null
         tts?.stop()
         dropFocus()
     }

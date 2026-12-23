@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-23T09:55:55Z">
+<meta name="xike-build" content="2026-12-23T10:46:16Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -190,16 +190,25 @@ label select { margin-top: 4px; }
 /* 🗣️ Giọng nói: nút 🎤 trong ô nhập, dải trạng thái ở đáy tab AI */
 .msg-box { position: relative; }
 .msg-box textarea { padding-right: 56px; }
-.mic { position: absolute; right: 6px; top: 4px; width: 44px; height: 38px; border-radius: 10px; border: 1px solid var(--line); background: var(--raised); font-size: 18px; line-height: 1; padding: 0; }
-.mic.on { border-color: var(--bad); animation: micPulse 1.2s ease-in-out infinite; }
-@keyframes micPulse { 50% { box-shadow: 0 0 0 5px rgba(239, 68, 68, .28); } }
+.mic { position: absolute; right: 7px; top: 3px; width: 42px; height: 42px; border-radius: 50%; border: 0; background: #004f50; color: #1ef3ea; padding: 0; display: grid; place-items: center; }
+.mic svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.mic:active { background: #006a6b; }
+.mic:focus-visible { outline: 2px solid #1ef3ea; outline-offset: 2px; }
+.mic.on { background: #00797a; color: #fff; animation: micPulse 1.3s ease-in-out infinite; }
+@keyframes micPulse { 50% { box-shadow: 0 0 0 5px rgba(30, 243, 234, .26), 0 0 18px rgba(30, 243, 234, .5); } }
+/* Dải sóng âm khi đang nghe: --l là độ to của tiếng nói (0..1), app gửi về; APK cũ không gửi thì sóng tự nhấp nhô */
+.wave { flex: none; display: flex; align-items: center; gap: 4px; height: 26px; }
+.wave[hidden] { display: none; }
+.wave i { width: 2.5px; border-radius: 2px; background: #e8fffd; height: calc(var(--h) * (.35 + .65 * var(--l, .4))); transition: height .09s linear; }
+.wave.auto i { animation: waveUp 1s ease-in-out infinite alternate; animation-delay: calc(var(--n) * -130ms); }
+@keyframes waveUp { from { transform: scaleY(.55); } to { transform: scaleY(1.35); } }
 .voice-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-top: 1px solid var(--line); background: var(--raised); font-size: 13px; }
 .voice-bar[hidden] { display: none; }
 .voice-bar .grow { min-width: 0; overflow-wrap: anywhere; }
 .voice-bar button { flex: none; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font-size: 13px; font-weight: 600; }
 .voice-bar button[aria-pressed="true"] { border-color: var(--gold); }
 .voice-bar.bad { color: #fde68a; }
-@media (prefers-reduced-motion: reduce) { .mic.on { animation: none; box-shadow: 0 0 0 3px rgba(239, 68, 68, .28); } }
+@media (prefers-reduced-motion: reduce) { .mic.on { animation: none; box-shadow: 0 0 0 3px rgba(30, 243, 234, .4); } .wave.auto i { animation: none; } }
 .brain-mini { flex: none; display: flex; align-items: center; gap: 6px; padding: 4px 10px 2px; font-size: 12px; color: var(--muted); }
 .brain-mini button { padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 600; }
 .brain-mini button.on { color: var(--text); border-color: var(--gold); background: var(--raised); }
@@ -3942,3 +3951,6 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     var plan = planMt5(m, m.today), L = mt5Lines(nextMt5(plan, m, false), m);
     autoInfo.odd = plan.odd.length;
     var odd = plan.odd.map(function(p){
+      return fmtFullDate(p.c.d) + ' (' + slotName(p.c.t, p.c.idx) + '): đang ghi ' + money2(p.c.amt) + ', ' + (p.net === null ? 'MT5 không có lệnh đóng ngày này' : 'MT5 là ' + money2(p.net) + ' (' + p.n + ' lệnh)');
+    });
+    var canFix = plan.odd.filter(function(p){ return p.net !== null; }).length;

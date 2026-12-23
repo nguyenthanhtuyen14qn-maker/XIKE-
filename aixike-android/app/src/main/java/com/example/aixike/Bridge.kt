@@ -80,7 +80,8 @@ class Bridge(private val activity: MainActivity, private val view: WebView) {
             // 🗣️ Giọng nói trong tab AI (Voice.kt): nghe thành chữ, đọc to câu trả lời. Kết quả báo về window.__xkVoice
             "voiceInfo" -> activity.voice.info()
             "voiceListen" -> activity.voice.listen()
-            "voiceSpeak" -> activity.voice.speak(a.optJSONArray("parts"), a.optDouble("rate", 1.0))
+            "voiceSpeak" -> activity.voice.speak(a.optJSONArray("parts"), a.optDouble("rate", 1.0), a.optDouble("pitch", 1.0), a.str("voice"), a.str("engine"))
+            "voiceList" -> activity.voice.list(a.str("engine"))
             "voiceStop" -> activity.voice.stop()
             "voiceInstall" -> activity.voice.installVoice()
             else -> throw AppError("Không có chức năng: $method")

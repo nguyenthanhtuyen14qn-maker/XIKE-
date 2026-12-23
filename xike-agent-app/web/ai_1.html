@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-23T09:55:55Z">
+<meta name="xike-build" content="2026-12-23T10:46:16Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -190,16 +190,25 @@ label select { margin-top: 4px; }
 /* 🗣️ Giọng nói: nút 🎤 trong ô nhập, dải trạng thái ở đáy tab AI */
 .msg-box { position: relative; }
 .msg-box textarea { padding-right: 56px; }
-.mic { position: absolute; right: 6px; top: 4px; width: 44px; height: 38px; border-radius: 10px; border: 1px solid var(--line); background: var(--raised); font-size: 18px; line-height: 1; padding: 0; }
-.mic.on { border-color: var(--bad); animation: micPulse 1.2s ease-in-out infinite; }
-@keyframes micPulse { 50% { box-shadow: 0 0 0 5px rgba(239, 68, 68, .28); } }
+.mic { position: absolute; right: 7px; top: 3px; width: 42px; height: 42px; border-radius: 50%; border: 0; background: #004f50; color: #1ef3ea; padding: 0; display: grid; place-items: center; }
+.mic svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.mic:active { background: #006a6b; }
+.mic:focus-visible { outline: 2px solid #1ef3ea; outline-offset: 2px; }
+.mic.on { background: #00797a; color: #fff; animation: micPulse 1.3s ease-in-out infinite; }
+@keyframes micPulse { 50% { box-shadow: 0 0 0 5px rgba(30, 243, 234, .26), 0 0 18px rgba(30, 243, 234, .5); } }
+/* Dải sóng âm khi đang nghe: --l là độ to của tiếng nói (0..1), app gửi về; APK cũ không gửi thì sóng tự nhấp nhô */
+.wave { flex: none; display: flex; align-items: center; gap: 4px; height: 26px; }
+.wave[hidden] { display: none; }
+.wave i { width: 2.5px; border-radius: 2px; background: #e8fffd; height: calc(var(--h) * (.35 + .65 * var(--l, .4))); transition: height .09s linear; }
+.wave.auto i { animation: waveUp 1s ease-in-out infinite alternate; animation-delay: calc(var(--n) * -130ms); }
+@keyframes waveUp { from { transform: scaleY(.55); } to { transform: scaleY(1.35); } }
 .voice-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-top: 1px solid var(--line); background: var(--raised); font-size: 13px; }
 .voice-bar[hidden] { display: none; }
 .voice-bar .grow { min-width: 0; overflow-wrap: anywhere; }
 .voice-bar button { flex: none; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font-size: 13px; font-weight: 600; }
 .voice-bar button[aria-pressed="true"] { border-color: var(--gold); }
 .voice-bar.bad { color: #fde68a; }
-@media (prefers-reduced-motion: reduce) { .mic.on { animation: none; box-shadow: 0 0 0 3px rgba(239, 68, 68, .28); } }
+@media (prefers-reduced-motion: reduce) { .mic.on { animation: none; box-shadow: 0 0 0 3px rgba(30, 243, 234, .4); } .wave.auto i { animation: none; } }
 .brain-mini { flex: none; display: flex; align-items: center; gap: 6px; padding: 4px 10px 2px; font-size: 12px; color: var(--muted); }
 .brain-mini button { padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 600; }
 .brain-mini button.on { color: var(--text); border-color: var(--gold); background: var(--raised); }
@@ -4501,7 +4510,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     </div>
     <div class="msg-box">
       <textarea id="msg" rows="2" placeholder="Hỏi AI, hoặc ghi chú cho lần phân tích (ví dụ: M30, đang chờ SELL P)"></textarea>
-      <button type="button" class="mic" data-mic="chat" aria-label="Hỏi bằng giọng nói" title="Hỏi bằng giọng nói">🎤</button>
+      <button type="button" class="mic" data-mic="chat" aria-label="Hỏi bằng giọng nói" title="Hỏi bằng giọng nói"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.6 11.4a6.4 6.4 0 0 0 12.8 0M12 17.8V21"/></svg></button>
     </div>
     <div class="row">
       <button id="pickChat" class="tool">📎 Ảnh</button>
@@ -4522,8 +4531,8 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
         <button id="agAttachX" class="link danger" type="button">Bỏ ảnh</button>
       </div>
       <div class="msg-box">
-        <textarea id="agMsg" rows="2" placeholder="Hỏi Agent về vàng, lệnh, tài khoản… hoặc bấm 🎤 để nói"></textarea>
-        <button type="button" class="mic" data-mic="agent" aria-label="Hỏi Agent bằng giọng nói" title="Hỏi Agent bằng giọng nói">🎤</button>
+        <textarea id="agMsg" rows="2" placeholder="Hỏi Agent về vàng, lệnh, tài khoản… hoặc bấm micro để nói"></textarea>
+        <button type="button" class="mic" data-mic="agent" aria-label="Hỏi Agent bằng giọng nói" title="Hỏi Agent bằng giọng nói"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.6 11.4a6.4 6.4 0 0 0 12.8 0M12 17.8V21"/></svg></button>
       </div>
       <div class="row">
         <button id="agPick" class="tool" type="button" title="Gửi kèm ảnh biểu đồ (TradingView, MT5...)">📎 Ảnh</button>
@@ -4535,6 +4544,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     </div>
   </div>
   <div id="voiceBar" class="voice-bar" role="status" aria-live="polite" hidden>
+    <span id="voiceWave" class="wave" aria-hidden="true" hidden><i style="--h:8px;--n:0"></i><i style="--h:11px;--n:1"></i><i style="--h:14px;--n:2"></i><i style="--h:18px;--n:3"></i><i style="--h:22px;--n:4"></i><i style="--h:26px;--n:5"></i><i style="--h:22px;--n:6"></i><i style="--h:18px;--n:7"></i><i style="--h:14px;--n:8"></i><i style="--h:11px;--n:9"></i><i style="--h:8px;--n:10"></i></span>
     <span id="voiceTxt" class="grow"></span>
     <button type="button" id="voiceFix" hidden></button>
     <button type="button" id="voiceLoop" aria-pressed="false" title="Đọc xong tự nghe câu tiếp theo">🔁 Liên tục</button>
@@ -14716,10 +14726,13 @@ else xkBoot();
     </div>
     <div class="card al-card" id="alc-voice">
       <h2>🗣️ Giọng nói</h2>
-      <p class="hint">Trong tab AI, bấm 🎤 rồi nói: app tự gửi câu hỏi và đọc to câu trả lời. Bấm 🔊 dưới câu trả lời để nghe lại. Nói "dừng" để kết thúc. Giọng nói chỉ để hỏi đáp: gửi lệnh vẫn phải bấm ✅ và quét vân tay.</p>
+      <p class="hint">Trong tab AI, bấm nút micro rồi nói: app tự gửi câu hỏi và đọc to câu trả lời. Bấm 🔊 dưới câu trả lời để nghe lại. Nói "dừng" để kết thúc. Giọng nói chỉ để hỏi đáp: gửi lệnh vẫn phải bấm ✅ và quét vân tay.</p>
       <label class="vchk"><input type="checkbox" id="vcLoop"> 🔁 Trò chuyện liên tục: đọc xong tự nghe câu tiếp theo</label>
       <label class="vchk"><input type="checkbox" id="vcAuto"> 🔊 Đọc to cả khi tôi gõ chữ</label>
       <div class="al-news-opt">
+        <label id="vcVoiceBox" style="grid-column: 1 / -1">Giọng đọc<select id="vcVoice"><option value="">Tự chọn (nét nhất)</option></select></label>
+        <label id="vcEngineBox" style="grid-column: 1 / -1" hidden>Bộ đọc<select id="vcEngine"><option value="">Tự chọn (ưu tiên Google)</option></select></label>
+        <label id="vcPitchBox">Độ trong<select id="vcPitch"><option value="0.9">Trầm</option><option value="1">Bình thường</option><option value="1.1" selected>Trong</option><option value="1.2">Rất trong</option></select></label>
         <label>Tốc độ đọc<select id="vcRate"><option value="0.85">Chậm</option><option value="1" selected>Vừa</option><option value="1.2">Nhanh</option><option value="1.4">Rất nhanh</option></select></label>
       </div>
       <div class="row"><button type="button" id="vcTest" class="btn">🔊 Nghe thử</button><button type="button" id="vcInstall" class="btn">Tải giọng Việt</button></div>
@@ -15377,6 +15390,7 @@ function setTab(name) {
   if (sc) sc.scrollTop = 0;
   if (name === "alert") { try { const f = fw(); if (f && typeof f.aiLoad === "function") f.aiLoad(); } catch (e) { /* bỏ qua */ } }
   if ((name === "alert" || name === "agent") && typeof AGT !== "undefined") AGT.cardLoad();
+  if (name === "agent" && typeof VOICE !== "undefined") VOICE.cardLoad();
   if (name === "rules" && !rulesLoaded) loadRules();
   if (name === "update") updOpen();
   const chip = document.querySelector('#view-settings .set-tabs button[data-set="' + name + '"]');
@@ -15668,6 +15682,7 @@ lkBind();
 
 function show(name) {
   if (name !== "chat" && current === "chat") VOICE.stop();      // rời tab AI: tắt micro, ngừng đọc
+  if (name !== "settings") VOICE.quiet();                         // rời Cài đặt: ngừng đọc thử
   current = name;
   if (name !== "chart" && !$("trade").hidden) closeTrade();
   if (name !== "pos" && $("histDetail")) $("histDetail").hidden = true;
@@ -15709,12 +15724,12 @@ function show(name) {
 // ===== BIỂU ĐỒ XIKE (giao diện kiểu TradingView) =====
 function fw() { try { return $("xauFrame").contentWindow; } catch (e) { return null; } }
 
-// 🗣️ Giọng nói trong tab AI: bấm 🎤 nói câu hỏi → tự gửi → đọc to câu trả lời; nút 🔊 dưới mỗi câu trả lời để nghe lại.
+// 🗣️ Giọng nói trong tab AI: bấm micro nói câu hỏi → tự gửi → đọc to câu trả lời; nút 🔊 dưới mỗi câu trả lời để nghe lại.
 // Nghe và đọc do app Android làm (Voice.kt, cần APK mới); trang chỉ điều khiển và nhận báo cáo qua window.__xkVoice.
 // Giọng nói chỉ để hỏi đáp: gửi lệnh vẫn phải bấm ✅ và quét vân tay.
 var VOICE = (() => {
   const KEY = "xike-voice-v1";
-  const cfg = { auto: false, loop: false, rate: 1 };
+  const cfg = { auto: false, loop: false, rate: 1, pitch: 1.1, voice: "", engine: "" };   // pitch 1.1: giọng trong hơn; voice "": tự chọn giọng nét nhất
   try { Object.assign(cfg, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { /* dùng mặc định */ }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) { /* bỏ qua */ } }
   const BOX = { chat: "msg", agent: "agMsg" };
@@ -15725,6 +15740,7 @@ var VOICE = (() => {
   let next = false;          // đọc xong thì nghe tiếp (chế độ liên tục)
   let sayKey = "";           // câu đang đọc (để nút 🔊 đổi thành ⏹)
   let seqNo = 0;
+  let testing = false;       // đang nghe thử trong Cài đặt
 
   // ----- chữ để đọc: bỏ ký hiệu, đổi số và chữ viết tắt sang cách nói tiếng Việt -----
   function speakable(text) {
@@ -15778,6 +15794,9 @@ var VOICE = (() => {
     for (const b of document.querySelectorAll(".mic")) b.classList.toggle("on", (state === "hear" || state === "open") && b.dataset.mic === kind);
     for (const b of document.querySelectorAll(".say-btn")) b.textContent = state === "say" && b.dataset.key === sayKey ? "⏹ Dừng đọc" : "🔊 Đọc";
     if ($("vcLoop")) $("vcLoop").checked = cfg.loop;
+    const wv = $("voiceWave"), hearing = state === "hear" || state === "open";
+    if (hearing && wv.hidden) { wv.classList.add("auto"); wv.style.removeProperty("--l"); }
+    wv.hidden = !hearing;
   }
   function fail(text, fix) { state = "err"; asked = next = false; sayKey = ""; draw(text, true, fix); }
   function native(method, args) {
@@ -15795,21 +15814,22 @@ var VOICE = (() => {
   const HEAR_ERR = {
     denied: "App chưa được dùng micro: Cài đặt điện thoại → Ứng dụng → AI XIKE → Quyền → Micro → Cho phép.",
     none: "Máy chưa có bộ nhận giọng nói: cài hoặc bật app Google rồi thử lại.",
-    nothing: "Không nghe thấy gì. Bấm 🎤 rồi nói lại.",
+    nothing: "Không nghe thấy gì. Bấm micro rồi nói lại.",
     network: "Nhận giọng nói cần mạng: kiểm tra 4G / Wi-Fi rồi thử lại.",
     lang: "Bộ nhận giọng nói của máy chưa có tiếng Việt: mở app Google → Cài đặt → Giọng nói → thêm Tiếng Việt.",
-    busy: "Bộ nhận giọng nói đang bận, chờ vài giây rồi bấm 🎤 lại.",
+    busy: "Bộ nhận giọng nói đang bận, chờ vài giây rồi bấm micro lại.",
     audio: "Không dùng được micro: có thể app khác đang giữ micro."
   };
   function listen(k) {
-    if (k === "chat" ? chatBusy : AGT.busy()) { state = "err"; draw("AI đang trả lời câu trước, chờ một chút rồi bấm 🎤.", true); return; }
+    if (k === "chat" ? chatBusy : AGT.busy()) { state = "err"; draw("AI đang trả lời câu trước, chờ một chút rồi bấm micro.", true); return; }
     seqNo++;
+    testing = false;
     kind = k;
     base = $(BOX[k]).value.trim();
     asked = next = false;
     sayKey = "";
     state = "open";
-    draw("🎤 Đang mở micro…");
+    draw("Đang mở micro…");
     native("voiceListen");
   }
   function heard(text) {
@@ -15831,10 +15851,11 @@ var VOICE = (() => {
     const p = parts(text);
     if (!p.length) { stop(); return; }
     seqNo++;
+    testing = false;
     state = "say";
     sayKey = key || "";
     draw("🔊 Đang đọc câu trả lời…");
-    native("voiceSpeak", { parts: p, rate: cfg.rate });
+    native("voiceSpeak", { parts: p, rate: cfg.rate, pitch: cfg.pitch, voice: cfg.voice, engine: cfg.engine });
   }
   function button(text, key) {
     const b = document.createElement("button");
@@ -15874,13 +15895,22 @@ var VOICE = (() => {
     let o;
     try { o = typeof raw === "string" ? JSON.parse(raw) : raw; } catch (e) { return; }
     if (o.type === "all") { if (state === "open" || state === "hear" || state === "say") { state = ""; next = asked = false; sayKey = ""; draw(""); } return; }
+    if (o.type === "voices") { gotVoices(o); return; }
+    if (o.type === "say" && testing) {                       // đang nghe thử trong Cài đặt
+      if (o.state === "start") { $("vcStat").textContent = "🔊 Đang đọc thử…"; return; }
+      testing = false;
+      if (o.state === "done") $("vcStat").textContent = "✅ Giọng này đang được dùng. Muốn giọng khác thì chọn ở ô Giọng đọc.";
+      else if (o.state === "error") $("vcStat").textContent = o.code === "novoice" || o.code === "none" ? "Máy chưa có giọng đọc tiếng Việt: bấm Tải giọng Việt." : o.code === "network" ? "Giọng này cần mạng: kiểm tra 4G / Wi-Fi, hoặc chọn giọng không cần mạng." : "Không đọc được giọng này, chọn giọng khác.";
+      return;
+    }
     if (o.type === "hear") {
       if (state !== "open" && state !== "hear") return;
-      if (o.state === "ready") { state = "hear"; draw("🎤 Đang nghe, bạn nói đi…"); }
-      else if (o.state === "partial") { state = "hear"; $(BOX[kind]).value = base ? base + " " + o.text : o.text; draw("🎤 " + o.text); }
-      else if (o.state === "end") draw("🎤 Đang nhận lời nói…");
+      if (o.state === "level") { const w = $("voiceWave"); w.classList.remove("auto"); w.style.setProperty("--l", String(Math.max(0, Math.min(1, Number(o.v) || 0)))); return; }
+      if (o.state === "ready") { state = "hear"; draw("Đang nghe, bạn nói đi…"); }
+      else if (o.state === "partial") { state = "hear"; $(BOX[kind]).value = base ? base + " " + o.text : o.text; draw(o.text); }
+      else if (o.state === "end") draw("Đang nhận lời nói…");
       else if (o.state === "final") heard(String(o.text || "").trim());
-      else if (o.state === "error") { $(BOX[kind]).value = base; fail(HEAR_ERR[o.code] || "Chưa nghe được (mã " + (o.n || "?") + "). Bấm 🎤 thử lại."); }
+      else if (o.state === "error") { $(BOX[kind]).value = base; fail(HEAR_ERR[o.code] || "Chưa nghe được (mã " + (o.n || "?") + "). Bấm micro thử lại."); }
       return;
     }
     if (o.type === "say") {
@@ -15895,6 +15925,45 @@ var VOICE = (() => {
     }
   };
 
+  // ----- thẻ cài đặt: danh sách giọng Việt của máy, nghe thử -----
+  let oldApk = false;
+  const VC_OLD = "Chọn giọng và độ trong cần bản app Android mới: Cài đặt → tab Cập nhật → ⬇️ Tải APK.";
+  function cardLoad() {
+    api("voiceList", { engine: cfg.engine }).then(() => { oldApk = false; }).catch((e) => {
+      if (/Không có chức năng/.test(e.message)) { oldApk = true; $("vcStat").textContent = VC_OLD; }
+    });
+  }
+  function gotVoices(o) {
+    if (o.state !== "ok") { $("vcStat").textContent = "Máy chưa có giọng đọc tiếng Việt: bấm Tải giọng Việt."; return; }
+    const sel = $("vcVoice"), num = new Map();
+    while (sel.options.length > 1) sel.remove(1);
+    for (const v of o.voices || []) {
+      const g = String(v.name).replace(/-(network|local)$/, "");
+      if (!num.has(g)) num.set(g, num.size + 1);
+      const op = document.createElement("option");
+      op.value = v.name;
+      op.textContent = "Giọng " + num.get(g) + (v.net ? " · nét, cần mạng" : " · không cần mạng");
+      sel.appendChild(op);
+    }
+    sel.value = cfg.voice;
+    if (sel.value !== cfg.voice) sel.value = "";              // giọng đã chọn không còn trên máy: app tự chọn
+    const en = $("vcEngine");
+    while (en.options.length > 1) en.remove(1);
+    for (const e of o.engines || []) { const op = document.createElement("option"); op.value = e.name; op.textContent = e.label; en.appendChild(op); }
+    en.value = cfg.engine;
+    if (en.value !== cfg.engine) en.value = "";
+    $("vcEngineBox").hidden = (o.engines || []).length < 2;
+    if (!testing) $("vcStat").textContent = "Máy có " + num.size + " giọng Việt. Chọn từng giọng để nghe thử, giọng \"nét, cần mạng\" thường trong nhất.";
+  }
+  function test() {
+    stop();
+    testing = true;
+    $("vcStat").textContent = "Đang mở giọng đọc…";
+    api("voiceSpeak", { parts: parts("Xin chào. Giá vàng đang ở 3604.76, lệnh của bạn đang lãi +4.31 USD."), rate: cfg.rate, pitch: cfg.pitch, voice: cfg.voice, engine: cfg.engine })
+      .then(() => { if (oldApk) { testing = false; $("vcStat").textContent = VC_OLD; } })
+      .catch((e) => { testing = false; $("vcStat").textContent = /Không có chức năng/.test(e.message) ? VC_OLD : e.message; });
+  }
+
   function init() {
     for (const b of document.querySelectorAll(".mic")) b.addEventListener("click", () => { if ((state === "open" || state === "hear") && kind === b.dataset.mic) { $(BOX[kind]).value = base; stop(); } else listen(b.dataset.mic); });
     $("voiceX").addEventListener("click", () => { if (state === "open" || state === "hear") $(BOX[kind]).value = base; stop(); });
@@ -15905,24 +15974,18 @@ var VOICE = (() => {
     if (!$("vcRate").value) $("vcRate").value = "1";
     $("vcAuto").addEventListener("change", () => { cfg.auto = $("vcAuto").checked; save(); });
     $("vcLoop").addEventListener("change", () => { cfg.loop = $("vcLoop").checked; save(); draw(); });
-    $("vcRate").addEventListener("change", () => { cfg.rate = Number($("vcRate").value) || 1; save(); });
-    $("vcTest").addEventListener("click", async () => {
-      const say = (t) => { $("vcStat").textContent = t; };
-      say("Đang đọc thử…");
-      try {
-        await api("voiceSpeak", { parts: parts("Xin chào. Giá vàng đang ở 3604.76, lệnh của bạn đang lãi +4.31 USD."), rate: cfg.rate });
-        setTimeout(async () => {
-          try {
-            const i = await api("voiceInfo");
-            say(i.tts === "ok" ? "✅ Đọc được tiếng Việt." + (i.hear ? "" : " Máy chưa có bộ nhận giọng nói: cài hoặc bật app Google.") : i.tts ? "Máy chưa có giọng đọc tiếng Việt: bấm Tải giọng Việt." : "Bộ đọc đang mở, bấm Nghe thử lại nếu chưa có tiếng.");
-          } catch (e) { say(e.message); }
-        }, 2500);
-      } catch (e) { say(/Không có chức năng/.test(e.message) ? "Cần cài bản app Android mới: Cài đặt → 📲 APK → Tải APK." : e.message); }
-    });
+    $("vcPitch").value = String(cfg.pitch);
+    if (!$("vcPitch").value) $("vcPitch").value = "1.1";
+    // Đổi giọng / độ trong / tốc độ: đọc thử ngay để nghe khác nhau thế nào
+    $("vcRate").addEventListener("change", () => { cfg.rate = Number($("vcRate").value) || 1; save(); test(); });
+    $("vcPitch").addEventListener("change", () => { cfg.pitch = Number($("vcPitch").value) || 1; save(); test(); });
+    $("vcVoice").addEventListener("change", () => { cfg.voice = $("vcVoice").value; save(); test(); });
+    $("vcEngine").addEventListener("change", () => { cfg.engine = $("vcEngine").value; cfg.voice = ""; save(); cardLoad(); test(); });
+    $("vcTest").addEventListener("click", test);
     $("vcInstall").addEventListener("click", () => { api("voiceInstall").catch((e) => { $("vcStat").textContent = /Không có chức năng/.test(e.message) ? "Cần cài bản app Android mới trước." : e.message; }); });
     draw("");
   }
-  return { init, button, reply, dropped, stop, busy: () => !!state, asked: () => asked, parts, speakable };
+  return { init, cardLoad, quiet: () => { if (testing) { testing = false; api("voiceStop").catch(() => {}); } }, button, reply, dropped, stop, busy: () => !!state, asked: () => asked, parts, speakable };
 })();
 
 // 🧠 AI Agent trên VPS: Chat Agent (tab AI → 🧠 Agent VPS) + thẻ cài đặt (Cài đặt → 🧠 AI Agent, cùng thẻ chọn bộ não chung).
