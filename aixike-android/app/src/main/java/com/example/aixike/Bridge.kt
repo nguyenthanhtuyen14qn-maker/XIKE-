@@ -77,6 +77,12 @@ class Bridge(private val activity: MainActivity, private val view: WebView) {
                 val uri = activity.pickBackupFile() ?: throw AppError("Đã huỷ chọn file.")
                 Backup.restore(ctx, store, uri)
             }
+            // 🗣️ Giọng nói trong tab AI (Voice.kt): nghe thành chữ, đọc to câu trả lời. Kết quả báo về window.__xkVoice
+            "voiceInfo" -> activity.voice.info()
+            "voiceListen" -> activity.voice.listen()
+            "voiceSpeak" -> activity.voice.speak(a.optJSONArray("parts"), a.optDouble("rate", 1.0))
+            "voiceStop" -> activity.voice.stop()
+            "voiceInstall" -> activity.voice.installVoice()
             else -> throw AppError("Không có chức năng: $method")
         }
     }

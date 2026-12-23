@@ -1,109 +1,3 @@
-    return &#x27;&lt;span class=&quot;&#x27; + (on ? &#x27;cur&#x27; : &#x27;&#x27;) + &#x27;&quot;&gt;&#x27; + name + (on ? &#x27; ◂ bây giờ&#x27; : &#x27;&#x27;) + &#x27;&lt;/span&gt;&lt;b class=&quot;&#x27; + (on ? &#x27;cur&#x27; : &#x27;&#x27;) + &#x27;&quot;&gt;&#x27; + pct(x.p) + &#x27;&lt;/b&gt;&lt;em&gt;&#x27; + x.n + &#x27; lần&lt;/em&gt;&#x27;;
-  };
-  const opp = WR_NAME[String(-dir)], same = WR_NAME[String(dir)];
-  const wasOpen = !!(box.querySelector(&#x27;details&#x27;) &amp;&amp; box.querySelector(&#x27;details&#x27;).open);
-  h.push(&#x27;&lt;details&#x27; + (wasOpen ? &#x27; open&#x27; : &#x27;&#x27;) + &#x27;&gt;&lt;summary&gt;So sánh và cách tính&lt;/summary&gt;&lt;div class=&quot;wr-cmp&quot;&gt;&#x27; +
-    row(&#x27;1&#x27;, &#x27;XIKE nói &#x27; + same + &#x27; (cùng hướng)&#x27;) + row(&#x27;0&#x27;, &#x27;XIKE đứng ngoài&#x27;) + row(&#x27;-1&#x27;, &#x27;XIKE nói &#x27; + opp + &#x27; (ngược)&#x27;) +
-    &#x27;&lt;span&gt;Mọi lúc, không xem chỉ báo&lt;/span&gt;&lt;b&gt;&#x27; + pct(g.all.p) + &#x27;&lt;/b&gt;&lt;em&gt;&#x27; + g.all.n + &#x27; lần&lt;/em&gt;&lt;/div&gt;&#x27; +
-    &#x27;&lt;p class=&quot;wr-sub&quot;&gt;Tính trên &#x27; + (N - BT_WARM) + &#x27; nến &#x27; + B.label + &#x27; (&#x27; + fmtTs(B.from).split(&#x27; &#x27;)[0] + &#x27; → &#x27; + fmtTs(B.to).split(&#x27; &#x27;)[0] + &#x27;)&#x27; +
-    &#x27;. Mỗi nến là một lần thử: vào &#x27; + side + &#x27; ở giá mở nến sau, SL và TP cùng tỉ lệ ATR như lệnh này, trừ spread &#x27; + (Math.round(spread * 100) / 100) +
-    &#x27;. Thắng là chạm TP trước SL; một nến chạm cả hai tính thua; quá &#x27; + BT_HOLD + &#x27; nến chưa chạm thì không tính (&#x27; + s.t + &#x27; lần). Các lần thử liền nhau giống nhau nhiều nên số mẫu thật ít hơn. Chưa tính tin tức. Quá khứ không đảm bảo tương lai.&lt;/p&gt;&lt;/details&gt;&#x27;);
-  wrKey = key;
-  box.hidden = false;
-  box.className = &#x27;wr &#x27; + cls;
-  box.innerHTML = h.join(&#x27;&#x27;);
-}
-// Tiền mất nếu chạm SL với lot đang nhập (theo thông số mã trên VPS nếu có, không thì vàng 100 oz/lô)
-function ordRiskMoney(entry, sl) {
-  const vol = ordNum(&#x27;ordVol&#x27;), dist = Math.abs(entry - sl);
-  if (!(vol &gt; 0 &amp;&amp; dist &gt; 0)) return 0;
-  const per = symSpec &amp;&amp; symSpec.tick_size &gt; 0 ? dist / symSpec.tick_size * (symSpec.tick_value_loss || symSpec.tick_value) : dist * 100;
-  return vol * per;
-}
-// opt.follow: Kết quả tính trên đúng khung đang xem (bảng Chỉ báo XIKE, màn Hệ thống) và kèm Kết quả khung chính M30 (vdMain).
-// Không có follow (gói gửi AI): Kết quả luôn trên khung M30 như quy tắc của bạn.
-let XK_MAIN = { k: &#x27;&#x27;, v: null };
-function xikeReadout(opt) {
-  const follow = !!(opt &amp;&amp; opt.follow);
-  if (!hasData) return { error: &#x27;Chưa có nến. Kết nối nguồn dữ liệu (Twelve Data hoặc OANDA) ở tab Cài đặt.&#x27; };
-  const bars = series(S.tf).bars, N = bars.length;
-  if (N &lt; 100) return { error: &#x27;Cần ít nhất 100 nến &#x27; + S.tf + &#x27; (đang có &#x27; + N + &#x27;).&#x27; };
-  const c = closesOf(bars), h = highsOf(bars), l = lowsOf(bars);
-  const e34 = ema(c, 34), e80 = ema(c, 80), mac = macdLineArr(c, 12, 26), sig = ema(mac, 9), tr = trixCalc(c, 25, 15);
-  const i = N - 1, f = (v, d) =&gt; Number.isFinite(v) ? v.toFixed(d) : &#x27;—&#x27;;
-  const up = e34[i] &gt; e80[i];
-  const rows = [
-    { k: &#x27;Giá&#x27;, v: f(c[i], 2) + &#x27;  (&#x27; + fmtTs(bars[i].t, &#x27;dhm&#x27;) + &#x27;)&#x27; },
-    { k: &#x27;EMA 34 / 80&#x27;, v: f(e34[i], 2) + &#x27; / &#x27; + f(e80[i], 2), tone: up ? &#x27;up&#x27; : &#x27;down&#x27;, note: up ? &#x27;xu hướng tăng&#x27; : &#x27;xu hướng giảm&#x27; },
-    { k: &#x27;MACD&#x27;, v: f(mac[i], 3) + &#x27; · tín hiệu &#x27; + f(sig[i], 3) + &#x27; · hist &#x27; + f(mac[i] - sig[i], 3), tone: mac[i] - sig[i] &gt;= 0 ? &#x27;up&#x27; : &#x27;down&#x27; },
-    { k: &#x27;TRIX 25/15&#x27;, v: f(tr.t[i], 3) + &#x27; / &#x27; + f(tr.s[i], 3), tone: tr.t[i] &gt;= tr.s[i] ? &#x27;up&#x27; : &#x27;down&#x27; }
-  ];
-  const sr = stochRsiCalc(c, 14, 14, 3, 3);
-  rows.push({ k: &#x27;Stoch RSI K / D&#x27;, v: f(sr.k[i], 2) + &#x27; / &#x27; + f(sr.d[i], 2), tone: sr.k[i] &gt;= sr.d[i] ? &#x27;up&#x27; : &#x27;down&#x27;,
-    note: SR_TAG[srState(sr.k, i + 1)[i]].toLowerCase() });
-  const marks = [];
-  try {
-    for (const m of zoneMarks(h, l, c, e34, e80, mac, 3, 0.5, 1)) if (m.i &gt;= N - 80) marks.push({ i: m.i, t: m.text, up: /BUY/.test(m.text) });
-    for (const m of trixMarks(tr.t, tr.s)) if (m.i &gt;= N - 80) marks.push({ i: m.i, t: &#x27;TRIX &#x27; + m.text, up: m.text === &#x27;Buy&#x27; });
-    for (const m of stochRsiMarks(sr.k, 80, 20)) if (m.i &gt;= N - 80) marks.push({ i: m.i, t: &#x27;Stoch RSI &#x27; + m.text, up: m.up });
-  } catch (err) { /* bỏ qua phần tín hiệu */ }
-  marks.sort((a, b) =&gt; b.i - a.i);
-  let gann = null, graw = null, gInst = null;
-  try {
-    gInst = S.inds.find(x =&gt; x.id === &#x27;gann_fan&#x27;) || sanitizeInds([{ id: &#x27;gann_fan&#x27; }])[0];
-    const g = gannAutoCalc(bars, gInst.p);
-    graw = g;
-    if (g &amp;&amp; g.levels &amp;&amp; g.levels.length) gann = { info: g.info, levels: g.levels.map(lv =&gt; ({ t: lv.text, v: f(lv.v, 2) })) };
-    else if (g &amp;&amp; g.info) gann = { info: g.info, levels: [] };
-  } catch (err) { gann = null; }
-  // Kết quả: bảng Chỉ báo XIKE / màn Hệ thống tính trên khung đang xem; gói gửi AI luôn tính trên khung M30 (quy tắc của bạn)
-  const vtf = follow ? S.tf : VD_TF;
-  let verdict = null, vdNote = &#x27;&#x27;, vdMain = null;
-  const vb = vtf === S.tf ? bars : xkVdBars();
-  if (vb &amp;&amp; vb.length &gt;= 100) {
-    let gv = graw;
-    if (S.tf !== vtf) { try { gv = gInst ? gannAutoCalc(vb, gInst.p) : null; } catch (err) { gv = null; } }
-    try { verdict = xkVerdict(vb, gv, vtf); } catch (err) { verdict = null; }
-  } else if (follow) vdNote = &#x27;Cần ít nhất 100 nến &#x27; + vtf + &#x27; để tính Kết quả.&#x27;;
-  else vdNote = vpsLive() ? &#x27;Đang tải nến &#x27; + VD_TF + &#x27; để tính Kết quả… (vài giây)&#x27; : &#x27;Kết quả tính trên khung &#x27; + VD_TF + &#x27;: nguồn giá đang dùng chưa có đủ nến &#x27; + VD_TF + &#x27;. Chọn khung &#x27; + VD_TF + &#x27; hoặc nhỏ hơn.&#x27;;
-  if (verdict) { try { verdict.htf = xkHtfAgree(vtf); } catch (err) { verdict.htf = null; } }
-  // Xem khung khác M30: kèm Kết quả khung chính M30 (VPS báo và AI phân tích theo khung này), tính lại khi nến M30 đổi
-  if (follow &amp;&amp; S.tf !== VD_TF) {
-    const mb = xkVdBars();
-    if (mb &amp;&amp; mb.length &gt;= 100) {
-      const lb = mb[mb.length - 1], pb = mb[mb.length - 2], k = mb.length + &#x27;:&#x27; + lb.t + &#x27;:&#x27; + lb.c + &#x27;:&#x27; + pb.t + &#x27;:&#x27; + pb.c;
-      if (XK_MAIN.k !== k) { let mv = null; try { mv = xkVerdict(mb, null, VD_TF); } catch (err) { mv = null; } XK_MAIN = { k, v: mv }; }
-      vdMain = XK_MAIN.v;
-    }
-  }
-  return {
-    tf: S.tf, src: baseName, rows, verdict, vdNote, vdTf: vtf, vdMain,
-    marks: marks.slice(0, 6).map(m =&gt; ({ t: m.t, up: m.up, when: fmtTs(bars[m.i].t, &#x27;dhm&#x27;), ago: N - 1 - m.i })),
-    // Nguồn VPS: khung nào cũng tải được nến thật (giống nút khung của biểu đồ), nguồn khác chỉ gộp lên khung lớn hơn
-    gann, pat: (() =&gt; { try { const pi = S.inds.find(x =&gt; x.id === &#x27;pattern&#x27; &amp;&amp; x.on); return pi ? instResult(pi).info : &#x27;&#x27;; } catch (err) { return &#x27;&#x27;; } })(),
-    tfs: TFS.filter(t =&gt; t.sec &gt;= baseSec || vpsLive()).map(t =&gt; t.id)
-  };
-}
-
-function aiClick() {
-  const snap = aiSnapshot();
-  if (snap.error) { say(snap.error); return; }
-  if (window.parent === window) { say(&#x27;Nút AI chỉ chạy trong app.&#x27;); return; }
-  window.parent.postMessage(Object.assign({ type: &#x27;xk-analyze&#x27; }, snap), &#x27;*&#x27;);
-  say(&#x27;AI đang phân tích dữ liệu &#x27; + snap.tf + &#x27;… Giữ tab Biểu đồ để AI vẽ lên biểu đồ.&#x27;);
-}
-
-/* ===== Đăng nhập MT5 qua VPS (POST /login, POST /logout). Mật khẩu chỉ gửi đi, không lưu. ===== */
-const MT_KEY = &#x27;xau-chart-mt5-login-v1&#x27;;   // chỉ lưu số tài khoản và server
-let mtHold = 0;   // giữ thông báo đăng nhập vừa xong, không để lần làm mới ghi đè ngay
-function mtSay(text, kind, hold) {
-  if (hold) mtHold = Date.now() + 15000;
-  const el = $(&#x27;mtMsg&#x27;);
-  el.textContent = text;
-  el.className = &#x27;note login-msg&#x27; + (kind ? &#x27; &#x27; + kind : &#x27;&#x27;);
-}
-function mtFill() {
-  let v = {};
   try { v = JSON.parse(localStorage.getItem(MT_KEY) || &#x27;null&#x27;) || {}; } catch (err) { v = {}; }
   $(&#x27;mtLogin&#x27;).value = v.login || &#x27;&#x27;;
   $(&#x27;mtServer&#x27;).value = v.server || &#x27;&#x27;;
@@ -3181,3 +3075,138 @@ else xkBoot();
         <div class="acct-br-row"><span>Lịch sử lệnh</span><b id="br-history">Chưa kiểm tra</b></div>
       </div>
       <div class="acct-grid" id="acctGrid"></div>
+      <div class="acct-pos" id="acctPos"></div>
+      <h3 class="acct-sub">Lệnh đã đóng (7 ngày gần nhất)</h3>
+      <p class="hint" id="acctHistSum"></p>
+      <div class="acct-pos" id="acctHist"></div>
+    </div>
+    <div class="card" id="bkCard">
+      <h2>💾 Sao lưu cài đặt VPS</h2>
+      <p class="hint">Mỗi ngày, khi kết nối VPS, app tự lấy bản sao các cài đặt trên VPS và cất trong điện thoại (đã mã hoá): kênh thông báo, cảnh báo, Gmail, khoá Gemini, AI trên VPS, Bảo vệ tài khoản, Tự dời SL, Ảnh lệnh. App không hiện khoá và mật khẩu ra.<br><b>Đổi sang VPS mới:</b> cài XIKE Bridge trên VPS mới như lần đầu → nhập địa chỉ và token mới ở trên → app hỏi <b>Khôi phục</b> → quét vân tay là xong.</p>
+      <div class="acct-br-row"><span>Bản sao lưu</span><b id="bkLast">Chưa có</b></div>
+      <div class="row">
+        <button type="button" id="bkNow" class="btn grow">💾 Sao lưu ngay</button>
+        <button type="button" id="bkRestore" class="btn">♻️ Khôi phục</button>
+      </div>
+      <p class="note info" id="bkMsg" hidden></p>
+    </div>
+    <div class="card" id="clCard">
+      <h2>☁️ Sao lưu lên Supabase (đổi điện thoại)</h2>
+      <p class="hint">Mỗi ngày app tự gửi lên Supabase của bạn: Nhật Ký (cả ảnh), lịch sử chat AI, cài đặt app, địa chỉ + token VPS, cài đặt VPS (cả khoá Gemini, mật khẩu Gmail). Mọi thứ được khoá bằng <b>mật khẩu sao lưu</b> ngay trên điện thoại rồi mới gửi đi, Supabase chỉ giữ bản đã khoá. <b>Quên mật khẩu này thì không khôi phục được</b>: ghi ra giấy.<br><b>Điện thoại mới:</b> cài app → 🔑 nhập địa chỉ và khoá Supabase → vào đây nhập mật khẩu sao lưu → <b>♻️ Khôi phục</b>. Khoá Gemini / Claude của app thì nhập lại.</p>
+      <div class="acct-br-row"><span>Trạng thái</span><b id="clState">Chưa bật</b></div>
+      <div id="clSetup">
+        <label>Mật khẩu sao lưu (ít nhất 8 ký tự)
+          <input id="clPw" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" placeholder="Không dùng lại mật khẩu khác">
+        </label>
+        <label>Nhập lại mật khẩu (khi bật lần đầu)
+          <input id="clPw2" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false">
+        </label>
+        <div class="row">
+          <button type="button" id="clOn" class="btn gold grow">☁️ Bật và sao lưu</button>
+          <button type="button" id="clGet" class="btn">♻️ Khôi phục</button>
+        </div>
+      </div>
+      <div id="clRun" hidden>
+        <div class="row">
+          <button type="button" id="clNow" class="btn grow">☁️ Sao lưu ngay</button>
+          <button type="button" id="clGet2" class="btn">♻️ Khôi phục</button>
+          <button type="button" id="clOff" class="btn">Tắt</button>
+        </div>
+      </div>
+      <p class="note info" id="clMsg" hidden></p>
+    </div>
+    <div class="card" id="wgCard">
+      <h2>📱 Widget màn hình chính</h2>
+      <p class="hint">Xem giá vàng MT5, Kết quả XIKE và lãi/lỗ lệnh đang mở ngay trên màn hình chính, cập nhật <b>mỗi giây</b> khi màn hình sáng (màn hình tắt thì ngừng để đỡ tốn pin). Thêm widget: nhấn giữ chỗ trống trên màn hình chính → <b>Tiện ích</b> (Widgets) → <b>AI XIKE</b> → kéo ra. Widget dùng địa chỉ VPS và token ở trên, chỉ để xem, không đặt lệnh được.</p>
+      <label class="vchk"><input type="checkbox" id="wgHide"> Ẩn số tiền lãi/lỗ trên widget</label>
+      <div class="row"><button type="button" id="wgCheck" class="btn">🔄 Gửi lại cho widget</button></div>
+      <p class="note info" id="wgStat">Đang kiểm tra…</p>
+    </div>
+
+    </div>
+
+    <div class="set-pane" data-pane="alert" hidden>
+    <div class="al-nav" role="navigation" aria-label="Các mục cảnh báo"><button type="button" data-card="alertsCard">🔔 Kênh</button><button type="button" data-card="alc-gmail">📧 Gmail</button><button type="button" data-card="alc-sig">📈 Tín hiệu</button><button type="button" data-card="alc-watch">🛰️ Lệnh chạy</button><button type="button" data-card="alc-vd">🧭 Kết quả</button><button type="button" data-card="alc-cb">⚡ Đặc biệt</button><button type="button" data-card="alc-mw">📉 Lực MACD</button><button type="button" data-card="alc-wk">⏰ Cuối tuần</button><button type="button" data-card="alc-rp">📊 Báo cáo</button><button type="button" data-card="alc-shot">📸 Ảnh lệnh</button><button type="button" data-card="alc-health">🩺 Sự cố</button><button type="button" data-card="alc-ai">🤖 AI VPS</button><button type="button" data-card="alc-agent" data-tab="agent">🧠 Agent ›</button><button type="button" data-card="alc-price">🎯 Giá</button></div>
+    <div class="card al-card" id="alertsCard">
+      <h2>🔔 Cảnh báo về điện thoại</h2>
+      <p class="hint">VPS tự theo dõi và gửi thông báo qua app <b>ntfy</b> (miễn phí trên CH Play), kể cả khi app XIKE đang tắt. Cài ntfy → bấm <b>+</b> → nhập đúng <b>tên kênh</b> dưới đây → Subscribe. Giữ kín tên kênh như mật khẩu.</p>
+      <div class="acct-br-row al-topic"><span>Tên kênh</span><b id="alTopic">Chưa kết nối VPS</b></div>
+      <label class="vchk"><input type="checkbox" id="alApp"> 📲 Hiện thông báo ngay trong app XIKE (nổi trên màn hình, kể cả khi app tắt, không cần app ntfy)</label>
+      <p class="hint" id="alAppHint" hidden>Lần đầu điện thoại hỏi quyền thông báo: bấm <b>Cho phép</b>. Nên vào Cài đặt điện thoại → Ứng dụng → AI XIKE → Pin → <b>Không hạn chế</b> để Android không tắt XIKE khi chạy ngầm. Đã đăng ký kênh trong app ntfy thì huỷ bên đó để khỏi nhận 2 lần.</p>
+      <div class="row">
+        <button type="button" id="alCopy" class="btn">📋 Chép tên kênh</button>
+        <button type="button" id="alTest" class="btn">Gửi thử</button>
+        <button type="button" id="alReload" class="btn">Làm mới</button>
+      </div>
+      <p class="note info" id="alMsg">Kết nối VPS ở mục 🏦 Tài khoản để bật cảnh báo.</p>
+      <p class="hint">📰 Tin kinh tế mạnh (lịch tin, báo trước khi tin ra): xem tab <b>Tin tức</b> ở thanh dưới.</p>
+    </div>
+    <div class="card al-card" id="alc-gmail">
+      <h2>📧 Gửi thêm qua Gmail</h2>
+      <p class="hint">VPS gửi thêm thư cho các thông báo trên. Cần <b>mật khẩu ứng dụng</b> 16 chữ của Gmail, không phải mật khẩu đăng nhập: vào myaccount.google.com → Bảo mật → bật <b>Xác minh 2 bước</b> → mở <b>myaccount.google.com/apppasswords</b> → đặt tên XIKE → Tạo → chép 16 chữ hiện ra. Mật khẩu chỉ lưu trên VPS của bạn, app không đọc lại được.</p>
+      <label class="vchk"><input type="checkbox" id="emOn"> Gửi thông báo qua Gmail</label>
+      <div class="al-sig">
+        <label>Gmail gửi thư<input id="emFrom" type="email" autocomplete="off" spellcheck="false" placeholder="ten@gmail.com"></label>
+        <label>Mật khẩu ứng dụng Gmail<input id="emPass" type="password" autocomplete="off" spellcheck="false" placeholder="16 chữ (để trống = giữ mật khẩu cũ)"></label>
+        <label>Gửi tới (để trống = gửi cho chính Gmail trên; nhiều địa chỉ cách nhau dấu phẩy)<input id="emTo" type="text" autocomplete="off" spellcheck="false" placeholder="để trống"></label>
+        <label>Gửi những tin nào<select id="emLevel"><option value="all">Tất cả, giống trên điện thoại</option><option value="high">Chỉ tin quan trọng</option></select></label>
+      </div>
+      <div class="row">
+        <button type="button" id="emSave" class="btn">💾 Lưu</button>
+        <button type="button" id="emTest" class="btn">✉️ Gửi thư thử</button>
+      </div>
+      <p class="note" id="emStat">Chưa tải.</p>
+    </div>
+    <div class="card al-card" id="alc-sig">
+      <h2>📈 Lệnh mở / đóng và tín hiệu chỉ báo</h2>
+      <label class="vchk"><input type="checkbox" id="alPos"> Báo khi lệnh mở và khi đóng (chạm SL, chạm TP, đóng tay)</label>
+      <label class="vchk"><input type="checkbox" id="alSig"> Báo tín hiệu chỉ báo khi nến đóng</label>
+      <div class="al-sig">
+        <label>Khung nến<select id="alTf">
+          <option value="M1">M1</option><option value="M5">M5</option><option value="M15" selected>M15</option>
+          <option value="M30">M30</option><option value="H1">H1</option><option value="H4">H4</option>
+        </select></label>
+        <label class="vchk"><input type="checkbox" id="alEma"> EMA 34/80 (BUY/SELL, BUY P/SELL P)</label>
+        <label class="vchk"><input type="checkbox" id="alTrix"> TRIX 25/15</label>
+        <label class="vchk"><input type="checkbox" id="alStoch"> Stoch RSI PRO</label>
+      </div>
+    </div>
+    <div class="card al-card" id="alc-watch">
+      <h2>🛰️ Lệnh đang chạy</h2>
+      <label class="vchk"><input type="checkbox" id="alWatch"> Theo dõi lệnh đang mở (VPS phân tích cả khi tắt app)</label>
+      <div class="al-sig">
+        <label class="vchk"><input type="checkbox" id="alWatchTp"> 🎯 Báo khi giá sắp chạm TP</label>
+        <label class="vchk"><input type="checkbox" id="alWatchRev"> ⚠️ Báo khi giá có thể quay đầu ngược lệnh</label>
+        <div class="al-news-opt al-watch-opt">
+          <label>Sắp chạm TP khi đi được<select id="alWatchPct"><option value="70">70%</option><option value="80" selected>80%</option><option value="90">90%</option></select></label>
+          <label>Khung phân tích quay đầu<select id="alWatchTf"><option value="M5">M5</option><option value="M15" selected>M15</option><option value="M30">M30</option><option value="H1">H1</option></select></label>
+        </div>
+        <label class="vchk"><input type="checkbox" id="alWatchAI"> 🤖 AI tự phân tích lệnh khi có cảnh báo (lúc app đang mở)</label>
+      </div>
+      <p class="hint">Quay đầu = nhiều chỉ báo cùng đi ngược lệnh trên nến vừa đóng: giá đóng qua EMA 34, MACD, TRIX, Stoch RSI, nến nhấn chìm hoặc rút râu, phá đáy/đỉnh gần nhất. Mức <b>chú ý</b> khi giá đã đóng qua EMA 34, mức <b>mạnh</b> khi EMA 34 đã cắt EMA 80. Chỉ là cảnh báo sớm, không tự đóng lệnh.</p>
+    </div>
+    <div class="card al-card" id="alc-vd">
+      <h2>🧭 Kết quả XIKE đổi chiều</h2>
+      <label class="vchk"><input type="checkbox" id="alVd"> Báo khi Kết quả XIKE (bảng Chỉ báo XIKE) vừa đổi sang MUA hoặc BÁN</label>
+      <div class="al-sig">
+        <div class="al-news-opt al-watch-opt">
+          <label>Khung nến<select id="alVdTf"><option value="M5">M5</option><option value="M15">M15</option><option value="M30" selected>M30</option><option value="H1">H1</option><option value="H4">H4</option></select></label>
+        </div>
+        <label class="vchk"><input type="checkbox" id="alVdNews" checked> Không báo khi sắp có tin mạnh (30 phút trước tới 15 phút sau)</label>
+      </div>
+      <p class="hint" id="alVdStat">VPS tính trên nến vừa đóng, đúng cách bảng Chỉ báo XIKE trong app (MACD, TRIX và Stoch RSI cả 3 cùng chiều mới MUA / BÁN, EMA 34/80 để xem xu hướng đã rõ chưa; nên chọn khung M30), rồi gửi kèm gợi ý SL 1.5 ATR, TP 1.5 lần SL và tỉ lệ thắng theo thống kê.</p>
+    </div>
+    <div class="card al-card" id="alc-cb">
+      <h2>⚡ Cảnh báo đặc biệt: chỉ báo cùng chiều</h2>
+      <label class="vchk"><input type="checkbox" id="alCb" checked> Báo khi các chỉ báo cùng chiều trên nến vừa đóng</label>
+      <div class="al-sig">
+        <div class="al-news-opt al-watch-opt">
+          <label>Khung nến<select id="alCbTf"><option value="M5">M5</option><option value="M15">M15</option><option value="M30" selected>M30</option><option value="H1">H1</option><option value="H4">H4</option></select></label>
+          <label>Báo từ bậc<select id="alCbMin"><option value="2" selected>⚡ Bậc 2</option><option value="3">⚡⚡ Bậc 3</option><option value="4">⚡⚡⚡ Bậc 4</option></select></label>
+        </div>
+      </div>
+      <div class="cb-legend">
+        <div class="cb-tier t2">⚡ Bậc 2 · MACD và Stoch RSI cùng chiều<span>Báo thường, tiêu đề 1 tia sét.</span></div>
+        <div class="cb-tier t3">⚡⚡ Bậc 3 · thêm TRIX hoặc EMA 34/80 cùng chiều<span>Báo mức cao, biểu tượng 🔥.</span></div>
+        <div class="cb-tier t4">⚡⚡⚡ Bậc 4 · cả 4 cùng chiều (MACD, Stoch RSI, TRIX, EMA 34/80)<span>Báo khẩn, biểu tượng 🚨, mạnh nhất.</span></div>
+      </div>

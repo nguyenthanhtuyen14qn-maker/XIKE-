@@ -1,56 +1,3 @@
-        await saveChain;
-        var raw = await Store.load();
-        if(raw){
-          var fresh = normalizeState(JSON.parse(raw));
-          if(JSON.stringify(fresh) !== JSON.stringify(state) &amp;&amp; !busy &amp;&amp; !dialogOpen()){ state = fresh; writeInputs(); renderAll(); }
-        }
-      } catch(e) { /* đọc lỗi: dùng dữ liệu đang mở */ }
-      var m = await readMt5(c, mt5Span());
-      autoInfo.err = '';
-      autoInfo.at = Date.now();
-      if(!busy &amp;&amp; !dialogOpen()){
-        var plan = planMt5(m, addDays(m.today, -1));                                       // chỉ ngày đã xong
-        autoInfo.odd = plan.odd.length;
-        if(plan.add.length || plan.fix.length || plan.own.some(function(p){ return !p.c.mt5; })) await applyMt5(plan, m, c, { auto: true });
-      }
-    } catch(e) {
-      autoInfo.err = e.name === 'AbortError' ? 'VPS không trả lời' : String(e.message).replace(/\.$/, '');
-      autoInfo.at = Date.now();
-    } finally {
-      autoInfo.busy = false;
-      renderAuto();
-    }
-  }
-  function onAutoToggle(){
-    if(!ready) return;
-    state.autoDay = $('inAutoDay').checked;
-    autoInfo.err = '';
-    saveQuiet();
-    renderAuto();
-    if(state.autoDay) autoImport();
-  }
-
-  // Nút ⬇️ Nhập lệnh từ MT5: cho xem trước rồi mới ghi. Gồm cả hôm nay (chưa xong): xong ngày thì tự cập nhật theo MT5
-  async function importMt5(){
-    if(!ready || busy || autoInfo.busy) return;
-    var c = vpsStored();
-    if(!c){ toast('Chưa kết nối VPS: vào tab 🧠 AI Cloud → ⚙️ Cài đặt → Tài khoản MT5 (qua VPS).', 4500, true); return; }
-    var btn = $('btnImportMt5'), m;
-    btn.disabled = true;
-    btn.textContent = 'Đang đọc MT5…';
-    try {
-      m = await readMt5(c, mt5Span());
-    } catch(e) {
-      toast('Không đọc được lịch sử lệnh: ' + (e.name === 'AbortError' ? 'hết thời gian chờ VPS.' : e.message), 4500, true);
-      return;
-    } finally {
-      btn.disabled = false;
-      btn.textContent = '⬇️ Nhập lệnh từ MT5';
-    }
-    if(busy || dialogOpen()) return;
-    var plan = planMt5(m, m.today), L = mt5Lines(nextMt5(plan, m, false), m);
-    autoInfo.odd = plan.odd.length;
-    var odd = plan.odd.map(function(p){
       return fmtFullDate(p.c.d) + ' (' + slotName(p.c.t, p.c.idx) + '): đang ghi ' + money2(p.c.amt) + ', ' + (p.net === null ? 'MT5 không có lệnh đóng ngày này' : 'MT5 là ' + money2(p.net) + ' (' + p.n + ' lệnh)');
     });
     var canFix = plan.odd.filter(function(p){ return p.net !== null; }).length;
@@ -608,7 +555,10 @@
       <span class="grow">Ảnh biểu đồ đã chọn</span>
       <button id="attachRemove" class="link danger">Bỏ ảnh</button>
     </div>
-    <textarea id="msg" rows="2" placeholder="Hỏi AI, hoặc ghi chú cho lần phân tích (ví dụ: M30, đang chờ SELL P)"></textarea>
+    <div class="msg-box">
+      <textarea id="msg" rows="2" placeholder="Hỏi AI, hoặc ghi chú cho lần phân tích (ví dụ: M30, đang chờ SELL P)"></textarea>
+      <button type="button" class="mic" data-mic="chat" aria-label="Hỏi bằng giọng nói" title="Hỏi bằng giọng nói">🎤</button>
+    </div>
     <div class="row">
       <button id="pickChat" class="tool">📎 Ảnh</button>
       <label class="chk" title="Gửi kèm tóm tắt nhật ký gấp thếp để AI nhận xét"><input id="withJournal" type="checkbox"> Nhật ký</label>
@@ -627,7 +577,10 @@
         <span class="grow">Ảnh gửi kèm cho Agent</span>
         <button id="agAttachX" class="link danger" type="button">Bỏ ảnh</button>
       </div>
-      <textarea id="agMsg" rows="2" placeholder="Hỏi Agent: tự xem nến, chỉ báo, tin, lệnh và lịch sử của bạn trên VPS rồi trả lời"></textarea>
+      <div class="msg-box">
+        <textarea id="agMsg" rows="2" placeholder="Hỏi Agent về vàng, lệnh, tài khoản… hoặc bấm 🎤 để nói"></textarea>
+        <button type="button" class="mic" data-mic="agent" aria-label="Hỏi Agent bằng giọng nói" title="Hỏi Agent bằng giọng nói">🎤</button>
+      </div>
       <div class="row">
         <button id="agPick" class="tool" type="button" title="Gửi kèm ảnh biểu đồ (TradingView, MT5...)">📎 Ảnh</button>
         <span id="agInfo" class="ag-info"></span>
@@ -636,6 +589,12 @@
       <p id="agHint" class="composer-hint" hidden></p>
       <input id="agFile" type="file" accept="image/*" hidden>
     </div>
+  </div>
+  <div id="voiceBar" class="voice-bar" role="status" aria-live="polite" hidden>
+    <span id="voiceTxt" class="grow"></span>
+    <button type="button" id="voiceFix" hidden></button>
+    <button type="button" id="voiceLoop" aria-pressed="false" title="Đọc xong tự nghe câu tiếp theo">🔁 Liên tục</button>
+    <button type="button" id="voiceX">⏹ Dừng</button>
   </div>
 </section>
 
@@ -3647,3 +3606,80 @@ function updateLegend(li) {
   if (!LAY.hideMain) {
     const chev = VIEW.inds ? &#x27;M4 10 L8 6 L12 10&#x27; : &#x27;M4 6 L8 10 L12 6&#x27;;
     parts.push(&#x27;&lt;button type=&quot;button&quot; class=&quot;lg-tog&quot; data-tog=&quot;1&quot; aria-label=&quot;&#x27; + (VIEW.inds ? &#x27;Thu gọn thông số&#x27; : &#x27;Hiện thông số&#x27;) +
+      &#x27;&quot;&gt;&lt;svg width=&quot;16&quot; height=&quot;16&quot; viewBox=&quot;0 0 16 16&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;1.8&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot;&gt;&lt;path d=&quot;&#x27; + chev + &#x27;&quot;/&gt;&lt;/svg&gt;&lt;/button&gt;&#x27;);
+  }
+  // Đang phóng to một ô: nút Thu nhỏ ở góc trên phải (chạm 2 lần lên biểu đồ cũng được)
+  if (MAXP) parts.push(&#x27;&lt;button type=&quot;button&quot; class=&quot;lg-max&quot; data-max=&quot;1&quot; aria-label=&quot;Thu nhỏ, hiện lại đủ các ô&quot; title=&quot;Thu nhỏ&quot;&gt;&#x27; +
+    &#x27;&lt;svg width=&quot;16&quot; height=&quot;16&quot; viewBox=&quot;0 0 16 16&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;1.8&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot;&gt;&#x27; +
+    &#x27;&lt;path d=&quot;M6 2 V6 H2 M10 2 V6 H14 M6 14 V10 H2 M10 14 V10 H14&quot;/&gt;&lt;/svg&gt;&lt;/button&gt;&#x27;);
+  box.classList.toggle(&#x27;maxd&#x27;, !!MAXP);
+  box.innerHTML = parts.concat(paneParts).join(&#x27;&#x27;);
+  const tog = box.querySelector(&#x27;.lg-tog&#x27;);
+  legendBot = tog ? box.offsetTop + tog.offsetTop + tog.offsetHeight : 0;
+}
+
+let renderLater = false;   // tab Biểu đồ đang ẩn: chưa vẽ, mở lại tab thì vẽ (nến vẫn cập nhật theo tick)
+function schedule() {
+  if (!raf) raf = requestAnimationFrame(() =&gt; { raf = 0; if (!chartShown()) { renderLater = true; return; } renderLater = false; render(); });
+}
+
+/* ===== Quản lý chỉ báo: lưu, thêm, bỏ, và bảng chọn kiểu bottom sheet ===== */
+function saveInds() {
+  try {
+    localStorage.setItem(IND_KEY, JSON.stringify(S.inds.map(x =&gt; ({ id: x.id, p: x.p, on: x.on }))));
+  } catch (err) { /* không có bộ nhớ trình duyệt */ }
+}
+
+function loadInds() {
+  try {
+    const v = JSON.parse(localStorage.getItem(IND_KEY) || &#x27;null&#x27;);
+    if (Array.isArray(v)) {
+      // Thêm Stoch RSI PRO một lần cho danh sách chỉ báo đã lưu từ bản trước
+      let added = false;
+      try { added = localStorage.getItem(&#x27;xau-chart-srsi-added&#x27;) === &#x27;1&#x27;; } catch (err) { added = true; }
+      if (!added &amp;&amp; !v.some(x =&gt; x &amp;&amp; x.id === &#x27;stoch_rsi&#x27;)) v.splice(Math.max(0, v.length - 1), 0, { id: &#x27;stoch_rsi&#x27; });
+      try { localStorage.setItem(&#x27;xau-chart-srsi-added&#x27;, &#x27;1&#x27;); } catch (err) { /* bỏ qua */ }
+      // Thêm Gann Fan TRIX bản gốc một lần (chạy song song với Gann Fan vùng + MACD)
+      let gt = false;
+      try { gt = localStorage.getItem(&#x27;xau-chart-gtrix-added&#x27;) === &#x27;1&#x27;; } catch (err) { gt = true; }
+      if (!gt &amp;&amp; !v.some(x =&gt; x &amp;&amp; x.id === &#x27;gann_trix&#x27;)) v.push({ id: &#x27;gann_trix&#x27; });
+      try { localStorage.setItem(&#x27;xau-chart-gtrix-added&#x27;, &#x27;1&#x27;); } catch (err) { /* bỏ qua */ }
+      // Thêm Mô hình giá tự động một lần
+      let pa = false;
+      try { pa = localStorage.getItem(&#x27;xau-chart-pat-added&#x27;) === &#x27;1&#x27;; } catch (err) { pa = true; }
+      if (!pa &amp;&amp; !v.some(x =&gt; x &amp;&amp; x.id === &#x27;pattern&#x27;)) v.push({ id: &#x27;pattern&#x27; });
+      try { localStorage.setItem(&#x27;xau-chart-pat-added&#x27;, &#x27;1&#x27;); } catch (err) { /* bỏ qua */ }
+      // Thêm nhãn Lực MACD yếu đi một lần
+      let mwa = false;
+      try { mwa = localStorage.getItem(&#x27;xau-chart-mweak-added&#x27;) === &#x27;1&#x27;; } catch (err) { mwa = true; }
+      if (!mwa &amp;&amp; !v.some(x =&gt; x &amp;&amp; x.id === &#x27;mweak&#x27;)) v.push({ id: &#x27;mweak&#x27; });
+      try { localStorage.setItem(&#x27;xau-chart-mweak-added&#x27;, &#x27;1&#x27;); } catch (err) { /* bỏ qua */ }
+      S.inds = sanitizeInds(v);
+      return;
+    }
+  } catch (err) { /* bỏ qua dữ liệu hỏng */ }
+  S.inds = defaultInds();
+}
+
+// Nút BUY/SELL trên thanh công cụ: mở bảng công tắc nhãn tín hiệu, mỗi chỉ báo bật / tắt riêng
+const SIG_TOGGLES = {
+  ema_zone: [{ k: &#x27;cross&#x27;, name: &#x27;BUY / SELL khi EMA cắt nhau&#x27; }, { k: &#x27;pull&#x27;, name: &#x27;BUY P / SELL P khi giá hồi về EMA&#x27; }],
+  trix: [{ k: &#x27;sig&#x27; }], stoch_rsi: [{ k: &#x27;sig&#x27; }], sma: [{ k: &#x27;sig&#x27; }], ema: [{ k: &#x27;sig&#x27; }], bb: [{ k: &#x27;sig&#x27; }],
+  donchian: [{ k: &#x27;sig&#x27; }], gann_fan: [{ k: &#x27;sig&#x27; }], gann_trix: [{ k: &#x27;sig&#x27; }], pattern: [{ k: &#x27;sig&#x27; }], mweak: [{ k: &#x27;sig&#x27; }], obv: [{ k: &#x27;sig&#x27; }], rsi: [{ k: &#x27;sig&#x27; }], macd: [{ k: &#x27;sig&#x27; }],
+  stoch: [{ k: &#x27;sig&#x27; }], cci: [{ k: &#x27;sig&#x27; }], willr: [{ k: &#x27;sig&#x27; }], mom: [{ k: &#x27;sig&#x27; }]
+};
+// Nhãn của một chỉ báo đang bật không (EMA 34/80: BUY/SELL hoặc BUY P/SELL P)
+function sigInstOn(inst) {
+  return !!inst.p &amp;&amp; (SIG_TOGGLES[inst.id] || []).some(t =&gt; Number(inst.p[t.k]) === 1);
+}
+function syncSigBtn() { /* nút BUY/SELL nằm trong danh sách Đang dùng (renderActive) */ }
+function touchInds() {
+  indsVer += 1;
+  saveInds();
+  syncSigBtn();
+  LAY = layout();
+  updateIndBadge();
+  if (!$(&#x27;libView&#x27;).hidden) renderActive();
+  schedule();
+}
+

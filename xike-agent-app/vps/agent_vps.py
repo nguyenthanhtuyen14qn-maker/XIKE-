@@ -134,6 +134,9 @@ TOOLS_PROP = [
                 "ly_do": {"type": "string", "desc": "Lý do ngắn gọn"}},
      "required": ["ticket", "ly_do"]},
 ]
+VOICE_NOTE = ("\n\n[CÁCH TRẢ LỜI] Người dùng hỏi bằng giọng nói và sẽ NGHE câu trả lời (chữ nhận từ giọng nói có thể sai vài từ, hiểu theo ngữ cảnh "
+              "giao dịch vàng). Trả lời ngắn 3-6 câu, văn nói tự nhiên, kết luận trước, không bảng, không gạch đầu dòng, chỉ nêu các con số quan trọng nhất. "
+              "Vẫn phải lấy số liệu thật bằng công cụ như bình thường.")
 PROP_TOOLS = tuple(t["name"] for t in TOOLS_PROP)
 MAX_PROPS_RUN = 3
 KEEP_PROPS = 50
@@ -631,7 +634,7 @@ class Agent:
             raise ValueError("Chỉ nhận ảnh JPEG, PNG hoặc WEBP")
         return {"mime": mime, "data": base64.b64encode(b).decode("ascii")}
 
-    def ask(self, text, src="app", image=None, thumb=None):
+    def ask(self, text, src="app", image=None, thumb=None, voice=False):
         """Bắt đầu một lượt hỏi (chạy nền). Trả mã tin câu hỏi. Đang có lượt khác chạy thì báo lỗi."""
         text = str(text or "").strip()
         images = [self._image(image)] if image else []
@@ -656,6 +659,8 @@ class Agent:
             with self.lk:
                 turns = [m for m in self.chat if m["role"] in ("user", "agent") and not m.get("err")][-HIST_TURNS:]
                 q = self._msg("user", text, src=src)
+                if voice:
+                    q["voice"] = True
                 if images:
                     q["img"] = True
                     if th:
@@ -677,7 +682,7 @@ class Agent:
             if hist and hist[0]["role"] == "agent":          # tin đầu phải là của người dùng
                 hist = hist[1:]
             if ev is None:
-                user = self._context() + "\n\n[CÂU HỎI]\n" + q["text"]
+                user = self._context() + "\n\n[CÂU HỎI]\n" + q["text"] + (VOICE_NOTE if q.get("voice") else "")
             elif ev["kind"] == "brief":
                 user = self._context() + "\n\n[CÂU HỎI]\n" + BRIEF_PROMPT.replace("{name}", ev["title"])
             elif ev["kind"] in ("review", "week"):

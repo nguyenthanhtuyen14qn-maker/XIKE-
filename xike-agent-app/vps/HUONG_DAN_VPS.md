@@ -230,6 +230,18 @@ Không dán được token từ VPS sang điện thoại (app báo "Sai token")?
 Script tạo token mới chỉ có chữ thường và số (bỏ l, o, i, 0, 1), chia 6 nhóm 5 ký tự, ghi vào chay.bat + TOKEN.txt và mở lại
 XIKE Bridge. Gõ token đó (cả dấu gạch ngang) vào app: Cài đặt → Tài khoản → ô Token → Lưu và kết nối. Không chụp màn hình token.
 
+## 🗣️ Hỏi AI bằng giọng nói (tab AI)
+
+Cần bản app Android mới (APK) một lần; phần nghe và đọc do điện thoại làm, không tốn thêm tiền AI.
+
+- Bấm **🎤** trong ô nhập (💬 Chat AI hoặc 🧠 Agent VPS), nói câu hỏi: chữ hiện dần, nói xong app tự gửi và **đọc to câu trả lời**. Lần đầu điện thoại hỏi quyền micro: bấm Cho phép.
+- **🔊 Đọc** dưới mỗi câu trả lời để nghe lại; **⏹ Dừng** để ngừng.
+- **🔁 Liên tục**: đọc xong tự nghe câu tiếp theo. Nói "dừng", "thôi" hoặc "tạm biệt" để kết thúc.
+- Cài đặt → 🧠 AI Agent → **🗣️ Giọng nói**: đọc to cả khi gõ chữ, tốc độ đọc, nghe thử, tải giọng Việt.
+- Giọng nói chỉ để hỏi đáp. Agent soạn đề xuất thì app nhắc xem màn hình và ngừng nghe: gửi lệnh vẫn phải bấm ✅ và quét vân tay.
+- Rời tab AI, tắt màn hình hoặc chuyển app khác thì micro và giọng đọc tắt ngay.
+- VPS bản mới: câu hỏi bằng giọng nói được Agent trả lời ngắn 3-6 câu cho dễ nghe (VPS cũ vẫn trả lời, nhưng dài hơn).
+
 ## 🧠 AI Agent: trợ lý có bộ công cụ, tự lấy số liệu trên VPS
 Mở app → tab **AI** → nút **🧠 Agent VPS**. Hỏi bằng lời thường ("H1 với H4 đang thế nào?", "lệnh của tôi nên giữ không?",
 "hôm nay tôi thua vì sao?"). Agent tự chọn công cụ, gọi nhiều bước rồi mới trả lời; app hiện từng bước Agent đang làm:

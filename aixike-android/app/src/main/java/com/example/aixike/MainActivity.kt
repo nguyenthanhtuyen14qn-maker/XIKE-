@@ -3,6 +3,7 @@ package com.example.aixike
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
@@ -211,6 +212,14 @@ class WebUpdater(private val dir: File, private val asset: (String) -> String?) 
 
 // Dùng Activity gốc của Android, không cần thư viện AndroidX, nên build được với mọi mẫu project
 class MainActivity : Activity() {
+
+    // 🗣️ Giọng nói (Voice.kt): chỉ tạo khi bấm 🎤 hoặc 🔊 lần đầu
+    private val voiceBox = lazy {
+        VoiceBox(this) { o ->
+            if (::aiView.isInitialized) aiView.evaluateJavascript("window.__xkVoice && window.__xkVoice(" + JSONObject.quote(o.toString()) + ")", null)
+        }
+    }
+    val voice: VoiceBox get() = voiceBox.value
 
     private lateinit var journalView: WebView
     private lateinit var aiView: WebView
@@ -635,6 +644,7 @@ class MainActivity : Activity() {
     // APK cũ không có đoạn này thì trang tự dựa vào sự kiện ẩn/hiện của WebView.
     override fun onPause() {
         super.onPause()
+        if (voiceBox.isInitialized()) voice.onPause()
         pageHook("__xkAway")
     }
 
@@ -649,6 +659,13 @@ class MainActivity : Activity() {
         if (::aiView.isInitialized) aiView.evaluateJavascript(js, null)
     }
 
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_MIC && voiceBox.isInitialized()) {
+            voice.onPermission(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+        }
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean("showingAi", showingAi)
@@ -659,6 +676,7 @@ class MainActivity : Activity() {
         fileCallback = null
         pendingPick?.latch?.countDown()
         pendingPick = null
+        if (voiceBox.isInitialized()) voice.close()
         if (::journalView.isInitialized) journalView.destroy()
         if (::aiView.isInitialized) aiView.destroy()
         super.onDestroy()

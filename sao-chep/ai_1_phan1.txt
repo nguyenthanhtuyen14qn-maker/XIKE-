@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-23T05:53:48Z">
+<meta name="xike-build" content="2026-12-23T09:55:55Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -187,6 +187,19 @@ label select { margin-top: 4px; }
 .ag-switch button { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface);
   color: var(--muted); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
 .ag-switch button.on { color: var(--text); border-color: var(--gold); background: var(--raised); }
+/* 🗣️ Giọng nói: nút 🎤 trong ô nhập, dải trạng thái ở đáy tab AI */
+.msg-box { position: relative; }
+.msg-box textarea { padding-right: 56px; }
+.mic { position: absolute; right: 6px; top: 4px; width: 44px; height: 38px; border-radius: 10px; border: 1px solid var(--line); background: var(--raised); font-size: 18px; line-height: 1; padding: 0; }
+.mic.on { border-color: var(--bad); animation: micPulse 1.2s ease-in-out infinite; }
+@keyframes micPulse { 50% { box-shadow: 0 0 0 5px rgba(239, 68, 68, .28); } }
+.voice-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-top: 1px solid var(--line); background: var(--raised); font-size: 13px; }
+.voice-bar[hidden] { display: none; }
+.voice-bar .grow { min-width: 0; overflow-wrap: anywhere; }
+.voice-bar button { flex: none; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font-size: 13px; font-weight: 600; }
+.voice-bar button[aria-pressed="true"] { border-color: var(--gold); }
+.voice-bar.bad { color: #fde68a; }
+@media (prefers-reduced-motion: reduce) { .mic.on { animation: none; box-shadow: 0 0 0 3px rgba(239, 68, 68, .28); } }
 .brain-mini { flex: none; display: flex; align-items: center; gap: 6px; padding: 4px 10px 2px; font-size: 12px; color: var(--muted); }
 .brain-mini button { padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 600; }
 .brain-mini button.on { color: var(--text); border-color: var(--gold); background: var(--raised); }
@@ -3876,3 +3889,56 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     try {
       // đọc lại dữ liệu mới nhất: có thể vừa khôi phục từ bản sao lưu hoặc ghi ở nơi khác
       try {
+        await saveChain;
+        var raw = await Store.load();
+        if(raw){
+          var fresh = normalizeState(JSON.parse(raw));
+          if(JSON.stringify(fresh) !== JSON.stringify(state) &amp;&amp; !busy &amp;&amp; !dialogOpen()){ state = fresh; writeInputs(); renderAll(); }
+        }
+      } catch(e) { /* đọc lỗi: dùng dữ liệu đang mở */ }
+      var m = await readMt5(c, mt5Span());
+      autoInfo.err = '';
+      autoInfo.at = Date.now();
+      if(!busy &amp;&amp; !dialogOpen()){
+        var plan = planMt5(m, addDays(m.today, -1));                                       // chỉ ngày đã xong
+        autoInfo.odd = plan.odd.length;
+        if(plan.add.length || plan.fix.length || plan.own.some(function(p){ return !p.c.mt5; })) await applyMt5(plan, m, c, { auto: true });
+      }
+    } catch(e) {
+      autoInfo.err = e.name === 'AbortError' ? 'VPS không trả lời' : String(e.message).replace(/\.$/, '');
+      autoInfo.at = Date.now();
+    } finally {
+      autoInfo.busy = false;
+      renderAuto();
+    }
+  }
+  function onAutoToggle(){
+    if(!ready) return;
+    state.autoDay = $('inAutoDay').checked;
+    autoInfo.err = '';
+    saveQuiet();
+    renderAuto();
+    if(state.autoDay) autoImport();
+  }
+
+  // Nút ⬇️ Nhập lệnh từ MT5: cho xem trước rồi mới ghi. Gồm cả hôm nay (chưa xong): xong ngày thì tự cập nhật theo MT5
+  async function importMt5(){
+    if(!ready || busy || autoInfo.busy) return;
+    var c = vpsStored();
+    if(!c){ toast('Chưa kết nối VPS: vào tab 🧠 AI Cloud → ⚙️ Cài đặt → Tài khoản MT5 (qua VPS).', 4500, true); return; }
+    var btn = $('btnImportMt5'), m;
+    btn.disabled = true;
+    btn.textContent = 'Đang đọc MT5…';
+    try {
+      m = await readMt5(c, mt5Span());
+    } catch(e) {
+      toast('Không đọc được lịch sử lệnh: ' + (e.name === 'AbortError' ? 'hết thời gian chờ VPS.' : e.message), 4500, true);
+      return;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '⬇️ Nhập lệnh từ MT5';
+    }
+    if(busy || dialogOpen()) return;
+    var plan = planMt5(m, m.today), L = mt5Lines(nextMt5(plan, m, false), m);
+    autoInfo.odd = plan.odd.length;
+    var odd = plan.odd.map(function(p){

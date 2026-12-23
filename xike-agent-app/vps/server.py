@@ -1186,12 +1186,12 @@ def agent_cfg():
 
 @app.post("/agent/ask")
 def agent_ask():
-    """Hỏi Agent: {text, image (ảnh data URL, tuỳ chọn), thumb (ảnh nhỏ để hiện trong Chat)}. Trả mã tin câu hỏi; app hỏi GET /agent?after=... để xem các bước và câu trả lời."""
+    """Hỏi Agent: {text, image (ảnh data URL, tuỳ chọn), thumb (ảnh nhỏ để hiện trong Chat), voice (true: hỏi bằng giọng nói, trả lời ngắn để đọc to)}. Trả mã tin câu hỏi; app hỏi GET /agent?after=... để xem các bước và câu trả lời."""
     if AGENT is None:
         return err("AI Agent chỉ có ở chế độ MT5", 501)
     try:
         b = body()
-        qid = AGENT.ask(str(b.get("text", "")), "app", image=b.get("image") or None, thumb=b.get("thumb") or None)
+        qid = AGENT.ask(str(b.get("text", "")), "app", image=b.get("image") or None, thumb=b.get("thumb") or None, voice=b.get("voice") is True)
         return ok({"ok": True, "id": qid, "run": AGENT.public()["run"]})
     except (TypeError, ValueError) as e:
         return err(str(e) or "Dữ liệu không hợp lệ", 409 if "đang trả lời" in str(e) else 400)
