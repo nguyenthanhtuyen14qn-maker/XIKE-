@@ -259,6 +259,8 @@ Agent phải nói rõ.
 Agent **không tự đặt, sửa hay đóng lệnh**. Khi bạn muốn vào / sửa / đóng lệnh (hoặc lệnh đang mở cần bảo vệ), Agent chỉ **soạn đề xuất**:
 🧾 vào lệnh (thị trường / Limit / Stop, VPS tự tính lot theo % rủi ro mặc định và phần lỗ còn được phép hôm nay của 🛡️ Bảo vệ),
 sửa SL / TP, đóng cả hoặc một phần, huỷ lệnh chờ. VPS kiểm tra trước (SL / TP đúng phía, 🛡️ Bảo vệ) rồi lưu đề xuất, KHÔNG gửi sang MT5.
+**SL / TP của đề xuất vào lệnh:** VPS luôn đặt SL 20 giá, TP 20 giá tính từ giá vào (giống khung Đặt lệnh), thẻ ghi "theo mặc định". Muốn mức khác
+thì nói rõ trong câu hỏi, ví dụ "Soạn lệnh bán, SL 15 giá, TP 30 giá" hoặc "SL 3644, TP 3600".
 Trong Chat hiện thẻ đề xuất (giá, SL, TP, R:R, rủi ro bằng tiền, lý do, giờ hết hạn): bấm **✅ Xác nhận gửi (vân tay)** → quét vân tay →
 app gửi qua đúng cổng đặt / sửa / đóng lệnh như lệnh tay (vẫn qua 🛡️ Bảo vệ); bấm **Bỏ qua** thì thôi. Đề xuất hết hạn sau 10 phút
 (chỉnh được), gửi lỗi thì thẻ báo lý do và cho thử lại. Lần hỏi sau Agent biết đề xuất nào bạn đã gửi / bỏ qua.

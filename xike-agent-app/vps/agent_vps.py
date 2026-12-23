@@ -48,6 +48,7 @@ Cách làm việc:
 - Quy tắc XIKE của người dùng: MACD và Stoch RSI cùng chiều trên nến đã đóng là có tín hiệu vào lệnh (Kết quả MUA / BÁN); ngược chiều hoặc Stoch RSI chưa có chiều là ĐỨNG NGOÀI; có tin mạnh thì đứng ngoài. TRIX, EMA 34/80, BOLL chỉ tham khảo, không đổi Kết quả. Quy tắc này thay quy tắc cũ cần cả TRIX: ghi nhớ hay tin cũ nói "đủ 3 chỉ báo" thì bỏ qua. Gọi quy_tac khi cần chi tiết hoặc quy tắc riêng của người dùng.
 - BẮT BUỘC với khung M30 (biểu 30 phút, khung chính): mỗi lần xem hay nói về M30, và mỗi lần khuyên hoặc soạn đề xuất vào lệnh, phải đối chiếu [BẢNG CHỈ BÁO XIKE M30] (VPS tự kèm, hoặc gọi chi_bao với tf M30). Trong câu trả lời nêu Kết quả của bảng, chiều MACD và Stoch RSI, rồi TRIX, EMA 34/80, BOLL nếu đáng chú ý. Nhận định bằng mắt hay từ ảnh mà khác bảng thì nói rõ chỗ khác và theo bảng.
 {LENH}
+- SL / TP lệnh mới: luật đặt lệnh của người dùng là SL 20 giá, TP 20 giá tính từ giá vào (thắng bằng thua, cần thắng trên 50% mới có lãi). Khuyên vào lệnh hay soạn đề xuất đều dùng mức này; khi soạn đề xuất thì bỏ trống sl và tp để VPS tự điền. Chỉ dùng mức khác khi người dùng nói rõ SL hoặc TP trong câu hỏi. Luật này thay phần SL / TP theo Gann Fan, ATR trong quy tắc XIKE và ghi nhớ cũ. Thấy vùng cản, hỗ trợ hay tin mạnh làm mức 20 giá không hợp thì nói cho người dùng biết, không tự đổi.
 - Dời SL lệnh đang mở: lấy đúng giá hoà vốn VPS tính sẵn ở mục "Lệnh đang mở" trong Bối cảnh. Lệnh BÁN chỉ khoá lãi khi SL THẤP hơn giá vào, lệnh MUA chỉ khoá lãi khi SL CAO hơn giá vào; SL bằng giá vào là hoà vốn; SL ở phía kia dù chỉ lệch 1 giá là VẪN LỖ, không được gọi là khoá lãi hay bảo toàn lợi nhuận. Nêu mức SL nào thì ghi luôn "khoá lãi X giá" hoặc "vẫn lỗ X giá" bên cạnh.
 - Bạn cũng là huấn luyện viên giao dịch: khi xem lại lệnh / tổng kết, nói thẳng lệnh nào đúng quy tắc XIKE, lệnh nào sai (vào ngược Kết quả XIKE, không SL, lot vượt kế hoạch gấp thếp, gồng lỗ, vào lúc tin mạnh...), chỉ ra lỗi lặp lại và 1-3 việc cụ thể để sửa; khen khi giữ kỷ luật. Kế hoạch gấp thếp và kết quả từng ngày của người dùng xem bằng nhat_ky_gap_thep.
 - Khi người dùng dặn điều cần nhớ lâu dài (thói quen, giới hạn rủi ro, quy tắc riêng), gọi ghi_nho. Điều đã ghi nhớ có trong phần Bối cảnh.
@@ -92,10 +93,10 @@ TOOLS = [
     {"name": "thong_ke_qua_khu", "desc": "Tỉ lệ thắng trong quá khứ (khoảng 2500 nến) nếu vào lệnh MUA / BÁN với SL, TP (tính bằng giá) cho trước, "
                                          "gom theo Kết quả XIKE lúc vào: cùng hướng / đứng ngoài / ngược hướng; kèm tỉ lệ cần để hoà vốn.",
      "params": {"huong": {"type": "string", "desc": "MUA hoặc BAN", "enum": ["MUA", "BAN"]},
-                "sl_gia": {"type": "number", "desc": "Khoảng cách SL tính bằng giá (ví dụ 20)"},
-                "tp_gia": {"type": "number", "desc": "Khoảng cách TP tính bằng giá; bỏ trống = bằng SL (1R)"},
+                "sl_gia": {"type": "number", "desc": "Khoảng cách SL tính bằng giá; bỏ trống = 20 giá (luật đặt lệnh)"},
+                "tp_gia": {"type": "number", "desc": "Khoảng cách TP tính bằng giá; bỏ trống = 20 giá, hoặc bằng SL nếu có nêu SL"},
                 "tf": {"type": "string", "desc": "Khung; bỏ trống = khung Kết quả XIKE (thường M30)", "enum": ["M5", "M15", "M30", "H1", "H4"]}},
-     "required": ["huong", "sl_gia"]},
+     "required": ["huong"]},
     {"name": "nhat_ky_gap_thep", "desc": "Nhật Ký gấp thếp của người dùng (app gửi lên VPS): kế hoạch (vốn, % mỗi lệnh, TP, số ngày mỗi bậc, bậc gấp đôi không giới hạn), "
                                          "đang ở bậc / ngày nào, lot và mục tiêu mỗi ngày của bậc, kết quả thắng / thua từng ngày gần đây, chuỗi thua, lỗ lớn nhất.",
      "params": {"so_ngay": {"type": "integer", "desc": "Số ngày gần nhất muốn xem, 1 đến 60 (mặc định 20)"}}},
@@ -111,16 +112,16 @@ TOOLS = [
 
 TOOLS_PROP = [
     {"name": "de_xuat_lenh", "desc": "Soạn ĐỀ XUẤT một lệnh mới (KHÔNG gửi sang MT5: người dùng tự bấm Xác nhận + quét vân tay). "
-                                     "VPS kiểm tra SL/TP đúng phía, tự tính lot (theo bậc Nhật Ký nếu người dùng bật 'Lô theo bậc', không thì theo % rủi ro), xem trước 🛡️ Bảo vệ tài khoản; lỗi thì báo lại.",
+                                     "SL / TP mặc định 20 giá / 20 giá: VPS tự điền. VPS kiểm tra SL/TP đúng phía, tự tính lot (theo bậc Nhật Ký nếu người dùng bật 'Lô theo bậc', không thì theo % rủi ro), xem trước 🛡️ Bảo vệ tài khoản; lỗi thì báo lại.",
      "params": {"huong": {"type": "string", "desc": "MUA hoặc BAN", "enum": ["MUA", "BAN"]},
                 "loai": {"type": "string", "desc": "thi_truong (khớp ngay), limit hoặc stop (lệnh chờ)", "enum": ["thi_truong", "limit", "stop"]},
                 "gia_vao": {"type": "number", "desc": "Giá đặt cho lệnh limit / stop (bỏ trống với lệnh thị trường)"},
-                "sl": {"type": "number", "desc": "Giá cắt lỗ (bắt buộc)"},
-                "tp": {"type": "number", "desc": "Giá chốt lời (nên có)"},
+                "sl": {"type": "number", "desc": "Giá cắt lỗ, CHỈ điền khi người dùng nói rõ SL trong câu hỏi; bỏ trống = VPS đặt cách giá vào 20 giá"},
+                "tp": {"type": "number", "desc": "Giá chốt lời, CHỈ điền khi người dùng nói rõ TP trong câu hỏi; bỏ trống = VPS đặt cách giá vào 20 giá"},
                 "lot": {"type": "number", "desc": "Khối lượng, chỉ khi người dùng nói rõ; bỏ trống = tự tính theo % rủi ro"},
                 "rui_ro_pct": {"type": "number", "desc": "% số dư chấp nhận mất nếu chạm SL, chỉ khi người dùng nói rõ; bỏ trống = mức mặc định trong cài đặt"},
                 "ly_do": {"type": "string", "desc": "Lý do ngắn gọn theo quy tắc XIKE"}},
-     "required": ["huong", "sl", "ly_do"]},
+     "required": ["huong", "ly_do"]},
     {"name": "de_xuat_sua_lenh", "desc": "Soạn ĐỀ XUẤT sửa SL / TP của một lệnh đang mở (ví dụ dời SL về hoà vốn, khoá lãi). Người dùng tự xác nhận.",
      "params": {"ticket": {"type": "integer", "desc": "Số vé lệnh (#...) từ lenh_dang_mo"},
                 "sl": {"type": "number", "desc": "SL mới (bắt buộc)"},
@@ -180,6 +181,10 @@ SCHEDULED = ("brief", "review", "week")         # theo giờ hẹn: không tính
 WATCH_KIND_VI = {"combo": "⚡ Cảnh báo đặc biệt", "verdict": "🧭 Kết quả XIKE đổi", "news": "📰 Tin vừa ra", "news_soon": "📰 Tin sắp ra",
                  "pos": "📂 Lệnh đang mở", "brief": "🗞️ Bản tin", "closed": "🎓 Lệnh vừa đóng", "review": "🎓 Tổng kết", "week": "🎓 Tổng kết tuần"}
 KEEP_WLOG = 40
+# Người dùng có nêu SL / TP không: có thì Agent được dùng mức khác, không thì VPS luôn đặt 20 / 20 giá (cb.SL_FIX, cb.TP_FIX)
+SAID_SL_RE = re.compile(r"(?i)\bS\s?L\b|stop\s?loss|cắt lỗ|dừng lỗ|lỗ\s*(?:tối đa\s*)?\d")
+SAID_TP_RE = re.compile(r"(?i)\bT\s?P\b|take\s?profit|chốt lời|(?:ăn|lời|lãi)\s*\d|\bR\s?:?\s?R\b|\b1\s?:\s?\d")
+NO_TP_RE = re.compile(r"(?i)\b(?:không|ko|k|khỏi|bỏ)\s+(?:cần\s+|đặt\s+|để\s+|có\s+)?TP\b")
 SL_FOOT = "📏 VPS tính SL (chưa gồm phí, trượt giá):"
 SL_MOVE_RE = re.compile(r"(?i)(?:dời|kéo|chuyển|đưa|nâng|hạ|siết|thắt|dịch)[^\n]{0,40}?\b(?:SL|stop\s?loss|dừng lỗ|cắt lỗ)\b|\bSL\b[^\n]{0,12}\b(?:về|lên|xuống)\b")
 SL_PX_RE = re.compile(r"(?<![\d.,#])\d{4,5}(?:[.,]\d{1,3})?(?!\d)")
@@ -689,6 +694,11 @@ class Agent:
             hist = [{"role": m["role"], "text": m["text"][:HIST_CHARS] + (" [có gửi kèm ảnh]" if m.get("img") else "")} for m in turns]
             if hist and hist[0]["role"] == "agent":          # tin đầu phải là của người dùng
                 hist = hist[1:]
+            self._ask_txt = q["text"] if ev is None else ""     # để biết người dùng có tự nêu SL / TP không
+            if ev is None and not (SAID_SL_RE.search(q["text"]) or SAID_TP_RE.search(q["text"])):
+                prev = next((m["text"] for m in reversed(turns) if m["role"] == "user" and m.get("src") != "watch"), "")
+                if re.search(r"(?i)\b[ST]\s?[LP]\D{0,12}\d", prev) and not re.search(r"(?i)dời|sửa|kéo", prev):
+                    self._ask_txt += "\n" + prev            # câu trước vừa nêu mức SL / TP cụ thể, câu này chỉ là "soạn đi"
             self._m30_seen = False                       # lượt này đã đưa bảng chỉ báo M30 cho AI chưa
             if ev is None:
                 tab = self._m30_table() if images or M30_RE.search(q["text"]) else ""
@@ -1539,6 +1549,8 @@ class Agent:
         import ai_vps
         xk, _n = ai_vps.xike_rules()
         out = ["QUY TẮC XIKE:\n" + (xk or "(chưa có)")]
+        out.append("LUẬT ĐẶT LỆNH (thay phần SL / TP theo Gann, ATR ở trên): SL " + format(cb.SL_FIX, "g") + " giá, TP " + format(cb.TP_FIX, "g")
+                   + " giá tính từ giá vào, trừ khi người dùng nói rõ mức khác.")
         rules = list(self.ai.rules) if self.ai is not None else []
         if rules:
             out.append("QUY TẮC RIÊNG CỦA NGƯỜI DÙNG:")
@@ -1600,12 +1612,13 @@ class Agent:
         return {"tf": tf, "bars": len(bars) - 1, "same": g[1], "flat": g[0], "against": g[-1],
                 "all": {"w": w, "n": n, "p": (w / n) if n else None}, "be": sl_d / (sl_d + tp_d)}
 
-    def t_thong_ke_qua_khu(self, huong, sl_gia, tp_gia=None, tf=None):
+    def t_thong_ke_qua_khu(self, huong, sl_gia=None, tp_gia=None, tf=None):
         h = str(huong or "").strip().upper().replace("Á", "A")
         if h not in ("MUA", "BAN", "BUY", "SELL"):
             raise ValueError("huong phải là MUA hoặc BAN")
-        sl_d = self._num(sl_gia, "sl_gia")
-        tp_d = self._num(tp_gia, "tp_gia", False) or sl_d
+        sl_in = self._num(sl_gia, "sl_gia", False)
+        sl_d = sl_in or cb.SL_FIX
+        tp_d = self._num(tp_gia, "tp_gia", False) or sl_in or cb.TP_FIX
         st = self._stats(h in ("MUA", "BUY"), sl_d, tp_d, tf)
         if not st:
             raise ValueError("Chưa đủ nến để thống kê")
@@ -1659,7 +1672,21 @@ class Agent:
         return {"text": "Đã soạn đề xuất [" + x["id"] + "]: " + x["text"] + ". Đề xuất hiện thành thẻ trong app; CHƯA gửi sang MT5. "
                         "Người dùng bấm ✅ Xác nhận và quét vân tay thì mới gửi (hết hạn sau " + str(mins) + " phút)."}
 
-    def t_de_xuat_lenh(self, huong, sl, ly_do, loai="thi_truong", gia_vao=None, tp=None, lot=None, rui_ro_pct=None):
+    def _sl_tp_20(self, buy, price, sl, tp):
+        """SL / TP của đề xuất: 20 / 20 giá trừ khi người dùng tự nêu mức khác. Trả (sl, tp, chữ ghi trên thẻ)."""
+        said = unicodedata.normalize("NFC", str(getattr(self, "_ask_txt", "") or ""))
+        g, out, auto = 1 if buy else -1, [], []
+        for v, rx, dist, sign, name in ((sl, SAID_SL_RE, cb.SL_FIX, -g, "SL"), (tp, SAID_TP_RE, cb.TP_FIX, g, "TP")):
+            if v and rx.search(said):
+                out.append(round(price + sign * v, 2) if v < price * 0.2 else v)      # số nhỏ (vd 15) là khoảng cách, không phải mức giá
+            elif name == "TP" and not v and NO_TP_RE.search(said):
+                out.append(0.0)                          # người dùng dặn không đặt TP
+            else:
+                out.append(round(price + sign * dist, 2))
+                auto.append(name + " " + format(dist, "g") + " giá")
+        return out[0], out[1], (" và ".join(auto) + " theo mặc định" if auto else "")
+
+    def t_de_xuat_lenh(self, huong, ly_do="", sl=None, loai="thi_truong", gia_vao=None, tp=None, lot=None, rui_ro_pct=None):
         sym = self.symbols[0]
         h = str(huong or "").strip().upper().replace("Á", "A")
         if h not in ("MUA", "BAN", "BUY", "SELL"):
@@ -1668,8 +1695,8 @@ class Agent:
         kind = {"thi_truong": "market", "market": "market", "limit": "limit", "stop": "stop"}.get(str(loai or "thi_truong").strip().lower())
         if not kind:
             raise ValueError("loai phải là thi_truong, limit hoặc stop")
-        sl = self._num(sl, "SL")
-        tp = self._num(tp, "TP", False) or 0.0
+        sl = self._num(sl, "SL", False)
+        tp = self._num(tp, "TP", False)
         entry = self._num(gia_vao, "giá vào", kind != "market")
         m = self.mt5
         with self.lock:
@@ -1686,6 +1713,7 @@ class Agent:
                     raise ValueError("Giá " + kind.upper() + (" MUA" if buy else " BÁN") + " phải thấp hơn giá hiện tại " + format(mkt, ".2f"))
                 if not below and price <= mkt:
                     raise ValueError("Giá " + kind.upper() + (" MUA" if buy else " BÁN") + " phải cao hơn giá hiện tại " + format(mkt, ".2f"))
+            sl, tp, auto = self._sl_tp_20(buy, price, sl, tp)
             if (buy and sl >= price) or (not buy and sl <= price):
                 raise ValueError("SL " + format(sl, ".2f") + " sai phía giá vào " + format(price, ".2f") + (" (lệnh MUA: SL phải thấp hơn)" if buy else " (lệnh BÁN: SL phải cao hơn)"))
             if tp and ((buy and tp <= price) or (not buy and tp >= price)):
@@ -1750,8 +1778,11 @@ class Agent:
                     + " lần (hoà vốn cần " + format(stat["be"] * 100, ".0f") + "%)") if stat and stat["p"] is not None else ""))
         x = self._new_prop("order", text, sym=sym, side="BUY" if buy else "SELL", otype=kind, price=round(price, 3), sl=sl, tp=tp, vol=vol,
                            risk=round(risk, 2), risk_pct=round(risk / bal * 100, 2) if bal > 0 else None, rr=round(rr, 2) if rr else None,
-                           cur=a.currency, reason=str(ly_do or "")[:300], stat=stat)
-        return self._prop_reply(x)
+                           cur=a.currency, reason=((auto + ". ") if auto else "") + str(ly_do or "")[:300], stat=stat)
+        r = self._prop_reply(x)
+        if auto:
+            r["text"] += " VPS đã đặt " + auto + " (luật đặt lệnh của người dùng): trong câu trả lời dùng đúng SL " + format(sl, ".2f") + ", TP " + format(tp, ".2f") + " này."
+        return r
 
     def _position(self, ticket):
         try:
