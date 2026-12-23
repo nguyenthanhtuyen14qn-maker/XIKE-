@@ -86,13 +86,17 @@ try:
     show("dial-" + dial)
     tap("ẢNH")
     shoot("photo")
+    tap("Đổi")
+    tap("8K")
+    shoot("front")
     if "RAW" in nodes():
         tap("RAW")
         shoot("raw")
         assert ".dng" in adb("shell", "ls", "/sdcard/DCIM/XiKeCamera"), "thiếu DNG"
-    tap("Đổi")
-    tap("8K")
-    shoot("front")
+    if "CẢM BIẾN GỐC" in nodes():
+        tap("CẢM BIẾN GỐC")
+        shoot("sensor")
+        tap("8K")
     adb("shell", "input", "keyevent", "3")
     time.sleep(2)
     adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity")
