@@ -402,6 +402,12 @@ Khoá Claude chỉ cần dán một lần ở thẻ 🧠 AI Agent (lưu trên VP
 - Các lệnh này vẫn tính vào số lệnh, thua liên tiếp và lỗ trong ngày, vì là lệnh thật trên tài khoản.
 - Bật / tắt ở app: Vị thế → 🛡️ Bảo vệ tài khoản (mặc định bật). Hôm nay đã thua hoặc đang khoá gốc thì muốn tắt phải chờ sang ngày sau.
 
+## 📡 Giá trực tiếp hay bị ngắt
+
+- App tự nối lại, không cần làm gì: kết nối đứng im thì bỏ và nối mới sau khoảng 10 giây (VPS bản cũ khoảng 20 giây), có mạng lại hoặc mở lại app thì nối ngay; trong lúc đó hỏi giá 3 giây một lần, màn Hệ thống ghi "⟳ Đang nối lại giá…". Mở app lúc mạng yếu thì tự tải lại nến sau 2, 4, 8, 15 giây. Mất mạng bao lâu thì lấp đủ bấy nhiêu nến.
+- VPS (`GET /stream?cid=`): giá đứng yên thì 5 giây gửi một dòng ping; trang nối lại thì bỏ ngay kết nối cũ của trang đó; tối đa 5 kết nối, đủ chỗ thì bỏ kết nối cũ nhất.
+- Vẫn thấy "Đang nối lại giá" nhiều lần khi mạng điện thoại tốt: lỗi nằm ở đường hầm Cloudflare hoặc mạng VPS. Trên VPS chạy `Get-Content C:\xike\canh_gac.log -Tail 20` xem cầu nối có bị mở lại không.
+
 ## 🕔 Giờ server MT5
 
 VPS đo độ lệch giữa giờ server của sàn và giờ thật từ giá **vừa nhảy** (hai lần liền cho cùng kết quả mới tính), lưu vào `gio_server.json`. Lúc thị trường nghỉ thì giữ số đã đo. Bản trước 23/12/2026 đo cả lúc nghỉ nên có thể lưu số sai, làm lệnh bị tính sang ngày khác.

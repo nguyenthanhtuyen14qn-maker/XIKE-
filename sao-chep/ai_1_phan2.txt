@@ -1,24 +1,3 @@
-    el.textContent = 'Chốt ngày lúc 5h sáng (giờ VN, khi vàng nghỉ cuối phiên): mở app là ngày đã xong mà chưa ghi được tự ghi lãi / lỗ (đã gồm swap, phí) kèm ảnh lệnh, vào đúng bậc của số dư đầu ngày đó. Ngày ghi thiếu lệnh hoặc nhầm ngày thì tự sửa; ô bạn sửa tay thì giữ nguyên.'
-      + (autoInfo.at ? ' Kiểm tra lúc ' + fmtWhen(autoInfo.at) + '.' : '')
-      + (log &amp;&amp; log.text ? ' Lần gần nhất (' + fmtWhen(log.at) + '): ' + log.text : '')
-      + (autoInfo.odd ? ' ⚠️ Có ' + autoInfo.odd + ' ô ghi tay lệch với MT5: bấm ⬇️ Nhập lệnh từ MT5 để xem và sửa.' : '')
-      + (autoInfo.err ? ' Lỗi: ' + autoInfo.err + '.' : '');
-  }
-  function mt5Span(){ return Math.max(3, Math.min(83, isoDays(state.startDate, eqToday()) + 1)); }
-  async function autoImport(){
-    if(!ready || loadFailed || busy || autoInfo.busy || !state.autoDay || !canWrite() || dialogOpen()) return;
-    var c = vpsStored();
-    if(!c){ autoInfo.err = 'chưa kết nối VPS'; renderAuto(); return; }
-    autoInfo.busy = true;
-    try {
-      // đọc lại dữ liệu mới nhất: có thể vừa khôi phục từ bản sao lưu hoặc ghi ở nơi khác
-      try {
-        await saveChain;
-        var raw = await Store.load();
-        if(raw){
-          var fresh = normalizeState(JSON.parse(raw));
-          if(JSON.stringify(fresh) !== JSON.stringify(state) &amp;&amp; !busy &amp;&amp; !dialogOpen()){ state = fresh; writeInputs(); renderAll(); }
-        }
       } catch(e) { /* đọc lỗi: dùng dữ liệu đang mở */ }
       var m = await readMt5(c, mt5Span());
       autoInfo.err = '';
@@ -3632,3 +3611,36 @@ function updateLegend(li) {
     &#x27;&lt;/div&gt;&#x27;);
   if (VIEW.ohlc &amp;&amp; VIEW.inds &amp;&amp; !LAY.hideMain) parts.push(&#x27;&lt;div class=&quot;lg&quot; style=&quot;color:&#x27; + cc + &#x27;&quot;&gt;&lt;span class=&quot;k&quot;&gt;O&lt;/span&gt;&#x27; + b.o.toFixed(2) +
     &#x27; &lt;span class=&quot;k&quot;&gt;H&lt;/span&gt;&#x27; + b.h.toFixed(2) + &#x27; &lt;span class=&quot;k&quot;&gt;L&lt;/span&gt;&#x27; + b.l.toFixed(2) +
+    &#x27; &lt;span class=&quot;k&quot;&gt;C&lt;/span&gt;&#x27; + b.c.toFixed(2) + &#x27; &#x27; + (dch &gt;= 0 ? &#x27;+&#x27; : &#x27;&#x27;) + dch.toFixed(2) +
+    &#x27; (&#x27; + (dpc &gt;= 0 ? &#x27;+&#x27; : &#x27;&#x27;) + dpc.toFixed(2) + &#x27;%)&lt;/div&gt;&#x27;);
+  const paneUids = LAY.panes.map(x =&gt; x.uid), paneParts = [];
+  for (const inst of S.inds) {
+    if (!inst.on || !VIEW.inds) continue;
+    const def = IND_BY_ID[inst.id];
+    if (def.pane ? !paneUids.includes(inst.uid) : LAY.hideMain) continue;   // ô đang bị ẩn vì phóng to ô khác
+    let vals = &#x27;&#x27;;
+    if (def.volume) {
+      vals = &#x27;&lt;b&gt;&#x27; + fmtCompact(b.v) + &#x27;&lt;/b&gt;&#x27;;
+    } else {
+      const r = instResult(inst);
+      const vs = r.lines.filter(ln =&gt; ln.legend !== false).map(ln =&gt; &#x27;&lt;span style=&quot;color:&#x27; + (ln.color || ln.up) + &#x27;&quot;&gt;&#x27; + fmtVal(ln.v[li], def.dec) + &#x27;&lt;/span&gt;&#x27;);
+      if (r.info) vs.push(&#x27;&lt;span&gt;&#x27; + r.info + &#x27;&lt;/span&gt;&#x27;);
+      if (inst.id === &#x27;macd&#x27; &amp;&amp; r.lines[2]) {                 // % sức mạnh xu hướng theo cột MACD ở nến đang xem
+        const pw = macdPower(r.lines[2].v, li);
+        if (pw) vs.unshift(&#x27;&lt;span style=&quot;color:&#x27; + (pw.dir &gt; 0 ? r.lines[2].up : r.lines[2].dn) + &#x27;&quot;&gt;&#x27; + (pw.dir &gt; 0 ? &#x27;Tăng &#x27; : &#x27;Giảm &#x27;) + pw.pct + &#x27;%&lt;/span&gt;&#x27;);
+      }
+      vals = vs.join(&#x27; &#x27;);
+    }
+    const pk = paneUids.indexOf(inst.uid);
+    const row = &#x27;&quot;&gt;&lt;i class=&quot;sw&quot; style=&quot;background:&#x27; + def.color + &#x27;&quot;&gt;&lt;/i&gt;&lt;b&gt;&#x27; + def.label(inst.p) + &#x27;&lt;/b&gt; &#x27; + vals + &#x27;&lt;/div&gt;&#x27;;
+    // Chỉ báo dao động: chú thích nằm ở góc trên trái ô của nó, như TradingView
+    if (pk &gt;= 0) paneParts.push(&#x27;&lt;div class=&quot;lg plg&quot; style=&quot;top:&#x27; + Math.round(LAY.mainH + pk * LAY.paneH - 2) + &#x27;px&quot; data-uid=&quot;&#x27; + inst.uid + row);
+    else parts.push(&#x27;&lt;div class=&quot;lg&quot; data-uid=&quot;&#x27; + inst.uid + row);
+  }
+  // Mũi tên thu gọn / mở thông số chỉ báo (chỉ hiện khi đang bật ít nhất một chỉ báo)
+  if (!LAY.hideMain) {
+    const chev = VIEW.inds ? &#x27;M4 10 L8 6 L12 10&#x27; : &#x27;M4 6 L8 10 L12 6&#x27;;
+    parts.push(&#x27;&lt;button type=&quot;button&quot; class=&quot;lg-tog&quot; data-tog=&quot;1&quot; aria-label=&quot;&#x27; + (VIEW.inds ? &#x27;Thu gọn thông số&#x27; : &#x27;Hiện thông số&#x27;) +
+      &#x27;&quot;&gt;&lt;svg width=&quot;16&quot; height=&quot;16&quot; viewBox=&quot;0 0 16 16&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;1.8&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot;&gt;&lt;path d=&quot;&#x27; + chev + &#x27;&quot;/&gt;&lt;/svg&gt;&lt;/button&gt;&#x27;);
+  }
+  // Đang phóng to một ô: nút Thu nhỏ ở góc trên phải (chạm 2 lần lên biểu đồ cũng được)

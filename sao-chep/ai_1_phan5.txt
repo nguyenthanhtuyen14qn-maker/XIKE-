@@ -1,3 +1,19 @@
+      <h3 class="acct-sub">Lệnh đã đóng (7 ngày gần nhất)</h3>
+      <p class="hint" id="acctHistSum"></p>
+      <div class="acct-pos" id="acctHist"></div>
+    </div>
+    <div class="card" id="bkCard">
+      <h2>💾 Sao lưu cài đặt VPS</h2>
+      <p class="hint">Mỗi ngày, khi kết nối VPS, app tự lấy bản sao các cài đặt trên VPS và cất trong điện thoại (đã mã hoá): kênh thông báo, cảnh báo, Gmail, khoá Gemini, AI trên VPS, Bảo vệ tài khoản, Tự dời SL, Ảnh lệnh. App không hiện khoá và mật khẩu ra.<br><b>Đổi sang VPS mới:</b> cài XIKE Bridge trên VPS mới như lần đầu → nhập địa chỉ và token mới ở trên → app hỏi <b>Khôi phục</b> → quét vân tay là xong.</p>
+      <div class="acct-br-row"><span>Bản sao lưu</span><b id="bkLast">Chưa có</b></div>
+      <div class="row">
+        <button type="button" id="bkNow" class="btn grow">💾 Sao lưu ngay</button>
+        <button type="button" id="bkRestore" class="btn">♻️ Khôi phục</button>
+      </div>
+      <p class="note info" id="bkMsg" hidden></p>
+    </div>
+    <div class="card" id="clCard">
+      <h2>☁️ Sao lưu lên Supabase (đổi điện thoại)</h2>
       <p class="hint">Mỗi ngày app tự gửi lên Supabase của bạn: Nhật Ký (cả ảnh), lịch sử chat AI, cài đặt app, địa chỉ + token VPS, cài đặt VPS (cả khoá Gemini, mật khẩu Gmail). Mọi thứ được khoá bằng <b>mật khẩu sao lưu</b> ngay trên điện thoại rồi mới gửi đi, Supabase chỉ giữ bản đã khoá. <b>Quên mật khẩu này thì không khôi phục được</b>: ghi ra giấy.<br><b>Điện thoại mới:</b> cài app → 🔑 nhập địa chỉ và khoá Supabase → vào đây nhập mật khẩu sao lưu → <b>♻️ Khôi phục</b>. Khoá Gemini / Claude của app thì nhập lại.</p>
       <div class="acct-br-row"><span>Trạng thái</span><b id="clState">Chưa bật</b></div>
       <div id="clSetup">
@@ -2882,7 +2898,9 @@ function hmQuote() {
 function hmPrice() {
   const q = hmQuote(), has = !!q;
   $("hmPx").textContent = has ? q.bid : "—";
-  $("hmBA").textContent = has ? (q.live ? "Mua " + q.ask : "giá đóng nến gần nhất") : "Đang chờ giá";
+  let lost = 0;
+  try { const w = fw(); lost = w && typeof w.tickLostFor === "function" ? w.tickLostFor() : 0; } catch (e) { /* khung chưa sẵn sàng */ }
+  $("hmBA").textContent = lost >= 3 ? "⟳ Đang nối lại giá… " + lost + " giây" : has ? (q.live ? "Mua " + q.ask : "giá đóng nến gần nhất") : "Đang chờ giá";
   $("hmSellPx").textContent = has ? q.bid : "—";
   $("hmBuyPx").textContent = has ? q.ask : "—";
   if (HM.live !== has) {

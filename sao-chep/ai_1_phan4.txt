@@ -1,3 +1,20 @@
+    return &#x27;&lt;span class=&quot;&#x27; + (on ? &#x27;cur&#x27; : &#x27;&#x27;) + &#x27;&quot;&gt;&#x27; + name + (on ? &#x27; ◂ bây giờ&#x27; : &#x27;&#x27;) + &#x27;&lt;/span&gt;&lt;b class=&quot;&#x27; + (on ? &#x27;cur&#x27; : &#x27;&#x27;) + &#x27;&quot;&gt;&#x27; + pct(x.p) + &#x27;&lt;/b&gt;&lt;em&gt;&#x27; + x.n + &#x27; lần&lt;/em&gt;&#x27;;
+  };
+  const opp = WR_NAME[String(-dir)], same = WR_NAME[String(dir)];
+  const wasOpen = !!(box.querySelector(&#x27;details&#x27;) &amp;&amp; box.querySelector(&#x27;details&#x27;).open);
+  h.push(&#x27;&lt;details&#x27; + (wasOpen ? &#x27; open&#x27; : &#x27;&#x27;) + &#x27;&gt;&lt;summary&gt;So sánh và cách tính&lt;/summary&gt;&lt;div class=&quot;wr-cmp&quot;&gt;&#x27; +
+    row(&#x27;1&#x27;, &#x27;XIKE nói &#x27; + same + &#x27; (cùng hướng)&#x27;) + row(&#x27;0&#x27;, &#x27;XIKE đứng ngoài&#x27;) + row(&#x27;-1&#x27;, &#x27;XIKE nói &#x27; + opp + &#x27; (ngược)&#x27;) +
+    &#x27;&lt;span&gt;Mọi lúc, không xem chỉ báo&lt;/span&gt;&lt;b&gt;&#x27; + pct(g.all.p) + &#x27;&lt;/b&gt;&lt;em&gt;&#x27; + g.all.n + &#x27; lần&lt;/em&gt;&lt;/div&gt;&#x27; +
+    &#x27;&lt;p class=&quot;wr-sub&quot;&gt;Tính trên &#x27; + (N - BT_WARM) + &#x27; nến &#x27; + B.label + &#x27; (&#x27; + fmtTs(B.from).split(&#x27; &#x27;)[0] + &#x27; → &#x27; + fmtTs(B.to).split(&#x27; &#x27;)[0] + &#x27;)&#x27; +
+    &#x27;. Mỗi nến là một lần thử: vào &#x27; + side + &#x27; ở giá mở nến sau, SL và TP cùng tỉ lệ ATR như lệnh này, trừ spread &#x27; + (Math.round(spread * 100) / 100) +
+    &#x27;. Thắng là chạm TP trước SL; một nến chạm cả hai tính thua; quá &#x27; + BT_HOLD + &#x27; nến chưa chạm thì không tính (&#x27; + s.t + &#x27; lần). Các lần thử liền nhau giống nhau nhiều nên số mẫu thật ít hơn. Chưa tính tin tức. Quá khứ không đảm bảo tương lai.&lt;/p&gt;&lt;/details&gt;&#x27;);
+  wrKey = key;
+  box.hidden = false;
+  box.className = &#x27;wr &#x27; + cls;
+  box.innerHTML = h.join(&#x27;&#x27;);
+}
+// Tiền mất nếu chạm SL với lot đang nhập (theo thông số mã trên VPS nếu có, không thì vàng 100 oz/lô)
+function ordRiskMoney(entry, sl) {
   const vol = ordNum(&#x27;ordVol&#x27;), dist = Math.abs(entry - sl);
   if (!(vol &gt; 0 &amp;&amp; dist &gt; 0)) return 0;
   const per = symSpec &amp;&amp; symSpec.tick_size &gt; 0 ? dist / symSpec.tick_size * (symSpec.tick_value_loss || symSpec.tick_value) : dist * 100;
@@ -174,7 +191,7 @@ function ordStep(dir) {
 // Giá trên nút Bán / Mua: bid / ask trực tiếp từ MT5 (tick dưới 15 giây), không có thì giá đóng nến mới nhất
 function ordQuote() {
   const px = ordChartPrice();
-  if (tkBid &gt; 0 &amp;&amp; Date.now() - tkQuoteAt &lt; 15000) return { bid: tkBid, ask: tkAsk &gt; 0 ? tkAsk : tkBid, live: true };
+  if (tkBid &gt; 0 &amp;&amp; Date.now() - tkQuoteAt &lt; (tkLost ? 3000 : 15000)) return { bid: tkBid, ask: tkAsk &gt; 0 ? tkAsk : tkBid, live: true };
   return px === null ? null : { bid: px, ask: px, live: false };
 }
 function ordPrices() {
@@ -2121,7 +2138,8 @@ async function vpsAddrRecover() {
   if (!n.topic || !token || !(window.crypto &amp;&amp; crypto.subtle)) return false;
   try {
     const srv = String(n.server || &#x27;https://ntfy.sh&#x27;).replace(/\/+$/, &#x27;&#x27;);
-    const res = await fetch(srv + &#x27;/&#x27; + encodeURIComponent(n.topic) + &#x27;/json?poll=1&amp;since=72h&#x27;, { cache: &#x27;no-store&#x27; });
+    const ctl = new AbortController(), tmo = setTimeout(() =&gt; ctl.abort(), 8000);        // không để lần hỏi này treo việc nối lại
+    const res = await fetch(srv + &#x27;/&#x27; + encodeURIComponent(n.topic) + &#x27;/json?poll=1&amp;since=72h&#x27;, { cache: &#x27;no-store&#x27;, signal: ctl.signal }).finally(() =&gt; clearTimeout(tmo));
     if (!res.ok) return false;
     let found = null;
     for (const ln of (await res.text()).split(&#x27;\n&#x27;)) {
@@ -2739,7 +2757,9 @@ function start(st) {
   if (document.fonts &amp;&amp; document.fonts.ready) document.fonts.ready.then(schedule);
   setInterval(() =&gt; { if (hasData &amp;&amp; /^Live/.test(baseName) &amp;&amp; !document.hidden) schedule(); }, 1000);   // đồng hồ đếm ngược nến
   setInterval(tickWatch, 1000);                                                                       // tick trực tiếp từ VPS
-  document.addEventListener(&#x27;visibilitychange&#x27;, tickWatch);
+  document.addEventListener(&#x27;visibilitychange&#x27;, () =&gt; { if (document.hidden) tickWatch(); else tickRedo(); });
+  window.addEventListener(&#x27;online&#x27;, tickRedo);                                                       // có mạng lại
+  try { if (navigator.connection) { let tp = navigator.connection.type; navigator.connection.addEventListener(&#x27;change&#x27;, () =&gt; { const t = navigator.connection.type; if (t === tp) return; tp = t; clearTimeout(tkNetT); tkNetT = setTimeout(tickRedo, 800); }); } } catch (err) { /* máy không báo đổi mạng */ }
   if (!xkLoadBars()) { updateInfo(); say(&#x27;Chưa có nến. Vào Cài đặt → Dữ liệu, chọn nguồn giá rồi bấm Lưu và tải nến.&#x27;); }
   tdAutoStart();                                  // đã có khoá Twelve Data: tự tải nến thật
 }
@@ -3162,19 +3182,3 @@ else xkBoot();
       </div>
       <div class="acct-grid" id="acctGrid"></div>
       <div class="acct-pos" id="acctPos"></div>
-      <h3 class="acct-sub">Lệnh đã đóng (7 ngày gần nhất)</h3>
-      <p class="hint" id="acctHistSum"></p>
-      <div class="acct-pos" id="acctHist"></div>
-    </div>
-    <div class="card" id="bkCard">
-      <h2>💾 Sao lưu cài đặt VPS</h2>
-      <p class="hint">Mỗi ngày, khi kết nối VPS, app tự lấy bản sao các cài đặt trên VPS và cất trong điện thoại (đã mã hoá): kênh thông báo, cảnh báo, Gmail, khoá Gemini, AI trên VPS, Bảo vệ tài khoản, Tự dời SL, Ảnh lệnh. App không hiện khoá và mật khẩu ra.<br><b>Đổi sang VPS mới:</b> cài XIKE Bridge trên VPS mới như lần đầu → nhập địa chỉ và token mới ở trên → app hỏi <b>Khôi phục</b> → quét vân tay là xong.</p>
-      <div class="acct-br-row"><span>Bản sao lưu</span><b id="bkLast">Chưa có</b></div>
-      <div class="row">
-        <button type="button" id="bkNow" class="btn grow">💾 Sao lưu ngay</button>
-        <button type="button" id="bkRestore" class="btn">♻️ Khôi phục</button>
-      </div>
-      <p class="note info" id="bkMsg" hidden></p>
-    </div>
-    <div class="card" id="clCard">
-      <h2>☁️ Sao lưu lên Supabase (đổi điện thoại)</h2>

@@ -483,8 +483,24 @@ def json_gz(body, code=200):
 
 STREAM_POLL = 0.05        # đọc tick MT5 mỗi 50 ms
 STREAM_LIFE = 600         # mỗi kết nối sống 10 phút rồi app tự nối lại (giải phóng luồng)
-STREAMS = [0]             # số kết nối đang mở
-STREAM_MAX = 4
+STREAM_PING = 5           # giá đứng yên thì 5 giây gửi một dòng ping, để app biết ngay khi kết nối chết
+STREAM_MAX = 5
+STREAMS = {}              # số thứ tự -> mã trang (cid) của các kết nối đang mở, cũ trước mới sau
+STREAM_LK = threading.Lock()
+STREAM_SEQ = [0]
+
+
+def stream_join(cid):
+    """Nhận kết nối tick mới. Cùng một trang nối lại (cid giống) thì bỏ kết nối cũ của trang đó; đủ chỗ thì bỏ kết nối cũ nhất.
+    Trước đây đủ chỗ là từ chối: điện thoại đổi mạng để lại vài kết nối ma là app hết chỗ, giá bị ngắt mấy phút."""
+    with STREAM_LK:
+        for k in [k for k, c in STREAMS.items() if cid and c == cid]:
+            STREAMS.pop(k, None)
+        while len(STREAMS) >= STREAM_MAX:
+            STREAMS.pop(next(iter(STREAMS)), None)
+        STREAM_SEQ[0] += 1
+        STREAMS[STREAM_SEQ[0]] = cid
+        return STREAM_SEQ[0]
 
 
 @app.get("/stream")
@@ -501,27 +517,30 @@ def stream():
         if bad:
             return bad
         mt5.symbol_select(sym, True)
-    if STREAMS[0] >= STREAM_MAX:
-        return err("Quá nhiều kết nối tick cùng lúc", 429)
+    me = stream_join(str(request.args.get("cid", ""))[:24])
 
     def gen():
-        STREAMS[0] += 1
         try:
-            yield ": xike\n\n"
+            yield f": xike {STREAM_PING}\n\n"
             last, quiet, end = 0, time.time(), time.time() + STREAM_LIFE
-            while time.time() < end:
-                with LOCK:
-                    tk = mt5.symbol_info_tick(sym)
+            while time.time() < end and me in STREAMS:
+                tk = None
+                if LOCK.acquire(timeout=2):             # MT5 đang bận việc dài: vẫn gửi ping, app khỏi tưởng mất kết nối
+                    try:
+                        tk = mt5.symbol_info_tick(sym)
+                    finally:
+                        LOCK.release()
                 if tk is not None and tk.time_msc != last and tk.bid > 0:
                     last = tk.time_msc
                     yield "data: " + json.dumps({"t": int(tk.time_msc), "b": tk.bid, "a": tk.ask}) + "\n\n"
                     quiet = time.time()
-                elif time.time() - quiet > 15:
+                elif time.time() - quiet > STREAM_PING:
                     yield ": ping\n\n"                  # giữ kết nối khi thị trường đứng yên
                     quiet = time.time()
                 time.sleep(STREAM_POLL)
         finally:
-            STREAMS[0] -= 1
+            with STREAM_LK:
+                STREAMS.pop(me, None)
 
     return Response(gen(), mimetype="text/event-stream",
                     headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
@@ -1385,7 +1404,7 @@ def main():
               "· khoá Claude:", "có" if AGENT.claude_key else "chưa có", "· trực 24/7:", "bật" if (AGENT.cfg.get("watch") or {}).get("on") else "tắt")
     print(f"XIKE Bridge ({MODE}) chạy ở http://{HOST}:{PORT}  (mã cho phép: {', '.join(sorted(ALLOWED))}, {('lot tối đa %g' % MAX_LOT) if MAX_LOT > 0 else 'không giới hạn lot'})")
     from waitress import serve
-    serve(app, host=HOST, port=PORT, threads=8, send_bytes=1)
+    serve(app, host=HOST, port=PORT, threads=16, send_bytes=1)      # tối đa 5 luồng giữ kết nối tick, còn lại cho các cổng khác
 
 
 if __name__ == "__main__":

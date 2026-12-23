@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-23T04:06:21Z">
+<meta name="xike-build" content="2026-12-23T04:27:13Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -10037,8 +10037,9 @@ async function fdGet(url, headers, who) {
     const data = await res.json().catch(() =&gt; ({}));
     return { res, data };
   } catch (err) {
-    if (err.name === &#x27;AbortError&#x27;) throw new Error(who + &#x27; không trả lời (hết 20 giây).&#x27;);
-    if (err instanceof TypeError) throw new Error(who === &#x27;VPS&#x27; ? &#x27;VPS không phản hồi: kiểm tra mạng điện thoại, VPS còn bật và cửa sổ XIKE Bridge còn chạy.&#x27;
+    const again = m =&gt; Object.assign(new Error(m), { retry: true });
+    if (err.name === &#x27;AbortError&#x27;) throw again(who + &#x27; không trả lời (hết 20 giây).&#x27;);
+    if (err instanceof TypeError) throw again(who === &#x27;VPS&#x27; ? &#x27;VPS không phản hồi: kiểm tra mạng điện thoại, VPS còn bật và cửa sổ XIKE Bridge còn chạy.&#x27;
       : who + &#x27; không phản hồi (mạng, hoặc app chặn kết nối ra ngoài). Mở &#x27; + (who === &#x27;OANDA&#x27; ? &#x27;oanda.com&#x27; : &#x27;twelvedata.com&#x27;) + &#x27; bằng trình duyệt điện thoại để kiểm tra mạng.&#x27;);
     throw err;
   } finally { clearTimeout(timer); }
@@ -10081,8 +10082,8 @@ async function vpsFetch(cfg, size) {
   if (cfg.since) q.set(&#x27;since&#x27;, String(cfg.since));                 // chỉ nến từ thời điểm này (app đã có nến cũ)
   const { res, data } = await fdGet(base + &#x27;/candles?&#x27; + q.toString(), { &#x27;X-Token&#x27;: token }, &#x27;VPS&#x27;);
   if (!res.ok || data.ok === false) {
-    throw new Error(res.status === 401 ? &#x27;Sai token VPS.&#x27; : res.status === 404 ? &#x27;VPS chưa có cổng /candles. Cập nhật server.py mới.&#x27;
-      : (data.error ? data.error + (data.detail ? &#x27; (&#x27; + data.detail + &#x27;)&#x27; : &#x27;&#x27;) : &#x27;VPS trả lỗi &#x27; + res.status + &#x27;.&#x27;));
+    throw Object.assign(new Error(res.status === 401 ? &#x27;Sai token VPS.&#x27; : res.status === 404 ? &#x27;VPS chưa có cổng /candles. Cập nhật server.py mới.&#x27;
+      : (data.error ? data.error + (data.detail ? &#x27; (&#x27; + data.detail + &#x27;)&#x27; : &#x27;&#x27;) : &#x27;VPS trả lỗi &#x27; + res.status + &#x27;.&#x27;)), { retry: res.status &gt;= 500 });
   }
   if (data.symbol &amp;&amp; !cfg.sym) cfg.symShown = data.symbol;
   if (Array.isArray(data.a)) { VPS_FAST = true; return data.a.map(x =&gt; ({ t: +x[0], o: +x[1], h: +x[2], l: +x[3], c: +x[4], v: +x[5] || 0 })); }
@@ -10122,8 +10123,20 @@ function tdRead() {
 }
 const fdReady = cfg =&gt; (cfg.prov === &#x27;oanda&#x27; ? !!cfg.oaKey : cfg.prov === &#x27;vps&#x27; ? !!(acctBase(acctStored().url) &amp;&amp; acctStored().token) : !!cfg.key);
 const fdLabel = cfg =&gt; &#x27;Live &#x27; + FD_NAME[cfg.prov || &#x27;twelve&#x27;] + &#x27; &#x27; + (cfg.sym || cfg.symShown || &#x27;&#x27;);
-async function tdLoadClick() {
-  const cfg = tdRead();
+let tdRetryT = 0, tdRetryN = 0;       // tải nến hỏng vì mạng / VPS chưa lên: tự thử lại sau 2, 4, 8, 15, 15… giây
+function tdRetrySoon(ms) {
+  clearTimeout(tdRetryT);
+  tdRetryT = setTimeout(() =&gt; {
+    tdRetryT = 0;
+    if (document.hidden) { tdRetrySoon(3000); return; }                  // app đang ẩn: chờ mở lại
+    if (!tdBusy) tdLoadClick(&#x27;retry&#x27;);
+  }, ms);
+}
+async function tdLoadClick(why) {
+  const cfg = why === &#x27;retry&#x27; ? tdStored() : tdRead();
+  clearTimeout(tdRetryT);
+  tdRetryT = 0;
+  if (why !== &#x27;retry&#x27;) tdRetryN = 0;
   if (!fdReady(cfg)) { tdSay(cfg.prov === &#x27;oanda&#x27; ? &#x27;Dán token OANDA trước.&#x27; : cfg.prov === &#x27;vps&#x27; ? &#x27;Nhập địa chỉ VPS và token ở mục 🏦 Tài khoản, bấm Lưu và kết nối, rồi quay lại đây tải nến.&#x27; : &#x27;Dán khoá API Twelve Data trước.&#x27;, &#x27;err&#x27;); return; }
   try { localStorage.setItem(TD_KEY, JSON.stringify(cfg)); } catch (err) { /* không lưu được: vẫn dùng trong phiên */ }
   $(&#x27;tdEvery&#x27;).value = String(cfg.every);
@@ -10141,11 +10154,19 @@ async function tdLoadClick() {
     schedule();
     tdSay(FD_NAME[cfg.prov] + &#x27;: đã tải &#x27; + bars.length + &#x27; nến &#x27; + cfg.tf + &#x27; · nến cuối &#x27; + fmtTs(bars[bars.length - 1].t, &#x27;dhm&#x27;) +
       (cfg.every ? (cfg.prov === &#x27;vps&#x27; ? &#x27; · tick trực tiếp từ MT5&#x27; : cfg.every &lt;= 5 ? &#x27; · thời gian thực (mỗi &#x27; + cfg.every + &#x27; giây)&#x27; : &#x27; · tự cập nhật mỗi &#x27; + cfg.every + &#x27; giây&#x27;) : &#x27;&#x27;), &#x27;ok&#x27;);
+    tdRetryN = 0;
+    tdSyncT = bars[bars.length - 1].t;
     if (cfg.every) tdTimer = setInterval(tdTick, cfg.every * 1000);
     tickStop(); tkUnsup = false; tkFail = 0; tkNext = 0; tickWatch();
     if (cfg.prov === &#x27;vps&#x27;) vpsPrefetchSoon();
   } catch (err) {
-    tdSay(&#x27;Không kết nối được: &#x27; + (err.message || &#x27;Lỗi không rõ.&#x27;), &#x27;err&#x27;);
+    let wait = 0;
+    if (err.retry) {
+      wait = Math.min(15, 2 ** ++tdRetryN);
+      if (cfg.prov === &#x27;vps&#x27; &amp;&amp; await vpsAddrRecover()) wait = 0.2;       // VPS vừa đổi địa chỉ: thử ngay
+      tdRetrySoon(wait * 1000);
+    }
+    tdSay(&#x27;Không kết nối được: &#x27; + (err.message || &#x27;Lỗi không rõ.&#x27;) + (err.retry ? &#x27; Tự thử lại sau &#x27; + Math.ceil(wait) + &#x27; giây…&#x27; : &#x27;&#x27;), &#x27;err&#x27;);
   } finally { tdBusy = false; }
 }
 // Cập nhật vài nến mới nhất; bỏ qua khi app ẩn hoặc không ở tab Biểu đồ để tiết kiệm lượt gọi
@@ -10163,17 +10184,49 @@ async function tdTick() {
   tdBusy = true;
   const gen = baseGen;
   try {
-    const bars = await tdFetch(cfg, 3);
+    // Hỏi từ nến đã khớp lần trước: app ẩn hoặc mất mạng bao lâu thì lấy đủ bấy nhiêu nến, không để hở
+    const from = tdSyncT &amp;&amp; BASE.length &amp;&amp; tdSyncT &lt;= BASE[BASE.length - 1].t ? tdSyncT : BASE.length ? BASE[BASE.length - 1].t : 0;
+    const miss = from &amp;&amp; baseSec ? Math.ceil((Date.now() / 1000 - from) / baseSec) : 0;
+    const need = Math.max(3, Math.min(5000, miss + 3));
+    if (cfg.prov === &#x27;vps&#x27; &amp;&amp; VPS_FAST === true &amp;&amp; from) cfg.since = from - baseSec;
+    const bars = await tdFetch(cfg, cfg.since ? 5000 : need);
     if (gen !== baseGen || cfg.tf !== tdStored().tf) return;   // vừa đổi khung hoặc tải lại: bỏ kết quả cũ
-    let n = 0;
-    XK_SAVE_LAZY = true;   // cập nhật dày: lưu nến vào máy thưa thôi, đỡ nặng máy
-    try { for (const b of bars) if (xkUpsertBar(Object.assign({ sec: baseSec }, b))) n++; } finally { XK_SAVE_LAZY = false; }
+    const n = baseMerge(bars);
+    if (bars.length) tdSyncT = bars[bars.length - 1].t;
     baseName = fdLabel(cfg);
     tdFullAt = Date.now();
     if (n &amp;&amp; !tickAlive()) tdSay(FD_NAME[cfg.prov || &#x27;twelve&#x27;] + (cfg.every &lt;= 5 ? &#x27; · thời gian thực · &#x27; : &#x27;: cập nhật &#x27;) + acctClock() + &#x27; · giá &#x27; + bars[bars.length - 1].c);
   } catch (err) {
-    tdSay(err.message + &#x27; (lần cập nhật &#x27; + acctClock() + &#x27;)&#x27;);
+    tdSay((cfg.prov === &#x27;vps&#x27; &amp;&amp; err.retry ? &#x27;⟳ Mất kết nối giá, đang tự nối lại… &#x27; : &#x27;&#x27;) + err.message + &#x27; (lần cập nhật &#x27; + acctClock() + &#x27;)&#x27;);
   } finally { tdBusy = false; }
+}
+let tdSyncT = 0;                     // giờ của nến cuối đã khớp với nguồn: lần cập nhật sau hỏi từ đây
+// Ghép nến thật từ nguồn vào biểu đồ: sửa nến cũ bị lệch (tick lọt), lấp nến thiếu, thêm nến mới. Giữ nguyên chỗ đang xem. Trả số nến đổi.
+function baseMerge(bars) {
+  bars = bars.map(xkBarFrom).filter(Boolean);
+  if (!bars.length) return 0;
+  if (!hasData) { let k = 0; for (const b of bars) if (xkUpsertBar(Object.assign({ sec: baseSec }, b))) k++; return k; }
+  const n = BASE.length, t0 = bars[0].t, t1 = bars[bars.length - 1].t;
+  let a = n, z = n;
+  while (a &gt; 0 &amp;&amp; BASE[a - 1].t &gt;= t0) a--;                          // giữ các nến trước đoạn vừa tải
+  while (z &gt; a &amp;&amp; BASE[z - 1].t &gt; t1) z--;                           // giữ nến mới hơn (tick vừa tới sau lúc tải)
+  if (a === 0 &amp;&amp; t1 &lt; BASE[0].t) return 0;
+  let same = 0;
+  for (let i = 0; i &lt; bars.length; i++) if (vpsSameBar(BASE[a + i], bars[i])) same++;
+  const diff = Math.max(bars.length, z - a) - same;
+  if (!diff) return 0;
+  const margin = S.anchor - (n - 1), follow = margin &gt;= -1 &amp;&amp; margin &lt;= 6;
+  BASE = BASE.slice(0, a).concat(bars, BASE.slice(z));
+  cache = {}; dataGen += 1; legendKey = &#x27;&#x27;;
+  if (follow) S.anchor = BASE.length - 1 + margin;
+  clampAnchor();
+  XK_SAVE_LAZY = true;                                               // cập nhật dày: lưu nến vào máy thưa thôi, đỡ nặng máy
+  try { xkSaveBars(); } finally { XK_SAVE_LAZY = false; }
+  ordPrices();
+  updateTFButtons();
+  updateInfo();
+  schedule();
+  return diff;
 }
 /* ===== Nguồn VPS: mỗi khung thời gian lấy nến thật của chính khung đó từ MT5 (như TradingView) ===== */
 const VPS_TF_CACHE = {};             // khung -&gt; { bars, at, size }: chuyển qua lại không phải chờ
@@ -10244,6 +10297,7 @@ function vpsApply(bars, cfg, id) {
   if ($(&#x27;tdTf&#x27;)) $(&#x27;tdTf&#x27;).value = id;
   S.tf = id;
   setBase(bars, fdLabel(cfg));
+  tdSyncT = bars.length ? bars[bars.length - 1].t : 0;
   S.anchor = series(S.tf).bars.length - 1 + 6;
   clampAnchor();
   schedule();
@@ -10290,6 +10344,8 @@ async function vpsSwitchTf(id) {
   }
 }
 function tdStopClick() {
+  clearTimeout(tdRetryT);
+  tdRetryT = 0;
   clearInterval(tdTimer);
   tdTimer = 0;
   tickStop();
@@ -10321,10 +10377,29 @@ function tickWanted() {
   return c.prov === &#x27;vps&#x27; &amp;&amp; Number(c.every) &gt; 0 &amp;&amp; !tkUnsup &amp;&amp; /^Live Exness\/MT5 qua VPS/.test(baseName) &amp;&amp;
     !document.hidden &amp;&amp; liveShown() &amp;&amp; hasData;
 }
-const tickAlive = () =&gt; !!tkCtl &amp;&amp; Date.now() - tkLast &lt; 20000;
+// Kết nối còn sống: VPS gửi tick hoặc dòng &quot;ping&quot; đều đặn (VPS mới 5 giây một lần, VPS cũ 15 giây)
+let tkPing = 15, tkAt = 0, tkOpen = false, tkLost = 0, tkGap = 9999;   // tkAt: lúc bắt đầu nối · tkOpen: VPS đã nhận · tkLost: mất giá từ lúc nào · tkGap: thường cách nhau bao lâu (ms)
+const tkLimit = () =&gt; (tkPing + 6) * 1000;
+const tickAlive = () =&gt; !!tkCtl &amp;&amp; tkOpen &amp;&amp; Date.now() - tkLast &lt; tkLimit();
+const tkCid = (() =&gt; {                                    // mã của trang này: nối lại thì VPS bỏ ngay kết nối cũ, không để kết nối ma chiếm chỗ
+  try { let v = sessionStorage.getItem(&#x27;xike-tick-id&#x27;); if (!v) { v = Math.random().toString(36).slice(2, 12); sessionStorage.setItem(&#x27;xike-tick-id&#x27;, v); } return v; }
+  catch (err) { return Math.random().toString(36).slice(2, 12); }
+})();
+// Mạng vừa đổi / có lại, hoặc app vừa mở lại: nối lại ngay, không chờ hết giờ
+function tickRedo() {
+  if (document.hidden) return;
+  tickStop();
+  tkFail = 0; tkNext = 0; tdFullAt = 0;
+  if (tdRetryT) tdRetrySoon(200);
+  tickWatch();
+  tdTick();
+}
+// Cho màn Hệ thống: &#x27;&#x27; = đang chạy tốt, không thì đang nối lại mấy giây rồi
+function tickLostFor() { return tkLost &amp;&amp; tickWanted() ? Math.round((Date.now() - tkLost) / 1000) : 0; }
 function tickStop() {
   if (tkCtl) { try { tkCtl.abort(); } catch (err) { /* bỏ qua */ } }
   tkCtl = null;
+  tkOpen = false;
 }
 async function tickStart() {
   if (tkCtl || !tickWanted()) return;
@@ -10332,16 +10407,21 @@ async function tickStart() {
   if (!base || !token) return;
   const cfg = tdStored(), ctl = new AbortController();
   tkCtl = ctl;
+  tkAt = Date.now();
+  tkOpen = false;
   try {
-    const q = cfg.sym ? &#x27;?symbol=&#x27; + encodeURIComponent(cfg.sym) : &#x27;&#x27;;
+    const q = &#x27;?cid=&#x27; + tkCid + (cfg.sym ? &#x27;&amp;symbol=&#x27; + encodeURIComponent(cfg.sym) : &#x27;&#x27;);
     const res = await fetch(base + &#x27;/stream&#x27; + q, { headers: { &#x27;X-Token&#x27;: token }, cache: &#x27;no-store&#x27;, signal: ctl.signal });
     if (res.status === 404 || res.status === 501) {
       tkUnsup = true;
+      setTimeout(() =&gt; { tkUnsup = tkUnsup &amp;&amp; !tdTimer; }, 300000);        // 404 có khi chỉ là đường hầm trục trặc: 5 phút sau thử lại
       tdSay(&#x27;VPS chưa có tick trực tiếp (cập nhật server.py mới, hoặc chế độ Exness API): đang hỏi giá mỗi &#x27; + cfg.every + &#x27; giây.&#x27;);
       return;
     }
     if (!res.ok || !res.body) throw new Error(&#x27;HTTP &#x27; + res.status);
-    tkFail = 0;
+    if (tkCtl !== ctl) return;
+    tkOpen = true;
+    tkLast = Date.now();
     const rd = res.body.getReader(), dec = new TextDecoder();
     let buf = &#x27;&#x27;;
     for (;;) {
@@ -10352,6 +10432,9 @@ async function tickStart() {
       while ((k = buf.indexOf(&#x27;\n\n&#x27;)) &gt;= 0) {
         const ev = buf.slice(0, k); buf = buf.slice(k + 2);
         tkLast = Date.now();   // cả dòng ping cũng tính là kết nối còn sống
+        tkFail = 0;
+        const hi = /^: xike(?: (\d+))?$/.exec(ev);
+        if (hi) tkPing = Number(hi[1]) || 15;
         for (const ln of ev.split(&#x27;\n&#x27;)) {
           if (ln.startsWith(&#x27;data:&#x27;)) { try { tickQueue(JSON.parse(ln.slice(5))); } catch (err) { /* dòng hỏng: bỏ */ } }
         }
@@ -10361,10 +10444,10 @@ async function tickStart() {
   } catch (err) {
     if (ctl.signal.aborted) return;
     tkFail += 1;
-    tkNext = Date.now() + Math.min(15000, 1000 * 2 ** tkFail);
+    tkNext = Date.now() + Math.min(8000, 500 * 2 ** tkFail);
     if (tkFail &gt;= 2 &amp;&amp; await vpsAddrRecover()) tkNext = 0;
   } finally {
-    if (tkCtl === ctl) tkCtl = null;
+    if (tkCtl === ctl) { tkCtl = null; tkOpen = false; }
   }
 }
 function tickQueue(p) {
@@ -10377,6 +10460,7 @@ function tickFlush() {
   const p = tkPend;
   tkPend = null;
   const px = Number(p &amp;&amp; p.b);
+  if (px &gt; 0) { tkGap = tkQuoteAt ? tkGap * 0.8 + Math.min(20000, Date.now() - tkQuoteAt) * 0.2 : tkGap; }
   if (px &gt; 0) { tkBid = px; tkAsk = Number(p.a) &gt; 0 ? Number(p.a) : px; tkQuoteAt = Date.now(); }
   if (!hasData || !(px &gt; 0) || !Number.isFinite(Number(p.t))) return;
   const sec = baseSec, t = Math.floor(Number(p.t) / 1000 / sec) * sec, last = BASE[BASE.length - 1];
@@ -10390,9 +10474,27 @@ function tickFlush() {
 }
 function tickWatch() {
   if (renderLater &amp;&amp; chartShown()) schedule();
-  if (!tickWanted()) { tickStop(); return; }
-  if (!tkCtl &amp;&amp; Date.now() &gt;= tkNext) tickStart();
+  if (!tickWanted()) { tickStop(); tkLost = 0; return; }
+  const now = Date.now();
+  // Kết nối đứng im không báo lỗi (đổi Wi-Fi / 5G, sóng yếu): bỏ, nối lại ngay. Chờ VPS nhận quá 10 giây cũng vậy
+  if (tkCtl &amp;&amp; (tkOpen ? now - tkLast &gt;= tkLimit() : now - tkAt &gt; 10000)) { tickStop(); tkNext = 0; }
+  if (!tkCtl &amp;&amp; now &gt;= tkNext) tickStart();
+  if (tickAlive()) {
+    tkLost = 0;
+    // Giá đang nhảy đều mà im 4 giây: hỏi thử một lần. VPS trả giá mới mà kết nối tick vẫn im là nó đã kẹt: nối lại luôn
+    if (tkGap &lt; 1500 &amp;&amp; now - tkLast &gt; 4000 &amp;&amp; now - tdAskAt &gt; 4000) {
+      const ctl = tkCtl, last = tkLast, px = BASE.length ? BASE[BASE.length - 1].c : 0, n = BASE.length;
+      tdAskAt = now; tdFullAt = 0;
+      tdTick().then(() =&gt; { if (tkCtl === ctl &amp;&amp; tkLast === last &amp;&amp; tdFullAt &amp;&amp; (BASE.length !== n || BASE[BASE.length - 1].c !== px)) { tickStop(); tkNext = 0; tickWatch(); }
+        else if (tkCtl === ctl &amp;&amp; tkLast === last) tkGap = 9999; });                       // giá đứng yên thật: thôi hỏi thử tới khi giá chạy lại
+    }
+    return;
+  }
+  if (!tkLost) tkLost = now;
+  // Trong lúc nối lại: hỏi giá 3 giây một lần để giá vẫn chạy
+  if (now - tkLost &gt; 1500 &amp;&amp; now - tdFullAt &gt; 3000 &amp;&amp; now - tdAskAt &gt; 3000 &amp;&amp; Number(tdStored().every) &gt; 0) { tdAskAt = now; tdTick(); }
 }
+let tdAskAt = 0, tkNetT = 0;
 
 function tdAutoStart() {
   const cfg = tdStored();
@@ -11352,7 +11454,7 @@ function ordStep(dir) {
 // Giá trên nút Bán / Mua: bid / ask trực tiếp từ MT5 (tick dưới 15 giây), không có thì giá đóng nến mới nhất
 function ordQuote() {
   const px = ordChartPrice();
-  if (tkBid &gt; 0 &amp;&amp; Date.now() - tkQuoteAt &lt; 15000) return { bid: tkBid, ask: tkAsk &gt; 0 ? tkAsk : tkBid, live: true };
+  if (tkBid &gt; 0 &amp;&amp; Date.now() - tkQuoteAt &lt; (tkLost ? 3000 : 15000)) return { bid: tkBid, ask: tkAsk &gt; 0 ? tkAsk : tkBid, live: true };
   return px === null ? null : { bid: px, ask: px, live: false };
 }
 function ordPrices() {
@@ -13299,7 +13401,8 @@ async function vpsAddrRecover() {
   if (!n.topic || !token || !(window.crypto &amp;&amp; crypto.subtle)) return false;
   try {
     const srv = String(n.server || &#x27;https://ntfy.sh&#x27;).replace(/\/+$/, &#x27;&#x27;);
-    const res = await fetch(srv + &#x27;/&#x27; + encodeURIComponent(n.topic) + &#x27;/json?poll=1&amp;since=72h&#x27;, { cache: &#x27;no-store&#x27; });
+    const ctl = new AbortController(), tmo = setTimeout(() =&gt; ctl.abort(), 8000);        // không để lần hỏi này treo việc nối lại
+    const res = await fetch(srv + &#x27;/&#x27; + encodeURIComponent(n.topic) + &#x27;/json?poll=1&amp;since=72h&#x27;, { cache: &#x27;no-store&#x27;, signal: ctl.signal }).finally(() =&gt; clearTimeout(tmo));
     if (!res.ok) return false;
     let found = null;
     for (const ln of (await res.text()).split(&#x27;\n&#x27;)) {
@@ -13917,7 +14020,9 @@ function start(st) {
   if (document.fonts &amp;&amp; document.fonts.ready) document.fonts.ready.then(schedule);
   setInterval(() =&gt; { if (hasData &amp;&amp; /^Live/.test(baseName) &amp;&amp; !document.hidden) schedule(); }, 1000);   // đồng hồ đếm ngược nến
   setInterval(tickWatch, 1000);                                                                       // tick trực tiếp từ VPS
-  document.addEventListener(&#x27;visibilitychange&#x27;, tickWatch);
+  document.addEventListener(&#x27;visibilitychange&#x27;, () =&gt; { if (document.hidden) tickWatch(); else tickRedo(); });
+  window.addEventListener(&#x27;online&#x27;, tickRedo);                                                       // có mạng lại
+  try { if (navigator.connection) { let tp = navigator.connection.type; navigator.connection.addEventListener(&#x27;change&#x27;, () =&gt; { const t = navigator.connection.type; if (t === tp) return; tp = t; clearTimeout(tkNetT); tkNetT = setTimeout(tickRedo, 800); }); } } catch (err) { /* máy không báo đổi mạng */ }
   if (!xkLoadBars()) { updateInfo(); say(&#x27;Chưa có nến. Vào Cài đặt → Dữ liệu, chọn nguồn giá rồi bấm Lưu và tải nến.&#x27;); }
   tdAutoStart();                                  // đã có khoá Twelve Data: tự tải nến thật
 }
@@ -17240,7 +17345,9 @@ function hmQuote() {
 function hmPrice() {
   const q = hmQuote(), has = !!q;
   $("hmPx").textContent = has ? q.bid : "—";
-  $("hmBA").textContent = has ? (q.live ? "Mua " + q.ask : "giá đóng nến gần nhất") : "Đang chờ giá";
+  let lost = 0;
+  try { const w = fw(); lost = w && typeof w.tickLostFor === "function" ? w.tickLostFor() : 0; } catch (e) { /* khung chưa sẵn sàng */ }
+  $("hmBA").textContent = lost >= 3 ? "⟳ Đang nối lại giá… " + lost + " giây" : has ? (q.live ? "Mua " + q.ask : "giá đóng nến gần nhất") : "Đang chờ giá";
   $("hmSellPx").textContent = has ? q.bid : "—";
   $("hmBuyPx").textContent = has ? q.ask : "—";
   if (HM.live !== has) {
