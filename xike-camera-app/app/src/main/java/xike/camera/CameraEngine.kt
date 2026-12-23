@@ -135,16 +135,60 @@ class CameraCaps(val id: String, val c: CameraCharacteristics) {
     val modes = Mode.entries.filter { it != Mode.RAW || raw != null }.filter { it != Mode.SENSOR || full != null }
 
     companion object {
-        /** Camera sau và trước mặc định của máy. */
+        /** Mọi mã camera đọc được: có trong danh sách, là ống kính vật lý, hoặc bị hãng ẩn. */
+        private fun ids(m: CameraManager): List<String> {
+            val listed = m.cameraIdList.toList()
+            val physical = listed.flatMap { id ->
+                runCatching { m.getCameraCharacteristics(id).physicalCameraIds.toList() }.getOrDefault(emptyList())
+            }
+            return (listed + physical + (0..9).map { "$it" }).distinct()
+        }
+
+        /** Camera sau mặc định, các camera sau khác chụp được 8K gốc, rồi camera trước. */
         fun load(m: CameraManager): List<CameraCaps> {
-            val all = m.cameraIdList.mapNotNull { id ->
+            val all = ids(m).mapNotNull { id ->
                 runCatching {
                     val c = m.getCameraCharacteristics(id)
                     val caps = c.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES) ?: IntArray(0)
                     if (CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_BACKWARD_COMPATIBLE in caps) CameraCaps(id, c) else null
-                }.onFailure { Log.w("XiKeCamera", "Bỏ qua camera $id", it) }.getOrNull()
+                }.onFailure { Log.w("XiKeCamera", "Bỏ qua camera $id: $it") }.getOrNull()
             }
-            return listOfNotNull(all.firstOrNull { !it.front }, all.firstOrNull { it.front })
+            val back = all.firstOrNull { !it.front }
+            // Ống kính không nằm trong danh sách thường không mở riêng được, nên xếp sau.
+            val listed = m.cameraIdList
+            val extra = all.filter { !it.front && it !== back && it.native8k != null }.sortedBy { it.id !in listed }
+            return listOfNotNull(back) + extra + listOfNotNull(all.firstOrNull { it.front })
+        }
+
+        /** Bảng thông số để biết hãng mở những độ phân giải nào cho app ngoài. */
+        fun report(m: CameraManager): String = buildString {
+            append("${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}\n")
+            val listed = m.cameraIdList
+            for (id in ids(m)) runCatching {
+                val c = m.getCameraCharacteristics(id)
+                val caps = c.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES) ?: IntArray(0)
+                val front = c.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_FRONT
+                val focal = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.joinToString("/")
+                append("\nCamera $id${if (id in listed) "" else " (ẩn)"} · ${if (front) "trước" else "sau"} · $focal mm\n")
+                c.physicalCameraIds.takeIf { it.isNotEmpty() }?.let { append("  gồm: ${it.joinToString()}\n") }
+                fun line(name: String, s: List<Size>) {
+                    s.maxByOrNull { it.width.toLong() * it.height }?.let {
+                        append("  $name: ${it.width}×${it.height} (%.0f MP)\n".format(it.width.toLong() * it.height / 1e6))
+                    }
+                }
+                val formats = listOf("JPEG" to ImageFormat.JPEG, "YUV" to ImageFormat.YUV_420_888, "RAW" to ImageFormat.RAW_SENSOR)
+                fun sizes(t: String, map: android.hardware.camera2.params.StreamConfigurationMap?) {
+                    if (map == null) return
+                    for ((n, f) in formats) line("$n$t", map.getOutputSizes(f).orEmpty().toList() +
+                        map.getHighResolutionOutputSizes(f).orEmpty())
+                }
+                sizes("", c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP))
+                if (Build.VERSION.SDK_INT >= 31) {
+                    sizes(" tối đa", c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP_MAXIMUM_RESOLUTION))
+                    c.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE_MAXIMUM_RESOLUTION)?.let { append("  cảm biến tối đa: $it\n") }
+                }
+                append("  tính năng: ${caps.sorted().joinToString()}\n")
+            }
         }
     }
 }

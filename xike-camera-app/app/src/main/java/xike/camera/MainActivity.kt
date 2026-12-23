@@ -235,6 +235,19 @@ class MainActivity : Activity(), CameraEngine.Listener, SurfaceHolder.Callback {
         onUi { thumb.setImageBitmap(b) }
     }
 
+    /** Chạm vào dòng trạng thái để xem và sao chép thông số camera. */
+    private fun showReport() = worker.execute {
+        val t = runCatching { CameraCaps.report(getSystemService(CameraManager::class.java)!!) }.getOrElse { "Không đọc được: $it" }
+        onUi {
+            android.app.AlertDialog.Builder(this).setTitle("Thông số camera").setMessage(t)
+                .setPositiveButton("Sao chép") { _, _ ->
+                    getSystemService(android.content.ClipboardManager::class.java)!!
+                        .setPrimaryClip(android.content.ClipData.newPlainText("Thông số camera", t))
+                }
+                .setNegativeButton("Đóng", null).show()
+        }
+    }
+
     private fun openLast() {
         val i = lastUri?.let { Intent(Intent.ACTION_VIEW).setDataAndType(it, "image/jpeg").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             ?: Intent(Intent.ACTION_VIEW, MediaStore.Images.Media.EXTERNAL_CONTENT_URI)
@@ -492,6 +505,7 @@ class MainActivity : Activity(), CameraEngine.Listener, SurfaceHolder.Callback {
         root.addView(holder, lp(-1, 0, 1f))
 
         status = text("Đang mở camera", 12f).apply { setTextColor(Ui.DIM); setPadding(dp(12), 0, dp(12), 0); maxLines = 2 }
+        status.setOnClickListener { showReport() }
         root.addView(status, lp(-1, dp(36)))
 
         // Thanh chỉnh thông số

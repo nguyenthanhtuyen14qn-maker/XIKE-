@@ -23,6 +23,8 @@ Chỉnh tay: ISO, tốc độ, EV, lấy nét, cân bằng trắng (bấm AUTO �
 - **"8K gốc ... từ cảm biến"**: máy có cảm biến 48 MP trở lên và hãng cho app ngoài dùng. Ảnh là 8K thật, giữ nguyên bản từ camera.
 - **"một ảnh, phóng từ 12 MP"**: máy chỉ cho app ngoài lấy ảnh 12 MP. App phóng ảnh đó lên 7680×5760 (hoặc 7680×4320) và làm nét. File đúng cỡ 8K nhưng chi tiết vẫn là của ảnh 12 MP.
 
+Chạm vào dòng chữ đó để xem và sao chép thông số mọi camera trên máy. Nếu có camera sau khác chụp được 8K gốc, nút **Đổi camera** sẽ chuyển qua nó.
+
 Một số máy có cảm biến 50/108 MP nhưng chỉ camera của hãng dùng được độ phân giải đó. App không thể vượt qua giới hạn này.
 
 ## Mã nguồn
