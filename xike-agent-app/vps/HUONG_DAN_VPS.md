@@ -218,6 +218,8 @@ Chrome trên VPS dùng để chụp biểu đồ. VPS chưa có Chrome thì `cai
 Lỗi `Page.goto: Timeout 45000ms exceeded` (Chrome mở trang biểu đồ quá lâu, hay gặp khi VPS đang bận): từ bản này VPS không chờ tải trọn trang mà chỉ chờ khung biểu đồ sẵn sàng, mở không được thì tự đóng Chrome và thử lại thêm một lần. Vẫn lỗi thường xuyên thì khởi động lại VPS hoặc tắt bớt chương trình đang chạy trên VPS.
 Gemini quá tải (`HTTP 503 ... high demand`, `429`) hoặc chờ quá lâu (`timed out`): không phải lỗi của bạn. VPS chờ mỗi lần gọi tối đa 3 phút; quá tải hoặc hết giờ thì đợi 15 giây, gọi lại model chính thêm một lần rồi mới sang model dự phòng. Vẫn không được thì 2 phút sau tự phân tích lại đúng nến đó một lần (nếu chưa có nến mới đóng), không bỏ mất tín hiệu; chỉ khi lần thử lại cũng lỗi mới gửi thông báo "AI trên VPS chưa chạy được". Hay gặp thì chọn model dự phòng khác dòng với model chính ở mục Model AI trên VPS.
 
+**🧠 Agent** khi Gemini quá tải: thử lại sau 4 giây, vẫn lỗi thì tự sang model dự phòng; mọi model đều quá tải thì nghỉ 12 giây rồi thử thêm một vòng, vẫn không được mới báo lỗi. Đang hỏi dở mà quá tải thì hỏi lại từ đầu bằng model dự phòng (trừ khi đã soạn đề xuất lệnh hoặc đã ghi nhớ). Nhiều khoá Gemini không giúp được lỗi này, vì cả hệ thống của Google đang nghẽn.
+
 Lỗi `HTTP 429` có hai loại, VPS tự phân biệt:
 - **Quá giới hạn mỗi phút** (nhiều lượt gọi cùng lúc, hay gặp lúc nến H1 / H4 đóng): VPS chờ đúng số giây Gemini yêu cầu rồi gọi lại.
 - **Hết lượt miễn phí trong ngày**: VPS ghi "hết lượt miễn phí hôm nay" và không gọi model đó nữa tới khoảng 15:00 giờ VN (Google mở lượt mới). Gặp thường xuyên thì chọn model dự phòng khác (vd bản flash-lite, nhiều lượt hơn), giảm số lần phân tích của AI trên VPS, hoặc bật trả phí cho khoá Gemini.

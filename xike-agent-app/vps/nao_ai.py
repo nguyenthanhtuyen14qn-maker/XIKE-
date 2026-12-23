@@ -21,6 +21,7 @@ import urllib.request
 GEMINI_BASE = os.environ.get("XIKE_GEMINI_BASE", "https://generativelanguage.googleapis.com")
 CLAUDE_BASE = os.environ.get("XIKE_CLAUDE_BASE", "")          # để trống: máy chủ Claude thật (chỉ đổi khi kiểm thử)
 HTTP_TIMEOUT = 120
+ONCE_TOOLS = ("ghi_nho", "xoa_ghi_nho", "de_xuat_lenh", "de_xuat_sua_lenh", "de_xuat_dong_lenh", "de_xuat_huy_lenh_cho")   # không chạy lại hai lần
 
 CLAUDE_MODELS = ("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2")
 CLAUDE_DEFAULT = "claude-opus-5-5"
@@ -46,11 +47,20 @@ class BrainError(RuntimeError):
 
 
 class BrainBusy(BrainError):
-    """Máy chủ AI quá tải / quá giới hạn mỗi phút: thử lại sau."""
+    """Máy chủ AI quá tải / quá giới hạn mỗi phút: thử lại sau.
+    switch: lỗi của riêng model đó (máy chủ có trả lời), đổi sang model khác thì có thể được; mất mạng thì không."""
+    switch = False
+
+
+def _busy(text):
+    e = BrainBusy(text)
+    e.switch = True
+    return e
 
 
 class BrainQuota(BrainError):
-    """Hết lượt (miễn phí trong ngày, hoặc hết tiền / hạn mức)."""
+    """Hết lượt (miễn phí trong ngày, hoặc hết tiền / hạn mức). stop: hết giới hạn đặt trong thẻ 🧠 AI Agent, đổi model không giúp được."""
+    stop = False
 
 
 # ===== chuyển mô tả công cụ =====
@@ -124,7 +134,11 @@ class GeminiBrain(Brain):
         """Một lần hỏi Gemini, có thử lại một lần khi quá tải. Hết lượt trong ngày ở lần đầu: ném BrainQuota để thử model khác."""
         from ai_vps import parse_429, quota_reset_at
         for attempt in (0, 1):
-            self.on_call()
+            try:
+                self.on_call()
+            except BrainQuota as e:
+                e.stop = True
+                raise
             try:
                 return self._post(model, body)
             except urllib.error.HTTPError as e:
@@ -139,12 +153,12 @@ class GeminiBrain(Brain):
                     if attempt == 0:
                         time.sleep(min(max(delay, 10), 40))
                         continue
-                    raise BrainBusy("Gemini " + model + " quá giới hạn mỗi phút, thử lại sau ít phút")
+                    raise _busy("Gemini " + model + " quá giới hạn mỗi phút, thử lại sau ít phút")
                 if e.code >= 500:
                     if attempt == 0:
-                        time.sleep(10)
+                        time.sleep(4 if first else 10)      # bước đầu còn model dự phòng: đổi nhanh
                         continue
-                    raise BrainBusy("Gemini " + model + " đang quá tải (HTTP " + str(e.code) + "), thử lại sau")
+                    raise _busy("Gemini " + model + " đang quá tải (HTTP " + str(e.code) + "), thử lại sau")
                 try:
                     why = str((json.loads(detail).get("error") or {}).get("message") or "")[:200]
                 except ValueError:
@@ -170,7 +184,7 @@ class GeminiBrain(Brain):
         if not models:
             raise BrainQuota("Khoá Gemini đã hết lượt miễn phí hôm nay ở mọi model (mở lại khoảng 15:00 giờ VN). "
                              "Có thể chuyển sang Claude trong thẻ 🧠 AI Agent.")
-        model, steps, errs = None, [], []
+        model, steps, errs, dead = None, [], [], set()
         for step in range(max_steps + 1):
             last = step == max_steps
             body = {"systemInstruction": {"parts": [{"text": system}]}, "contents": contents,
@@ -179,18 +193,43 @@ class GeminiBrain(Brain):
                 body["tools"] = [{"functionDeclarations": decl}]
                 body["toolConfig"] = {"functionCallingConfig": {"mode": "NONE" if last else "AUTO"}}
             if model is None:                              # bước đầu: chọn model còn lượt; cả lượt hỏi dùng một model
-                data = None
-                for m in models:
-                    try:
-                        data = self._call(m, body, True)
-                        model = m
+                data, busy = None, []
+                for turn in (0, 1):                          # model quá tải thì sang model dự phòng; mọi model đều quá tải thì nghỉ rồi thử thêm một vòng
+                    for m in [m for m in models if m not in dead]:
+                        try:
+                            data = self._call(m, body, True)
+                            model = m
+                            break
+                        except BrainQuota as e:
+                            if e.stop:                       # hết lượt gọi AI của Agent hôm nay: đổi model cũng vậy
+                                raise
+                            errs.append(str(e))
+                            dead.add(m)
+                        except BrainBusy as e:
+                            if not e.switch:
+                                raise
+                            if m not in busy:
+                                busy.append(m)
+                    if data is not None or not busy:
                         break
-                    except BrainQuota as e:
-                        errs.append(str(e))
+                    if turn == 0:
+                        time.sleep(12)
+                if data is None and busy:
+                    raise BrainBusy("Máy chủ Gemini của Google đang quá tải (đã thử " + ", ".join(busy) + ", mỗi model vài lần). Không phải do khoá "
+                                    "hay hết lượt: thử lại sau 5–10 phút, hoặc bấm chọn bộ não Claude nếu đang cần gấp.")
                 if data is None:
                     raise BrainQuota("Gemini không dùng được: " + "; ".join(errs))
             else:
-                data = self._call(model, body, False)
+                try:
+                    data = self._call(model, body, False)
+                except BrainBusy as e:
+                    # Đang hỏi dở mà model quá tải: hỏi lại từ đầu bằng model khác (công cụ chỉ đọc số liệu nên chạy lại vô hại;
+                    # đã đề xuất lệnh hoặc ghi nhớ thì thôi, khỏi làm hai lần)
+                    rest = [m for m in models if m != model and m not in dead]
+                    if not e.switch or not rest or any(x["tool"] in ONCE_TOOLS for x in steps):
+                        raise
+                    return GeminiBrain(self.key, rest, self.on_call, self.spent, self.on_usage).run(
+                        system, turns, user_text, tools, exec_tool, on_step, max_steps, images)
             um = data.get("usageMetadata") or {}
             self._usage(model, um.get("promptTokenCount", 0), (um.get("candidatesTokenCount") or 0) + (um.get("thoughtsTokenCount") or 0),
                         um.get("cachedContentTokenCount", 0), 0)
