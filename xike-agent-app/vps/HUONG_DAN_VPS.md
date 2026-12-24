@@ -419,7 +419,7 @@ Mặc định bật. Chỉnh khung nến trong ⚙️ Cài đặt → 🔔 Cản
 - Ảnh chụp trước bản này: lần đầu mở xem, VPS tự vẽ lại theo kiểu mới (lấy từ lịch sử MT5). Ngày đã lưu trong Nhật Ký thì mở ô ngày → **📈 Từ VPS** → **Lưu**.
 
 Xem ảnh ở đâu:
-- 💼 Vị thế → Lịch sử → chạm vào lệnh: hiện hai ảnh "Lúc vào lệnh" và "Lúc đóng lệnh".
+- 💼 Vị thế → Lịch sử → chạm vào lệnh: hiện một ảnh lúc đóng (đã có cả điểm vào và điểm ra), chạm ảnh để phóng to.
 - Nhật Ký → **⬇️ Nhập lệnh từ MT5**: ngày nào chưa có ảnh thì tự gắn, **mỗi lệnh một ảnh lúc đóng** (đã có cả điểm vào và điểm ra; tối đa 20 lệnh một ngày). Ảnh lúc vào không đưa vào Nhật Ký.
   - Trong hộp ghi ngày còn có nút **📈 Từ VPS** để lấy lại ảnh.
 

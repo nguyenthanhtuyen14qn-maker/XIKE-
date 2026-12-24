@@ -1647,11 +1647,11 @@ function posHistOpen(t, c) {
   if (t.comment) row(&#x27;Ghi chú&#x27;, t.comment);
   body.appendChild(rows);
   if (t.reason === undefined) acctEmpty(body, &#x27;Cập nhật cầu nối VPS (chạy lại cai_dat.ps1) để xem giờ vào lệnh, lý do đóng, SL/TP và phí.&#x27;);
-  if (t.img &amp;&amp; (t.img.in || t.img.out)) posHistShots(t, body);
+  if (t.img &amp;&amp; t.img.out) posHistShots(t, body);
   pane.hidden = false;
   body.scrollTop = 0;
 }
-// 📸 Ảnh biểu đồ VPS chụp lúc vào / lúc đóng lệnh; chạm ảnh để xem toàn màn hình
+// 📸 Ảnh biểu đồ VPS chụp lúc đóng lệnh (đã có cả dấu vào và dấu ra), mỗi lệnh một ảnh như Nhật Ký; chạm ảnh để xem toàn màn hình
 async function posHistShots(t, body) {
   const c = vpsConn();
   if (!c) return;
@@ -1661,24 +1661,20 @@ async function posHistShots(t, body) {
   h.textContent = &#x27;📸 Ảnh biểu đồ&#x27;;
   box.appendChild(h);
   body.appendChild(box);
-  for (const kind of [&#x27;in&#x27;, &#x27;out&#x27;]) {
-    if (!t.img[kind]) continue;
-    const fig = document.createElement(&#x27;figure&#x27;), cap = document.createElement(&#x27;figcaption&#x27;), img = document.createElement(&#x27;img&#x27;);
-    const name = kind === &#x27;in&#x27; ? &#x27;Lúc vào lệnh&#x27; : &#x27;Lúc đóng lệnh&#x27;;
-    cap.textContent = name + &#x27; · đang tải ảnh…&#x27;;
-    img.alt = name;
-    fig.append(cap, img);
-    box.appendChild(fig);
-    try {
-      const res = await fetch(c.base + &#x27;/trade_img?ticket=&#x27; + encodeURIComponent(t.ticket) + &#x27;&amp;kind=&#x27; + kind, { headers: { &#x27;X-Token&#x27;: c.token }, cache: &#x27;no-store&#x27; });
-      if (!res.ok) throw new Error(&#x27;HTTP &#x27; + res.status);
-      const blob = await res.blob();
-      const url = await new Promise((ok, bad) =&gt; { const fr = new FileReader(); fr.onload = () =&gt; ok(fr.result); fr.onerror = bad; fr.readAsDataURL(blob); });
-      img.src = url;
-      cap.textContent = name;
-      img.addEventListener(&#x27;click&#x27;, () =&gt; { try { window.parent.openViewer(url); } catch (err) { /* bỏ qua */ } });
-    } catch (err) { cap.textContent = name + &#x27;: không tải được ảnh&#x27;; img.remove(); }
-  }
+  const fig = document.createElement(&#x27;figure&#x27;), cap = document.createElement(&#x27;figcaption&#x27;), img = document.createElement(&#x27;img&#x27;);
+  cap.textContent = &#x27;Lúc đóng lệnh · đang tải ảnh…&#x27;;
+  img.alt = &#x27;Lúc đóng lệnh&#x27;;
+  fig.append(cap, img);
+  box.appendChild(fig);
+  try {
+    const res = await fetch(c.base + &#x27;/trade_img?ticket=&#x27; + encodeURIComponent(t.ticket) + &#x27;&amp;kind=out&#x27;, { headers: { &#x27;X-Token&#x27;: c.token }, cache: &#x27;no-store&#x27; });
+    if (!res.ok) throw new Error(&#x27;HTTP &#x27; + res.status);
+    const blob = await res.blob();
+    const url = await new Promise((ok, bad) =&gt; { const fr = new FileReader(); fr.onload = () =&gt; ok(fr.result); fr.onerror = bad; fr.readAsDataURL(blob); });
+    img.src = url;
+    cap.textContent = &#x27;Lúc đóng lệnh · chạm ảnh để phóng to&#x27;;
+    img.addEventListener(&#x27;click&#x27;, () =&gt; { try { window.parent.openViewer(url); } catch (err) { /* bỏ qua */ } });
+  } catch (err) { cap.textContent = &#x27;Lúc đóng lệnh: không tải được ảnh&#x27;; img.remove(); }
 }
 // ===== Thống kê giao dịch (Vị thế → Lịch sử): tính trên các lệnh đã đóng trong khoảng đang lọc =====
 // Giờ vào lệnh dùng cho phiên / giờ / thứ; ngày tính theo giờ đóng lệnh (lúc lãi/lỗ thành tiền thật).
@@ -3791,3 +3787,4 @@ function nkTierNow() {
   if (!P) return null;
   let real = P.book, src = &#x27;Nhật Ký&#x27;;
   if (P.acct) {
+    const a = acctLast.account || {}, bal = Number((symSpec &amp;&amp; symSpec.balance) || a.balance) || 0;
