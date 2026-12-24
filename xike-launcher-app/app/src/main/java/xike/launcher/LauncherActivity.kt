@@ -61,6 +61,7 @@ import java.text.Normalizer
 import java.util.Calendar
 import java.util.concurrent.Executors
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 // ---------------- Dữ liệu ứng dụng ----------------
 class AppEntry(val info: LauncherActivityInfo, val key: String) {
@@ -306,6 +307,7 @@ class LauncherActivity : Activity() {
     override fun onResume() {
         super.onResume()
         resumedNow = true
+        useHighestRefreshRate()
         main.postDelayed(wakeRun, 900)
         setAnimating(prefs.animations)
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -418,6 +420,8 @@ class LauncherActivity : Activity() {
             insets
         }
         setContentView(root)
+        // Vẽ ở tần số quét cao nhất của máy (OnePlus 13: 120 Hz)
+        Hud.wantHighRate(hudBg); Hud.wantHighRate(orb)
 
         gestures = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onSingleTapUp(e: MotionEvent): Boolean {
@@ -1645,6 +1649,7 @@ class LauncherActivity : Activity() {
             "Ứng dụng đã ẩn (${prefs.hidden.size})" to { showHiddenApps() },
             "⤓  Sao lưu cài đặt ra file" to { backupPrefs() },
             "⤒  Khôi phục cài đặt từ file" to { restorePrefs() },
+            "🖥  Màn hình: ${screenLine()}" to { showScreenInfo() },
             "⟳  Kiểm tra cập nhật (đang dùng bản 1.0.${Updater.currentBuild(this)})" to { checkUpdate(manual = true) },
             "Cài đặt Android" to { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } }
         )
@@ -1826,6 +1831,46 @@ class LauncherActivity : Activity() {
                 .maxByOrNull { it.refreshRate } ?: return
             window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
         }
+    }
+
+    // Các chế độ màn hình: độ phân giải đang dùng, cao nhất, tần số quét đang chạy và cao nhất
+    @Suppress("DEPRECATION")
+    private fun screenModes(): Triple<android.view.Display.Mode, android.view.Display.Mode, android.view.Display.Mode>? = runCatching {
+        val d = windowManager.defaultDisplay
+        val cur = d.mode
+        val fastest = d.supportedModes.filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
+            .maxByOrNull { it.refreshRate } ?: cur
+        val sharpest = d.supportedModes.maxByOrNull { it.physicalWidth.toLong() * it.physicalHeight } ?: cur
+        Triple(cur, fastest, sharpest)
+    }.getOrNull()
+
+    private fun screenLine(): String {
+        val (cur, fast, _) = screenModes() ?: return "không đọc được"
+        val fps = if (Hud.fps > 0) " • vẽ ${Hud.fps} hình/giây" else ""
+        return "${cur.physicalWidth}×${cur.physicalHeight} • ${cur.refreshRate.roundToInt()}/${fast.refreshRate.roundToInt()} Hz$fps"
+    }
+
+    /** Cấu hình → Màn hình: XI KE đang vẽ ở độ nét và tần số quét nào. */
+    private fun showScreenInfo() {
+        val m = screenModes()
+        val msg = StringBuilder()
+        if (m == null) msg.append("Không đọc được thông tin màn hình.")
+        else {
+            val (cur, fast, sharp) = m
+            msg.append("Độ phân giải đang dùng: ${cur.physicalWidth} × ${cur.physicalHeight} điểm ảnh\n")
+            msg.append("Tần số quét: ${cur.refreshRate.roundToInt()} Hz (cao nhất ${fast.refreshRate.roundToInt()} Hz)\n")
+            msg.append("XI KE đang vẽ: ${if (Hud.fps > 0) "${Hud.fps} hình/giây" else "đang đo…"}\n")
+            msg.append("Mật độ điểm ảnh: ${resources.displayMetrics.densityDpi} dpi\n\n")
+            msg.append("XI KE luôn xin màn hình chạy tần số quét cao nhất khi đang mở, vẽ đủ điểm ảnh của màn hình, " +
+                "và mọi hiệu ứng chạy cùng tốc độ dù máy ở 60, 90 hay 120 Hz.")
+            if (sharp.physicalWidth.toLong() * sharp.physicalHeight > cur.physicalWidth.toLong() * cur.physicalHeight)
+                msg.append("\n\n⚠ Màn hình hỗ trợ độ nét cao hơn: ${sharp.physicalWidth} × ${sharp.physicalHeight} (QHD+). " +
+                    "Muốn nét nhất, vào Cài đặt → Màn hình → Độ phân giải màn hình → chọn QHD+ (tốn pin hơn một chút).")
+            if (lowPower) msg.append("\n\nMáy đang tiết kiệm pin nên XI KE vẽ thưa hơn để đỡ hao pin.")
+        }
+        dialog().setTitle("🖥  MÀN HÌNH").setMessage(msg.toString())
+            .setPositiveButton("Cài đặt màn hình") { _, _ -> runCatching { startActivity(Intent(Settings.ACTION_DISPLAY_SETTINGS)) } }
+            .setNegativeButton("Đóng", null).show()
     }
 
     @Suppress("DEPRECATION")

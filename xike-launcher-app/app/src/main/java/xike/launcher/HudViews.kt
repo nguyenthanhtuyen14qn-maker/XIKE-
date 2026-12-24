@@ -52,6 +52,21 @@ object Hud {
 
     fun withAlpha(color: Int, alpha: Int): Int =
         Color.argb(alpha.coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
+
+    /** Hệ số làm mượt theo thời gian thật: rate là mức đổi mỗi khung ở 60 Hz,
+     *  nên ở 90/120 Hz hiệu ứng vẫn nhanh chậm như nhau. */
+    fun ease(rate: Float, dt: Float): Float = 1f - Math.pow((1f - rate).toDouble(), (dt * 60f).toDouble()).toFloat()
+
+    /** Số hình mỗi giây launcher đang vẽ thật (đo ở lớp nền). */
+    @Volatile var fps = 0
+
+    /** Android 15+: xin vẽ ở tần số quét cao nhất cho view hoạt hình (máy tự hạ khi cần). */
+    fun wantHighRate(v: View) {
+        if (android.os.Build.VERSION.SDK_INT < 35) return
+        runCatching {
+            View::class.java.getMethod("setRequestedFrameRate", Float::class.javaPrimitiveType).invoke(v, -4f)  // REQUESTED_FRAME_RATE_CATEGORY_HIGH
+        }
+    }
 }
 
 fun Context.dp(v: Float): Float = v * resources.displayMetrics.density
@@ -104,9 +119,17 @@ class HudBackground(ctx: Context) : View(ctx) {
             floatArrayOf(0f, 0.85f, 1f), Shader.TileMode.CLAMP)
     }
 
+    private var fpsFrames = 0
+    private var fpsStart = 0L
+
     override fun onDraw(c: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
-        val t = (SystemClock.uptimeMillis() - start) / 1000f
+        val now = SystemClock.uptimeMillis()
+        val t = (now - start) / 1000f
+        // Đo số hình mỗi giây thật
+        fpsFrames++
+        if (fpsStart == 0L || now - fpsStart > 3000) { fpsStart = now; fpsFrames = 0 }
+        else if (now - fpsStart >= 1000) { Hud.fps = (fpsFrames * 1000 / (now - fpsStart)).toInt(); fpsStart = now; fpsFrames = 0 }
 
         bgPaint.alpha = bgAlpha
         c.drawRect(0f, 0f, w, h, bgPaint)
@@ -244,17 +267,18 @@ class CoreOrb(ctx: Context) : View(ctx) {
 
     override fun onDraw(c: Canvas) {
         if (width == 0 || ghost) return
-        val t = (SystemClock.uptimeMillis() - start) / 1000f
-        energy += ((if (active || spin) 1f else 0f) - energy) * 0.06f
-        spinE += ((if (spin) 1f else 0f) - spinE) * (if (spin) 0.07f else 0.08f)
-        val speed = 1f + energy * 2.5f + spinE * 26f
         val nowMs = SystemClock.uptimeMillis()
-        ph += (if (lastMs == 0L) 0f else ((nowMs - lastMs) / 1000f).coerceIn(0f, 0.1f)) * speed
+        val t = (nowMs - start) / 1000f
+        val dt = if (lastMs == 0L) 1f / 60f else ((nowMs - lastMs) / 1000f).coerceIn(0f, 0.1f)
         lastMs = nowMs
-        voiceE += (voice - voiceE) * 0.25f
+        energy += ((if (active || spin) 1f else 0f) - energy) * Hud.ease(0.06f, dt)
+        spinE += ((if (spin) 1f else 0f) - spinE) * Hud.ease(if (spin) 0.07f else 0.08f, dt)
+        val speed = 1f + energy * 2.5f + spinE * 26f
+        ph += dt * speed
+        voiceE += (voice - voiceE) * Hud.ease(0.25f, dt)
         val low = battery <= 15 && !charging
-        lowE += ((if (low) 1f else 0f) - lowE) * 0.05f
-        chargeE += ((if (charging) 1f else 0f) - chargeE) * 0.05f
+        lowE += ((if (low) 1f else 0f) - lowE) * Hud.ease(0.05f, dt)
+        chargeE += ((if (charging) 1f else 0f) - chargeE) * Hud.ease(0.05f, dt)
         // Pin yếu: cả lõi chuyển dần sang đỏ và nhấp nháy chậm như báo động
         val alarm = if (lowE > 0.01f) lowE * (0.75f + 0.25f * sin(t * 3.2f)) else 0f
         val a = mix(Hud.accent, RED, alarm); val b = mix(Hud.accent2, 0xFFFF8A3B.toInt(), alarm)
@@ -563,7 +587,7 @@ class OrbitIconView(ctx: Context, private val sizeDp: Float = 56f) : View(ctx) {
         val dt = if (last == 0L) 0f else ((now - last) / 1000f).coerceIn(0f, 0.1f)
         last = now
         val target = if (isPressed) 4f else 1f
-        speed += (target - speed) * 0.15f
+        speed += (target - speed) * Hud.ease(0.15f, if (dt > 0f) dt else 1f / 60f)
         if (animating) { p1 += dt * s1 * speed; p2 -= dt * s2 * speed; p3 += dt * 6f }
 
         val u = min(width, height) / 56f

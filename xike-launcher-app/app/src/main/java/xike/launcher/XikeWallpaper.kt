@@ -192,6 +192,14 @@ class XikeWallpaperService : WallpaperService() {
         override fun onSurfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
             super.onSurfaceChanged(holder, format, width, height)
             w = width; h = height
+            // Hình nền động cũng xin tần số quét cao nhất của màn hình
+            if (android.os.Build.VERSION.SDK_INT >= 30) runCatching {
+                val wm = getSystemService(android.view.WindowManager::class.java)
+                @Suppress("DEPRECATION") val d = wm.defaultDisplay
+                val best = d.supportedModes.filter { it.physicalWidth == d.mode.physicalWidth && it.physicalHeight == d.mode.physicalHeight }
+                    .maxOfOrNull { it.refreshRate }
+                if (best != null) holder.surface.setFrameRate(best, android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
+            }
             rebuild()
             drawFrame()
         }

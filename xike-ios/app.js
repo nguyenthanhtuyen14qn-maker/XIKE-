@@ -218,11 +218,13 @@ function arc(c, rad, start, sweep, color, stroke, glow) {
 }
 function drawOrb(t, dt) {
   const c = oc, s = orb.size, r = orb.r; if (!s) return;
-  orb.energy += ((orb.active || orb.spin ? 1 : 0) - orb.energy) * 0.06;
-  orb.spinE += ((orb.spin ? 1 : 0) - orb.spinE) * (orb.spin ? 0.07 : 0.08);
-  orb.voiceE += (orb.voice - orb.voiceE) * 0.25;
+  // Làm mượt theo thời gian thật: ở 60 Hz hay 120 Hz (ProMotion) hiệu ứng nhanh chậm như nhau
+  const ez = r => 1 - Math.pow(1 - r, (dt || 1 / 60) * 60);
+  orb.energy += ((orb.active || orb.spin ? 1 : 0) - orb.energy) * ez(0.06);
+  orb.spinE += ((orb.spin ? 1 : 0) - orb.spinE) * ez(orb.spin ? 0.07 : 0.08);
+  orb.voiceE += (orb.voice - orb.voiceE) * ez(0.25);
   const low = orb.battery !== null && orb.battery <= 15 && !orb.charging;
-  orb.lowE += ((low ? 1 : 0) - orb.lowE) * 0.05; orb.chargeE += ((orb.charging ? 1 : 0) - orb.chargeE) * 0.05;
+  orb.lowE += ((low ? 1 : 0) - orb.lowE) * ez(0.05); orb.chargeE += ((orb.charging ? 1 : 0) - orb.chargeE) * ez(0.05);
   const alarm = orb.lowE > 0.01 ? orb.lowE * (0.75 + 0.25 * Math.sin(t * 3.2)) : 0;
   const a = mix(A, "#FF3B4E", alarm), b = mix(B, "#FF8A3B", alarm);
   orb.ph += dt * (1 + orb.energy * 2.5 + orb.spinE * 26);
@@ -281,10 +283,12 @@ if (navigator.getBattery) navigator.getBattery().then(bt => {
 }).catch(() => {});
 
 // ---------------- Vòng vẽ ----------------
-let lastFrame = 0;
+let lastFrame = 0, fps = 0, fpsN = 0, fpsT = 0;
 const t0 = performance.now();
 function frame(now) {
   const t = (now - t0) / 1000, dt = lastFrame ? Math.min((now - lastFrame) / 1000, 0.1) : 0; lastFrame = now;
+  // Đo số hình mỗi giây thật
+  fpsN++; if (now - fpsT > 3000) { fpsT = now; fpsN = 0; } else if (now - fpsT >= 1000) { fps = Math.round(fpsN * 1000 / (now - fpsT)); fpsT = now; fpsN = 0; }
   drawBg(t); drawWhale(t, dt); drawFx(t, dt); drawOrb(t, dt);
   requestAnimationFrame(frame);
 }
@@ -573,6 +577,7 @@ function showSettings() {
     ["Ứng dụng trên dock", showDockEdit, "Chọn tối đa 5 ứng dụng hiện ở dưới màn hình chính"],
     ["＋ Thêm ứng dụng bằng liên kết", addCustom, "Cho app không có sẵn trong danh sách (vd: tên + liên kết như zalo://)"],
     ["Hướng dẫn Phím tắt hẹn giờ / báo thức", showShortcutHelp],
+    ["🖥  Màn hình: " + screenLine(), showScreenInfo],
   ]);
 }
 function showLook() {
@@ -640,6 +645,22 @@ function showShortcutHelp() {
   Sau đó nói "hẹn giờ 10 phút" hay "báo thức 6 giờ sáng" (cần bật trợ lý AI).</div>
   <div class="btns"><div class="btn ghost">Đóng</div><div class="btn">Mở Phím tắt</div></div>`;
   const [c, o] = sheetBox.querySelectorAll(".btn"); c.onclick = closeSheet; o.onclick = () => openUrl("shortcuts://");
+  sheet.style.display = "flex";
+}
+
+// ---------------- Màn hình: độ nét và số hình mỗi giây ----------------
+function screenLine() {
+  return `${Math.round(screen.width * DPR)}×${Math.round(screen.height * DPR)} • ${fps ? fps + " hình/giây" : "đang đo…"}`;
+}
+function showScreenInfo() {
+  sheetBox.innerHTML = `<h3>🖥  MÀN HÌNH</h3><div class="item" style="line-height:1.6">
+  Độ nét đang vẽ: <b>${Math.round(screen.width * DPR)} × ${Math.round(screen.height * DPR)}</b> điểm ảnh (×${DPR})<br>
+  XI KE đang vẽ: <b>${fps ? fps + " hình/giây" : "đang đo…"}</b><br><br>
+  Mọi hình vẽ (lõi, cá voi, rồng, lưới) vẽ đủ điểm ảnh của màn hình Retina, và hiệu ứng chạy cùng tốc độ dù máy ở 60 Hz hay 120 Hz.<br><br>
+  iPhone có ProMotion 120 Hz: Safari giữ web app ở 60 hình/giây. Muốn thử mượt 120 Hz, vào <b>Cài đặt → Ứng dụng → Safari → Nâng cao → Cờ tính năng (Feature Flags)</b> và tắt <b>"Prefer Page Rendering Updates near 60fps"</b>.<br>
+  Chế độ Nguồn điện thấp cũng giới hạn 60 hình/giây.</div>
+  <div class="btns"><div class="btn ghost">Đóng</div></div>`;
+  sheetBox.querySelector(".btn").onclick = closeSheet;
   sheet.style.display = "flex";
 }
 
