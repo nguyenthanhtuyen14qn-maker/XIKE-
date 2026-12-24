@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-23T05:53:48Z">
+<meta name="xike-build" content="2026-12-24T07:36:01Z">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Nhật Ký Gấp Thếp Vàng XIKE GOLD</title>
 <script>
@@ -663,7 +663,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   .viewer-scroll.zoom { display: block; max-width: none; }
   .viewer-scroll.zoom img { max-width: none; max-height: none; border-radius: 0; }
   .viewer-hint { color: var(--text-sub); font-size: 11px; font-weight: 600; margin-top: 10px; text-align: center; }
-  /* Xem từng ảnh lệnh (lúc vào / lúc đóng): vuốt ngang hoặc bấm ‹ › */
+  /* Xem ảnh từng lệnh: vuốt ngang hoặc bấm ‹ › */
   .viewer-cap { width: 100%; max-width: 500px; margin: -4px 0 8px; font-size: 12.5px; font-weight: 700; color: var(--text-main); line-height: 1.45; }
   .viewer-cap .buy { color: var(--green); }
   .viewer-cap .sell { color: var(--red); }
@@ -1034,7 +1034,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
       tierDays: {}, tierDayAmt: {}, tierDayDate: {},
       // Tên file ảnh của từng ngày, khoá "bậc_ngày" giống khoá ảnh của bản gốc
       images: {},
-      // Ảnh từng lệnh của ngày (lúc vào, lúc đóng) lấy từ VPS: khoá "bậc_ngày" -> [{ref, cap}]; images giữ ảnh ghép
+      // Ảnh từng lệnh của ngày (lúc đóng) lấy từ VPS: khoá "bậc_ngày" -> [{ref, cap}]; images giữ ảnh đại diện của ngày
       shots: {},
       // Ô ngày do MT5 ghi (khoá "bậc_ngày" -> 1): lệch với lịch sử lệnh thì tự sửa lại. Ô bạn ghi / sửa tay thì không đụng tới
       mt5: {},
@@ -1646,7 +1646,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
 
       var ref = state.images[imgKey(t, i)];
       if(ref){
-        el.style.backgroundImage = 'url("' + Store.url(ref) + '")';
+        el.style.backgroundImage = 'url("' + dayItems(state.shots[imgKey(t, i)], refUrl, Store.url(ref))[0].src + '")';
         var cam = document.createElement('div');
         cam.className = 'cam-ic';
         cam.textContent = '📷';
@@ -1959,6 +1959,11 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     return '';
   }
 
+  // Các ảnh đang gắn trong hộp ghi ngày: vừa lấy / vừa chọn (chưa lưu) hoặc đã lưu
+  function dlgItems(src){
+    if(dlgImage.newShots !== null) return dayItems(dlgImage.newShots, function(x){ return x.data; }, src);
+    return dayItems(state.shots[imgKey(currentEditTier, currentEditDayIdx)], refUrl, src);
+  }
   function updateDlgImageUI(){
     var src = dlgImageSrc();
     var previewWrap = $('dlgImgPreviewContainer');
@@ -1969,7 +1974,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     var vps = !!vpsStored();
     Array.prototype.forEach.call(document.querySelectorAll('.vps-only'), function(el){ el.style.display = vps ? '' : 'none'; });
     if(src){
-      previewImg.src = src;
+      previewImg.src = dlgItems(src)[0].src;        // ngày cũ: xem trước ảnh lệnh đầu, không phải ảnh ghép
       previewWrap.style.display = 'block';
       uploadWrap.style.display = 'none';
       statusText.textContent = 'Đã có ảnh đính kèm';
@@ -2048,10 +2053,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     var src = dlgImageSrc();
     if(!src) return;
     var title = 'BẬC ' + currentEditTier + ' — NGÀY ' + (currentEditDayIdx + 1);
-    var items;
-    if(dlgImage.newShots !== null) items = dlgImage.newShots.map(function(x){ return { src: x.data, cap: x.cap }; });
-    else items = (state.shots[imgKey(currentEditTier, currentEditDayIdx)] || []).map(function(x){ return { src: Store.url(x.ref), cap: x.cap }; });
-    openGallery(withMerged(items, src), 0, title);
+    openGallery(dlgItems(src), 0, title);
   };
 
   window.selectType = function(type){
@@ -2195,7 +2197,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   }
 
   // ===== XEM ẢNH TOÀN MÀN HÌNH =====
-  // Một ngày có thể có nhiều ảnh: ảnh từng lệnh (lúc vào, lúc đóng) rồi tới ảnh ghép cả ngày. Vuốt ngang hoặc bấm ‹ › để chuyển.
+  // Mỗi lệnh một ảnh lúc đóng. Vuốt ngang hoặc bấm ‹ › để chuyển.
   var gal = { items: [], i: 0 };
   function galHint(){
     return gal.items.length > 1 ? 'Vuốt ngang hoặc bấm ‹ › để xem ảnh khác · chạm ảnh để phóng to' : 'Chạm vào ảnh để phóng to';
@@ -2223,7 +2225,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     if(cap.k){
       var k = document.createElement('div');
       k.className = 'kind';
-      k.textContent = cap.k === 'in' ? '📥 Lúc vào lệnh' : '📤 Lúc đóng lệnh';
+      k.textContent = '📤 Lúc đóng lệnh';
       el.appendChild(k);
     }
   }
@@ -2254,16 +2256,18 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     galShow(start || 0);
   };
   window.openModal = function(url, title){ openGallery([{ src: url }], 0, title); };
-  // Ảnh từng lệnh + ảnh ghép cả ngày (ở cuối)
-  function withMerged(items, mergedSrc){
-    if(!items.length) return [{ src: mergedSrc }];
-    return items.concat([{ src: mergedSrc, cap: { line: 'Ảnh ghép cả ngày' } }]);
+  // Ảnh để xem của một ngày: mỗi lệnh một ảnh lúc đóng. Ngày cũ còn lưu ảnh lúc vào và ảnh ghép thì không hiện (tệp vẫn giữ).
+  // Không có ảnh từng lệnh (ảnh tự chọn) thì xem ảnh của ngày.
+  function dayItems(list, src, main){
+    var out = (list || []).filter(function(x){ return !(x.cap && x.cap.k === 'in'); });
+    if(!out.length) return main ? [{ src: main }] : [];
+    return out.map(function(x, i){ return { src: src(x), cap: x.cap && x.cap.n ? Object.assign({}, x.cap, { n: i + 1, of: out.length }) : x.cap }; });
   }
+  function refUrl(x){ return Store.url(x.ref); }
   window.openDayGallery = function(t, idx){
     var key = imgKey(t, idx), ref = state.images[key];
     if(!ref) return;
-    var items = (state.shots[key] || []).map(function(x){ return { src: Store.url(x.ref), cap: x.cap }; });
-    openGallery(withMerged(items, Store.url(ref)), 0, 'BẬC ' + t + ' — NGÀY ' + (idx + 1));
+    openGallery(dayItems(state.shots[key], refUrl, Store.url(ref)), 0, 'BẬC ' + t + ' — NGÀY ' + (idx + 1));
   };
 
   window.closeModal = function(){
@@ -2802,10 +2806,8 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   }
 
   // ===== ẢNH BIỂU ĐỒ LỆNH TỪ VPS =====
-  // VPS chụp biểu đồ lúc vào và lúc đóng mỗi lệnh (cổng /trade_img). Ô ngày giữ:
-  //  - ảnh ghép (ảnh nhỏ trên ô ngày): mỗi lệnh một hàng, bên trái lúc vào, bên phải lúc đóng (tối đa 3 lệnh);
-  //  - từng ảnh riêng của mọi lệnh trong ngày (tối đa 20 lệnh) để xem rõ, vuốt qua lại trong trình xem ảnh.
-  var SHOT_MAX = 3, SHOT_ALL = 20;
+  // Mỗi lệnh chỉ lấy một ảnh lúc đóng (cổng /trade_img): ảnh đó đã có cả điểm vào, điểm ra, SL, TP và lãi/lỗ. Ảnh lúc vào không lấy.
+  var SHOT_ALL = 20;                                // tối đa bao nhiêu lệnh một ngày
   function hhmm(sec){
     if(!(sec > 0)) return '—';
     var d = new Date(sec * 1000);
@@ -2816,77 +2818,33 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     try { return await fetch(c.url + path, { headers: { 'X-Token': c.token }, cache: 'no-store', signal: ctl.signal }); }
     finally { clearTimeout(timer); }
   }
-  async function vpsShotImg(c, ticket, kind){
+  async function vpsShotImg(c, ticket){
     try {
-      var res = await vpsFetch(c, '/trade_img?ticket=' + encodeURIComponent(ticket) + '&kind=' + kind, 20000);
+      var res = await vpsFetch(c, '/trade_img?ticket=' + encodeURIComponent(ticket) + '&kind=out', 20000);
       if(!res.ok) return null;
       var blob = await res.blob();
       var url = await new Promise(function(ok, bad){ var fr = new FileReader(); fr.onload = function(){ ok(fr.result); }; fr.onerror = bad; fr.readAsDataURL(blob); });
-      return { img: await loadImage(url), url: url };
+      await loadImage(url);                         // tệp hỏng thì bỏ
+      return url;
     } catch(e) { return null; }
   }
   function tradesOfDay(trades, d){
-    return trades.filter(function(tr){ return tr.img && (tr.img.in || tr.img.out) && dayOfSec(Number(tr.time_out)) === d; })
+    return trades.filter(function(tr){ return tr.img && tr.img.out && dayOfSec(Number(tr.time_out)) === d; })
       .sort(function(a, b){ return a.time_out - b.time_out; });
   }
-  // Tải ảnh các lệnh trong ngày từ VPS. Trả null nếu không lấy được ảnh nào, không thì
-  // { merged: ảnh ghép (data URL), shots: [{data, cap}] từng ảnh riêng, count: số lệnh có ảnh }
+  // Tải ảnh lúc đóng của các lệnh trong ngày. Trả null nếu không lấy được ảnh nào, không thì [{data, cap}] mỗi lệnh một ảnh
   async function loadDayShots(c, list){
-    var use = list.slice(0, SHOT_ALL), rows = [];
-    for(var i = 0; i < use.length; i++){
-      var tr = use[i];
-      var a = tr.img.in ? await vpsShotImg(c, tr.ticket, 'in') : null;
-      var b = tr.img.out ? await vpsShotImg(c, tr.ticket, 'out') : null;
-      if(a || b) rows.push({ tr: tr, a: a, b: b });
+    var rows = [];
+    for(var i = 0; i < Math.min(list.length, SHOT_ALL); i++){
+      var url = await vpsShotImg(c, list[i].ticket);
+      if(url) rows.push({ tr: list[i], url: url });
     }
     if(!rows.length) return null;
-    var shots = [];
-    rows.forEach(function(r, k){
+    return rows.map(function(r, k){
       var tr = r.tr;
-      var cap = { n: k + 1, of: rows.length, buy: tr.side === 'BUY', net: Math.round((Number(tr.net) || 0) * 100) / 100,
-        line: (tr.side === 'BUY' ? 'Mua ' : 'Bán ') + Number(tr.volume).toFixed(2) + ' ' + tr.symbol + ' #' + tr.ticket + ' · ' + hhmm(Number(tr.time_in)) + ' → ' + hhmm(Number(tr.time_out)) };
-      if(r.a) shots.push({ data: r.a.url, cap: Object.assign({ k: 'in' }, cap) });
-      if(r.b) shots.push({ data: r.b.url, cap: Object.assign({ k: 'out' }, cap) });
+      return { data: r.url, cap: { k: 'out', n: k + 1, of: rows.length, buy: tr.side === 'BUY', net: Math.round((Number(tr.net) || 0) * 100) / 100,
+        line: (tr.side === 'BUY' ? 'Mua ' : 'Bán ') + Number(tr.volume).toFixed(2) + ' ' + tr.symbol + ' #' + tr.ticket + ' · ' + hhmm(Number(tr.time_in)) + ' → ' + hhmm(Number(tr.time_out)) } };
     });
-    return { merged: composeDay(rows, list.length), shots: shots, count: rows.length };
-  }
-  function composeDay(all, total){
-    var rows = all.slice(0, SHOT_MAX);
-    var CW = 520, HEAD = 46, GAP = 8, more = total - rows.length;
-    var hs = rows.map(function(r){ var im = (r.a || r.b).img; return Math.round(CW * im.naturalHeight / im.naturalWidth); });
-    var W = CW * 2 + GAP, H = hs.reduce(function(sum, h){ return sum + HEAD + h + GAP; }, 0) + (more > 0 ? 44 : 0);
-    var cv = document.createElement('canvas');
-    cv.width = W; cv.height = H;
-    var g = cv.getContext('2d');
-    g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
-    g.textBaseline = 'middle';
-    var y = 0;
-    rows.forEach(function(r, k){
-      var tr = r.tr, net = Number(tr.net) || 0, buy = tr.side === 'BUY';
-      g.fillStyle = '#15151b'; g.fillRect(0, y, W, HEAD);
-      g.font = 'bold 22px sans-serif'; g.fillStyle = buy ? '#00c853' : '#ff1744'; g.textAlign = 'left';
-      var left = (buy ? 'Mua ' : 'Bán ') + Number(tr.volume).toFixed(2) + ' ' + tr.symbol;
-      g.fillText(left, 12, y + HEAD / 2);
-      var lw = g.measureText(left).width;
-      g.font = '19px sans-serif'; g.fillStyle = '#c8c8d0';
-      g.fillText('#' + tr.ticket + ' · ' + hhmm(Number(tr.time_in)) + ' → ' + hhmm(Number(tr.time_out)), 26 + lw, y + HEAD / 2);
-      g.textAlign = 'right'; g.font = 'bold 22px sans-serif'; g.fillStyle = net >= 0 ? '#00c853' : '#ff1744';
-      g.fillText((net >= 0 ? '+' : '') + net.toFixed(2) + ' $', W - 12, y + HEAD / 2);
-      y += HEAD;
-      [r.a, r.b].forEach(function(sh, j){
-        var x = j * (CW + GAP);
-        if(sh){ g.drawImage(sh.img, x, y, CW, hs[k]); return; }
-        g.fillStyle = '#0d0d12'; g.fillRect(x, y, CW, hs[k]);
-        g.fillStyle = '#6a6a74'; g.font = '20px sans-serif'; g.textAlign = 'center';
-        g.fillText(j ? 'Chưa có ảnh lúc đóng' : 'Không có ảnh lúc vào', x + CW / 2, y + hs[k] / 2);
-      });
-      y += hs[k] + GAP;
-    });
-    if(more > 0){
-      g.fillStyle = '#c8c8d0'; g.font = '19px sans-serif'; g.textAlign = 'left';
-      g.fillText('… và ' + more + ' lệnh nữa: chạm vào ảnh rồi vuốt ngang để xem từng lệnh', 12, y + 20);
-    }
-    return cv.toDataURL('image/jpeg', 0.85);
   }
   // Sau khi nhập từ MT5: gắn ảnh cho các ô ngày vừa ghi mà chưa có ảnh
   async function attachDayShots(c, cells, trades){
@@ -2908,8 +2866,8 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
         if(!stale(x) || !state.tierDayDate[x.t] || state.tierDayDate[x.t][x.idx] !== x.d) continue;
         var oldRef = state.images[imgKey(x.t, x.idx)] || '', oldShots = state.shots[imgKey(x.t, x.idx)] || null;
         var base = 't' + x.t + 'd' + x.idx + '-' + Date.now();
-        ref = await Store.putImage(got.merged, base);
-        refs = await putShots(got.shots, base + 's');
+        ref = await Store.putImage(got[0].data, base);
+        refs = await putShots(got, base + 's');
         state.images[imgKey(x.t, x.idx)] = ref;
         state.shots[imgKey(x.t, x.idx)] = refs;
         await saveState();
@@ -2939,14 +2897,14 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
       if(res.status === 401) throw new Error('Sai token VPS.');
       if(!res.ok || data.ok === false) throw new Error(data.error || ('VPS trả lỗi ' + res.status));
       var list = tradesOfDay(tradesOf(data), d);
-      if(!list.length) throw new Error('Ngày ' + fmtFullDate(d) + ' không có lệnh nào có ảnh trên VPS. VPS chỉ chụp các lệnh đóng sau khi cập nhật cầu nối bản mới.');
+      if(!list.length) throw new Error('Ngày ' + fmtFullDate(d) + ' không có lệnh nào có ảnh lúc đóng trên VPS. VPS chỉ chụp các lệnh đóng sau khi cập nhật cầu nối bản mới.');
       var got = await loadDayShots(c, list);
       if(!got) throw new Error('Không tải được ảnh từ VPS.');
       if(session !== currentEditTier + '_' + currentEditDayIdx) return;
-      dlgImage.data = got.merged;
+      dlgImage.data = got[0].data;
       dlgImage.removed = false;
-      dlgImage.newShots = got.shots;
-      toast('Đã lấy ' + got.shots.length + ' ảnh của ' + got.count + ' lệnh (chạm 🔍 Xem Lớn rồi vuốt ngang để xem từng ảnh). Bấm Lưu để giữ.', 5000);
+      dlgImage.newShots = got;
+      toast('Đã lấy ảnh của ' + got.length + ' lệnh' + (got.length > 1 ? ' (chạm 🔍 Xem Lớn rồi vuốt ngang để xem từng lệnh)' : '') + '. Bấm Lưu để giữ.', 5000);
     } catch(e) {
       toast(e.name === 'AbortError' ? 'Hết thời gian chờ VPS.' : e.message, 5000, true);
     }

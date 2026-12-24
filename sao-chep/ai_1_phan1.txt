@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-24T06:49:23Z">
+<meta name="xike-build" content="2026-12-24T07:36:27Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1236,7 +1236,7 @@ html:not(.scifi) .hm-ring, html:not(.scifi) .hm-glow { display: none; }
 &lt;html lang="vi">
 &lt;head>
 &lt;meta charset="UTF-8">
-&lt;meta name="xike-build" content="2026-12-23T05:53:48Z">
+&lt;meta name="xike-build" content="2026-12-24T07:36:01Z">
 &lt;meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 &lt;title>Nhật Ký Gấp Thếp Vàng XIKE GOLD&lt;/title>
 &lt;script>
@@ -1897,7 +1897,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   .viewer-scroll.zoom { display: block; max-width: none; }
   .viewer-scroll.zoom img { max-width: none; max-height: none; border-radius: 0; }
   .viewer-hint { color: var(--text-sub); font-size: 11px; font-weight: 600; margin-top: 10px; text-align: center; }
-  /* Xem từng ảnh lệnh (lúc vào / lúc đóng): vuốt ngang hoặc bấm ‹ › */
+  /* Xem ảnh từng lệnh: vuốt ngang hoặc bấm ‹ › */
   .viewer-cap { width: 100%; max-width: 500px; margin: -4px 0 8px; font-size: 12.5px; font-weight: 700; color: var(--text-main); line-height: 1.45; }
   .viewer-cap .buy { color: var(--green); }
   .viewer-cap .sell { color: var(--red); }
@@ -2268,7 +2268,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
       tierDays: {}, tierDayAmt: {}, tierDayDate: {},
       // Tên file ảnh của từng ngày, khoá "bậc_ngày" giống khoá ảnh của bản gốc
       images: {},
-      // Ảnh từng lệnh của ngày (lúc vào, lúc đóng) lấy từ VPS: khoá "bậc_ngày" -> [{ref, cap}]; images giữ ảnh ghép
+      // Ảnh từng lệnh của ngày (lúc đóng) lấy từ VPS: khoá "bậc_ngày" -> [{ref, cap}]; images giữ ảnh đại diện của ngày
       shots: {},
       // Ô ngày do MT5 ghi (khoá "bậc_ngày" -> 1): lệch với lịch sử lệnh thì tự sửa lại. Ô bạn ghi / sửa tay thì không đụng tới
       mt5: {},
@@ -2880,7 +2880,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
 
       var ref = state.images[imgKey(t, i)];
       if(ref){
-        el.style.backgroundImage = 'url("' + Store.url(ref) + '")';
+        el.style.backgroundImage = 'url("' + dayItems(state.shots[imgKey(t, i)], refUrl, Store.url(ref))[0].src + '")';
         var cam = document.createElement('div');
         cam.className = 'cam-ic';
         cam.textContent = '📷';
@@ -3193,6 +3193,11 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     return '';
   }
 
+  // Các ảnh đang gắn trong hộp ghi ngày: vừa lấy / vừa chọn (chưa lưu) hoặc đã lưu
+  function dlgItems(src){
+    if(dlgImage.newShots !== null) return dayItems(dlgImage.newShots, function(x){ return x.data; }, src);
+    return dayItems(state.shots[imgKey(currentEditTier, currentEditDayIdx)], refUrl, src);
+  }
   function updateDlgImageUI(){
     var src = dlgImageSrc();
     var previewWrap = $('dlgImgPreviewContainer');
@@ -3203,7 +3208,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     var vps = !!vpsStored();
     Array.prototype.forEach.call(document.querySelectorAll('.vps-only'), function(el){ el.style.display = vps ? '' : 'none'; });
     if(src){
-      previewImg.src = src;
+      previewImg.src = dlgItems(src)[0].src;        // ngày cũ: xem trước ảnh lệnh đầu, không phải ảnh ghép
       previewWrap.style.display = 'block';
       uploadWrap.style.display = 'none';
       statusText.textContent = 'Đã có ảnh đính kèm';
@@ -3282,10 +3287,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     var src = dlgImageSrc();
     if(!src) return;
     var title = 'BẬC ' + currentEditTier + ' — NGÀY ' + (currentEditDayIdx + 1);
-    var items;
-    if(dlgImage.newShots !== null) items = dlgImage.newShots.map(function(x){ return { src: x.data, cap: x.cap }; });
-    else items = (state.shots[imgKey(currentEditTier, currentEditDayIdx)] || []).map(function(x){ return { src: Store.url(x.ref), cap: x.cap }; });
-    openGallery(withMerged(items, src), 0, title);
+    openGallery(dlgItems(src), 0, title);
   };
 
   window.selectType = function(type){
@@ -3429,7 +3431,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   }
 
   // ===== XEM ẢNH TOÀN MÀN HÌNH =====
-  // Một ngày có thể có nhiều ảnh: ảnh từng lệnh (lúc vào, lúc đóng) rồi tới ảnh ghép cả ngày. Vuốt ngang hoặc bấm ‹ › để chuyển.
+  // Mỗi lệnh một ảnh lúc đóng. Vuốt ngang hoặc bấm ‹ › để chuyển.
   var gal = { items: [], i: 0 };
   function galHint(){
     return gal.items.length > 1 ? 'Vuốt ngang hoặc bấm ‹ › để xem ảnh khác · chạm ảnh để phóng to' : 'Chạm vào ảnh để phóng to';
@@ -3457,7 +3459,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     if(cap.k){
       var k = document.createElement('div');
       k.className = 'kind';
-      k.textContent = cap.k === 'in' ? '📥 Lúc vào lệnh' : '📤 Lúc đóng lệnh';
+      k.textContent = '📤 Lúc đóng lệnh';
       el.appendChild(k);
     }
   }
@@ -3488,16 +3490,18 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     galShow(start || 0);
   };
   window.openModal = function(url, title){ openGallery([{ src: url }], 0, title); };
-  // Ảnh từng lệnh + ảnh ghép cả ngày (ở cuối)
-  function withMerged(items, mergedSrc){
-    if(!items.length) return [{ src: mergedSrc }];
-    return items.concat([{ src: mergedSrc, cap: { line: 'Ảnh ghép cả ngày' } }]);
+  // Ảnh để xem của một ngày: mỗi lệnh một ảnh lúc đóng. Ngày cũ còn lưu ảnh lúc vào và ảnh ghép thì không hiện (tệp vẫn giữ).
+  // Không có ảnh từng lệnh (ảnh tự chọn) thì xem ảnh của ngày.
+  function dayItems(list, src, main){
+    var out = (list || []).filter(function(x){ return !(x.cap &amp;&amp; x.cap.k === 'in'); });
+    if(!out.length) return main ? [{ src: main }] : [];
+    return out.map(function(x, i){ return { src: src(x), cap: x.cap &amp;&amp; x.cap.n ? Object.assign({}, x.cap, { n: i + 1, of: out.length }) : x.cap }; });
   }
+  function refUrl(x){ return Store.url(x.ref); }
   window.openDayGallery = function(t, idx){
     var key = imgKey(t, idx), ref = state.images[key];
     if(!ref) return;
-    var items = (state.shots[key] || []).map(function(x){ return { src: Store.url(x.ref), cap: x.cap }; });
-    openGallery(withMerged(items, Store.url(ref)), 0, 'BẬC ' + t + ' — NGÀY ' + (idx + 1));
+    openGallery(dayItems(state.shots[key], refUrl, Store.url(ref)), 0, 'BẬC ' + t + ' — NGÀY ' + (idx + 1));
   };
 
   window.closeModal = function(){
@@ -4017,16 +4021,3 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     } catch(e) {
       state = JSON.parse(snapshot);
       renderAll();
-      toast('Không lưu được: ' + e.message, 4000, true);
-      return;
-    }
-    if(opt.fixOdd) autoInfo.odd = 0;
-    renderAll();
-    var n = L.add.length + L.fix.length + L.move.length;
-    if(n &amp;&amp; !opt.quiet){
-      var parts = (L.add.length ? ['Ghi ' + L.add.join('; ')] : []).concat(L.fix.length ? ['Sửa ' + L.fix.join('; ')] : [], L.move.length ? ['Xếp lại ' + L.move.join('; ')] : []);
-      if(opt.auto) autoLog(parts.join('. ') + '.');
-      renderAuto();
-      toast(opt.auto ? '📓 Tự ghi từ MT5: ' + (n &lt;= 2 ? parts.join('. ') : 'ghi ' + L.add.length + ' ngày, sửa ' + L.fix.length + ' ngày, xếp lại ' + L.move.length + ' ngày') + '.'
-        : 'Đã nhập từ MT5: ghi ' + L.add.length + ' ngày, sửa ' + L.fix.length + ' ngày' + (L.move.length ? ', xếp lại ' + L.move.length + ' ngày' : '') + '.', 5000);
-    }

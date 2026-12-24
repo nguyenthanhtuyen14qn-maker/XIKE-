@@ -418,7 +418,7 @@ Mặc định bật. Chỉnh khung nến trong ⚙️ Cài đặt → 🔔 Cản
 
 Xem ảnh ở đâu:
 - 💼 Vị thế → Lịch sử → chạm vào lệnh: hiện hai ảnh "Lúc vào lệnh" và "Lúc đóng lệnh".
-- Nhật Ký → **⬇️ Nhập lệnh từ MT5**: ngày nào chưa có ảnh thì tự gắn một ảnh ghép các lệnh trong ngày (tối đa 3 lệnh).
+- Nhật Ký → **⬇️ Nhập lệnh từ MT5**: ngày nào chưa có ảnh thì tự gắn, **mỗi lệnh một ảnh lúc đóng** (đã có cả điểm vào và điểm ra; tối đa 20 lệnh một ngày). Ảnh lúc vào không đưa vào Nhật Ký.
   - Trong hộp ghi ngày còn có nút **📈 Từ VPS** để lấy lại ảnh.
 
 Ảnh lưu trong `C:\xike\vps\anh_lenh`, giữ 45 ngày.

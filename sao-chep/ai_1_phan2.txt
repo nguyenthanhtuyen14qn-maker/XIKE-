@@ -1,13 +1,24 @@
+      toast('Không lưu được: ' + e.message, 4000, true);
+      return;
+    }
+    if(opt.fixOdd) autoInfo.odd = 0;
+    renderAll();
+    var n = L.add.length + L.fix.length + L.move.length;
+    if(n &amp;&amp; !opt.quiet){
+      var parts = (L.add.length ? ['Ghi ' + L.add.join('; ')] : []).concat(L.fix.length ? ['Sửa ' + L.fix.join('; ')] : [], L.move.length ? ['Xếp lại ' + L.move.join('; ')] : []);
+      if(opt.auto) autoLog(parts.join('. ') + '.');
+      renderAuto();
+      toast(opt.auto ? '📓 Tự ghi từ MT5: ' + (n &lt;= 2 ? parts.join('. ') : 'ghi ' + L.add.length + ' ngày, sửa ' + L.fix.length + ' ngày, xếp lại ' + L.move.length + ' ngày') + '.'
+        : 'Đã nhập từ MT5: ghi ' + L.add.length + ' ngày, sửa ' + L.fix.length + ' ngày' + (L.move.length ? ', xếp lại ' + L.move.length + ' ngày' : '') + '.', 5000);
+    }
     if(moved) setTimeout(function(){ tierToast(moved, fromTier); }, 4200);
     var cells = r.cells.map(function(x){ return { d: x.d, t: x.nt, idx: x.ni, redo: x.kind === 'fix' }; });
     setTimeout(function(){ attachDayShots(c, cells, m.trades); }, moved ? 6500 : 4200);
   }
 
   // ===== ẢNH BIỂU ĐỒ LỆNH TỪ VPS =====
-  // VPS chụp biểu đồ lúc vào và lúc đóng mỗi lệnh (cổng /trade_img). Ô ngày giữ:
-  //  - ảnh ghép (ảnh nhỏ trên ô ngày): mỗi lệnh một hàng, bên trái lúc vào, bên phải lúc đóng (tối đa 3 lệnh);
-  //  - từng ảnh riêng của mọi lệnh trong ngày (tối đa 20 lệnh) để xem rõ, vuốt qua lại trong trình xem ảnh.
-  var SHOT_MAX = 3, SHOT_ALL = 20;
+  // Mỗi lệnh chỉ lấy một ảnh lúc đóng (cổng /trade_img): ảnh đó đã có cả điểm vào, điểm ra, SL, TP và lãi/lỗ. Ảnh lúc vào không lấy.
+  var SHOT_ALL = 20;                                // tối đa bao nhiêu lệnh một ngày
   function hhmm(sec){
     if(!(sec > 0)) return '—';
     var d = new Date(sec * 1000);
@@ -18,77 +29,33 @@
     try { return await fetch(c.url + path, { headers: { 'X-Token': c.token }, cache: 'no-store', signal: ctl.signal }); }
     finally { clearTimeout(timer); }
   }
-  async function vpsShotImg(c, ticket, kind){
+  async function vpsShotImg(c, ticket){
     try {
-      var res = await vpsFetch(c, '/trade_img?ticket=' + encodeURIComponent(ticket) + '&amp;kind=' + kind, 20000);
+      var res = await vpsFetch(c, '/trade_img?ticket=' + encodeURIComponent(ticket) + '&amp;kind=out', 20000);
       if(!res.ok) return null;
       var blob = await res.blob();
       var url = await new Promise(function(ok, bad){ var fr = new FileReader(); fr.onload = function(){ ok(fr.result); }; fr.onerror = bad; fr.readAsDataURL(blob); });
-      return { img: await loadImage(url), url: url };
+      await loadImage(url);                         // tệp hỏng thì bỏ
+      return url;
     } catch(e) { return null; }
   }
   function tradesOfDay(trades, d){
-    return trades.filter(function(tr){ return tr.img &amp;&amp; (tr.img.in || tr.img.out) &amp;&amp; dayOfSec(Number(tr.time_out)) === d; })
+    return trades.filter(function(tr){ return tr.img &amp;&amp; tr.img.out &amp;&amp; dayOfSec(Number(tr.time_out)) === d; })
       .sort(function(a, b){ return a.time_out - b.time_out; });
   }
-  // Tải ảnh các lệnh trong ngày từ VPS. Trả null nếu không lấy được ảnh nào, không thì
-  // { merged: ảnh ghép (data URL), shots: [{data, cap}] từng ảnh riêng, count: số lệnh có ảnh }
+  // Tải ảnh lúc đóng của các lệnh trong ngày. Trả null nếu không lấy được ảnh nào, không thì [{data, cap}] mỗi lệnh một ảnh
   async function loadDayShots(c, list){
-    var use = list.slice(0, SHOT_ALL), rows = [];
-    for(var i = 0; i &lt; use.length; i++){
-      var tr = use[i];
-      var a = tr.img.in ? await vpsShotImg(c, tr.ticket, 'in') : null;
-      var b = tr.img.out ? await vpsShotImg(c, tr.ticket, 'out') : null;
-      if(a || b) rows.push({ tr: tr, a: a, b: b });
+    var rows = [];
+    for(var i = 0; i &lt; Math.min(list.length, SHOT_ALL); i++){
+      var url = await vpsShotImg(c, list[i].ticket);
+      if(url) rows.push({ tr: list[i], url: url });
     }
     if(!rows.length) return null;
-    var shots = [];
-    rows.forEach(function(r, k){
+    return rows.map(function(r, k){
       var tr = r.tr;
-      var cap = { n: k + 1, of: rows.length, buy: tr.side === 'BUY', net: Math.round((Number(tr.net) || 0) * 100) / 100,
-        line: (tr.side === 'BUY' ? 'Mua ' : 'Bán ') + Number(tr.volume).toFixed(2) + ' ' + tr.symbol + ' #' + tr.ticket + ' · ' + hhmm(Number(tr.time_in)) + ' → ' + hhmm(Number(tr.time_out)) };
-      if(r.a) shots.push({ data: r.a.url, cap: Object.assign({ k: 'in' }, cap) });
-      if(r.b) shots.push({ data: r.b.url, cap: Object.assign({ k: 'out' }, cap) });
+      return { data: r.url, cap: { k: 'out', n: k + 1, of: rows.length, buy: tr.side === 'BUY', net: Math.round((Number(tr.net) || 0) * 100) / 100,
+        line: (tr.side === 'BUY' ? 'Mua ' : 'Bán ') + Number(tr.volume).toFixed(2) + ' ' + tr.symbol + ' #' + tr.ticket + ' · ' + hhmm(Number(tr.time_in)) + ' → ' + hhmm(Number(tr.time_out)) } };
     });
-    return { merged: composeDay(rows, list.length), shots: shots, count: rows.length };
-  }
-  function composeDay(all, total){
-    var rows = all.slice(0, SHOT_MAX);
-    var CW = 520, HEAD = 46, GAP = 8, more = total - rows.length;
-    var hs = rows.map(function(r){ var im = (r.a || r.b).img; return Math.round(CW * im.naturalHeight / im.naturalWidth); });
-    var W = CW * 2 + GAP, H = hs.reduce(function(sum, h){ return sum + HEAD + h + GAP; }, 0) + (more > 0 ? 44 : 0);
-    var cv = document.createElement('canvas');
-    cv.width = W; cv.height = H;
-    var g = cv.getContext('2d');
-    g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
-    g.textBaseline = 'middle';
-    var y = 0;
-    rows.forEach(function(r, k){
-      var tr = r.tr, net = Number(tr.net) || 0, buy = tr.side === 'BUY';
-      g.fillStyle = '#15151b'; g.fillRect(0, y, W, HEAD);
-      g.font = 'bold 22px sans-serif'; g.fillStyle = buy ? '#00c853' : '#ff1744'; g.textAlign = 'left';
-      var left = (buy ? 'Mua ' : 'Bán ') + Number(tr.volume).toFixed(2) + ' ' + tr.symbol;
-      g.fillText(left, 12, y + HEAD / 2);
-      var lw = g.measureText(left).width;
-      g.font = '19px sans-serif'; g.fillStyle = '#c8c8d0';
-      g.fillText('#' + tr.ticket + ' · ' + hhmm(Number(tr.time_in)) + ' → ' + hhmm(Number(tr.time_out)), 26 + lw, y + HEAD / 2);
-      g.textAlign = 'right'; g.font = 'bold 22px sans-serif'; g.fillStyle = net >= 0 ? '#00c853' : '#ff1744';
-      g.fillText((net >= 0 ? '+' : '') + net.toFixed(2) + ' $', W - 12, y + HEAD / 2);
-      y += HEAD;
-      [r.a, r.b].forEach(function(sh, j){
-        var x = j * (CW + GAP);
-        if(sh){ g.drawImage(sh.img, x, y, CW, hs[k]); return; }
-        g.fillStyle = '#0d0d12'; g.fillRect(x, y, CW, hs[k]);
-        g.fillStyle = '#6a6a74'; g.font = '20px sans-serif'; g.textAlign = 'center';
-        g.fillText(j ? 'Chưa có ảnh lúc đóng' : 'Không có ảnh lúc vào', x + CW / 2, y + hs[k] / 2);
-      });
-      y += hs[k] + GAP;
-    });
-    if(more > 0){
-      g.fillStyle = '#c8c8d0'; g.font = '19px sans-serif'; g.textAlign = 'left';
-      g.fillText('… và ' + more + ' lệnh nữa: chạm vào ảnh rồi vuốt ngang để xem từng lệnh', 12, y + 20);
-    }
-    return cv.toDataURL('image/jpeg', 0.85);
   }
   // Sau khi nhập từ MT5: gắn ảnh cho các ô ngày vừa ghi mà chưa có ảnh
   async function attachDayShots(c, cells, trades){
@@ -110,8 +77,8 @@
         if(!stale(x) || !state.tierDayDate[x.t] || state.tierDayDate[x.t][x.idx] !== x.d) continue;
         var oldRef = state.images[imgKey(x.t, x.idx)] || '', oldShots = state.shots[imgKey(x.t, x.idx)] || null;
         var base = 't' + x.t + 'd' + x.idx + '-' + Date.now();
-        ref = await Store.putImage(got.merged, base);
-        refs = await putShots(got.shots, base + 's');
+        ref = await Store.putImage(got[0].data, base);
+        refs = await putShots(got, base + 's');
         state.images[imgKey(x.t, x.idx)] = ref;
         state.shots[imgKey(x.t, x.idx)] = refs;
         await saveState();
@@ -141,14 +108,14 @@
       if(res.status === 401) throw new Error('Sai token VPS.');
       if(!res.ok || data.ok === false) throw new Error(data.error || ('VPS trả lỗi ' + res.status));
       var list = tradesOfDay(tradesOf(data), d);
-      if(!list.length) throw new Error('Ngày ' + fmtFullDate(d) + ' không có lệnh nào có ảnh trên VPS. VPS chỉ chụp các lệnh đóng sau khi cập nhật cầu nối bản mới.');
+      if(!list.length) throw new Error('Ngày ' + fmtFullDate(d) + ' không có lệnh nào có ảnh lúc đóng trên VPS. VPS chỉ chụp các lệnh đóng sau khi cập nhật cầu nối bản mới.');
       var got = await loadDayShots(c, list);
       if(!got) throw new Error('Không tải được ảnh từ VPS.');
       if(session !== currentEditTier + '_' + currentEditDayIdx) return;
-      dlgImage.data = got.merged;
+      dlgImage.data = got[0].data;
       dlgImage.removed = false;
-      dlgImage.newShots = got.shots;
-      toast('Đã lấy ' + got.shots.length + ' ảnh của ' + got.count + ' lệnh (chạm 🔍 Xem Lớn rồi vuốt ngang để xem từng ảnh). Bấm Lưu để giữ.', 5000);
+      dlgImage.newShots = got;
+      toast('Đã lấy ảnh của ' + got.length + ' lệnh' + (got.length > 1 ? ' (chạm 🔍 Xem Lớn rồi vuốt ngang để xem từng lệnh)' : '') + '. Bấm Lưu để giữ.', 5000);
     } catch(e) {
       toast(e.name === 'AbortError' ? 'Hết thời gian chờ VPS.' : e.message, 5000, true);
     }
@@ -3825,3 +3792,33 @@ function renderActive() {
 /* ===== Chấm điểm tín hiệu BUY/SELL =====
    Mỗi tín hiệu: vào ở giá đóng cửa nến có tín hiệu, ĐÚNG nếu giá đi theo hướng tín hiệu k ATR trước khi đi ngược k ATR,
    SAI nếu đi ngược trước (cùng một nến chạm cả hai mốc thì tính SAI cho chắc), quá H nến chưa chạm mốc nào thì bỏ ra ngoài. */
+const SC_KEY = &#x27;xike-score-v1&#x27;, SC_TFS = [&#x27;M5&#x27;, &#x27;M15&#x27;, &#x27;M30&#x27;, &#x27;H1&#x27;, &#x27;H4&#x27;], SC_MIN_BARS = 150, SC_MIN_SIG = 20;
+let SC = { k: 1, h: 20 }, scSeq = 0, scSel = &#x27;&#x27;;
+try {
+  const v = JSON.parse(localStorage.getItem(SC_KEY) || &#x27;null&#x27;);
+  if (v &amp;&amp; [0.5, 1, 2].includes(Number(v.k)) &amp;&amp; [10, 20, 50].includes(Number(v.h))) SC = { k: Number(v.k), h: Number(v.h) };
+} catch (err) { /* dùng mặc định */ }
+const scMemo = new Map();
+function scBarsKey(bars) { const b = bars[bars.length - 1]; return bars.length + &#x27;|&#x27; + (b ? b.t + &#x27;|&#x27; + b.c : &#x27;&#x27;); }
+function scRemember(key, make) {
+  if (scMemo.has(key)) return scMemo.get(key);
+  if (scMemo.size &gt; 400) scMemo.clear();
+  const v = make();
+  scMemo.set(key, v);
+  return v;
+}
+function scAtr(bars) {
+  const N = bars.length, tr = NAN_ARR(N);
+  for (let i = 0; i &lt; N; i++) {
+    tr[i] = i === 0 ? bars[0].h - bars[0].l
+      : Math.max(bars[i].h - bars[i].l, Math.abs(bars[i].h - bars[i - 1].c), Math.abs(bars[i].l - bars[i - 1].c));
+  }
+  return rma(tr, 14);
+}
+// Các dòng cần chấm: mỗi chỉ báo có nút BUY/SELL; EMA 34/80 tách 2 loại tín hiệu (cắt nhau, hồi về EMA)
+function scRows() {
+  const rows = [];
+  for (const inst of S.inds) {
+    const tg = SIG_TOGGLES[inst.id], def = IND_BY_ID[inst.id];
+    if (!tg || !inst.p || !def) continue;
+    for (const t of tg) {

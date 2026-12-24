@@ -1,33 +1,3 @@
-const SC_KEY = &#x27;xike-score-v1&#x27;, SC_TFS = [&#x27;M5&#x27;, &#x27;M15&#x27;, &#x27;M30&#x27;, &#x27;H1&#x27;, &#x27;H4&#x27;], SC_MIN_BARS = 150, SC_MIN_SIG = 20;
-let SC = { k: 1, h: 20 }, scSeq = 0, scSel = &#x27;&#x27;;
-try {
-  const v = JSON.parse(localStorage.getItem(SC_KEY) || &#x27;null&#x27;);
-  if (v &amp;&amp; [0.5, 1, 2].includes(Number(v.k)) &amp;&amp; [10, 20, 50].includes(Number(v.h))) SC = { k: Number(v.k), h: Number(v.h) };
-} catch (err) { /* dùng mặc định */ }
-const scMemo = new Map();
-function scBarsKey(bars) { const b = bars[bars.length - 1]; return bars.length + &#x27;|&#x27; + (b ? b.t + &#x27;|&#x27; + b.c : &#x27;&#x27;); }
-function scRemember(key, make) {
-  if (scMemo.has(key)) return scMemo.get(key);
-  if (scMemo.size &gt; 400) scMemo.clear();
-  const v = make();
-  scMemo.set(key, v);
-  return v;
-}
-function scAtr(bars) {
-  const N = bars.length, tr = NAN_ARR(N);
-  for (let i = 0; i &lt; N; i++) {
-    tr[i] = i === 0 ? bars[0].h - bars[0].l
-      : Math.max(bars[i].h - bars[i].l, Math.abs(bars[i].h - bars[i - 1].c), Math.abs(bars[i].l - bars[i - 1].c));
-  }
-  return rma(tr, 14);
-}
-// Các dòng cần chấm: mỗi chỉ báo có nút BUY/SELL; EMA 34/80 tách 2 loại tín hiệu (cắt nhau, hồi về EMA)
-function scRows() {
-  const rows = [];
-  for (const inst of S.inds) {
-    const tg = SIG_TOGGLES[inst.id], def = IND_BY_ID[inst.id];
-    if (!tg || !inst.p || !def) continue;
-    for (const t of tg) {
       const p = Object.assign({}, inst.p);
       for (const x of tg) p[x.k] = x.k === t.k ? 1 : 0;   // bật đúng loại tín hiệu cần chấm, kể cả khi nhãn đang tắt
       rows.push({ uid: inst.uid, key: inst.uid + &#x27;:&#x27; + t.k, id: inst.id, p, color: def.color,
@@ -3793,3 +3763,24 @@ async function nkLoad(force) {
   let raw = null;
   try {
     try { if (window.parent &amp;&amp; window.parent.api &amp;&amp; window.parent.AndroidBridge) raw = await window.parent.api(&#x27;load&#x27;, { name: &#x27;gapthep&#x27; }); } catch (err) { raw = null; }
+    if (!raw) { try { raw = localStorage.getItem(NK_LS_KEY); } catch (err) { raw = null; } }
+    let d = null;
+    try { d = raw ? JSON.parse(raw) : null; } catch (err) { d = null; }
+    nkPlan = d &amp;&amp; typeof d === &#x27;object&#x27; &amp;&amp; !d.cfg ? nkPlanOf(d) : null;
+    nkPlanAt = Date.now();
+  } finally { nkPlanBusy = false; }
+  ordTierUi();
+  if ($(&#x27;ordSum&#x27;)) ordSummary();
+}
+// Bậc và lô của bậc lúc này (null = chưa có Nhật Ký)
+function nkTierNow() {
+  const P = nkPlan;
+  if (!P) return null;
+  let real = P.book, src = &#x27;Nhật Ký&#x27;;
+  if (P.acct) {
+    const a = acctLast.account || {}, bal = Number((symSpec &amp;&amp; symSpec.balance) || a.balance) || 0;
+    const cent = /^usc$/i.test(String((symSpec &amp;&amp; symSpec.currency) || a.currency || &#x27;&#x27;));
+    real = bal &gt; 0 ? (cent ? bal / 100 : bal) : P.acctBal;
+    src = &#x27;số dư MT5&#x27;;
+  }
+  let t = 1;
