@@ -4,7 +4,7 @@
 
 ## A. Chỉ báo (tính trên nến đã đóng gần nhất, khung M30)
 - Kết quả XIKE tính trên khung M30. 2 chỉ báo quyết định tín hiệu: MACD 12/26/9 và Stoch RSI 14/14/3/3 (đường K).
-- TRIX 25/15, EMA 34/80 (xu hướng) và BOLL 20/2 chỉ để tham khảo (không đổi Kết quả). ATR 14, Gann Fan dùng cho SL, TP và lưu ý.
+- TRIX 25/15, EMA 34/80 (xu hướng) và BOLL 20/2 chỉ để tham khảo (không đổi Kết quả). ATR 14, Gann Fan chỉ để lưu ý vùng cản, không dùng đặt SL, TP.
 
 ## B. Chiều của từng chỉ báo
 - MACD trên đường tín hiệu (cột Hist dương): Mua. Dưới đường tín hiệu: Bán.
@@ -48,8 +48,9 @@
 
 ## J. Vào lệnh, SL, TP
 - Chỉ vào khi Kết quả là MUA / BÁN, tốt nhất ngay lúc Kết quả vừa đổi sang MUA / BÁN trên nến vừa đóng.
-- SL: lấy SL của Gann Fan nếu Gann cùng hướng và cách giá 0,5 đến 4 ATR; không thì SL cách giá 1,5 ATR.
-- TP: lấy TP1 của Gann nếu cùng hướng và cách giá ít nhất nửa quãng SL; không thì TP bằng 1,5 lần quãng SL (R:R 1 : 1,5).
+- SL cách giá vào 20 giá (200 pip), TP cách giá vào 20 giá (200 pip), trừ khi người dùng nói rõ mức khác. Không lấy SL, TP theo Gann Fan hay ATR.
+- Thắng bằng thua (R:R 1 : 1) nên cần thắng trên 50% mới có lãi.
+- Gann Fan, hỗ trợ, kháng cự chỉ để nhận xét: vùng cản nằm trước TP hoặc SL dễ bị quét thì nói rõ, không tự đổi mức.
 - Đang có lệnh mà Kết quả đổi ngược chiều lệnh: nói rõ nên dời SL, chốt bớt hay đóng.
 - Dời SL khoá lãi: lệnh BÁN thì SL phải thấp hơn giá vào, lệnh MUA thì SL phải cao hơn giá vào; bằng giá vào là hoà vốn, phía kia là vẫn lỗ.
 

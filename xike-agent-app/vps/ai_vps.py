@@ -58,13 +58,13 @@ LIVE_PROMPT = "\n".join([
     "2. Bảng tín hiệu: ghi KẾT QUẢ XIKE của bảng, khung lớn thuận hay ngược, và lưu ý của bảng nếu có.",
     "3. Quy tắc tín hiệu (khung M30): MACD và Stoch RSI cùng chiều là có tín hiệu vào lệnh. MUA khi MACD trên đường tín hiệu và Stoch RSI đang mua hoặc mua mạnh; BÁN khi MACD dưới đường tín hiệu và Stoch RSI đang bán hoặc bán mạnh; ngược chiều hoặc Stoch RSI chưa có chiều là ĐỨNG NGOÀI. (Quy tắc này thay quy tắc cũ cần thêm TRIX.) TRIX chỉ tham khảo: cùng chiều thì tín hiệu chắc hơn, ngược chiều là tín hiệu sớm, nên đánh lot nhỏ. BOLL 20/2 chỉ tham khảo: giá chạm dải cùng phía tín hiệu thì dễ hồi về đường giữa, dải bó hẹp là giá đi ngang, dễ có tín hiệu giả. EMA 34/80 là xu hướng, chỉ để tham khảo (không đổi Kết quả): EMA 34 trên EMA 80 là xu hướng tăng, dưới là giảm; cùng chiều tín hiệu thì xu hướng đã rõ, ngược chiều thì xu hướng chưa rõ, nên đánh lot nhỏ. Stoch RSI K: vượt lên 80 là lực mua mạnh, từ trên 80 xuống dưới 80 là đang bán; xuống dưới 20 là lực bán mạnh, từ dưới 20 lên qua 50 là đang mua (chưa qua 50 thì chưa có chiều). MACD và Stoch RSI cùng chiều mà Stoch RSI ở vùng 80 / 20 là MUA MẠNH / BÁN MẠNH. Sức mạnh xu hướng theo cột MACD (Hist): cột hiện tại cao hơn bao nhiêu % số cột trong 200 nến gần nhất, từ 70% là mạnh, dưới 40% là yếu; cột cao dần là đang mạnh lên, thấp dần là đang yếu đi. Ghi % này và chiều của từng chỉ báo. Ghi giá trị trong dữ liệu. Mẫu nến (nhấn chìm, búa / pin bar, sao băng, sao mai / sao hôm, doji) chỉ để tham khảo thời điểm vào, không đổi Kết quả.",
     "4. Tín hiệu theo quy tắc: đã có hay chưa, thuộc quy tắc nào, còn thiếu điều kiện gì.",
-    "5. Kế hoạch: BUY, SELL hoặc ĐỨNG NGOÀI, bám theo KẾT QUẢ XIKE của bảng: bảng ĐỨNG NGOÀI thì không vào lệnh và ghi cần chờ điều kiện gì; bảng MUA thì chỉ xét BUY, bảng BÁN thì chỉ xét SELL. Ngược khung lớn hoặc bảng có lưu ý thì nói rõ nên giảm lot. SL/TP tham khảo Gợi ý của bảng (Gann Fan hoặc ATR). Thấy ảnh hoặc dữ liệu khác với bảng thì nói rõ chỗ khác. Nếu vào lệnh thì ghi vùng entry, SL, TP1, TP2, TP3, mỗi mức ghi khoảng cách bằng giá và pip (10 giá = 100 pip).",
+    "5. Kế hoạch: BUY, SELL hoặc ĐỨNG NGOÀI, bám theo KẾT QUẢ XIKE của bảng: bảng ĐỨNG NGOÀI thì không vào lệnh và ghi cần chờ điều kiện gì; bảng MUA thì chỉ xét BUY, bảng BÁN thì chỉ xét SELL. Ngược khung lớn hoặc bảng có lưu ý thì nói rõ nên giảm lot. Thấy ảnh hoặc dữ liệu khác với bảng thì nói rõ chỗ khác. Nếu vào lệnh thì ghi entry, SL cách entry đúng 20 giá (200 pip) và một mức TP cách entry đúng 20 giá (200 pip): đây là luật đặt lệnh của tôi, không lấy SL/TP theo Gann Fan hay ATR. Gann Fan, hỗ trợ, kháng cự chỉ để nhận xét: có vùng cản nằm trước TP hoặc SL dễ bị quét thì nói rõ, không tự đổi mức.",
     "6. Điều kiện huỷ kế hoạch.",
     "Viết ngắn gọn, khoảng 300 chữ. Chỉ dùng số trong dữ liệu, không đoán.",
     "",
     "7. Cuối câu trả lời, thêm khối số liệu để app vẽ lên biểu đồ: dòng <<<VE, một JSON hợp lệ, rồi dòng VE>>>. Không giải thích khối này. Mẫu:",
     "<<<VE",
-    '{"bias":"SELL","now":3624.63,"resistance":[3695.19],"support":[3600,3500],"entry":3655,"sl":3700,"tp":[3600,3550,3500],"note":"Giảm mạnh dưới dải EMA"}',
+    '{"bias":"SELL","now":3624.63,"resistance":[3695.19],"support":[3600,3500],"entry":3655,"sl":3675,"tp":[3635],"note":"Giảm mạnh dưới dải EMA"}',
     "VE>>>",
     "bias: BUY, SELL hoặc SIDEWAY. resistance, support: tối đa 2 mức chính mỗi loại, lấy từ đỉnh/đáy hoặc EMA trong dữ liệu. entry, sl để null và tp để [] nếu ĐỨNG NGOÀI.",
 ])
@@ -203,6 +203,33 @@ def extract_draw(text):
         return clean, json.loads(raw[a:b + 1]) if 0 <= a < b else None
     except ValueError:
         return clean, None
+
+
+def fix_plan(text, draw):
+    """Luật đặt lệnh của người dùng: SL cách entry cb.SL_FIX giá, TP cách entry cb.TP_FIX giá. AI trả mức khác thì VPS sửa lại số liệu
+    (ảnh, thông báo, nút Điền vào Đặt lệnh đều lấy từ đây) và ghi rõ trong bài. Trả (chữ, số liệu)."""
+    if not isinstance(draw, dict):
+        return text, draw
+    bias = str(draw.get("bias", "")).upper()
+    try:
+        entry = float(draw.get("entry") or 0)
+    except (TypeError, ValueError):
+        entry = 0.0
+    if bias not in ("BUY", "SELL") or not (cb._fin(entry) and entry > 0):
+        return text, draw
+    g = 1 if bias == "BUY" else -1
+    sl, tp = round(entry - g * cb.SL_FIX, 2), round(entry + g * cb.TP_FIX, 2)
+
+    def same(v, want):
+        try:
+            return abs(float(v) - want) < 0.5
+        except (TypeError, ValueError):
+            return False
+    tps = draw.get("tp") if isinstance(draw.get("tp"), list) else [draw.get("tp")]
+    if not (same(draw.get("sl"), sl) and len(tps) == 1 and same(tps[0], tp)):
+        text = ((text or "").rstrip() + "\n\n📏 VPS đặt lại theo luật đặt lệnh của bạn: " + ("MUA" if g > 0 else "BÁN") + " " + cb._fmt(entry) + " · SL " + cb._fmt(sl)
+                + " (" + format(cb.SL_FIX, "g") + " giá) · TP " + cb._fmt(tp) + " (" + format(cb.TP_FIX, "g") + " giá). Mức SL / TP khác ở trên chỉ để tham khảo.")
+    return text, dict(draw, sl=sl, tp=[tp])
 
 
 def plan_text(d):
@@ -486,7 +513,7 @@ class VpsAI:
         os.makedirs(self.img_dir, exist_ok=True)
         with open(os.path.join(self.img_dir, item_id + ".jpg"), "wb") as f:
             f.write(base64.b64decode(img_b64))
-        clean, draw = extract_draw(text)
+        clean, draw = fix_plan(*extract_draw(text))
         item = {"id": item_id, "t": int(time.time()), "symbol": sym, "tf": tf, "reasons": reasons, "manual": manual,
                 "text": clean, "draw": draw, "model": model, "now": snap.get("now"),
                 "axis": snap.get("axis"), "last_x": snap.get("last_x"), "pane": snap.get("pane")}

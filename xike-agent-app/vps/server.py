@@ -742,6 +742,8 @@ def order():
         return err("Giá đặt lệnh chờ không hợp lệ")
     if kind != "market" and entry <= 0:
         return err("Lệnh chờ cần giá đặt")
+    # 🧠 đề xuất của Agent: SL / TP VPS tự đặt (20 / 20 giá) thì tính lại theo giá lúc bấm ✅ (hỏi trước khi giữ LOCK)
+    gaps = AGENT.order_gaps(cid, sym, side) if AGENT is not None and kind == "market" else {}
     with LOCK:
         bad, a = need_account()
         if bad:
@@ -768,6 +770,14 @@ def order():
                 return err(f"Giá {kind.upper()} {side} phải thấp hơn giá hiện tại {mkt}")
             if not below and price <= mkt:
                 return err(f"Giá {kind.upper()} {side} phải cao hơn giá hiện tại {mkt}")
+        if gaps.get("sl") or gaps.get("tp"):
+            # giá đã chạy qua SL hoặc TP lúc soạn: nhận định cũ không còn đúng, không đuổi theo giá
+            if (sl - price if buy else price - sl) >= 0 or (tp and (price - tp if buy else tp - price) >= 0):
+                return err(f"Giá đã chạy từ {gaps.get('price')} tới {price}, qua mức SL / TP của đề xuất: không gửi. Hỏi Agent soạn lại")
+            if gaps.get("sl"):
+                sl = norm_price(info, price - gaps["sl"] if buy else price + gaps["sl"])
+            if gaps.get("tp"):
+                tp = norm_price(info, price + gaps["tp"] if buy else price - gaps["tp"])
         if (buy and sl >= price) or (not buy and sl <= price):
             return err(f"SL sai phía giá vào {price}")
         if tp and ((buy and tp <= price) or (not buy and tp >= price)):
@@ -804,8 +814,13 @@ def order():
     ok_codes = (mt5.TRADE_RETCODE_DONE, getattr(mt5, "TRADE_RETCODE_PLACED", 10008))
     if r is None or r.retcode not in ok_codes:
         return send_fail(r, "Lệnh bị từ chối")
-    out = {"ok": True, "ticket": r.order, "price": r.price or price, "retcode": r.retcode, "kind": kind}
+    out = {"ok": True, "ticket": r.order, "price": r.price or price, "retcode": r.retcode, "kind": kind, "sl": sl, "tp": tp}
     remember(cid, out)
+    if gaps.get("sl") or gaps.get("tp"):
+        try:
+            AGENT.order_sent(cid, price, sl, tp)
+        except Exception:
+            pass                                 # chỉ là chữ trên thẻ, lệnh đã vào rồi
     return ok(out)
 
 

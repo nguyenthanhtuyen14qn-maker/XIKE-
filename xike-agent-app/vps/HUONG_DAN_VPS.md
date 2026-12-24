@@ -203,7 +203,7 @@ Các bước:
 1. Mở trang biểu đồ XIKE bằng Chrome chạy ngầm (`xike_chart.html`), chụp ảnh và lấy số liệu chỉ báo, lệnh đang mở.
 2. Lấy **Bảng tín hiệu các chỉ báo** giống trong app: Kết quả XIKE, từng chỉ báo, lý do đứng ngoài, lưu ý, khung lớn (VPS tải nến khung lớn từ MT5), lịch tin mạnh, gợi ý SL/TP, Gann Fan, chấm điểm. AI phải bám theo Kết quả của bảng: bảng ĐỨNG NGOÀI thì không vào lệnh.
 3. Gửi cho Gemini cùng **bộ quy tắc giao dịch XIKE có sẵn** (file `C:\xike\vps\quy_tac_xike.md`: Kết quả MACD, Stoch RSI cùng chiều, xu hướng EMA 34/80, lực MACD, khung lớn, giảm lot, SL/TP; sửa bằng Notepad là lần phân tích sau dùng ngay, chạy lại cai_dat.ps1 sẽ ghi đè bằng bản mới) và **quy tắc của bạn** (tab 📚 Quy tắc, bấm "📤 Gửi quy tắc" để đưa lên VPS).
-4. Báo về điện thoại qua kênh cảnh báo: hướng BUY/SELL/ĐỨNG NGOÀI, entry, SL, TP và lý do.
+4. Báo về điện thoại qua kênh cảnh báo: hướng BUY/SELL/ĐỨNG NGOÀI, entry, SL, TP và lý do. SL và TP luôn cách entry 20 giá (luật đặt lệnh); AI trả mức khác thì VPS sửa lại và ghi dòng 📏 cuối bài.
 5. Lưu kết quả. Mở app, kết quả hiện trong tab 💬 **Phân tích**, ảnh đã vẽ entry/SL/TP. Bấm **📋 Điền vào Đặt lệnh** để điền sẵn hướng, giá, SL, TP; bạn kiểm tra lot rồi bấm BUY/SELL hai lần để chốt.
 
 Cài đặt trong app: ⚙️ Cài đặt → 🔔 Cảnh báo → **🤖 AI trên VPS**:
@@ -263,6 +263,8 @@ Agent **không tự đặt, sửa hay đóng lệnh**. Khi bạn muốn vào / s
 sửa SL / TP, đóng cả hoặc một phần, huỷ lệnh chờ. VPS kiểm tra trước (SL / TP đúng phía, 🛡️ Bảo vệ) rồi lưu đề xuất, KHÔNG gửi sang MT5.
 **SL / TP của đề xuất vào lệnh:** VPS luôn đặt SL 20 giá, TP 20 giá tính từ giá vào (giống khung Đặt lệnh), thẻ ghi "theo mặc định". Muốn mức khác
 thì nói rõ trong câu hỏi, ví dụ "Soạn lệnh bán, SL 15 giá, TP 30 giá" hoặc "SL 3644, TP 3600".
+**Bấm ✅ thì tính lại:** với lệnh thị trường, VPS tính lại SL / TP theo giá lúc bạn bấm ✅ nên luôn đúng 20 / 20, thẻ ghi mức đã gửi. Mức bạn tự nêu và lệnh chờ
+giữ nguyên. Giá đã chạy qua SL hoặc TP lúc soạn thì VPS không gửi, hỏi Agent soạn lại.
 Trong Chat hiện thẻ đề xuất (giá, SL, TP, R:R, rủi ro bằng tiền, lý do, giờ hết hạn): bấm **✅ Xác nhận gửi (vân tay)** → quét vân tay →
 app gửi qua đúng cổng đặt / sửa / đóng lệnh như lệnh tay (vẫn qua 🛡️ Bảo vệ); bấm **Bỏ qua** thì thôi. Đề xuất hết hạn sau 10 phút
 (chỉnh được), gửi lỗi thì thẻ báo lý do và cho thử lại. Lần hỏi sau Agent biết đề xuất nào bạn đã gửi / bỏ qua.
