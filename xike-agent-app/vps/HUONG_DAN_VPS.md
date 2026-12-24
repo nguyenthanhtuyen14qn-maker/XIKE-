@@ -179,6 +179,11 @@ Chỉnh trong app: 💼 Vị thế → 🛡️ **Bảo vệ tài khoản** (ho�
   Vì vậy dù mọi lệnh cùng chạm SL, tổng lỗ cũng không vượt 10%. Lệnh làm vượt mức bị từ chối, kèm lot tối đa còn vào được.
 - **Rủi ro mỗi lệnh tối đa 10%** số dư (lệnh nếu chạm SL).
 - **Tối đa 5 lệnh một ngày**: tính lệnh đã vào hôm nay cộng lệnh chờ đang đặt. Đủ 5 thì VPS không nhận lệnh mới tới 5h sáng hôm sau (huỷ bớt lệnh chờ thì đặt được).
+- **🧭 Không vào lệnh ngược xu hướng RSI M30** (Stoch RSI, tính trên nến M30 đã đóng):
+  - Đang mua / Mua mạnh: không nhận lệnh BÁN.
+  - Đang bán / Bán mạnh: không nhận lệnh MUA. Từ dưới 20 đi lên mà chưa qua 50 thì vẫn chưa cho MUA.
+  - Tính cả lệnh chờ Limit / Stop: ngược chiều thì không đặt được; đang chờ mà RSI đổi sang ngược chiều thì VPS huỷ và báo về điện thoại.
+  - Lệnh đang mở giữ nguyên, VPS không tự đóng.
 - **Thua 3 lệnh liên tiếp** trong ngày thì nghỉ hết ngày. Lệnh lỗ rất nhỏ (dưới 0.1% số dư) coi như hoà vốn, không tính.
 
 Cách VPS áp dụng luật:

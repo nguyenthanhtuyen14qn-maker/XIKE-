@@ -255,6 +255,7 @@ class VpsAI:
         self.cfg, self.rules, self.rules_at = default_config(), [], 0
         self.key = ""
         self.brain_fn = None          # () -> "claude" | "gemini": bộ não chung chọn trong app (🧠 AI Agent)
+        self.side_fn = None           # (mã, là lệnh MUA) -> câu giải thích nếu ngược xu hướng RSI M30 (bao_ve.Guard.rsi_why), không thì None
         self.claude_fn = None         # (câu hỏi, ảnh base64) -> (chữ, model): gọi Claude qua Agent (chung khoá, chung hạn mức tiền)
         self.items = []
         self.busy = ""                # đang làm gì (hiện trong app)
@@ -471,7 +472,7 @@ class VpsAI:
         icon = "🟢" if bias == "BUY" and (draw or {}).get("entry") else "🔴" if bias == "SELL" and (draw or {}).get("entry") else "⚪"
         if self.alerts:
             self.alerts.push("XIKE 🤖 AI " + tf + ": " + plan_text(draw).split(" · ")[0] + " · " + reasons[0][:60],
-                             icon + " " + plan_text(draw) + "\nVì: " + "; ".join(reasons) + "\nMở app → Phân tích để xem ảnh và chốt.",
+                             icon + " " + plan_text(draw) + ("\n" + item["against"] if item.get("against") else "") + "\nVì: " + "; ".join(reasons) + "\nMở app → Phân tích để xem ảnh và chốt.",
                              4 if icon != "⚪" else 3, "robot")
 
     def _ask(self, sym, tf, bars, reasons):
@@ -514,9 +515,18 @@ class VpsAI:
         with open(os.path.join(self.img_dir, item_id + ".jpg"), "wb") as f:
             f.write(base64.b64decode(img_b64))
         clean, draw = fix_plan(*extract_draw(text))
+        bias = str((draw or {}).get("bias", "")).upper() if isinstance(draw, dict) else ""
+        against = ""
+        if self.side_fn and bias in ("BUY", "SELL") and draw.get("entry"):
+            try:
+                against = self.side_fn(sym, bias == "BUY") or ""      # 🧭 luật của bạn: không vào lệnh ngược RSI M30
+            except Exception:
+                against = ""
+            if against:
+                clean = (clean or "").rstrip() + "\n\n" + against
         item = {"id": item_id, "t": int(time.time()), "symbol": sym, "tf": tf, "reasons": reasons, "manual": manual,
                 "text": clean, "draw": draw, "model": model, "now": snap.get("now"),
-                "axis": snap.get("axis"), "last_x": snap.get("last_x"), "pane": snap.get("pane")}
+                "against": against, "axis": snap.get("axis"), "last_x": snap.get("last_x"), "pane": snap.get("pane")}
         with self._store_lock:
             self.items.append(item)
             for old in self.items[:-KEEP_ITEMS]:

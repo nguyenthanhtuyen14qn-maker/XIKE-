@@ -1129,7 +1129,7 @@ def srv_offset_cached():
 @app.route("/guard", methods=["GET", "POST"])
 def guard():
     """🛡️ Bảo vệ tài khoản. GET: luật + tình hình hôm nay. POST: on, day_pct, streak, risk_pct, max_orders (0 = tắt mức đó),
-    goal_lock (khoá gốc khi đạt mục tiêu ngày), ext_close (đóng ngay lệnh mở ngoài app).
+    goal_lock (khoá gốc khi đạt mục tiêu ngày), ext_close (đóng ngay lệnh mở ngoài app), rsi_side (không vào lệnh ngược Stoch RSI M30).
     Siết luật có hiệu lực ngay; nới luật khi hôm nay đã thua / đang lỗ thì chờ tới ngày giao dịch sau."""
     if GUARD is None:
         return err("Bảo vệ tài khoản chỉ có ở chế độ MT5", 501)
@@ -1428,7 +1428,8 @@ def main():
         import bao_ve
         GUARD = bao_ve.Guard(mt5, LOCK, os.path.join(os.path.dirname(os.path.abspath(__file__)), "bao_ve.json"),
                              push=ALERTS.push, offset=srv_offset_cached)
-        GUARD.closer, GUARD.canceller = vps_close, vps_cancel      # 🚫 đóng ngay lệnh mở ngoài app
+        GUARD.closer, GUARD.canceller = vps_close, vps_cancel      # 🚫 đóng ngay lệnh mở ngoài app · 🧭 huỷ lệnh chờ ngược RSI
+        GUARD.symbols = sorted(ALLOWED)
         GUARD.start()
         g = GUARD.cfg
         print("Bảo vệ tài khoản:", ("đang bật · lỗ ngày tối đa %g%% · thua liên tiếp %d · rủi ro mỗi lệnh %g%%" % (g["day_pct"], g["streak"], g["risk_pct"])) if g["on"] else "đang tắt")
@@ -1452,6 +1453,7 @@ def main():
         ALERTS.on_push = AGENT.on_alert
         ALERTS.report_extra = AGENT.journal_week
         if GUARD is not None:
+            AI.side_fn = GUARD.rsi_why                    # 🧭 AI trên VPS: ghi rõ khi kế hoạch ngược RSI M30
             GUARD.goal_fn = AGENT.day_goal                # 🔒 khoá gốc khi đạt mục tiêu ngày (% / ngày × vốn bậc Nhật Ký)
         AI.brain_fn = lambda: AGENT.cfg.get("brain")      # 🤖 AI trên VPS dùng chung bộ não chọn ở 🧠 AI Agent
         AI.claude_fn = AGENT.claude_analyze

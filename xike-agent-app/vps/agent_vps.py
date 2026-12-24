@@ -1567,7 +1567,9 @@ class Agent:
         xk, _n = ai_vps.xike_rules()
         out = ["QUY TẮC XIKE:\n" + (xk or "(chưa có)")]
         out.append("LUẬT ĐẶT LỆNH: SL " + format(cb.SL_FIX, "g") + " giá, TP " + format(cb.TP_FIX, "g")
-                   + " giá tính từ giá vào, trừ khi người dùng nói rõ mức khác.")
+                   + " giá tính từ giá vào, trừ khi người dùng nói rõ mức khác."
+                   + (" Không vào lệnh, không đặt lệnh chờ ngược xu hướng Stoch RSI M30: VPS từ chối." if self.guard is not None
+                      and self.guard.cfg.get("on") and self.guard.cfg.get("rsi_side") else ""))
         rules = list(self.ai.rules) if self.ai is not None else []
         if rules:
             out.append("QUY TẮC RIÊNG CỦA NGƯỜI DÙNG:")

@@ -1,18 +1,3 @@
-    const acts = document.createElement(&#x27;div&#x27;);
-    acts.className = &#x27;iactions&#x27;;
-    const eye = iconBtn(inst.on ? &#x27;eye&#x27; : &#x27;eyeO&#x27;, inst.on ? &#x27;Ẩn chỉ báo&#x27; : &#x27;Hiện chỉ báo&#x27;);
-    eye.addEventListener(&#x27;click&#x27;, () =&gt; { inst.on = !inst.on; touchInds(); });
-    const ed = iconBtn(&#x27;sliders&#x27;, &#x27;Cài đặt chỉ báo&#x27;);
-    ed.addEventListener(&#x27;click&#x27;, () =&gt; openEditor(inst.uid));
-    const rm = iconBtn(&#x27;x&#x27;, &#x27;Xóa khỏi biểu đồ&#x27;);
-    rm.addEventListener(&#x27;click&#x27;, () =&gt; removeInd(inst.uid));
-    // Chỉ báo có nhãn tín hiệu: nút BUY/SELL bật / tắt nhãn của riêng chỉ báo này
-    if (SIG_TOGGLES[inst.id] &amp;&amp; inst.p) {
-      const on = sigInstOn(inst);
-      const sg = document.createElement(&#x27;button&#x27;);
-      sg.type = &#x27;button&#x27;;
-      sg.className = &#x27;icon-btn sig-tag&#x27; + (on ? &#x27; on&#x27; : &#x27;&#x27;);
-      sg.textContent = &#x27;BUY/SELL&#x27;;
       sg.title = on ? &#x27;Ẩn nhãn BUY / SELL của chỉ báo này&#x27; : &#x27;Hiện nhãn BUY / SELL của chỉ báo này&#x27;;
       sg.setAttribute(&#x27;aria-pressed&#x27;, on ? &#x27;true&#x27; : &#x27;false&#x27;);
       sg.addEventListener(&#x27;click&#x27;, () =&gt; {
@@ -3787,3 +3772,21 @@ function ordNudge(id, dir) {
   if (!(v &gt; 0)) {
     if (id === &#x27;ordPx&#x27;) v = ordPxDefault(ordKind());
     else {
+      if (!(ref &gt; 0)) { ordSay(ordKind() === &#x27;market&#x27; ? &#x27;Chưa có giá: mở biểu đồ với nguồn VPS trước.&#x27; : &#x27;Nhập Giá đặt của lệnh chờ trước.&#x27;, &#x27;err&#x27;); return; }
+      const away = id === &#x27;ordSl&#x27; ? -ORD_SL_FIX : ORD_TP_FIX;          // mặc định SL 20 giá, TP 20 giá
+      v = ref + (ordSide === &#x27;BUY&#x27; ? away : -away);
+    }
+    if (!(v &gt; 0)) { ordSay(&#x27;Chưa có giá: mở biểu đồ với nguồn VPS trước.&#x27;, &#x27;err&#x27;); return; }
+  } else {
+    v += dir;
+  }
+  $(id).value = (Math.round(v * 100) / 100).toFixed(2);
+  $(id).dispatchEvent(new Event(&#x27;input&#x27;));
+}
+/* ===== SL/TP bám theo giá vào: giá chạy (lệnh thị trường) hoặc đổi Giá đặt (lệnh chờ) thì SL, TP chạy theo, giữ nguyên khoảng cách.
+   Luật của bạn: SL mỗi lệnh 20 giá (200 pip), TP 20 giá; số lô tự tính để chạm SL mất không quá ô Rủi ro % số dư (mặc định 10%)
+   và không quá mức 🛡️ Bảo vệ tài khoản còn cho phép. Gõ hoặc bấm −/+ ở ô SL / TP là chọn khoảng cách khác (lô tính lại theo nó);
+   gõ / bấm −+ ở ô lô là tự chọn lô. Nút &quot;SL 20 giá&quot; trở lại mặc định. ===== */
+const ORD_TP_FIX = 20;              // TP mặc định: 20 giá, không đổi theo SL (bạn chọn 24/12, trước đó gấp đôi SL)
+const ORD_SL_FIX = 20;              // SL mặc định: 20 giá (200 pip vàng)
+const ORD_MIN_GAP = 1;              // SL gần hơn 1 giá (10 pip) thì không tự điền: dễ bị quét ngay

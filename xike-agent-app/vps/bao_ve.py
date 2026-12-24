@@ -14,6 +14,9 @@ Luật (mỗi mức đặt 0 = tắt luật đó):
 - ext_close: 🚫 lệnh mở ngoài app (đặt tay trong MT5, web, phần mềm khác) bị VPS đóng ngay, mỗi giây kiểm tra một lần;
   lệnh chờ đặt ngoài app bị huỷ. Nhận ra lệnh của app nhờ mã MAGIC gắn vào mọi lệnh đặt qua /order. Lệnh ngoài app đã có
   từ trước lúc bật luật (hoặc trước lúc đổi sang tài khoản MT5 khác) thì giữ nguyên.
+- rsi_side: 🧭 không vào lệnh ngược xu hướng Stoch RSI khung M30 (nến đã đóng, trạng thái theo canh_bao.sr_state): đang mua / mua mạnh
+  thì không nhận lệnh BÁN; đang bán / bán mạnh / từ dưới 20 lên mà chưa qua 50 thì không nhận lệnh MUA. Tính cả lệnh chờ: lúc đặt thì
+  từ chối, đang chờ mà RSI đổi sang ngược chiều thì VPS huỷ và báo. Lệnh đang mở giữ nguyên.
 - (đã bỏ luật giờ cấm 18h–22h: khoá "block" trong tệp cũ được giữ nhưng không còn tác dụng)
 Lệnh mới bắt buộc có SL (đã có sẵn ở /order). Nới SL ra xa cũng bị kiểm tra như lệnh mới.
 
@@ -30,8 +33,9 @@ from datetime import datetime, timezone
 
 VN = 7 * 3600
 DAY_HOUR = 5                      # ngày giao dịch bắt đầu lúc 5h sáng giờ VN
-DEFAULT = {"on": True, "day_pct": 10.0, "streak": 3, "risk_pct": 10.0, "max_orders": 5, "block": False, "goal_lock": True, "ext_close": True}
-BOOL_KEYS = ("on", "block", "goal_lock", "ext_close")
+DEFAULT = {"on": True, "day_pct": 10.0, "streak": 3, "risk_pct": 10.0, "max_orders": 5, "block": False, "goal_lock": True, "ext_close": True, "rsi_side": True}
+BOOL_KEYS = ("on", "block", "goal_lock", "ext_close", "rsi_side")
+RSI_TF = "M30"                    # khung xem xu hướng Stoch RSI cho luật rsi_side
 MAGIC = 14014                     # mã gắn vào mọi lệnh đặt từ app AI XIKE / Agent (server.py MAGIC)
 EXT_WAIT = 20                     # mới bật luật / mới đổi tài khoản: xem đủ 20 giây mới chốt danh sách lệnh có từ trước
 OLD_DEFAULT = {"day_pct": 5.0, "risk_pct": 2.0}   # mặc định của bản đầu: file cũ còn giữ thì đổi sang mặc định mới
@@ -86,6 +90,9 @@ class Guard:
         self.ext = None                  # 🚫 {"login", "at", "keep": [ticket ngoài app có từ trước lúc bật luật]}
         self._ext_new = None             # đang chốt danh sách: [login, lúc bắt đầu, {ticket}]
         self._ext_try = {}               # ticket -> [số lần đóng hỏng, lúc thử tiếp, lý do]
+        self.symbols = []                # mã giao dịch (server.py gán): báo chiều RSI M30 cho app
+        self._rsi = {}                   # mã -> chiều Stoch RSI M30 của nến vừa đóng (tính lại khi có nến mới)
+        self._rsi_try = {}               # ticket lệnh chờ -> [số lần huỷ hỏng, lúc thử tiếp]
         self.state = {}                  # {"day": đầu ngày, "lock": lý do nghỉ, "sent": [đã báo]}
         self.last = None                 # trạng thái gần nhất (để app xem khi MT5 bận)
         self.last_error = ""
@@ -379,6 +386,13 @@ class Guard:
             return (f"Hôm nay đã vào {s['entered']} lệnh" + (f", đang đặt {s['pending_n']} lệnh chờ" if s["pending_n"] else "")
                     + f": đủ tối đa {cfg['max_orders']} lệnh một ngày. VPS không nhận lệnh mới tới " + vn_text(s["day"]["end"]) + " (giờ VN)."
                     + (" Huỷ bớt lệnh chờ thì đặt được lệnh khác." if s["pending_n"] else ""))
+        if cfg.get("rsi_side"):                      # 🧭 không vào lệnh ngược xu hướng Stoch RSI M30 (cả lệnh chờ)
+            r = self.rsi_locked(sym)
+            if r is None:
+                return "🧭 VPS chưa đọc được nến " + RSI_TF + " nên chưa biết xu hướng RSI: bấm gửi lại sau vài giây."
+            why = self.rsi_against(r, buy)
+            if why:
+                return why
         if s["balance"] <= 0 or s["start_balance"] <= 0:
             return None                              # chưa đọc được số dư: để MT5 tự kiểm tra ký quỹ
         info = info or self.mt5.symbol_info(sym)
@@ -386,6 +400,89 @@ class Guard:
         if risk <= 0:
             return None
         return self._limit_msg(s, risk, vol, info, "Lệnh này")
+
+    # ----- 🧭 xu hướng Stoch RSI M30 -----
+    def rsi_locked(self, sym):
+        """Chiều Stoch RSI M30 trên nến vừa đóng: {"t", "st", "dir": 1 mua / -1 bán / 0 chưa rõ, "k", "text", "why"}; None: chưa đọc được nến.
+        "why": câu giải thích cho lệnh ngược chiều. Người gọi giữ khoá MT5."""
+        import canh_bao as cb
+        m = self.mt5
+        tf = getattr(m, "TIMEFRAME_" + RSI_TF)
+        head = m.copy_rates_from_pos(sym, tf, 0, 2)
+        if head is None or len(head) < 2:
+            return None
+        c = self._rsi.get(sym)
+        if c and c["t"] == int(head[0]["time"]):
+            return c
+        rates = m.copy_rates_from_pos(sym, tf, 0, 1000)
+        if rates is None or len(rates) < 2:
+            return None
+        k, _d = cb.stoch_rsi([float(r["close"]) for r in rates][:-1], 14, 14, 3, 3)     # bỏ nến đang chạy
+        st = cb.sr_state(k)
+        s, x = st[-1], k[-1]
+        out = {"t": int(rates[-2]["time"]), "st": s, "dir": 1 if s > 0 else -1 if s < 0 else 0,
+               "k": round(x, 1) if cb._fin(x) else None, "text": cb.sr_text(s, cb.sr_run(st, len(st) - 1))}
+        need = {1: "K xuống dưới 20, hoặc vượt 80 rồi rơi xuống dưới 80", 2: "K rơi xuống dưới 80",
+                -1: "K vượt lại 80, hoặc xuống dưới 20 rồi lên qua 50", -2: "K lên qua 50", -3: "K lên qua 50"}.get(s, "")
+        no, yes = ("BÁN", "MUA") if s > 0 else ("MUA", "BÁN")
+        out["why"] = (f"🧭 Ngược xu hướng RSI {RSI_TF}: Stoch RSI {out['text']}" + (f" (K {out['k']:g})" if out["k"] is not None else "")
+                      + f". Không vào lệnh {no}, kể cả lệnh chờ; chỉ nhận lệnh {yes}. Muốn {no} thì chờ nến {RSI_TF} đóng với {need}.") if out["dir"] else ""
+        if len(rates) >= 300:                        # MT5 mới mở, nến tải chưa đủ: chưa nhớ, lần sau tính lại
+            self._rsi[sym] = out
+        return out
+
+    @staticmethod
+    def rsi_against(r, buy):
+        """Câu giải thích nếu hướng lệnh ngược chiều RSI, thuận hoặc chưa rõ chiều thì None."""
+        return r["why"] if r and r["dir"] and (r["dir"] > 0) != bool(buy) else None
+
+    def rsi_why(self, sym, buy):
+        """Cho AI trên VPS: kế hoạch hướng này có ngược RSI M30 không (luật đang tắt hoặc chưa đọc được nến thì None)."""
+        with self.lk:
+            on = self.cfg["on"] and self.cfg.get("rsi_side")
+        if not on:
+            return None
+        with self.lock:
+            return self.rsi_against(self.rsi_locked(sym), buy)
+
+    def rsi_tick(self, now=None):
+        """Mỗi giây: lệnh chờ đặt từ app mà RSI M30 đã đổi sang ngược chiều thì huỷ, để không tự khớp ngược xu hướng."""
+        now = time.time() if now is None else now
+        with self.lk:
+            on = self.cfg["on"] and self.cfg.get("rsi_side")
+        if not on or self.canceller is None:
+            self._rsi_try.clear()
+            return
+        bad = []
+        with self.lock:
+            a, t = self.mt5.account_info(), self.mt5.terminal_info()
+            if not (a and a.login and t and t.connected):
+                return
+            od = [o for o in (self.mt5.orders_get() or ()) if not self._outside(o)]
+            for o in od:
+                why = self.rsi_against(self.rsi_locked(o.symbol), self._side(o) == "MUA")
+                if why:
+                    bad.append((o, why))
+        live = {o.ticket for o in od}
+        for k in [k for k in self._rsi_try if k not in live]:
+            self._rsi_try.pop(k, None)
+        for o, why in bad:
+            tr = self._rsi_try.get(o.ticket)
+            if tr and now < tr[1]:
+                continue
+            name = f"Lệnh chờ {self._side(o)} {getattr(o, 'volume_current', 0):g} {o.symbol} giá {o.price_open:.10g} #{o.ticket}"
+            ok, txt = self.canceller(o.ticket)
+            if ok:
+                self._rsi_try.pop(o.ticket, None)
+                if self.push and txt == "đã huỷ":    # lệnh vừa khớp / vừa bị huỷ chỗ khác thì không báo
+                    self.push("XIKE 🧭 Đã huỷ lệnh chờ ngược RSI " + RSI_TF, name + ": đã huỷ.\n" + why
+                              + "\nTắt luật này: Vị thế → 🛡️ Bảo vệ tài khoản.", 4, "compass")
+                continue
+            n = (tr[0] if tr else 0) + 1
+            self._rsi_try[o.ticket] = [n, now + (2, 5, 15, 60, 300)[min(n, 5) - 1]]
+            if n == 3 and self.push:
+                self.push("XIKE ⚠️ Chưa huỷ được lệnh chờ ngược RSI " + RSI_TF, name + ": " + str(txt)[:160]
+                          + ".\nVPS vẫn thử lại. Cần gấp thì bạn tự huỷ trong app hoặc MT5.", 4, "warning")
 
     def _limit_msg(self, s, risk, vol, info, what):
         cfg, ccy = s["cfg"], s["currency"]
@@ -457,7 +554,14 @@ class Guard:
     def status(self):
         try:
             with self.lock:
-                return self.stats_locked()
+                s = self.stats_locked()
+                by = {}
+                for sym in self.symbols:
+                    r = self.rsi_locked(sym)
+                    if r:
+                        by[sym] = r
+                s["rsi"] = {"on": bool(s["cfg"]["on"] and s["cfg"].get("rsi_side")), "tf": RSI_TF, "by": by}
+                return s
         except Exception as e:
             self.last_error = "lỗi tính bảo vệ tài khoản: " + str(e)[:160]
             if self.last:
@@ -477,6 +581,10 @@ class Guard:
                 self.ext_tick()
             except Exception as e:
                 self.last_error = "lỗi luồng đóng lệnh ngoài app: " + str(e)[:160]
+            try:
+                self.rsi_tick()
+            except Exception as e:
+                self.last_error = "lỗi luồng huỷ lệnh chờ ngược RSI: " + str(e)[:160]
 
     @staticmethod
     def _outside(x):

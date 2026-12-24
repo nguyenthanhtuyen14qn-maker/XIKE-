@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-24T05:05:12Z">
+<meta name="xike-build" content="2026-12-24T06:28:33Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -13852,6 +13852,12 @@ function gdCap() {
   if (s.goal &amp;&amp; s.goal.room != null) caps.push(Math.max(0, s.goal.room));     // 🔒 đã khoá gốc: chỉ được rủi ro phần lãi hôm nay
   return caps.length ? Math.min(...caps) : null;
 }
+// 🧭 Chiều Stoch RSI M30 do VPS tính (nến đã đóng) cho mã đang chọn; null: VPS cũ, luật tắt hoặc chưa đọc được nến
+function gdRsiOf(sym) {
+  const r = gdSt &amp;&amp; gdSt.cfg &amp;&amp; gdSt.cfg.on &amp;&amp; gdSt.rsi &amp;&amp; gdSt.rsi.on ? gdSt.rsi.by || {} : {};
+  const k = Object.keys(r).find(x =&gt; x.toLowerCase() === String(sym || &#x27;&#x27;).trim().toLowerCase());
+  return k ? r[k] : null;
+}
 function gdSummary(s) {
   if (gdErr &amp;&amp; !s) return &#x27;chưa đọc được&#x27;;
   if (!s || !s.cfg) return &#x27;—&#x27;;
@@ -13906,13 +13912,19 @@ function gdStatHtml(s) {
       (x.closed || x.cancelled ? &#x27; · hôm nay đã đóng &lt;b&gt;&#x27; + x.closed + &#x27;&lt;/b&gt; lệnh&#x27; + (x.cancelled ? &#x27;, huỷ &lt;b&gt;&#x27; + x.cancelled + &#x27;&lt;/b&gt; lệnh chờ&#x27; : &#x27;&#x27;) : &#x27; · hôm nay chưa có&#x27;) + &#x27;&lt;/p&gt;&#x27;);
     if (x.kept) h.push(&#x27;&lt;p class=&quot;gd-pend&quot;&gt;Có &#x27; + x.kept + &#x27; lệnh ngoài app mở từ trước lúc bật luật: VPS giữ nguyên, bạn tự quyết.&lt;/p&gt;&#x27;);
   }
+  if (s.cfg.on &amp;&amp; s.rsi &amp;&amp; s.rsi.on) {                               // 🧭 không vào lệnh ngược RSI M30
+    const by = s.rsi.by || {}, ks = Object.keys(by);
+    for (const k of ks) h.push(&#x27;&lt;p&gt;🧭 RSI &#x27; + esc(s.rsi.tf) + (ks.length &gt; 1 ? &#x27; &#x27; + esc(k) : &#x27;&#x27;) + &#x27;: &lt;b&gt;&#x27; + (by[k].dir &gt; 0 ? &#x27;chỉ nhận lệnh MUA&#x27; : by[k].dir &lt; 0 ? &#x27;chỉ nhận lệnh BÁN&#x27; : &#x27;nhận cả MUA và BÁN&#x27;) +
+      &#x27;&lt;/b&gt; · Stoch RSI &#x27; + esc(by[k].text) + (by[k].k != null ? &#x27; (K &#x27; + by[k].k + &#x27;)&#x27; : &#x27;&#x27;) + &#x27;&lt;/p&gt;&#x27;);
+    if (!ks.length) h.push(&#x27;&lt;p class=&quot;gd-pend&quot;&gt;🧭 RSI &#x27; + esc(s.rsi.tf) + &#x27;: VPS chưa đọc được nến nên chưa nhận lệnh mới.&lt;/p&gt;&#x27;);
+  }
   if (s.cfg.max_orders &amp;&amp; &#x27;used&#x27; in s) h.push((s.used &gt;= s.cfg.max_orders ? &#x27;&lt;div class=&quot;gd-lock&quot;&gt;🛑 &#x27; : &#x27;&lt;p&gt;&#x27;) + &#x27;Lệnh hôm nay: &lt;b&gt;&#x27; + s.used + &#x27; / &#x27; + s.cfg.max_orders + &#x27;&lt;/b&gt; (đã vào &#x27; + s.entered +
     (s.pending_n ? &#x27;, lệnh chờ &#x27; + s.pending_n : &#x27;&#x27;) + &#x27;)&#x27; + (s.used &gt;= s.cfg.max_orders ? &#x27;: đủ số lệnh, VPS không nhận lệnh mới tới &#x27; + gdT(s.day.end) + &#x27;.&lt;/div&gt;&#x27; : &#x27;&lt;/p&gt;&#x27;));
   else if (s.cfg.max_orders) h.push(&#x27;&lt;p class=&quot;gd-pend&quot;&gt;⚠️ VPS chưa đếm số lệnh trong ngày: chạy lại cai_dat.ps1 trên VPS rồi mở lại XIKE Bridge.&lt;/p&gt;&#x27;);
   if (s.cfg.streak) h.push(&#x27;&lt;p&gt;Thua liên tiếp hôm nay: &lt;b&gt;&#x27; + s.streak + &#x27; / &#x27; + s.cfg.streak + &#x27;&lt;/b&gt; lệnh (đã đóng &#x27; + s.closed + &#x27; lệnh, thua &#x27; + s.losses + &#x27;)&lt;/p&gt;&#x27;);
   if (s.nosl &amp;&amp; s.nosl.length) h.push(&#x27;&lt;p class=&quot;gd-pend&quot;&gt;⚠️ Lệnh không có SL: #&#x27; + s.nosl.map(esc).join(&#x27;, #&#x27;) + &#x27;. Không tính được lỗ tối đa của lệnh này, nên đặt SL.&lt;/p&gt;&#x27;);
   if (s.pending &amp;&amp; s.pending.cfg) {
-    const nm = { on: v =&gt; (v ? &#x27;bật&#x27; : &#x27;tắt&#x27;) + &#x27; bảo vệ&#x27;, day_pct: v =&gt; &#x27;lỗ ngày &#x27; + (v || &#x27;không giới hạn&#x27;) + (v ? &#x27;%&#x27; : &#x27;&#x27;), risk_pct: v =&gt; &#x27;mỗi lệnh &#x27; + (v || &#x27;không giới hạn&#x27;) + (v ? &#x27;%&#x27; : &#x27;&#x27;), streak: v =&gt; &#x27;thua liên tiếp &#x27; + (v || &#x27;không giới hạn&#x27;), max_orders: v =&gt; &#x27;tối đa &#x27; + (v || &#x27;không giới hạn&#x27;) + (v ? &#x27; lệnh / ngày&#x27; : &#x27; lệnh / ngày&#x27;), block: v =&gt; (v ? &#x27;chặn&#x27; : &#x27;bỏ chặn&#x27;) + &#x27; lệnh 18h–22h&#x27;, goal_lock: v =&gt; (v ? &#x27;bật&#x27; : &#x27;tắt&#x27;) + &#x27; khoá gốc khi đạt mục tiêu ngày&#x27;, ext_close: v =&gt; (v ? &#x27;bật&#x27; : &#x27;tắt&#x27;) + &#x27; đóng ngay lệnh mở ngoài app&#x27; };
+    const nm = { on: v =&gt; (v ? &#x27;bật&#x27; : &#x27;tắt&#x27;) + &#x27; bảo vệ&#x27;, day_pct: v =&gt; &#x27;lỗ ngày &#x27; + (v || &#x27;không giới hạn&#x27;) + (v ? &#x27;%&#x27; : &#x27;&#x27;), risk_pct: v =&gt; &#x27;mỗi lệnh &#x27; + (v || &#x27;không giới hạn&#x27;) + (v ? &#x27;%&#x27; : &#x27;&#x27;), streak: v =&gt; &#x27;thua liên tiếp &#x27; + (v || &#x27;không giới hạn&#x27;), max_orders: v =&gt; &#x27;tối đa &#x27; + (v || &#x27;không giới hạn&#x27;) + (v ? &#x27; lệnh / ngày&#x27; : &#x27; lệnh / ngày&#x27;), block: v =&gt; (v ? &#x27;chặn&#x27; : &#x27;bỏ chặn&#x27;) + &#x27; lệnh 18h–22h&#x27;, goal_lock: v =&gt; (v ? &#x27;bật&#x27; : &#x27;tắt&#x27;) + &#x27; khoá gốc khi đạt mục tiêu ngày&#x27;, ext_close: v =&gt; (v ? &#x27;bật&#x27; : &#x27;tắt&#x27;) + &#x27; đóng ngay lệnh mở ngoài app&#x27;, rsi_side: v =&gt; (v ? &#x27;bật&#x27; : &#x27;tắt&#x27;) + &#x27; luật không ngược RSI M30&#x27; };
     const t = Object.keys(s.pending.cfg).map(k =&gt; (nm[k] ? nm[k](s.pending.cfg[k]) : k)).join(&#x27;, &#x27;);
     h.push(&#x27;&lt;p class=&quot;gd-pend&quot;&gt;⏳ Đã hẹn nới lỏng: &#x27; + esc(t) + &#x27;. Có hiệu lực từ &#x27; + gdT(s.pending.from) + &#x27; (giờ VN).&lt;/p&gt;&#x27;);
   }
@@ -13943,6 +13955,12 @@ function gdRender() {
       $(&#x27;gdExt&#x27;).disabled = !has;
       if ($(&#x27;gdExtOld&#x27;)) $(&#x27;gdExtOld&#x27;).hidden = has;
     }
+    if ($(&#x27;gdRsi&#x27;)) {
+      const has = &#x27;rsi_side&#x27; in s.cfg;                                   // VPS cũ chưa có luật RSI M30
+      $(&#x27;gdRsi&#x27;).checked = has ? want.rsi_side !== false : false;
+      $(&#x27;gdRsi&#x27;).disabled = !has;
+      if ($(&#x27;gdRsiOld&#x27;)) $(&#x27;gdRsiOld&#x27;).hidden = has;
+    }
   }
   ordSummary();
 }
@@ -13957,6 +13975,8 @@ function gdOrdLine(risk, perLot) {
   if (s.why) { put(&#x27;🛑 &#x27; + s.why, &#x27;err&#x27;); return; }
   if (s.cfg.max_orders &amp;&amp; s.used &gt;= s.cfg.max_orders) { put(&#x27;🛑 Hôm nay đã vào &#x27; + s.entered + &#x27; lệnh&#x27; + (s.pending_n ? &#x27;, đang đặt &#x27; + s.pending_n + &#x27; lệnh chờ&#x27; : &#x27;&#x27;) + &#x27;: đủ tối đa &#x27; + s.cfg.max_orders + &#x27; lệnh một ngày. VPS không nhận lệnh mới tới &#x27; + gdT(s.day.end) + &#x27;.&#x27;, &#x27;err&#x27;); return; }
   if (s.cfg.block &amp;&amp; s.block_now) { put(&#x27;🛑 VPS còn bật luật cũ chặn lệnh 18h–22h: chạy lại cai_dat.ps1 trên VPS để bỏ.&#x27;, &#x27;err&#x27;); return; }
+  const rs = gdRsiOf($(&#x27;ordSym&#x27;).value);
+  if (rs &amp;&amp; rs.dir &amp;&amp; (rs.dir &gt; 0) !== (ordSide === &#x27;BUY&#x27;)) { put(rs.why.replace(&#x27;🧭&#x27;, &#x27;🛑&#x27;), &#x27;err&#x27;); return; }
   const cap = gdCap();
   if (cap == null) { put(&#x27;&#x27;); return; }
   if (risk &gt; 0 &amp;&amp; risk &gt; cap * 1.005 + 0.005) {
@@ -13981,6 +14001,7 @@ async function gdSave() {
   if ($(&#x27;gdMax&#x27;)) body.max_orders = n(&#x27;gdMax&#x27;);
   if ($(&#x27;gdGoal&#x27;) &amp;&amp; gdSt &amp;&amp; gdSt.cfg &amp;&amp; &#x27;goal_lock&#x27; in gdSt.cfg) body.goal_lock = $(&#x27;gdGoal&#x27;).checked;
   if ($(&#x27;gdExt&#x27;) &amp;&amp; gdSt &amp;&amp; gdSt.cfg &amp;&amp; &#x27;ext_close&#x27; in gdSt.cfg) body.ext_close = $(&#x27;gdExt&#x27;).checked;
+  if ($(&#x27;gdRsi&#x27;) &amp;&amp; gdSt &amp;&amp; gdSt.cfg &amp;&amp; &#x27;rsi_side&#x27; in gdSt.cfg) body.rsi_side = $(&#x27;gdRsi&#x27;).checked;
   for (const k of [&#x27;day_pct&#x27;, &#x27;risk_pct&#x27;, &#x27;streak&#x27;, &#x27;max_orders&#x27;]) if (k in body) if (!Number.isFinite(body[k]) || body[k] &lt; 0) { gdSay(&#x27;Nhập số cho các ô (0 = tắt mức đó).&#x27;, &#x27;err&#x27;); return; }
   gdBusy = true;
   if (!(await secCheck(&#x27;Đổi Bảo vệ tài khoản&#x27;, gdSay))) { gdBusy = false; return; }
@@ -13999,7 +14020,7 @@ async function gdSave() {
 }
 function gdBind() {
   if (!$(&#x27;gdBox&#x27;)) return;
-  for (const id of [&#x27;gdOn&#x27;, &#x27;gdDay&#x27;, &#x27;gdRisk&#x27;, &#x27;gdStreak&#x27;, &#x27;gdMax&#x27;, &#x27;gdGoal&#x27;, &#x27;gdExt&#x27;]) {
+  for (const id of [&#x27;gdOn&#x27;, &#x27;gdDay&#x27;, &#x27;gdRisk&#x27;, &#x27;gdStreak&#x27;, &#x27;gdMax&#x27;, &#x27;gdGoal&#x27;, &#x27;gdExt&#x27;, &#x27;gdRsi&#x27;]) {
     if (!$(id)) continue;
     $(id).addEventListener(&#x27;input&#x27;, () =&gt; { gdDirty = true; });
     $(id).addEventListener(&#x27;change&#x27;, () =&gt; { gdDirty = true; });
@@ -14364,6 +14385,7 @@ else xkBoot();
       <label class="tr-on"><input type="checkbox" id="gdOn" checked> Bật: VPS từ chối lệnh mới vượt luật (lệnh từ app và AI; lúc nóng đầu cũng không vượt được)</label>
       <label class="tr-on"><input type="checkbox" id="gdGoal" checked> 🔒 Khoá gốc khi đạt mục tiêu ngày (% / ngày × vốn bậc Nhật Ký): lãi đã đóng chạm mục tiêu thì khoá số dư đầu ngày, chỉ đánh tiếp bằng phần lãi, lỗ hết lãi là nghỉ hết ngày <em id="gdGoalOld" class="gd-pend" hidden>(cần cập nhật VPS)</em></label>
       <label class="tr-on"><input type="checkbox" id="gdExt" checked> 🚫 Đóng ngay lệnh mở ngoài app: lệnh không đặt từ app AI XIKE (đặt tay trong MT5, web, phần mềm khác) bị VPS đóng trong 1–2 giây, lệnh chờ đặt ngoài app bị huỷ <em id="gdExtOld" class="gd-pend" hidden>(cần cập nhật VPS)</em></label>
+      <label class="tr-on"><input type="checkbox" id="gdRsi" checked> 🧭 Không vào lệnh ngược xu hướng RSI M30: Stoch RSI đang mua thì không BÁN, đang bán (hoặc chưa qua 50) thì không MUA. Tính cả lệnh chờ: RSI đổi sang ngược chiều thì VPS huỷ lệnh chờ. Lệnh đang mở giữ nguyên <em id="gdRsiOld" class="gd-pend" hidden>(cần cập nhật VPS)</em></label>
       <div class="tr-row">
         <label class="tr-f">Lỗ tối đa trong ngày (% số dư đầu ngày)<input id="gdDay" type="text" inputmode="decimal" value="10"></label>
         <label class="tr-f">Rủi ro mỗi lệnh tối đa (% số dư)<input id="gdRisk" type="text" inputmode="decimal" value="10"></label>

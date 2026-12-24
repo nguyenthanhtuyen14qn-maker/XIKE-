@@ -48,6 +48,7 @@
 
 ## J. Vào lệnh, SL, TP
 - Chỉ vào khi Kết quả là MUA / BÁN, tốt nhất ngay lúc Kết quả vừa đổi sang MUA / BÁN trên nến vừa đóng.
+- Không vào lệnh, không đặt lệnh chờ ngược xu hướng Stoch RSI khung M30. Đang mua / Mua mạnh: không BÁN. Đang bán / Bán mạnh / Chưa qua 50: không MUA. VPS từ chối lệnh ngược và huỷ lệnh chờ khi RSI đổi sang ngược chiều.
 - SL cách giá vào 20 giá (200 pip), TP cách giá vào 20 giá (200 pip), trừ khi người dùng nói rõ mức khác. Không lấy SL, TP theo Gann Fan hay ATR.
 - Thắng bằng thua (R:R 1 : 1) nên cần thắng trên 50% mới có lãi.
 - Gann Fan, hỗ trợ, kháng cự chỉ để nhận xét: vùng cản nằm trước TP hoặc SL dễ bị quét thì nói rõ, không tự đổi mức.
