@@ -1,14 +1,3 @@
-      <label class="vchk"><input type="checkbox" id="vcLoop"> 🔁 Trò chuyện liên tục: đọc xong tự nghe câu tiếp theo</label>
-      <label class="vchk"><input type="checkbox" id="vcAuto"> 🔊 Đọc to cả khi tôi gõ chữ</label>
-      <div class="al-news-opt">
-        <label id="vcVoiceBox" style="grid-column: 1 / -1">Giọng đọc<select id="vcVoice"></select></label>
-        <label id="vcEngineBox" style="grid-column: 1 / -1" hidden>Bộ đọc<select id="vcEngine"><option value="">Tự chọn (ưu tiên Google)</option></select></label>
-        <label id="vcPitchBox">Độ trong<select id="vcPitch"><option value="0.9">Trầm</option><option value="1">Bình thường</option><option value="1.1" selected>Trong</option><option value="1.2">Rất trong</option></select></label>
-        <label>Tốc độ đọc<select id="vcRate"><option value="0.85">Chậm</option><option value="1" selected>Vừa</option><option value="1.2">Nhanh</option><option value="1.4">Rất nhanh</option></select></label>
-      </div>
-      <div class="row"><button type="button" id="vcTest" class="btn">🔊 Nghe thử</button><button type="button" id="vcInstall" class="btn">Tải giọng Việt</button></div>
-      <p class="note" id="vcStat">Nghe do điện thoại làm. Giọng AI đọc hay hơn, dùng khoá Gemini trên VPS; hết lượt hoặc mất mạng thì app tự đọc bằng giọng trong máy.</p>
-    </div>
     <div class="card al-card" id="alc-agent">
       <h2>🧠 AI Agent</h2>
       <p class="hint">Trợ lý trong tab AI → 🧠 Agent VPS. Agent tự lấy số liệu trên VPS (nến, chỉ báo XIKE các khung, ảnh biểu đồ, tin tức, tài khoản, 🛡️ Bảo vệ, lệnh đang mở, lịch sử, báo cáo, quy tắc) để trả lời, suy nghĩ nhiều bước và nhớ điều bạn dặn. Agent không tự đặt, sửa hay đóng lệnh: chỉ soạn <b>đề xuất</b>, bạn bấm ✅ và quét vân tay thì app mới gửi sang MT5 (vẫn qua 🛡️ Bảo vệ). Chọn Gemini / Claude ở thẻ <b>🧠 Bộ não AI</b> phía trên. Gemini dùng khoá của 🤖 AI VPS (miễn phí, có giới hạn lượt mỗi ngày); Claude dùng khoá Claude bên dưới (trả phí), chung cho Agent, AI trên VPS và Chat AI, tính chung hạn mức tiền mỗi ngày.</p>
@@ -727,7 +716,7 @@ const WH_FILE = "ca_voi_v1";
 const WH_LOOP = 144 * 0.067, WH_N = 144, WH_W = 720, WH_H = 373, WH_SPRAY = 200;
 const WH = { on: true, dec: null, img: null, frame: null, fi: -1, busy: false, t0: 0, raf: 0, loading: false, failAt: 0, size: 0,
   lastT: -1, cx: 0, cy: 0, sw: 0, sh: 0, baseX: 0, baseY: 0, head: 0, offX: 0, offY: 0, tgtX: 0, tgtY: 0, spout: -1,
-  parts: [], pn: 0, low: false, calm: false };
+  parts: [], pn: 0, low: false, calm: false, cap: 4, avg: 0.012 };   // cap: vẽ tối đa mấy điểm ảnh mỗi px (màn QHD+ là 4)
 try { WH.on = localStorage.getItem(WH_KEY) !== "0"; } catch (e) { WH.on = true; }
 try { WH.calm = matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { WH.calm = false; }
 function whDb() {
@@ -802,6 +791,8 @@ function whKick() {
 function whClear() {
   if (WH.raf) { cancelAnimationFrame(WH.raf); WH.raf = 0; }
   WH.lastT = -1;
+  WH.cap = 4;
+  WH.avg = 0.012;
   const cv = $("hmWhale");
   if (cv && cv.width) cv.getContext("2d").clearRect(0, 0, cv.width, cv.height);
   if (WH.img) WH.img.style.display = "none";
@@ -819,13 +810,16 @@ function whTick(ms) {
   if (!whActive()) { whClear(); return; }
   const cv = $("hmWhale"), view = $("view-home"), w = view.clientWidth, h = view.clientHeight;
   if (!w || !h) return;
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const dpr = Math.min(WH.cap, window.devicePixelRatio || 1);
   if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
   const g = cv.getContext("2d");
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.imageSmoothingQuality = "high";
   g.clearRect(0, 0, w, h);
   const t = ms / 1000, dt = WH.lastT < 0 ? 0 : Math.min(0.1, Math.max(0, t - WH.lastT));
   WH.lastT = t;
+  // Máy vẽ không kịp kéo dài (trung bình dưới khoảng 35 hình/giây): hạ độ nét cá voi cho mượt, lần sau mở lại màn này thì thử lại mức cao nhất
+  if (dt > 0) { WH.avg += (Math.min(dt, 0.05) - WH.avg) * 0.02; if (WH.avg > 0.028 && WH.cap > 2) WH.cap = 2; }
   const ph = ((((t - WH.t0) / WH_LOOP) % 1) + 1) % 1;
   if (WH.dec) whFrame(Math.min(WH_N - 1, Math.floor(ph * WH_N)));
   // Cá voi quay mặt ra trước ở khoảng 22% và 72% vòng: trước đó bơi sang trái, sau đó sang phải (và ngược lại ở nửa sau)
@@ -4402,6 +4396,41 @@ async function saveSettings() {
   }
 }
 
+// 🖥️ Màn hình đang chạy ở mức nào: độ phân giải, tần số quét (APK báo), số hình app vẽ được mỗi giây (đo thật)
+async function screenInfo() {
+  let s = null;
+  try { s = (await api("appInfo")).screen || null; } catch (e) { s = null; }
+  const fps = await new Promise((ok) => {
+    let n = 0, t0 = 0;
+    const f = (t) => { if (!t0) t0 = t; else n++; if (t - t0 < 800) requestAnimationFrame(f); else ok(Math.round(n * 1000 / (t - t0))); };
+    requestAnimationFrame(f);
+    setTimeout(() => ok(0), 3000);
+  });
+  const dpr = window.devicePixelRatio || 1, w = s ? s.w : Math.round(screen.width * dpr), h = s ? s.h : Math.round(screen.height * dpr);
+  let d = w + " × " + h + " điểm, app đang vẽ " + fps + " hình/giây.", good = true;
+  if (!s) d += "\nCài APK mới (mục ⬇️ Cập nhật) để app tự chọn tần số quét cao nhất.";
+  else {
+    const hz = Math.round(s.hz), max = Math.round(s.max);
+    good = fps >= max * 0.8;
+    d += " Màn hình quét " + hz + " Hz, máy hỗ trợ tới " + max + " Hz.";
+    if (!good) d += "\nĐiện thoại đang giới hạn app: tắt Tiết kiệm pin, rồi chọn tần số quét Cao trong cài đặt Màn hình của điện thoại.";
+  }
+  return { ok: good, name: "Màn hình", detail: d };
+}
+function addDiag(list, item) {
+  const li = document.createElement("li");
+  const icon = document.createElement("span");
+  icon.className = item.ok ? "ok" : "bad";
+  icon.textContent = item.ok ? "✓" : "✗";
+  const text = document.createElement("div");
+  text.textContent = item.name;
+  const small = document.createElement("small");
+  small.textContent = item.detail;
+  text.appendChild(small);
+  li.appendChild(icon);
+  li.appendChild(text);
+  list.appendChild(li);
+}
 async function runDiagnose() {
   const btn = $("setTest"), btn2 = $("setTest2");
   setTab("check");                       // kết quả hiện ở mục 🔍 Kiểm tra
@@ -4412,20 +4441,7 @@ async function runDiagnose() {
   list.innerHTML = "";
   try {
     const r = await api("diagnose");
-    for (const item of r.items) {
-      const li = document.createElement("li");
-      const icon = document.createElement("span");
-      icon.className = item.ok ? "ok" : "bad";
-      icon.textContent = item.ok ? "✓" : "✗";
-      const text = document.createElement("div");
-      text.textContent = item.name;
-      const small = document.createElement("small");
-      small.textContent = item.detail;
-      text.appendChild(small);
-      li.appendChild(icon);
-      li.appendChild(text);
-      list.appendChild(li);
-    }
+    for (const item of r.items) addDiag(list, item);
     const allOk = r.items.every((i) => i.ok);
     $("sqlCard").classList.toggle("attn", !!r.needSql);
     if (r.needSql) {
@@ -4439,6 +4455,7 @@ async function runDiagnose() {
   } catch (e) {
     showNote("chkMsg", e.message, "err");
   } finally {
+    try { addDiag(list, await screenInfo()); } catch (e) { /* bỏ qua */ }
     setBusy(btn, false);
     setBusy(btn2, false);
   }

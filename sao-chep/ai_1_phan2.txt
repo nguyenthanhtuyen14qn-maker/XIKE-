@@ -1,10 +1,3 @@
-      toast('Nhật Ký đã khớp MT5: không có ngày mới hay ngày nào lệch.' + (early ? ' Có ' + early + ' ngày có lệnh trước ngày bắt đầu nhật ký (' + fmtFullDate(state.startDate) + '), không nhập.' : ''), 4500);
-      return;
-    }
-    var text = [];
-    if(L.add.length) text.push('GHI MỚI:\n' + L.add.join('\n'));
-    if(L.fix.length) text.push('SỬA CHO KHỚP MT5:\n' + L.fix.join('\n'));
-    if(L.move.length) text.push('XẾP LẠI ĐÚNG BẬC ĐẦU NGÀY:\n' + L.move.join('\n'));
     if(odd.length) text.push('⚠️ Ô GHI TAY LỆCH VỚI MT5:\n' + odd.join('\n'));
     ask({
       title: '⬇️ Nhập từ MT5',
@@ -213,12 +206,14 @@
     }
   };
 
-  // ===== PHÁO HOA (giữ nguyên bản gốc) =====
+  // ===== PHÁO HOA (nét theo màn hình, tốc độ như nhau ở 60 Hz và 120 Hz) =====
   function launchConfetti(){
     var canvas = $('confettiCanvas');
     var ctx = canvas.getContext('2d');
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
+    var W = window.innerWidth, H = window.innerHeight, dpr = Math.min(4, window.devicePixelRatio || 1);
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     var pieces = [];
     var count = 75;
@@ -226,8 +221,8 @@
 
     for(var i=0; i&lt;count; i++){
       pieces.push({
-        x: canvas.width / 2,
-        y: canvas.height / 2,
+        x: W / 2,
+        y: H / 2,
         vx: (Math.random() - 0.5) * 15,
         vy: (Math.random() - 0.7) * 18,
         size: Math.random() * 6 + 4,
@@ -238,15 +233,18 @@
       });
     }
 
-    function animate(){
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    var last = 0;
+    function animate(now){
+      var k = last ? Math.min(3, (now - last) / (1000 / 60)) : 1;      // số bước 1/60 giây đã qua từ hình trước
+      last = now;
+      ctx.clearRect(0, 0, W, H);
       var alive = false;
       pieces.forEach(function(p){
-        p.x += p.vx;
-        p.y += p.vy;
-        p.vy += 0.45;
-        p.rotation += p.rSpeed;
-        p.life -= 0.015;
+        p.x += p.vx * k;
+        p.y += p.vy * k;
+        p.vy += 0.45 * k;
+        p.rotation += p.rSpeed * k;
+        p.life -= 0.015 * k;
 
         if(p.life > 0){
           alive = true;
@@ -261,7 +259,7 @@
       });
 
       if(alive) requestAnimationFrame(animate);
-      else ctx.clearRect(0, 0, canvas.width, canvas.height);
+      else ctx.clearRect(0, 0, W, H);
     }
     requestAnimationFrame(animate);
   }
@@ -3836,3 +3834,17 @@ const scMemo = new Map();
 function scBarsKey(bars) { const b = bars[bars.length - 1]; return bars.length + &#x27;|&#x27; + (b ? b.t + &#x27;|&#x27; + b.c : &#x27;&#x27;); }
 function scRemember(key, make) {
   if (scMemo.has(key)) return scMemo.get(key);
+  if (scMemo.size &gt; 400) scMemo.clear();
+  const v = make();
+  scMemo.set(key, v);
+  return v;
+}
+function scAtr(bars) {
+  const N = bars.length, tr = NAN_ARR(N);
+  for (let i = 0; i &lt; N; i++) {
+    tr[i] = i === 0 ? bars[0].h - bars[0].l
+      : Math.max(bars[i].h - bars[i].l, Math.abs(bars[i].h - bars[i - 1].c), Math.abs(bars[i].l - bars[i - 1].c));
+  }
+  return rma(tr, 14);
+}
+// Các dòng cần chấm: mỗi chỉ báo có nút BUY/SELL; EMA 34/80 tách 2 loại tín hiệu (cắt nhau, hồi về EMA)

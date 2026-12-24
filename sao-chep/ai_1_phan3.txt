@@ -1,17 +1,3 @@
-  if (scMemo.size &gt; 400) scMemo.clear();
-  const v = make();
-  scMemo.set(key, v);
-  return v;
-}
-function scAtr(bars) {
-  const N = bars.length, tr = NAN_ARR(N);
-  for (let i = 0; i &lt; N; i++) {
-    tr[i] = i === 0 ? bars[0].h - bars[0].l
-      : Math.max(bars[i].h - bars[i].l, Math.abs(bars[i].h - bars[i - 1].c), Math.abs(bars[i].l - bars[i - 1].c));
-  }
-  return rma(tr, 14);
-}
-// Các dòng cần chấm: mỗi chỉ báo có nút BUY/SELL; EMA 34/80 tách 2 loại tín hiệu (cắt nhau, hồi về EMA)
 function scRows() {
   const rows = [];
   for (const inst of S.inds) {
@@ -3803,3 +3789,21 @@ async function nkLoad(force) {
   ordTierUi();
   if ($(&#x27;ordSum&#x27;)) ordSummary();
 }
+// Bậc và lô của bậc lúc này (null = chưa có Nhật Ký)
+function nkTierNow() {
+  const P = nkPlan;
+  if (!P) return null;
+  let real = P.book, src = &#x27;Nhật Ký&#x27;;
+  if (P.acct) {
+    const a = acctLast.account || {}, bal = Number((symSpec &amp;&amp; symSpec.balance) || a.balance) || 0;
+    const cent = /^usc$/i.test(String((symSpec &amp;&amp; symSpec.currency) || a.currency || &#x27;&#x27;));
+    real = bal &gt; 0 ? (cent ? bal / 100 : bal) : P.acctBal;
+    src = &#x27;số dư MT5&#x27;;
+  }
+  let t = 1;
+  while (t &lt; 60 &amp;&amp; real &gt;= P.cap * Math.pow(2, t)) t++;           // bậc không giới hạn (60 là mốc chặn kỹ thuật)
+  const von = P.cap * Math.pow(2, t - 1);
+  return { t, von, real, src, lot: Math.max(0.01, Math.round(von * P.pct / 100 / (P.tp * 100) * 100) / 100) };
+}
+function ordTierUi() {
+  const on = ordTierOn(), T = on ? nkTierNow() : null;

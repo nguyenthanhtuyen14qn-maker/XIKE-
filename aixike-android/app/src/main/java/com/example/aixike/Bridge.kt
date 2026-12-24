@@ -63,6 +63,7 @@ class Bridge(private val activity: MainActivity, private val view: WebView) {
             "appInfo" -> {
                 val pi = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
                 JSONObject().put("code", pi.longVersionCode).put("name", pi.versionName ?: "")
+                    .put("screen", activity.screenInfo() ?: JSONObject.NULL)
             }
             // Ảnh chụp lệnh của nhật ký gấp thếp
             "imgSave" -> {

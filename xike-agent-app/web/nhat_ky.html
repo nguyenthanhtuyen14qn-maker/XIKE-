@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-24T08:50:00Z">
+<meta name="xike-build" content="2026-12-24T09:13:14Z">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Nhật Ký Gấp Thếp Vàng XIKE GOLD</title>
 <script>
@@ -3000,12 +3000,14 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     }
   };
 
-  // ===== PHÁO HOA (giữ nguyên bản gốc) =====
+  // ===== PHÁO HOA (nét theo màn hình, tốc độ như nhau ở 60 Hz và 120 Hz) =====
   function launchConfetti(){
     var canvas = $('confettiCanvas');
     var ctx = canvas.getContext('2d');
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
+    var W = window.innerWidth, H = window.innerHeight, dpr = Math.min(4, window.devicePixelRatio || 1);
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     var pieces = [];
     var count = 75;
@@ -3013,8 +3015,8 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
 
     for(var i=0; i<count; i++){
       pieces.push({
-        x: canvas.width / 2,
-        y: canvas.height / 2,
+        x: W / 2,
+        y: H / 2,
         vx: (Math.random() - 0.5) * 15,
         vy: (Math.random() - 0.7) * 18,
         size: Math.random() * 6 + 4,
@@ -3025,15 +3027,18 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
       });
     }
 
-    function animate(){
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    var last = 0;
+    function animate(now){
+      var k = last ? Math.min(3, (now - last) / (1000 / 60)) : 1;      // số bước 1/60 giây đã qua từ hình trước
+      last = now;
+      ctx.clearRect(0, 0, W, H);
       var alive = false;
       pieces.forEach(function(p){
-        p.x += p.vx;
-        p.y += p.vy;
-        p.vy += 0.45;
-        p.rotation += p.rSpeed;
-        p.life -= 0.015;
+        p.x += p.vx * k;
+        p.y += p.vy * k;
+        p.vy += 0.45 * k;
+        p.rotation += p.rSpeed * k;
+        p.life -= 0.015 * k;
 
         if(p.life > 0){
           alive = true;
@@ -3048,7 +3053,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
       });
 
       if(alive) requestAnimationFrame(animate);
-      else ctx.clearRect(0, 0, canvas.width, canvas.height);
+      else ctx.clearRect(0, 0, W, H);
     }
     requestAnimationFrame(animate);
   }

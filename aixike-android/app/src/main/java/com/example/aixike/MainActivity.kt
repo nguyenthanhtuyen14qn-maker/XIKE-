@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.util.TypedValue
+import android.view.Display
 import android.view.Gravity
 import android.view.View
 import android.view.Window
@@ -240,6 +241,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         requestWindowFeature(Window.FEATURE_NO_TITLE)
         window.setDecorFitsSystemWindows(false)
+        useFastestScreen()
 
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
@@ -255,6 +257,7 @@ class MainActivity : Activity() {
         val content = FrameLayout(this)
         journalView = makeWebView()
         aiView = makeWebView()
+        aiView.requestedFrameRate = View.REQUESTED_FRAME_RATE_CATEGORY_HIGH
         content.addView(journalView, FrameLayout.LayoutParams(-1, -1))
         content.addView(aiView, FrameLayout.LayoutParams(-1, -1))
 
@@ -646,6 +649,30 @@ class MainActivity : Activity() {
         super.onPause()
         if (voiceBox.isInitialized()) voice.onPause()
         pageHook("__xkAway")
+    }
+
+    // Các chế độ của màn hình ở đúng độ phân giải đang dùng, chỉ khác tần số quét
+    private fun fastestMode(): Display.Mode? {
+        val d = display ?: return null
+        val cur = d.mode
+        return d.supportedModes
+            .filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
+            .maxByOrNull { it.refreshRate }
+    }
+
+    // Khi app đang mở: xin màn hình chạy tần số quét cao nhất (OnePlus 13: 120 Hz). Chỉ áp dụng cho cửa sổ của app này
+    private fun useFastestScreen() {
+        val best = fastestMode() ?: return
+        val lp = window.attributes
+        lp.preferredDisplayModeId = best.modeId
+        window.attributes = lp
+    }
+
+    // Báo cho trang (Cài đặt → 🔍 Kiểm tra): độ phân giải, tần số quét đang chạy và cao nhất
+    fun screenInfo(): JSONObject? {
+        val m = display?.mode ?: return null
+        return JSONObject().put("w", m.physicalWidth).put("h", m.physicalHeight)
+            .put("hz", m.refreshRate.toDouble()).put("max", (fastestMode() ?: m).refreshRate.toDouble())
     }
 
     override fun onResume() {
