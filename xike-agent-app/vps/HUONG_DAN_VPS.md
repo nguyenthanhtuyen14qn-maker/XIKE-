@@ -414,7 +414,7 @@ Chưa tính ngày lễ (Giáng sinh, Năm mới...): những ngày đó sàn có
 ## 📸 Ảnh biểu đồ lúc vào lệnh và lúc đóng lệnh
 Mặc định bật. Chỉnh khung nến trong ⚙️ Cài đặt → 🔔 Cảnh báo → 📸 **Ảnh lệnh**. Áp dụng cho mọi lệnh, kể cả lệnh đặt tay trên MT5:
 - Ảnh cỡ **8K (7680 × 4320)**, khoảng 0,7 MB, phóng to vẫn nét. Chỉ có nến, dấu mũi tên tròn chỗ vào / chỗ ra và giá ở ô bên phải:
-  **OP** giá vào, **CL** giá đóng, **SL**, **TP**. Mũi tên xanh chỉ lên là mua, mũi tên đỏ chỉ xuống là bán. VPS yếu không vẽ nổi 8K thì tự xuống 4K.
+  **OP** giá vào, **CL** giá đóng, **SL**, **TP**. Cạnh chữ TP / SL có số tiền lời / lỗ nếu chạm mức đó, cạnh chữ OP có số lot vào lệnh. Mũi tên xanh chỉ lên là mua, mũi tên đỏ chỉ xuống là bán. VPS yếu không vẽ nổi 8K thì tự xuống 4K.
 - Lệnh mở: ảnh có dấu vào, OP, SL, TP. Lệnh đóng: thêm dấu ra và CL. Lệnh giữ lâu thì VPS tự lên khung lớn hơn để thấy cả điểm vào lẫn điểm ra.
 - Ảnh chụp trước bản này: lần đầu mở xem, VPS tự vẽ lại theo kiểu mới (lấy từ lịch sử MT5). Ngày đã lưu trong Nhật Ký thì mở ô ngày → **📈 Từ VPS** → **Lưu**.
 

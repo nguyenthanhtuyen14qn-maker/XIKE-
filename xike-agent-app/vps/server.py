@@ -1072,7 +1072,7 @@ def closed_trade(ticket):
     a, z = min(ins, key=lambda d: d.time), max(outs, key=lambda d: d.time)
     o = min(orders, key=lambda x: x.time_setup) if orders else None            # SL / TP lúc đặt lệnh
     return {"symbol": a.symbol, "side": "BUY" if a.type == mt5.DEAL_TYPE_BUY else "SELL", "time_in": a.time, "price_in": a.price,
-            "time_out": z.time, "price_out": z.price, "sl": float(getattr(o, "sl", 0) or 0), "tp": float(getattr(o, "tp", 0) or 0)}
+            "volume": round(sum(d.volume for d in ins), 3), "time_out": z.time, "price_out": z.price, "sl": float(getattr(o, "sl", 0) or 0), "tp": float(getattr(o, "tp", 0) or 0)}
 
 
 @app.get("/trade_img")

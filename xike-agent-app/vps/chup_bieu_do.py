@@ -47,7 +47,7 @@ SNAP_JS = """
 
 
 # Ảnh lệnh (anh_lenh.py): chỉ có nến, dấu mũi tên tròn chỗ vào / chỗ ra, vạch OP (giá vào), CL (giá đóng), SL, TP
-# và giá ở ô bên phải. Vẽ thẳng ở cỡ 8K (7680 × 4320) nên phóng to vẫn nét. Đơn vị u = 1/1440 bề ngang ảnh.
+# và giá ở ô bên phải; cạnh chữ TP / SL có số tiền lời / lỗ nếu chạm, cạnh chữ OP có số lot. Vẽ thẳng ở cỡ 8K (7680 × 4320) nên phóng to vẫn nét. Đơn vị u = 1/1440 bề ngang ảnh.
 TRADE_JS = """
 ({ bars, pos, mk, W, digits }) => {
   const H = Math.round(W * 9 / 16), u = W / 1440, VH = H / u, VW = 1440;
@@ -58,6 +58,9 @@ TRADE_JS = """
   const UP = '#0ea47a', DN = '#ff4459', GRID = '#24262b', DIM = '#7d7f85', TPC = '#8fae9b', SLC = '#d08a92', BG = '#000000';
   const FONT = 'Consolas, "Roboto Mono", "DejaVu Sans Mono", monospace';
   const f = p => Number(p).toFixed(digits).replace('.', ',');
+  const has = v => v !== null && v !== undefined && Number.isFinite(Number(v));
+  const money = v => has(v) ? (Number(v) > 0 ? '+' : Number(v) < 0 ? '-' : '') + Math.abs(Number(v)).toFixed(2).replace('.', ',') + ' ' + (pos.cur || '$') : '';
+  const lot = Number(pos.volume) > 0 ? Number(pos.volume).toFixed(3).replace(/0$/, '').replace('.', ',') + ' lot' : '';
   const N = bars.length, buy = pos.type === 'BUY', pIn = Number(pos.price_open), out = mk.out;
   const idxAt = t => { let k = -1; for (let i = 0; i < N; i++) { if (bars[i].t <= t) k = i; else break; } return k; };
   const iIn = idxAt(mk.in.t), iOut = out ? idxAt(out.t) : -1;
@@ -84,11 +87,15 @@ TRADE_JS = """
   // ----- vạch và ô giá -----
   const cIn = buy ? UP : DN, cOut = buy ? DN : UP, tagH = 62;
   const tags = [];
-  if (Number(pos.tp) > 0) tags.push({ n: 'TP', p: Number(pos.tp), c: TPC, dash: true });
-  if (Number(pos.sl) > 0) tags.push({ n: 'SL', p: Number(pos.sl), c: SLC, dash: true });
-  tags.push({ n: 'OP', p: pIn, c: cIn, main: true });
+  if (Number(pos.tp) > 0) tags.push({ n: 'TP', p: Number(pos.tp), c: TPC, dash: true, s: money(pos.tp_money) });
+  if (Number(pos.sl) > 0) tags.push({ n: 'SL', p: Number(pos.sl), c: SLC, dash: true, s: money(pos.sl_money) });
+  tags.push({ n: 'OP', p: pIn, c: cIn, main: true, s: lot });
   if (out) tags.push({ n: 'CL', p: Number(out.price), c: cOut, main: true });
   for (const t of tags) { t.y0 = y(t.p); t.off = t.y0 < 0 || t.y0 > VH; t.y = Math.max(tagH / 2 + 4, Math.min(VH - tagH / 2 - 4, t.y0)); }
+  // Ô bên trái: chữ TP / SL / OP / CL, kèm số tiền hoặc số lot
+  const F1 = '40px ' + FONT, F2 = '34px ' + FONT;
+  for (const t of tags) { g.font = F1; t.w1 = g.measureText(t.n).width; g.font = F2; t.w2 = t.s ? g.measureText(t.s).width : 0; t.w = t.s ? t.w1 + t.w2 + 44 : 84; }
+  const wS = Math.max(...tags.map(t => t.w)); for (const t of tags) if (t.s) t.w = wS;          // các ô có số rộng bằng nhau cho thẳng hàng
   // Ô giá không đè nhau: xếp theo giá từ trên xuống rồi đẩy ra, vạch vẫn ở đúng giá
   tags.sort((a, b) => b.p - a.p || (a.main ? 1 : 0) - (b.main ? 1 : 0));
   const gap = tagH + 6;
@@ -131,7 +138,8 @@ TRADE_JS = """
     const X = x(i), Y = y(p), right = X < VW / 2, w = 44;
     g.font = '34px ' + FONT;
     const tw = g.measureText(f(p)).width, x0 = right ? X + w + 8 : X - w - 8 - tw;
-    if (tags.some(t => !t.off && Math.abs(t.y0 - Y) < 20) || x0 < 100 || x0 + tw > plotR + 10) return;       // đè lên vạch giá: bỏ
+    if (tags.some(t => !t.off && Math.abs(t.y0 - Y) < 20) || x0 < 10 || x0 + tw > plotR + 10) return;       // đè lên vạch giá: bỏ
+    if (tags.some(t => Math.abs(t.y - Y) < tagH / 2 + 20 && x0 < 22 + t.w + 8)) return;                        // đè lên ô bên trái: bỏ
     if (marks.some(m => Math.abs(m.Y - Y) < R0 + 20 && m.X > x0 - R0 - 8 && m.X < x0 + tw + R0 + 8)) return;     // đè lên dấu vào / ra: bỏ
     g.strokeStyle = DIM; g.lineWidth = 2; g.beginPath(); g.moveTo(X, Y); g.lineTo(right ? X + w : X - w, Y); g.stroke();
     g.fillStyle = DIM; g.textAlign = 'left'; g.fillText(f(p), x0, Y);
@@ -140,17 +148,18 @@ TRADE_JS = """
   if (out) mark(iOut, !buy);
   ext(iHi, maxB); ext(iLo, minB);
 
-  const tag = (X, w, t, text) => {
+  const tag = (X, w, t, text, sub) => {
     const r = 14, Y = t.y - tagH / 2;
     g.beginPath(); g.moveTo(X + r, Y); g.arcTo(X + w, Y, X + w, Y + tagH, r); g.arcTo(X + w, Y + tagH, X, Y + tagH, r); g.arcTo(X, Y + tagH, X, Y, r); g.arcTo(X, Y, X + w, Y, r); g.closePath();
     g.fillStyle = BG; g.fill(); g.strokeStyle = t.c; g.lineWidth = 3; g.stroke();
-    g.fillStyle = t.c; g.textAlign = 'center'; g.font = '40px ' + FONT;
-    g.fillText(text, X + w / 2, t.y + 2, w - 14);
+    g.fillStyle = t.c; g.font = F1;
+    if (sub) { g.textAlign = 'left'; g.fillText(text, X + 16, t.y + 2); g.font = F2; g.fillText(sub, X + 16 + t.w1 + 12, t.y + 2); return; }
+    g.textAlign = 'center'; g.fillText(text, X + w / 2, t.y + 2, w - 14);
   };
-  for (const t of tags) { tag(22, 84, t, t.n); tag(VW - tagW - 14, tagW, t, f(t.p)); }
+  for (const t of tags) { tag(22, t.w, t, t.n, t.s); tag(VW - tagW - 14, tagW, t, f(t.p)); }
   const image = c.toDataURL('image/jpeg', 0.9);
   if (image.length < 5000) return { error: 'Không xuất được ảnh cỡ ' + W };
-  return { image, w: W, h: H, at: { in: iIn, out: iOut, n: N }, tags: tags.map(t => ({ n: t.n, p: t.p, y: t.y / VH, y0: t.y0 / VH })), marks: marks.map(m => ({ x: m.X / VW, y: m.Y / VH })) };
+  return { image, w: W, h: H, at: { in: iIn, out: iOut, n: N }, tags: tags.map(t => ({ n: t.n, p: t.p, s: t.s || '', r: (22 + t.w) / VW, y: t.y / VH, y0: t.y0 / VH })), marks: marks.map(m => ({ x: m.X / VW, y: m.Y / VH })) };
 }
 """
 SHOT_W = (7680, 3840)                               # bề ngang ảnh lệnh: 8K; máy yếu không vẽ nổi 8K thì 4K
@@ -225,7 +234,8 @@ def snapshot(bars, tf, symbol, positions, timeout_ms=45000, htf=None, news=None)
 
 
 def trade_shot(bars, pos, mk, digits=2, timeout_ms=60000, info=None):
-    """Ảnh lệnh. bars: các nến hiện trong ảnh, cũ -> mới. pos: {type BUY/SELL, price_open, sl, tp}.
+    """Ảnh lệnh. bars: các nến hiện trong ảnh, cũ -> mới. pos: {type BUY/SELL, price_open, sl, tp,
+    volume, sl_money, tp_money (tiền tài khoản, None thì không ghi), cur}.
     mk: {in: {t}, out: {t, price} hoặc None}. info (dict): nhận thêm cỡ ảnh, vị trí các ô giá. Trả bytes JPEG.
     Tự vẽ trên trang trống, không cần mở trang XIKE."""
     import base64
