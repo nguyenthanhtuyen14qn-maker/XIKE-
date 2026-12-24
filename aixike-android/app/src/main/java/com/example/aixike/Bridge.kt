@@ -69,6 +69,8 @@ class Bridge(private val activity: MainActivity, private val view: WebView) {
                 ImageStore.save(ctx, a.str("name"), a.str("b64"))
                 a.str("name")
             }
+            // Nút mũi tên khi xem ảnh: lưu bản gốc ra Thư viện (Pictures/AIXIKE)
+            "imgExport" -> ImageStore.export(ctx, a.str("name"), a.str("b64"), a.str("file"))
             "imgDelete" -> ImageStore.delete(ctx, a.str("name"))
             "imgPrune" -> ImageStore.prune(ctx, names(a.optJSONArray("keep")).toSet())
             // Sao lưu ra Download/AIXIKE và khôi phục từ file .zip

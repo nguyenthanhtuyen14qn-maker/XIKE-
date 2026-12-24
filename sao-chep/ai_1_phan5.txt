@@ -1,9 +1,3 @@
-      <p class="note" id="bpStat">Đang đọc lựa chọn trên VPS…</p>
-    </div>
-    <div class="card al-card" id="alc-voice">
-      <h2>🗣️ Giọng nói</h2>
-      <p class="hint">Trong tab AI, bấm nút micro rồi nói: app tự gửi câu hỏi và đọc to câu trả lời. Bấm 🔊 dưới câu trả lời để nghe lại. Nói "dừng" để kết thúc. <b>Ấn giữ nút micro</b> để chọn nhanh giọng đọc. Giọng nói chỉ để hỏi đáp: gửi lệnh vẫn phải bấm ✅ và quét vân tay.</p>
-      <label class="vchk"><input type="checkbox" id="vcLoop"> 🔁 Trò chuyện liên tục: đọc xong tự nghe câu tiếp theo</label>
       <label class="vchk"><input type="checkbox" id="vcAuto"> 🔊 Đọc to cả khi tôi gõ chữ</label>
       <div class="al-news-opt">
         <label id="vcVoiceBox" style="grid-column: 1 / -1">Giọng đọc<select id="vcVoice"></select></label>
@@ -228,7 +222,10 @@
 <div id="viewer" class="viewer" hidden>
   <div class="viewer-bar">
     <span id="viewerHint">Chạm vào ảnh để phóng to</span>
-    <button id="viewerClose" class="btn">✕ Đóng</button>
+    <div class="viewer-act">
+      <button id="viewerSave" type="button" class="btn" aria-label="Tải ảnh về điện thoại"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg></button>
+      <button id="viewerClose" class="btn">✕ Đóng</button>
+    </div>
   </div>
   <div id="viewerScroll" class="viewer-scroll"><img id="viewerImg" alt="Ảnh biểu đồ"></div>
 </div>
@@ -615,13 +612,33 @@ async function takeImage(input, maxSide, quality) {
 }
 
 // ===== XEM ẢNH TOÀN MÀN HÌNH =====
-function openViewer(src) {
+let viewerFile = "", viewerSaving = false;
+function openViewer(src, file) {
   const img = $("viewerImg");
+  viewerFile = file || "";
+  $("viewerSave").hidden = !/^data:image\/(jpeg|png);base64,/.test(src);
   img.src = src;
   img.style.width = "";
   $("viewerScroll").classList.remove("zoom");
   $("viewerHint").textContent = "Chạm vào ảnh để phóng to";
   $("viewer").hidden = false;
+}
+
+// Nút mũi tên: lưu ảnh gốc (ảnh lệnh là 8K) vào Thư viện của điện thoại, album AIXIKE
+async function saveViewer() {
+  const src = $("viewerImg").src, hint = $("viewerHint");
+  if (viewerSaving || !/^data:image\//.test(src)) return;
+  viewerSaving = true;
+  $("viewerSave").disabled = true;
+  hint.textContent = "Đang lưu ảnh…";
+  try {
+    await api("imgExport", { b64: src.slice(src.indexOf(",") + 1), file: viewerFile });
+    hint.textContent = "✓ Đã lưu vào Thư viện, album AIXIKE";
+  } catch (e) {
+    hint.textContent = /Không có chức năng/.test(e.message) ? "Cần app Android mới: Cài đặt → Cập nhật → ⬇️ Tải APK" : "Không lưu được: " + e.message;
+  }
+  viewerSaving = false;
+  $("viewerSave").disabled = false;
 }
 
 function closeViewer() {
@@ -4551,6 +4568,7 @@ function bind() {
   VOICE.init();
   AGT.bind();
   $("viewerClose").addEventListener("click", closeViewer);
+  $("viewerSave").addEventListener("click", saveViewer);
   $("viewerImg").addEventListener("click", toggleZoom);
 
   // Bàn phím bật lên thì giữ tin nhắn mới nhất trong tầm nhìn

@@ -1,10 +1,3 @@
-    $('finLoss').querySelector('.v').textContent = totals.maxLoss > 0 ? '-$ ' + fmtVND(totals.maxLoss) : '—';
-  }
-
-  function renderBottomBar(){
-    var t = state.viewTier || state.currentTier;
-    ensureTier(t);
-    if(t === state.currentTier) ensureSlot(t);
     var idx = state.tierDays[t].findIndex(function(v){ return v === 0; });
     if(idx === -1) idx = state.tierDays[t].length - 1;
     $('bottomDayLbl').textContent = 'Ngày ' + (idx+1) + ' (Bậc ' + t + ')';
@@ -584,6 +577,21 @@
     $('imgModal').style.display = 'flex';
     galShow(start || 0);
   };
+  // Nút mũi tên: lưu ảnh gốc đang xem vào Thư viện của điện thoại, album AIXIKE
+  $('modalSave').addEventListener('click', function(){
+    var btn = $('modalSave'), it = gal.items[gal.i], a = {};
+    if(!it || btn.disabled) return;
+    if(it.src.indexOf(IMG_BASE) === 0) a.name = it.src.slice(IMG_BASE.length).split('?')[0];
+    else if(/^data:image\//.test(it.src)) a.b64 = it.src.slice(it.src.indexOf(',') + 1);
+    else { toast('Không tải được ảnh này.', 4000, true); return; }
+    var m = /(\d+)\D+(\d+)/.exec($('modalImgTitle').textContent);
+    a.file = 'XIKE' + (m ? '_bac' + m[1] + '_ngay' + m[2] : '_nhat_ky') + (gal.items.length > 1 ? '_lenh' + (gal.i + 1) : '');
+    btn.disabled = true;
+    toast('Đang lưu ảnh…', 20000);
+    api('imgExport', a).then(function(){ toast('✓ Đã lưu vào Thư viện, album AIXIKE', 3500); }, function(e){
+      toast(/Không có chức năng/.test(e.message) ? 'Cần app Android mới: AI Cloud → Cài đặt → Cập nhật → ⬇️ Tải APK' : 'Không lưu được: ' + e.message, 6000, true);
+    }).then(function(){ btn.disabled = false; });
+  });
   window.openModal = function(url, title){ openGallery([{ src: url }], 0, title); };
   // Ảnh để xem của một ngày: mỗi lệnh một ảnh lúc đóng. Ngày cũ còn lưu ảnh lúc vào và ảnh ghép thì không hiện (tệp vẫn giữ).
   // Không có ảnh từng lệnh (ảnh tự chọn) thì xem ảnh của ngày.

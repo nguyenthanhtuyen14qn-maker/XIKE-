@@ -581,6 +581,52 @@ object ImageStore {
         }
     }
 
+    // Lưu một ảnh ra Thư viện của điện thoại: Pictures/AIXIKE (ảnh app tự tạo nên không cần xin quyền).
+    // Có tên: ảnh đang nằm trong Nhật Ký, chép nguyên tệp. Không có tên: trang gửi ảnh dạng base64.
+    fun export(context: Context, name: String, b64: String, title: String): JSONObject {
+        val bytes = if (name.isNotEmpty()) {
+            val f = fileOrNull(context, name)
+            if (f == null || !f.exists()) throw AppError("Không tìm thấy ảnh này trong máy.")
+            f.readBytes()
+        } else {
+            try {
+                Base64.decode(b64, Base64.DEFAULT)
+            } catch (e: IllegalArgumentException) {
+                throw AppError("Ảnh bị lỗi, hãy mở lại ảnh rồi thử lần nữa.")
+            }
+        }
+        if (bytes.size > MAX_BYTES) throw AppError("Ảnh quá lớn.")
+        val jpg = bytes.size > 3 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte()
+        val png = bytes.size > 3 && bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte()
+        if (!jpg && !png) throw AppError("Ảnh không đúng định dạng.")
+        val clean = title.replace(Regex("[^A-Za-z0-9_-]"), "").take(60)
+            .ifEmpty { "XIKE_" + SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date()) }
+        val file = clean + (if (jpg) ".jpg" else ".png")
+        val resolver = context.contentResolver
+        val values = ContentValues()
+        values.put(MediaStore.MediaColumns.DISPLAY_NAME, file)
+        values.put(MediaStore.MediaColumns.MIME_TYPE, if (jpg) "image/jpeg" else "image/png")
+        values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/AIXIKE")
+        values.put(MediaStore.MediaColumns.IS_PENDING, 1)
+        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            ?: throw AppError("Không tạo được ảnh trong Thư viện.")
+        try {
+            val out = resolver.openOutputStream(uri) ?: throw AppError("Không ghi được ảnh vào Thư viện.")
+            out.use { it.write(bytes) }
+            val done = ContentValues()
+            done.put(MediaStore.MediaColumns.IS_PENDING, 0)
+            resolver.update(uri, done, null, null)
+        } catch (e: Exception) {
+            try {
+                resolver.delete(uri, null, null)
+            } catch (ignored: Exception) {
+            }
+            if (e is AppError) throw e
+            throw AppError(e.message ?: "không rõ lỗi")
+        }
+        return JSONObject().put("name", file).put("folder", "Pictures/AIXIKE").put("size", bytes.size)
+    }
+
     fun delete(context: Context, name: String): Boolean {
         val f = fileOrNull(context, name) ?: return false
         return f.delete()

@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-24T08:10:46Z">
+<meta name="xike-build" content="2026-12-24T08:50:00Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -350,6 +350,10 @@ details.models summary { color: var(--info); font-weight: 600; font-size: 14px; 
 /* Xem ảnh toàn màn hình */
 .viewer { position: fixed; inset: 0; z-index: 50; background: #000; display: flex; flex-direction: column; }
 .viewer-bar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; color: var(--muted); font-size: 13px; }
+.viewer-act { flex: none; display: flex; gap: 8px; }
+.viewer-act .btn { white-space: nowrap; }
+#viewerSave { min-width: 48px; padding-left: 12px; padding-right: 12px; display: inline-flex; align-items: center; justify-content: center; }
+#viewerSave[hidden] { display: none; }
 .viewer-scroll { flex: 1; min-height: 0; overflow: auto; display: flex; align-items: center; justify-content: center; }
 .viewer-scroll img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .viewer-scroll.zoom { display: block; }
@@ -1236,7 +1240,7 @@ html:not(.scifi) .hm-ring, html:not(.scifi) .hm-glow { display: none; }
 &lt;html lang="vi">
 &lt;head>
 &lt;meta charset="UTF-8">
-&lt;meta name="xike-build" content="2026-12-24T08:04:08Z">
+&lt;meta name="xike-build" content="2026-12-24T08:50:00Z">
 &lt;meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 &lt;title>Nhật Ký Gấp Thếp Vàng XIKE GOLD&lt;/title>
 &lt;script>
@@ -1838,6 +1842,9 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     background: rgba(255,255,255,0.18); width: 38px; height: 38px; border-radius: 50%;
     display: flex; align-items: center; justify-content: center; cursor: pointer;
   }
+  .modal-act { flex: none; display: flex; gap: 12px; }
+  .modal-save { border: 0; padding: 0; }
+  .modal-save:disabled { opacity: 0.5; }
   .modal-viewer img {
     max-width: 98%; max-height: 82vh; border-radius: 14px; border: 1.5px solid var(--gold);
     object-fit: contain; box-shadow: 0 15px 50px rgba(0,0,0,0.9);
@@ -2191,7 +2198,10 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   &lt;div class="modal-viewer" id="imgModal" onclick="closeModal()">
     &lt;div class="modal-viewer-header" onclick="event.stopPropagation()">
       &lt;div class="modal-viewer-title" id="modalImgTitle">BẰNG CHỨNG GIAO DỊCH&lt;/div>
-      &lt;div class="modal-close" onclick="closeModal()">&amp;times;&lt;/div>
+      &lt;div class="modal-act">
+        &lt;button type="button" class="modal-close modal-save" id="modalSave" aria-label="Tải ảnh về điện thoại">&lt;svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">&lt;path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/>&lt;/svg>&lt;/button>
+        &lt;div class="modal-close" onclick="closeModal()">&amp;times;&lt;/div>
+      &lt;/div>
     &lt;/div>
     &lt;div class="viewer-cap" id="modalCap" onclick="event.stopPropagation()" hidden>&lt;/div>
     &lt;div class="viewer-scroll" id="modalScroll" onclick="event.stopPropagation()">&lt;img id="modalImg" alt="">&lt;/div>
@@ -3490,6 +3500,21 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     $('imgModal').style.display = 'flex';
     galShow(start || 0);
   };
+  // Nút mũi tên: lưu ảnh gốc đang xem vào Thư viện của điện thoại, album AIXIKE
+  $('modalSave').addEventListener('click', function(){
+    var btn = $('modalSave'), it = gal.items[gal.i], a = {};
+    if(!it || btn.disabled) return;
+    if(it.src.indexOf(IMG_BASE) === 0) a.name = it.src.slice(IMG_BASE.length).split('?')[0];
+    else if(/^data:image\//.test(it.src)) a.b64 = it.src.slice(it.src.indexOf(',') + 1);
+    else { toast('Không tải được ảnh này.', 4000, true); return; }
+    var m = /(\d+)\D+(\d+)/.exec($('modalImgTitle').textContent);
+    a.file = 'XIKE' + (m ? '_bac' + m[1] + '_ngay' + m[2] : '_nhat_ky') + (gal.items.length > 1 ? '_lenh' + (gal.i + 1) : '');
+    btn.disabled = true;
+    toast('Đang lưu ảnh…', 20000);
+    api('imgExport', a).then(function(){ toast('✓ Đã lưu vào Thư viện, album AIXIKE', 3500); }, function(e){
+      toast(/Không có chức năng/.test(e.message) ? 'Cần app Android mới: AI Cloud → Cài đặt → Cập nhật → ⬇️ Tải APK' : 'Không lưu được: ' + e.message, 6000, true);
+    }).then(function(){ btn.disabled = false; });
+  });
   window.openModal = function(url, title){ openGallery([{ src: url }], 0, title); };
   // Ảnh để xem của một ngày: mỗi lệnh một ảnh lúc đóng. Ngày cũ còn lưu ảnh lúc vào và ảnh ghép thì không hiện (tệp vẫn giữ).
   // Không có ảnh từng lệnh (ảnh tự chọn) thì xem ảnh của ngày.
@@ -9520,7 +9545,8 @@ async function posHistShots(t, body) {
     const url = await new Promise((ok, bad) =&gt; { const fr = new FileReader(); fr.onload = () =&gt; ok(fr.result); fr.onerror = bad; fr.readAsDataURL(blob); });
     img.src = url;
     cap.textContent = &#x27;Lúc đóng lệnh · chạm ảnh để phóng to&#x27;;
-    img.addEventListener(&#x27;click&#x27;, () =&gt; { try { window.parent.openViewer(url); } catch (err) { /* bỏ qua */ } });
+    const file = &#x27;XIKE_&#x27; + (t.side || &#x27;&#x27;) + &#x27;_&#x27; + new Date((Number(t.time_out) - posHistOff) * 1000).toLocaleString(&#x27;sv-SE&#x27;).slice(0, 16).replace(&#x27; &#x27;, &#x27;_&#x27;).replace(&#x27;:&#x27;, &#x27;-&#x27;) + &#x27;_&#x27; + t.ticket;   // tên tệp khi bấm mũi tên tải về
+    img.addEventListener(&#x27;click&#x27;, () =&gt; { try { window.parent.openViewer(url, file); } catch (err) { /* bỏ qua */ } });
   } catch (err) { cap.textContent = &#x27;Lúc đóng lệnh: không tải được ảnh&#x27;; img.remove(); }
 }
 // ===== Thống kê giao dịch (Vị thế → Lịch sử): tính trên các lệnh đã đóng trong khoảng đang lọc =====
@@ -15079,7 +15105,10 @@ else xkBoot();
 <div id="viewer" class="viewer" hidden>
   <div class="viewer-bar">
     <span id="viewerHint">Chạm vào ảnh để phóng to</span>
-    <button id="viewerClose" class="btn">✕ Đóng</button>
+    <div class="viewer-act">
+      <button id="viewerSave" type="button" class="btn" aria-label="Tải ảnh về điện thoại"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg></button>
+      <button id="viewerClose" class="btn">✕ Đóng</button>
+    </div>
   </div>
   <div id="viewerScroll" class="viewer-scroll"><img id="viewerImg" alt="Ảnh biểu đồ"></div>
 </div>
@@ -15466,13 +15495,33 @@ async function takeImage(input, maxSide, quality) {
 }
 
 // ===== XEM ẢNH TOÀN MÀN HÌNH =====
-function openViewer(src) {
+let viewerFile = "", viewerSaving = false;
+function openViewer(src, file) {
   const img = $("viewerImg");
+  viewerFile = file || "";
+  $("viewerSave").hidden = !/^data:image\/(jpeg|png);base64,/.test(src);
   img.src = src;
   img.style.width = "";
   $("viewerScroll").classList.remove("zoom");
   $("viewerHint").textContent = "Chạm vào ảnh để phóng to";
   $("viewer").hidden = false;
+}
+
+// Nút mũi tên: lưu ảnh gốc (ảnh lệnh là 8K) vào Thư viện của điện thoại, album AIXIKE
+async function saveViewer() {
+  const src = $("viewerImg").src, hint = $("viewerHint");
+  if (viewerSaving || !/^data:image\//.test(src)) return;
+  viewerSaving = true;
+  $("viewerSave").disabled = true;
+  hint.textContent = "Đang lưu ảnh…";
+  try {
+    await api("imgExport", { b64: src.slice(src.indexOf(",") + 1), file: viewerFile });
+    hint.textContent = "✓ Đã lưu vào Thư viện, album AIXIKE";
+  } catch (e) {
+    hint.textContent = /Không có chức năng/.test(e.message) ? "Cần app Android mới: Cài đặt → Cập nhật → ⬇️ Tải APK" : "Không lưu được: " + e.message;
+  }
+  viewerSaving = false;
+  $("viewerSave").disabled = false;
 }
 
 function closeViewer() {
@@ -19402,6 +19451,7 @@ function bind() {
   VOICE.init();
   AGT.bind();
   $("viewerClose").addEventListener("click", closeViewer);
+  $("viewerSave").addEventListener("click", saveViewer);
   $("viewerImg").addEventListener("click", toggleZoom);
 
   // Bàn phím bật lên thì giữ tin nhắn mới nhất trong tầm nhìn

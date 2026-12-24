@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-24T08:04:08Z">
+<meta name="xike-build" content="2026-12-24T08:50:00Z">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Nhật Ký Gấp Thếp Vàng XIKE GOLD</title>
 <script>
@@ -604,6 +604,9 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     background: rgba(255,255,255,0.18); width: 38px; height: 38px; border-radius: 50%;
     display: flex; align-items: center; justify-content: center; cursor: pointer;
   }
+  .modal-act { flex: none; display: flex; gap: 12px; }
+  .modal-save { border: 0; padding: 0; }
+  .modal-save:disabled { opacity: 0.5; }
   .modal-viewer img {
     max-width: 98%; max-height: 82vh; border-radius: 14px; border: 1.5px solid var(--gold);
     object-fit: contain; box-shadow: 0 15px 50px rgba(0,0,0,0.9);
@@ -957,7 +960,10 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   <div class="modal-viewer" id="imgModal" onclick="closeModal()">
     <div class="modal-viewer-header" onclick="event.stopPropagation()">
       <div class="modal-viewer-title" id="modalImgTitle">BẰNG CHỨNG GIAO DỊCH</div>
-      <div class="modal-close" onclick="closeModal()">&times;</div>
+      <div class="modal-act">
+        <button type="button" class="modal-close modal-save" id="modalSave" aria-label="Tải ảnh về điện thoại"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg></button>
+        <div class="modal-close" onclick="closeModal()">&times;</div>
+      </div>
     </div>
     <div class="viewer-cap" id="modalCap" onclick="event.stopPropagation()" hidden></div>
     <div class="viewer-scroll" id="modalScroll" onclick="event.stopPropagation()"><img id="modalImg" alt=""></div>
@@ -1670,3 +1676,10 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     var totals = computeTotals();
     $('finProfit').className = 'fin' + (totals.profit >= 0 ? ' pos' : ' neg');
     $('finProfit').querySelector('.v').textContent = (totals.profit >= 0 ? '+' : '-') + '$ ' + fmtVND(Math.abs(totals.profit));
+    $('finLoss').querySelector('.v').textContent = totals.maxLoss > 0 ? '-$ ' + fmtVND(totals.maxLoss) : '—';
+  }
+
+  function renderBottomBar(){
+    var t = state.viewTier || state.currentTier;
+    ensureTier(t);
+    if(t === state.currentTier) ensureSlot(t);

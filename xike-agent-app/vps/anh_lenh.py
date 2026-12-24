@@ -15,7 +15,8 @@ import time
 KEEP_DAYS = 45
 TF_LIST = ("M1", "M5", "M15", "M30", "H1", "H4")
 SEC = {"M1": 60, "M5": 300, "M15": 900, "M30": 1800, "H1": 3600, "H4": 14400, "D1": 86400}
-STYLE = 3                        # kiểu ảnh: 2 = nến + dấu mũi tên tròn + vạch giá OP / CL / SL / TP, cỡ 8K; 3 = thêm tiền ở TP / SL và số lot
+STYLE = 4                        # kiểu ảnh: 2 = nến + dấu mũi tên tròn + vạch giá OP / CL / SL / TP, cỡ 8K; 3 = thêm tiền ở TP / SL và số lot;
+                                 # 4 = thêm tiền lời / lỗ ở CL
 
 
 class TradeShots:
@@ -140,14 +141,23 @@ class TradeShots:
                 pass
         return out, cur
 
-    def _entry_vol(self, ticket, vol):
-        """Số lot lúc vào lệnh (lệnh đã đóng một phần thì vẫn là số lot ban đầu)."""
+    def _deals(self, ticket):
+        """Từ lịch sử MT5: {vol: số lot lúc vào (đóng một phần vẫn là số lot ban đầu), price, time, net của lần đóng}. Thiếu gì thì không có mục đó."""
+        m, r = self.mt5, {}
         try:
             with self.lock:
-                ds = self.mt5.history_deals_get(position=int(ticket)) or ()
-            return round(sum(d.volume for d in ds if d.entry == self.mt5.DEAL_ENTRY_IN), 3) or vol
+                ds = m.history_deals_get(position=int(ticket)) or ()
+            vol = round(sum(d.volume for d in ds if d.entry == m.DEAL_ENTRY_IN), 3)
+            if vol > 0:
+                r["vol"] = vol
+            outs = [d for d in ds if d.entry != m.DEAL_ENTRY_IN]
+            if outs:
+                z = max(outs, key=lambda d: d.time)
+                r.update(price=float(z.price), time=int(z.time),
+                         net=round(sum(d.profit + d.swap + d.commission + getattr(d, "fee", 0.0) for d in ds), 2))
         except Exception:
-            return vol
+            pass
+        return r
 
     def _draw(self, kind, ticket, sym, side, vol, t_in, price, sl, tp, t_out=0, price_out=0.0, net=0.0):
         import chup_bieu_do
@@ -157,7 +167,7 @@ class TradeShots:
         info = {}
         jpg = chup_bieu_do.trade_shot(bars, {"type": side, "price_open": price, "sl": sl, "tp": tp, "volume": vol,
                                              "sl_money": sl_m, "tp_money": tp_m, "cur": cur},
-                                      {"in": {"t": t_in}, "out": {"t": t_out, "price": price_out} if kind == "out" else None},
+                                      {"in": {"t": t_in}, "out": {"t": t_out, "price": price_out, "net": net} if kind == "out" else None},
                                       digits, info=info)
         os.makedirs(self.dir, exist_ok=True)
         fname = f"{ticket}_{kind}.jpg"
@@ -176,8 +186,9 @@ class TradeShots:
 
     def _shoot(self, kind, ticket, p, deal):
         self.busy = "Đang chụp ảnh lệnh #" + str(ticket)
-        d = deal or {}
-        vol = self._entry_vol(ticket, float(p.get("volume") or 0))
+        h = self._deals(ticket)
+        d = dict(deal or {}, **{k: h[k] for k in ("price", "time", "net") if k in h})
+        vol = h.get("vol") or float(p.get("volume") or 0)
         self._draw(kind, ticket, p["symbol"], p["side"], vol, int(p.get("time") or time.time()), float(p["price"]),
                    float(p.get("sl") or 0), float(p.get("tp") or 0),
                    int(d.get("time") or time.time()), float(d.get("price") or p["price"]), float(d.get("net") or 0))
@@ -188,13 +199,13 @@ class TradeShots:
         return bool(e) and e.get("v") != STYLE and time.time() - self._bad.get((ticket, kind), 0) > 600
 
     def redraw(self, ticket, kind, t):
-        """t: lệnh đã đóng lấy từ lịch sử MT5 {symbol, side, volume, time_in, price_in, sl, tp, time_out, price_out}. Không vẽ được thì giữ ảnh cũ."""
+        """t: lệnh đã đóng lấy từ lịch sử MT5 {symbol, side, volume, time_in, price_in, sl, tp, time_out, price_out, net}. Không vẽ được thì giữ ảnh cũ."""
         with self._rlock:
             if not self.is_old(ticket, kind):
                 return
             try:
                 it = self.index.get(str(ticket)) or {}
-                net, e = float((it.get("out") or {}).get("net") or 0), it.get(kind) or {}
+                net, e = float(t["net"] if "net" in t else (it.get("out") or {}).get("net") or 0), it.get(kind) or {}
                 sl, tp = (e[k] if k in e else float(t.get(k) or 0) for k in ("sl", "tp"))      # lần chụp trước có ghi SL / TP thì dùng lại
                 self._draw(kind, ticket, t["symbol"], t["side"], float(t.get("volume") or 0), int(t["time_in"]), float(t["price_in"]),
                            sl, tp, int(t["time_out"]), float(t["price_out"]), net)

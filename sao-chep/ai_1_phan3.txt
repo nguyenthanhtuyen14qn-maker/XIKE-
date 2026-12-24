@@ -1,3 +1,15 @@
+function scBarsKey(bars) { const b = bars[bars.length - 1]; return bars.length + &#x27;|&#x27; + (b ? b.t + &#x27;|&#x27; + b.c : &#x27;&#x27;); }
+function scRemember(key, make) {
+  if (scMemo.has(key)) return scMemo.get(key);
+  if (scMemo.size &gt; 400) scMemo.clear();
+  const v = make();
+  scMemo.set(key, v);
+  return v;
+}
+function scAtr(bars) {
+  const N = bars.length, tr = NAN_ARR(N);
+  for (let i = 0; i &lt; N; i++) {
+    tr[i] = i === 0 ? bars[0].h - bars[0].l
       : Math.max(bars[i].h - bars[i].l, Math.abs(bars[i].h - bars[i - 1].c), Math.abs(bars[i].l - bars[i - 1].c));
   }
   return rma(tr, 14);
@@ -1673,7 +1685,8 @@ async function posHistShots(t, body) {
     const url = await new Promise((ok, bad) =&gt; { const fr = new FileReader(); fr.onload = () =&gt; ok(fr.result); fr.onerror = bad; fr.readAsDataURL(blob); });
     img.src = url;
     cap.textContent = &#x27;Lúc đóng lệnh · chạm ảnh để phóng to&#x27;;
-    img.addEventListener(&#x27;click&#x27;, () =&gt; { try { window.parent.openViewer(url); } catch (err) { /* bỏ qua */ } });
+    const file = &#x27;XIKE_&#x27; + (t.side || &#x27;&#x27;) + &#x27;_&#x27; + new Date((Number(t.time_out) - posHistOff) * 1000).toLocaleString(&#x27;sv-SE&#x27;).slice(0, 16).replace(&#x27; &#x27;, &#x27;_&#x27;).replace(&#x27;:&#x27;, &#x27;-&#x27;) + &#x27;_&#x27; + t.ticket;   // tên tệp khi bấm mũi tên tải về
+    img.addEventListener(&#x27;click&#x27;, () =&gt; { try { window.parent.openViewer(url, file); } catch (err) { /* bỏ qua */ } });
   } catch (err) { cap.textContent = &#x27;Lúc đóng lệnh: không tải được ảnh&#x27;; img.remove(); }
 }
 // ===== Thống kê giao dịch (Vị thế → Lịch sử): tính trên các lệnh đã đóng trong khoảng đang lọc =====
@@ -3787,4 +3800,3 @@ function nkTierNow() {
   if (!P) return null;
   let real = P.book, src = &#x27;Nhật Ký&#x27;;
   if (P.acct) {
-    const a = acctLast.account || {}, bal = Number((symSpec &amp;&amp; symSpec.balance) || a.balance) || 0;

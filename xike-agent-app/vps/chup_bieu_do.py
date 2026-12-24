@@ -47,7 +47,8 @@ SNAP_JS = """
 
 
 # Ảnh lệnh (anh_lenh.py): chỉ có nến, dấu mũi tên tròn chỗ vào / chỗ ra, vạch OP (giá vào), CL (giá đóng), SL, TP
-# và giá ở ô bên phải; cạnh chữ TP / SL có số tiền lời / lỗ nếu chạm, cạnh chữ OP có số lot. Vẽ thẳng ở cỡ 8K (7680 × 4320) nên phóng to vẫn nét. Đơn vị u = 1/1440 bề ngang ảnh.
+# và giá ở ô bên phải; cạnh chữ TP / SL có số tiền lời / lỗ nếu chạm, cạnh chữ OP có số lot,
+# cạnh chữ CL có số tiền thật sự lời / lỗ. Vẽ thẳng ở cỡ 8K (7680 × 4320) nên phóng to vẫn nét. Đơn vị u = 1/1440 bề ngang ảnh.
 TRADE_JS = """
 ({ bars, pos, mk, W, digits }) => {
   const H = Math.round(W * 9 / 16), u = W / 1440, VH = H / u, VW = 1440;
@@ -90,7 +91,7 @@ TRADE_JS = """
   if (Number(pos.tp) > 0) tags.push({ n: 'TP', p: Number(pos.tp), c: TPC, dash: true, s: money(pos.tp_money) });
   if (Number(pos.sl) > 0) tags.push({ n: 'SL', p: Number(pos.sl), c: SLC, dash: true, s: money(pos.sl_money) });
   tags.push({ n: 'OP', p: pIn, c: cIn, main: true, s: lot });
-  if (out) tags.push({ n: 'CL', p: Number(out.price), c: cOut, main: true });
+  if (out) tags.push({ n: 'CL', p: Number(out.price), c: cOut, main: true, s: money(out.net) });
   for (const t of tags) { t.y0 = y(t.p); t.off = t.y0 < 0 || t.y0 > VH; t.y = Math.max(tagH / 2 + 4, Math.min(VH - tagH / 2 - 4, t.y0)); }
   // Ô bên trái: chữ TP / SL / OP / CL, kèm số tiền hoặc số lot
   const F1 = '40px ' + FONT, F2 = '34px ' + FONT;
@@ -236,7 +237,7 @@ def snapshot(bars, tf, symbol, positions, timeout_ms=45000, htf=None, news=None)
 def trade_shot(bars, pos, mk, digits=2, timeout_ms=60000, info=None):
     """Ảnh lệnh. bars: các nến hiện trong ảnh, cũ -> mới. pos: {type BUY/SELL, price_open, sl, tp,
     volume, sl_money, tp_money (tiền tài khoản, None thì không ghi), cur}.
-    mk: {in: {t}, out: {t, price} hoặc None}. info (dict): nhận thêm cỡ ảnh, vị trí các ô giá. Trả bytes JPEG.
+    mk: {in: {t}, out: {t, price, net} hoặc None}. info (dict): nhận thêm cỡ ảnh, vị trí các ô giá. Trả bytes JPEG.
     Tự vẽ trên trang trống, không cần mở trang XIKE."""
     import base64
     try:

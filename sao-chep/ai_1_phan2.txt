@@ -1,3 +1,23 @@
+      toast('Nhật Ký đã khớp MT5: không có ngày mới hay ngày nào lệch.' + (early ? ' Có ' + early + ' ngày có lệnh trước ngày bắt đầu nhật ký (' + fmtFullDate(state.startDate) + '), không nhập.' : ''), 4500);
+      return;
+    }
+    var text = [];
+    if(L.add.length) text.push('GHI MỚI:\n' + L.add.join('\n'));
+    if(L.fix.length) text.push('SỬA CHO KHỚP MT5:\n' + L.fix.join('\n'));
+    if(L.move.length) text.push('XẾP LẠI ĐÚNG BẬC ĐẦU NGÀY:\n' + L.move.join('\n'));
+    if(odd.length) text.push('⚠️ Ô GHI TAY LỆCH VỚI MT5:\n' + odd.join('\n'));
+    ask({
+      title: '⬇️ Nhập từ MT5',
+      text: text.join('\n\n') + '\n\nLãi / lỗ đã gồm swap, phí. Ngày giao dịch tính từ 5h sáng tới 5h sáng hôm sau.',
+      ok: L.add.length || L.fix.length || L.move.length ? 'Nhập' : 'Sửa',
+      checkbox: canFix ? { label: 'Sửa cả ' + canFix + ' ô ghi tay ở trên theo số của MT5', checked: false } : null,
+      action: function(checked){
+        // dữ liệu có thể vừa đổi trong lúc hộp mở: so lại rồi mới ghi
+        applyMt5(planMt5(m, m.today), m, c, { fixOdd: !!(canFix &amp;&amp; checked) });
+      }
+    });
+  }
+  async function applyMt5(plan, m, c, opt){
     var snapshot = JSON.stringify(state), fromTier = state.currentTier;
     var r = nextMt5(plan, m, opt.fixOdd), L = mt5Lines(r, m);
     state = r.state;
@@ -3813,15 +3833,3 @@ try {
   if (v &amp;&amp; [0.5, 1, 2].includes(Number(v.k)) &amp;&amp; [10, 20, 50].includes(Number(v.h))) SC = { k: Number(v.k), h: Number(v.h) };
 } catch (err) { /* dùng mặc định */ }
 const scMemo = new Map();
-function scBarsKey(bars) { const b = bars[bars.length - 1]; return bars.length + &#x27;|&#x27; + (b ? b.t + &#x27;|&#x27; + b.c : &#x27;&#x27;); }
-function scRemember(key, make) {
-  if (scMemo.has(key)) return scMemo.get(key);
-  if (scMemo.size &gt; 400) scMemo.clear();
-  const v = make();
-  scMemo.set(key, v);
-  return v;
-}
-function scAtr(bars) {
-  const N = bars.length, tr = NAN_ARR(N);
-  for (let i = 0; i &lt; N; i++) {
-    tr[i] = i === 0 ? bars[0].h - bars[0].l
