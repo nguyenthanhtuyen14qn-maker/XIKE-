@@ -1,3 +1,15 @@
+    if(opt.fixOdd) autoInfo.odd = 0;
+    renderAll();
+    var n = L.add.length + L.fix.length + L.move.length;
+    if(n &amp;&amp; !opt.quiet){
+      var parts = (L.add.length ? ['Ghi ' + L.add.join('; ')] : []).concat(L.fix.length ? ['Sửa ' + L.fix.join('; ')] : [], L.move.length ? ['Xếp lại ' + L.move.join('; ')] : []);
+      if(opt.auto) autoLog(parts.join('. ') + '.');
+      renderAuto();
+      toast(opt.auto ? '📓 Tự ghi từ MT5: ' + (n &lt;= 2 ? parts.join('. ') : 'ghi ' + L.add.length + ' ngày, sửa ' + L.fix.length + ' ngày, xếp lại ' + L.move.length + ' ngày') + '.'
+        : 'Đã nhập từ MT5: ghi ' + L.add.length + ' ngày, sửa ' + L.fix.length + ' ngày' + (L.move.length ? ', xếp lại ' + L.move.length + ' ngày' : '') + '.', 5000);
+    }
+    if(moved) setTimeout(function(){ tierToast(moved, fromTier); }, 4200);
+    var cells = r.cells.map(function(x){ return { d: x.d, t: x.nt, idx: x.ni, redo: x.kind === 'fix' }; });
     setTimeout(function(){ attachDayShots(c, cells, m.trades); }, moved ? 6500 : 4200);
   }
 
@@ -3788,10 +3800,3 @@ function renderActive() {
     }
     body.appendChild(txt);
     body.addEventListener(&#x27;click&#x27;, () =&gt; openEditor(inst.uid));
-    const acts = document.createElement(&#x27;div&#x27;);
-    acts.className = &#x27;iactions&#x27;;
-    const eye = iconBtn(inst.on ? &#x27;eye&#x27; : &#x27;eyeO&#x27;, inst.on ? &#x27;Ẩn chỉ báo&#x27; : &#x27;Hiện chỉ báo&#x27;);
-    eye.addEventListener(&#x27;click&#x27;, () =&gt; { inst.on = !inst.on; touchInds(); });
-    const ed = iconBtn(&#x27;sliders&#x27;, &#x27;Cài đặt chỉ báo&#x27;);
-    ed.addEventListener(&#x27;click&#x27;, () =&gt; openEditor(inst.uid));
-    const rm = iconBtn(&#x27;x&#x27;, &#x27;Xóa khỏi biểu đồ&#x27;);

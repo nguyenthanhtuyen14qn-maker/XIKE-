@@ -162,7 +162,7 @@ VPS theo dõi mọi lệnh đang mở (kể cả lệnh đặt tay trên MT5), c
   - EMA 34 qua EMA 80 (2 điểm).
 
   Từ 3 điểm (giá đã đóng qua EMA 34) thì báo mức **chú ý**, từ 5 điểm thì báo mức **mạnh**. Mỗi lần vượt ngưỡng báo một lần, không báo lặp mỗi nến.
-- 🤖 Bấm **🤖 AI** dưới lệnh để AI phân tích riêng lệnh đó: giữ, dời SL hoà vốn, chốt một phần hay đóng. Bật **AI tự phân tích** thì khi có cảnh báo quay đầu và app đang mở ở Biểu đồ hoặc Chat, AI tự phân tích một lần.
+- 🤖 Bấm **🤖 AI** dưới lệnh để AI phân tích riêng lệnh đó: giữ, dời SL hoà vốn, chốt một phần hay đóng. Bật **AI tự phân tích** thì khi có cảnh báo quay đầu và app đang mở ở Biểu đồ, AI tự phân tích một lần. App không tự chuyển màn: xong thì hiện thanh báo nhỏ và chấm ở nút AI, bấm **Xem** mới mở.
 - 🛡️ **Tự dời SL** (mặc định tắt, bật trong 💰 Đặt lệnh → 🛡️ Tự dời SL). VPS sửa SL thật trên tài khoản:
   - bước 1: giá đi **1/2** quãng tới TP thì SL dời về còn **1/2** khoảng SL ban đầu;
   - bước 2: giá đi **2/3** quãng tới TP thì SL lên **khoá lãi 1/3** quãng TP.

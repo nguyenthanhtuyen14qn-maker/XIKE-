@@ -2020,11 +2020,11 @@ function watchMark(id) {
 }
 // 🤖 AI xem riêng một lệnh đang mở (bấm nút, hoặc tự chạy khi VPS vừa cảnh báo quay đầu)
 async function aiAskPos(o, auto) {
-  // Tự chạy chỉ khi đang xem Biểu đồ hoặc Chat: không nhảy màn hình lúc đang ở Cài đặt, Quy tắc...
+  // Tự chạy chỉ khi đang xem Biểu đồ (cần chụp biểu đồ): ở màn khác thì để dành tới khi bạn mở Biểu đồ, không tự chuyển màn
   if (auto) {
     let v = &#x27;&#x27;;
     try { v = (XK_HOST.querySelector(&#x27;.view.on&#x27;) || {}).id || &#x27;&#x27;; } catch (err) { v = &#x27;&#x27;; }
-    if (v !== &#x27;view-chart&#x27; &amp;&amp; v !== &#x27;view-chat&#x27;) return false;
+    if (v !== &#x27;view-chart&#x27;) return false;
     try { if (!XK_HOST.getElementById(&#x27;trade&#x27;).hidden) return false; } catch (err) { /* bỏ qua */ }   // đang đặt lệnh: để sau
   }
   const w = o.watch || {}, warn = w.warn;
@@ -2066,7 +2066,7 @@ async function watchPoll() {
 /* ===== 🤖 AI trên VPS: cài đặt (thẻ Cảnh báo), lấy kết quả về tab Phân tích, điền lệnh theo AI ===== */
 const AI_FEED_KEY = &#x27;xike-ai-feed-v1&#x27;;      // id kết quả mới nhất đã đưa vào tab Phân tích
 const AI_FEED_EVERY = 60000;
-let aiCfg = null, aiBusy = false, aiFeedBusy = false, aiFeedFirst = true;
+let aiCfg = null, aiBusy = false, aiFeedBusy = false;
 function aiSay(t, kind) {
   const el = $(&#x27;aiStat&#x27;);
   if (!el) return;
@@ -2152,14 +2152,14 @@ function aiBind() {
   $(&#x27;aiRules&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; aiSendRules(false));
   $(&#x27;aiRun&#x27;).addEventListener(&#x27;click&#x27;, async () =&gt; {
     if (await aiPost({ run: true }, &#x27;VPS đang chụp biểu đồ và hỏi AI (khoảng 20–40 giây). Kết quả hiện ở tab 💬 Phân tích.&#x27;)) {
-      for (const ms of [20000, 40000, 70000]) setTimeout(() =&gt; { aiFeedPoll(false); aiLoad(); }, ms);
+      for (const ms of [20000, 40000, 70000]) setTimeout(() =&gt; { aiFeedPoll(); aiLoad(); }, ms);
     }
   });
-  setInterval(() =&gt; aiFeedPoll(false), AI_FEED_EVERY);
-  setTimeout(() =&gt; aiFeedPoll(true), 4000);
+  setInterval(aiFeedPoll, AI_FEED_EVERY);
+  setTimeout(aiFeedPoll, 4000);
 }
-// Lấy kết quả mới từ VPS (kèm ảnh), đưa vào tab Phân tích. Lần đầu sau khi mở app: kết quả mới (dưới 15 phút) thì mở luôn tab Phân tích.
-async function aiFeedPoll(startup) {
+// Lấy kết quả mới từ VPS (kèm ảnh), đưa vào tab Phân tích. Trang chính chỉ báo có bài mới, không tự chuyển tab.
+async function aiFeedPoll() {
   const c = vpsConn();
   if (!c || aiFeedBusy || document.hidden) return;
   aiFeedBusy = true;
@@ -2181,10 +2181,8 @@ async function aiFeedPoll(startup) {
       } catch (err) { /* không tải được ảnh: vẫn hiện chữ */ }
     }
     const newest = d.items[d.items.length - 1].id;
-    const fresh = items.some(x =&gt; Date.now() / 1000 - x.t &lt; 900);
-    const r = await window.parent.vpsAiAdd(items, (startup || aiFeedFirst) &amp;&amp; fresh);
+    const r = await window.parent.vpsAiAdd(items);
     if (r === -1) return;                            // tab Phân tích chưa sẵn sàng: lần sau
-    aiFeedFirst = false;
     try { localStorage.setItem(AI_FEED_KEY, newest); } catch (err) { /* bỏ qua */ }
   } catch (err) { /* mất mạng hoặc VPS bản cũ: lần sau thử lại */ } finally { aiFeedBusy = false; }
 }
@@ -3218,3 +3216,7 @@ else xkBoot();
     </div>
     <div class="card al-card" id="alc-voice">
       <h2>🗣️ Giọng nói</h2>
+      <p class="hint">Trong tab AI, bấm nút micro rồi nói: app tự gửi câu hỏi và đọc to câu trả lời. Bấm 🔊 dưới câu trả lời để nghe lại. Nói "dừng" để kết thúc. <b>Ấn giữ nút micro</b> để chọn nhanh giọng đọc. Giọng nói chỉ để hỏi đáp: gửi lệnh vẫn phải bấm ✅ và quét vân tay.</p>
+      <label class="vchk"><input type="checkbox" id="vcLoop"> 🔁 Trò chuyện liên tục: đọc xong tự nghe câu tiếp theo</label>
+      <label class="vchk"><input type="checkbox" id="vcAuto"> 🔊 Đọc to cả khi tôi gõ chữ</label>
+      <div class="al-news-opt">

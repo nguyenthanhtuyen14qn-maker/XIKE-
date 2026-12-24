@@ -1,7 +1,3 @@
-      <p class="hint">Trong tab AI, bấm nút micro rồi nói: app tự gửi câu hỏi và đọc to câu trả lời. Bấm 🔊 dưới câu trả lời để nghe lại. Nói "dừng" để kết thúc. <b>Ấn giữ nút micro</b> để chọn nhanh giọng đọc. Giọng nói chỉ để hỏi đáp: gửi lệnh vẫn phải bấm ✅ và quét vân tay.</p>
-      <label class="vchk"><input type="checkbox" id="vcLoop"> 🔁 Trò chuyện liên tục: đọc xong tự nghe câu tiếp theo</label>
-      <label class="vchk"><input type="checkbox" id="vcAuto"> 🔊 Đọc to cả khi tôi gõ chữ</label>
-      <div class="al-news-opt">
         <label id="vcVoiceBox" style="grid-column: 1 / -1">Giọng đọc<select id="vcVoice"></select></label>
         <label id="vcEngineBox" style="grid-column: 1 / -1" hidden>Bộ đọc<select id="vcEngine"><option value="">Tự chọn (ưu tiên Google)</option></select></label>
         <label id="vcPitchBox">Độ trong<select id="vcPitch"><option value="0.9">Trầm</option><option value="1">Bình thường</option><option value="1.1" selected>Trong</option><option value="1.2">Rất trong</option></select></label>
@@ -952,6 +948,28 @@ function lkBind() {
 }
 lkBind();
 
+// 🤖 AI phân tích xong khi bạn đang ở màn khác: KHÔNG tự chuyển sang tab AI (đang xem biểu đồ hay đặt lệnh sẽ bị ngắt),
+// chỉ hiện thanh báo nhỏ + chấm ở nút AI. Bấm Xem mới mở.
+let aiNoteT = 0;
+function aiNoteOff(dot) {
+  clearTimeout(aiNoteT);
+  $("aiNote").hidden = true;
+  if (dot) $("nav-chat").classList.remove("has-new");
+}
+function aiNote(text) {
+  if (current === "chat") return;                       // đang ở tab AI: kết quả hiện ngay trong khung chat
+  aiNoteOff(false);
+  $("nav-chat").classList.add("has-new");
+  if (!$("trade").hidden) return;                       // đang soạn lệnh: chỉ để chấm, không che khung Đặt lệnh
+  $("aiNoteTxt").textContent = text;
+  const bar = current === "chart" && !document.body.classList.contains("chart-full") ? document.querySelector("#view-chart .trade-bar") : null;
+  const low = bar && bar.offsetHeight ? bar : document.querySelector(".nav.tabbar");
+  $("aiNote").style.bottom = (low.offsetHeight ? Math.max(8, window.innerHeight - low.getBoundingClientRect().top + 8) : 12) + "px";
+  $("aiNote").hidden = false;
+  aiNoteT = setTimeout(() => aiNoteOff(false), 15000);  // hết 15 giây tự ẩn, chấm ở nút AI vẫn còn tới khi bạn mở
+}
+function aiNoteOpen() { $("agTabChat").click(); show("chat"); }
+
 function show(name) {
   if (name !== "chat" && current === "chat") VOICE.stop();      // rời tab AI: tắt micro, ngừng đọc
   VOICE.closePick();
@@ -972,16 +990,16 @@ function show(name) {
   if (name === "journal") nkOpen();
   if (name === "news") { try { const f = fw(); if (f && typeof f.alLoad === "function") f.alLoad(true); } catch (e) { /* bỏ qua */ } }
   if (name === "chat") {
+    aiNoteOff(true);
     scrollLogEnd();
-    if (/^🛰️/.test($("composerHint").textContent || "")) hint("");   // đã mở tab Phân tích: bỏ dòng nhắc tin từ VPS
   }
-  // Vào Biểu đồ hoặc Chat: nếu VPS vừa cảnh báo lệnh có thể quay đầu thì AI tự phân tích (khi đã bật)
+  // Vào Biểu đồ: nếu VPS vừa cảnh báo lệnh có thể quay đầu thì AI tự phân tích (khi đã bật). Biểu đồ và Chat: lấy bài mới của AI trên VPS
   if (name === "chart" || name === "chat") {
     setTimeout(() => {
       try {
         const f = fw();
         if (f && typeof f.watchPoll === "function") f.watchPoll();
-        if (f && typeof f.aiFeedPoll === "function") f.aiFeedPoll(false);
+        if (f && typeof f.aiFeedPoll === "function") f.aiFeedPoll();
       } catch (e) { /* bỏ qua */ }
     }, 900);
   }
@@ -2527,7 +2545,7 @@ function nativeWidget(base, token, hide, onReply) {
 
 // 🛰️ Kết quả AI trên VPS (khung biểu đồ lấy từ /ai/feed): vẽ entry/SL/TP lên ảnh rồi đưa vào tab Phân tích.
 // items: [{ id, t, tf, symbol, reasons, text, draw, model, now, axis, last_x, pane, image (data URL) }]
-async function vpsAiAdd(items, open) {
+async function vpsAiAdd(items) {
   if (!chatReady) return -1;                 // chưa đọc xong lịch sử chat: lần sau thêm
   let added = 0;
   for (const it of items) {
@@ -2552,9 +2570,7 @@ async function vpsAiAdd(items, open) {
   }
   if (!added) return 0;
   saveChat();
-  // Chỉ tự mở tab Phân tích khi đang xem Biểu đồ (không mở khung đặt lệnh) hoặc Phân tích; đang làm việc khác thì chỉ nhắc
-  if (open && !userNav && ((current === "chart" && $("trade").hidden) || current === "chat")) show("chat");
-  else if (current !== "chat") hint("🛰️ AI trên VPS vừa gửi " + added + " phân tích mới: mở tab 💬 Phân tích để xem và chốt.");
+  aiNote("🛰️ AI trên VPS vừa gửi " + added + " phân tích mới.");
   return added;
 }
 // 📋 Điền kế hoạch của AI vào khung Đặt lệnh (vẫn phải tự chọn lot và bấm BUY/SELL hai lần để gửi)
@@ -2583,8 +2599,8 @@ async function runAI(focus) {
     try { await Promise.race([w.aiPosRefresh(), new Promise((r) => setTimeout(r, 4000))]); } catch (e) { /* bỏ qua */ }
     $("actAI").disabled = false;
   }
-  // AI tự chạy: cần khung biểu đồ hiện ra để chụp (đang ở Chat thì chuyển qua Biểu đồ một chút, xong quay lại Chat)
-  if (focus && focus.auto && current !== "chart") { show("chart"); await new Promise((r) => setTimeout(r, 700)); }
+  // AI tự chạy: cần khung biểu đồ hiện ra để chụp. Bạn vừa rời Biểu đồ hoặc vừa hỏi AI câu khác thì để lần sau, không tự chuyển màn
+  if (focus && focus.auto && (current !== "chart" || chatBusy)) return false;
   const snap = w.aiSnapshot();
   if (snap.error) { if (!focus || !focus.auto) { openSettings("data"); showNote("tdMsg", snap.error, "warn"); } return false; }
   $("actAI").disabled = true;
@@ -3146,7 +3162,6 @@ setTimeout(() => {
   try { const c = JSON.parse(localStorage.getItem("xau-chart-acct-v1") || "null"); if (c && c.url && c.token) nkOpen(); } catch (e) { /* bỏ qua */ }
 }, 6000);
 function hmNodeGo(go) {
-  userNav = true;
   // Nhật ký XAUUSD: mở trang Nhật Ký ngay trong AI Cloud
   show(go);
 }
@@ -3279,12 +3294,11 @@ function hmBind() {
   hmClock();
   hmLog("m", "Khởi động lõi AI XIKE");
   hmLog("", "Nạp chỉ báo EMA 34/80 · MACD 12/26 · TRIX 25/15 · Stoch RSI");
-  $("hmBuy").addEventListener("click", () => { userNav = true; show("chart"); openTrade("BUY"); });
-  $("hmSell").addEventListener("click", () => { userNav = true; show("chart"); openTrade("SELL"); });
+  $("hmBuy").addEventListener("click", () => { show("chart"); openTrade("BUY"); });
+  $("hmSell").addEventListener("click", () => { show("chart"); openTrade("SELL"); });
   for (const b of document.querySelectorAll("#view-home [data-go]")) {
     b.addEventListener("click", () => {
-      userNav = true;
-      const g = b.dataset.go;
+          const g = b.dataset.go;
       if (g === "ai") { runAI(); return; }
       show(g);
     });
@@ -3958,6 +3972,7 @@ async function sendLive(snap, focus) {
   growComposer();
   setChatBusy(true);
   const waiting = addToLog(typingEl("AI đang đọc dữ liệu " + snap.tf + "…"));
+  let failed = false;
   let extra = "";
   if ($("withJournal").checked) {
     try { extra = await journalContext(); } catch (e) { extra = ""; }
@@ -4002,11 +4017,13 @@ async function sendLive(snap, focus) {
     if (!focus) $("msg").value = note;
     growComposer();
     addToLog(errorEl(e.message));
+    failed = true;
   } finally {
     setChatBusy(false);
     $("actAI").disabled = false;
     icBtn("actAI", "🤖", "AI");
-    show("chat");
+    if (current === "chat") scrollLogEnd();
+    aiNote((failed ? "⚠️ AI chưa phân tích được" : "✅ AI đã phân tích xong") + (focus ? " · " + focus.label.replace(/^🤖 /, "") : " khung " + snap.tf) + (failed ? ". Bấm Xem để biết lý do." : "."));
   }
 }
 
@@ -4055,8 +4072,7 @@ function saveChat() {
   }, 300);
 }
 
-let chatReady = false;
-let userNav = false;     // bạn đã tự bấm chuyển tab từ lúc mở app: kết quả AI mới không tự kéo sang tab Phân tích   // đã đọc lịch sử chat đã lưu (trước đó không thêm tin từ VPS, kẻo bị ghi đè)
+let chatReady = false;   // đã đọc lịch sử chat đã lưu (trước đó không thêm tin từ VPS)
 async function loadChat() {
   try {
     const raw = await api("load", { name: "chat" });
@@ -4404,7 +4420,7 @@ async function runDiagnose() {
 
 // ===== KHỞI ĐỘNG =====
 function bind() {
-  for (const v of VIEWS) { const nb = $("nav-" + v); if (nb) nb.addEventListener("click", () => { userNav = true; show(v); }); }
+  for (const v of VIEWS) { const nb = $("nav-" + v); if (nb) nb.addEventListener("click", () => { show(v); }); }
   $("actAI").addEventListener("click", runAI);
   $("actInd").addEventListener("click", openIndicators);
   $("sigClose").addEventListener("click", () => toggleSignals(false));
@@ -4431,6 +4447,8 @@ function bind() {
   let lastTab = "data";
   try { lastTab = localStorage.getItem(SET_KEY) || "data"; } catch (e) { /* bỏ qua */ }
   setTab(lastTab);
+  $("aiNoteGo").addEventListener("click", aiNoteOpen);
+  $("aiNoteX").addEventListener("click", () => aiNoteOff(false));
   $("updCheck").addEventListener("click", () => updCheck(false));
   $("updApply").addEventListener("click", updApply);
   $("updReset").addEventListener("click", updReset);
