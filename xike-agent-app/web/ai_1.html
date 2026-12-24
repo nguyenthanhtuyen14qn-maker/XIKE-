@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-24T06:28:33Z">
+<meta name="xike-build" content="2026-12-24T06:49:23Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -931,6 +931,10 @@ input, textarea, select { background: var(--raised); border-color: var(--line); 
 .gd-leg .r::before { background: var(--bad); }
 .gd-leg .o::before { background: rgba(232, 184, 74, .9); }
 .gd-pend { color: #fde68a; }
+.gd-wait { display: flex; align-items: center; gap: 10px; margin: 6px 0; padding: 8px 10px; border-radius: 10px; background: rgba(253, 230, 138, .09); color: #fde68a; line-height: 1.45; }
+.gd-wait span { flex: 1 1 auto; min-width: 0; }
+.gd-wait .mini { flex: 0 0 auto; min-height: 40px; }
+.gd-rule { margin: 8px 0 4px; color: var(--text); font-size: 13px; font-weight: 600; line-height: 1.45; }
 .gd-goal { margin: 4px 0 8px; padding: 10px 12px; border-radius: 10px; background: rgba(38, 166, 154, .14); color: #a7f3d0; line-height: 1.45; }
 .gd-goal b { color: #d1fae5; }
 .gd-bar .g { left: 0; background: #26a69a; }
@@ -12317,7 +12321,7 @@ async function bkGuardRetry(c, st) {
   try { data = await bkOpen(ent); } catch (err) { delete st.gpend; bkPut(st); return; }
   if (!data.guard) { delete st.gpend; bkPut(st); return; }
   try {
-    const r = await bkPost(c, &#x27;/restore&#x27;, { data: { guard: data.guard }, from: ent.vps_id });
+    const r = await bkPost(c, &#x27;/restore&#x27;, { data: { guard: data.guard, guard_pend: data.guard_pend }, from: ent.vps_id });
     if (r.guard_wait) return;
     const s2 = bkStore();
     delete s2.gpend;
@@ -13827,6 +13831,14 @@ function gdSay(t, kind) {
 }
 const gdM = x =&gt; (x &lt; 0 ? &#x27;−&#x27; : x &gt; 0 ? &#x27;+&#x27; : &#x27;&#x27;) + Math.abs(x).toFixed(2);
 const gdT = ts =&gt; { const d = new Date((ts + 7 * 3600) * 1000); return d.getUTCHours() + &#x27;h &#x27; + String(d.getUTCDate()).padStart(2, &#x27;0&#x27;) + &#x27;/&#x27; + String(d.getUTCMonth() + 1).padStart(2, &#x27;0&#x27;); };
+const gdTy = ts =&gt; gdT(ts) + &#x27;/&#x27; + new Date((ts + 7 * 3600) * 1000).getUTCFullYear();
+// Tên từng luật 🛡️ và câu &quot;mức cũ → mức mới&quot;
+const GD_NAMES = { on: &#x27;Bảo vệ tài khoản&#x27;, goal_lock: &#x27;Khoá gốc khi đạt mục tiêu ngày&#x27;, ext_close: &#x27;Đóng ngay lệnh mở ngoài app&#x27;, rsi_side: &#x27;Không vào lệnh ngược RSI M30&#x27;,
+  day_pct: &#x27;Lỗ tối đa trong ngày&#x27;, risk_pct: &#x27;Rủi ro mỗi lệnh&#x27;, streak: &#x27;Thua liên tiếp thì nghỉ&#x27;, max_orders: &#x27;Số lệnh tối đa một ngày&#x27;, block: &#x27;Giờ cấm 18h–22h&#x27; };
+function gdChg(k, a, b) {
+  const one = v =&gt; typeof a === &#x27;boolean&#x27; ? (v ? &#x27;bật&#x27; : &#x27;tắt&#x27;) : !v ? &#x27;không giới hạn&#x27; : v + (/_pct$/.test(k) ? &#x27;%&#x27; : &#x27; lệnh&#x27;);
+  return (GD_NAMES[k] || k) + &#x27;: &#x27; + one(a) + &#x27; → &#x27; + one(b);
+}
 async function gdLoad(force) {
   const c = vpsConn();
   if (!c || !$(&#x27;gdBox&#x27;)) return;
@@ -13923,10 +13935,10 @@ function gdStatHtml(s) {
   else if (s.cfg.max_orders) h.push(&#x27;&lt;p class=&quot;gd-pend&quot;&gt;⚠️ VPS chưa đếm số lệnh trong ngày: chạy lại cai_dat.ps1 trên VPS rồi mở lại XIKE Bridge.&lt;/p&gt;&#x27;);
   if (s.cfg.streak) h.push(&#x27;&lt;p&gt;Thua liên tiếp hôm nay: &lt;b&gt;&#x27; + s.streak + &#x27; / &#x27; + s.cfg.streak + &#x27;&lt;/b&gt; lệnh (đã đóng &#x27; + s.closed + &#x27; lệnh, thua &#x27; + s.losses + &#x27;)&lt;/p&gt;&#x27;);
   if (s.nosl &amp;&amp; s.nosl.length) h.push(&#x27;&lt;p class=&quot;gd-pend&quot;&gt;⚠️ Lệnh không có SL: #&#x27; + s.nosl.map(esc).join(&#x27;, #&#x27;) + &#x27;. Không tính được lỗ tối đa của lệnh này, nên đặt SL.&lt;/p&gt;&#x27;);
-  if (s.pending &amp;&amp; s.pending.cfg) {
-    const nm = { on: v =&gt; (v ? &#x27;bật&#x27; : &#x27;tắt&#x27;) + &#x27; bảo vệ&#x27;, day_pct: v =&gt; &#x27;lỗ ngày &#x27; + (v || &#x27;không giới hạn&#x27;) + (v ? &#x27;%&#x27; : &#x27;&#x27;), risk_pct: v =&gt; &#x27;mỗi lệnh &#x27; + (v || &#x27;không giới hạn&#x27;) + (v ? &#x27;%&#x27; : &#x27;&#x27;), streak: v =&gt; &#x27;thua liên tiếp &#x27; + (v || &#x27;không giới hạn&#x27;), max_orders: v =&gt; &#x27;tối đa &#x27; + (v || &#x27;không giới hạn&#x27;) + (v ? &#x27; lệnh / ngày&#x27; : &#x27; lệnh / ngày&#x27;), block: v =&gt; (v ? &#x27;chặn&#x27; : &#x27;bỏ chặn&#x27;) + &#x27; lệnh 18h–22h&#x27;, goal_lock: v =&gt; (v ? &#x27;bật&#x27; : &#x27;tắt&#x27;) + &#x27; khoá gốc khi đạt mục tiêu ngày&#x27;, ext_close: v =&gt; (v ? &#x27;bật&#x27; : &#x27;tắt&#x27;) + &#x27; đóng ngay lệnh mở ngoài app&#x27;, rsi_side: v =&gt; (v ? &#x27;bật&#x27; : &#x27;tắt&#x27;) + &#x27; luật không ngược RSI M30&#x27; };
-    const t = Object.keys(s.pending.cfg).map(k =&gt; (nm[k] ? nm[k](s.pending.cfg[k]) : k)).join(&#x27;, &#x27;);
-    h.push(&#x27;&lt;p class=&quot;gd-pend&quot;&gt;⏳ Đã hẹn nới lỏng: &#x27; + esc(t) + &#x27;. Có hiệu lực từ &#x27; + gdT(s.pending.from) + &#x27; (giờ VN).&lt;/p&gt;&#x27;);
+  if (s.pending &amp;&amp; s.pending.cfg) for (const k of Object.keys(s.pending.cfg)) {      // luật đã hẹn đổi, chờ đủ 30 ngày
+    const it = (s.pending.items || {})[k], from = it ? it.from : s.pending.from;
+    h.push(&#x27;&lt;div class=&quot;gd-wait&quot;&gt;&lt;span&gt;⏳ Đã hẹn đổi: &lt;b&gt;&#x27; + esc(gdChg(k, s.cfg[k], s.pending.cfg[k])) + &#x27;&lt;/b&gt;. Có hiệu lực từ &#x27; + gdTy(from) + &#x27; (còn &#x27; + Math.max(1, Math.floor((from * 1000 - Date.now()) / 864e5)) +
+      &#x27; ngày), tới lúc đó vẫn theo luật cũ.&lt;/span&gt;&lt;button type=&quot;button&quot; class=&quot;mini&quot; data-gdx=&quot;&#x27; + esc(k) + &#x27;&quot;&gt;Huỷ hẹn&lt;/button&gt;&lt;/div&gt;&#x27;);
   }
   h.push(&#x27;&lt;p&gt;Ngày giao dịch: &#x27; + gdT(s.day.start) + &#x27; → &#x27; + gdT(s.day.end) + &#x27; (giờ VN)&#x27; + (s.stale ? &#x27; · số liệu cũ, MT5 đang bận&#x27; : &#x27;&#x27;) + &#x27;&lt;/p&gt;&#x27;);
   return h.join(&#x27;&#x27;);
@@ -13936,8 +13948,14 @@ function gdRender() {
   if ($(&#x27;gdSum&#x27;)) $(&#x27;gdSum&#x27;).textContent = sum;
   if ($(&#x27;gdSum2&#x27;)) $(&#x27;gdSum2&#x27;).textContent = sum;
   if ($(&#x27;gdStat&#x27;)) $(&#x27;gdStat&#x27;).innerHTML = gdStatHtml(s);
+  if ($(&#x27;gdWait&#x27;) &amp;&amp; s &amp;&amp; s.cfg) {
+    $(&#x27;gdWait&#x27;).textContent = !s.wait_days ? &#x27;⚠️ VPS chưa có luật chờ 30 ngày: chạy lại lệnh cập nhật trên VPS.&#x27;
+      : s.fixed ? &#x27;🔒 Luật đã chốt. Bật, tắt hay đổi số ở ô nào cũng phải chờ đủ &#x27; + s.wait_days + &#x27; ngày mới có hiệu lực; trong lúc chờ VPS vẫn theo luật cũ.&#x27;
+        : &#x27;VPS này chưa đặt luật lần nào: lần lưu đầu tiên có hiệu lực ngay, sau đó muốn sửa phải chờ đủ &#x27; + s.wait_days + &#x27; ngày.&#x27;;
+    $(&#x27;gdSave&#x27;).textContent = s.wait_days &amp;&amp; s.fixed ? &#x27;💾 Lưu (&#x27; + s.wait_days + &#x27; ngày sau có hiệu lực)&#x27; : &#x27;💾 Lưu lên VPS&#x27;;
+  }
   if (s &amp;&amp; s.cfg &amp;&amp; !gdDirty) {
-    const want = Object.assign({}, s.cfg, (s.pending &amp;&amp; s.pending.cfg) || {});      // ô nhập hiện mức đã chọn (kể cả đang chờ)
+    const want = s.cfg;                                                  // ô nhập hiện luật đang chạy; luật đã hẹn đổi nằm ở các dòng ⏳
     $(&#x27;gdOn&#x27;).checked = !!want.on;
     $(&#x27;gdDay&#x27;).value = String(want.day_pct);
     $(&#x27;gdRisk&#x27;).value = String(want.risk_pct);
@@ -13996,15 +14014,34 @@ async function gdSave() {
   const c = vpsConn();
   if (!c) { gdSay(&#x27;Chưa kết nối VPS.&#x27;, &#x27;err&#x27;); return; }
   if (gdBusy) return;
+  if (!gdSt || !gdSt.cfg) { gdSay(&#x27;Chưa đọc được luật đang chạy trên VPS. Thử lại sau ít giây.&#x27;, &#x27;err&#x27;); gdLoad(true); return; }
   const n = id =&gt; Number(String($(id).value || &#x27;&#x27;).trim().replace(&#x27;,&#x27;, &#x27;.&#x27;));
-  const body = { on: $(&#x27;gdOn&#x27;).checked, day_pct: n(&#x27;gdDay&#x27;), risk_pct: n(&#x27;gdRisk&#x27;), streak: n(&#x27;gdStreak&#x27;), block: false };
-  if ($(&#x27;gdMax&#x27;)) body.max_orders = n(&#x27;gdMax&#x27;);
-  if ($(&#x27;gdGoal&#x27;) &amp;&amp; gdSt &amp;&amp; gdSt.cfg &amp;&amp; &#x27;goal_lock&#x27; in gdSt.cfg) body.goal_lock = $(&#x27;gdGoal&#x27;).checked;
-  if ($(&#x27;gdExt&#x27;) &amp;&amp; gdSt &amp;&amp; gdSt.cfg &amp;&amp; &#x27;ext_close&#x27; in gdSt.cfg) body.ext_close = $(&#x27;gdExt&#x27;).checked;
-  if ($(&#x27;gdRsi&#x27;) &amp;&amp; gdSt &amp;&amp; gdSt.cfg &amp;&amp; &#x27;rsi_side&#x27; in gdSt.cfg) body.rsi_side = $(&#x27;gdRsi&#x27;).checked;
+  const body = { on: $(&#x27;gdOn&#x27;).checked, day_pct: n(&#x27;gdDay&#x27;), risk_pct: n(&#x27;gdRisk&#x27;), streak: n(&#x27;gdStreak&#x27;) };
+  if (gdSt.cfg.block) body.block = false;                                // luật giờ cấm cũ, đã bỏ
+  if ($(&#x27;gdMax&#x27;) &amp;&amp; &#x27;max_orders&#x27; in gdSt.cfg) body.max_orders = n(&#x27;gdMax&#x27;);
+  if ($(&#x27;gdGoal&#x27;) &amp;&amp; &#x27;goal_lock&#x27; in gdSt.cfg) body.goal_lock = $(&#x27;gdGoal&#x27;).checked;
+  if ($(&#x27;gdExt&#x27;) &amp;&amp; &#x27;ext_close&#x27; in gdSt.cfg) body.ext_close = $(&#x27;gdExt&#x27;).checked;
+  if ($(&#x27;gdRsi&#x27;) &amp;&amp; &#x27;rsi_side&#x27; in gdSt.cfg) body.rsi_side = $(&#x27;gdRsi&#x27;).checked;
   for (const k of [&#x27;day_pct&#x27;, &#x27;risk_pct&#x27;, &#x27;streak&#x27;, &#x27;max_orders&#x27;]) if (k in body) if (!Number.isFinite(body[k]) || body[k] &lt; 0) { gdSay(&#x27;Nhập số cho các ô (0 = tắt mức đó).&#x27;, &#x27;err&#x27;); return; }
+  const s = gdSt, pend = (s.pending &amp;&amp; s.pending.cfg) || {};
+  for (const k of Object.keys(body)) if (body[k] === s.cfg[k] || (s.wait_days &amp;&amp; k in pend &amp;&amp; pend[k] === body[k])) delete body[k];      // chỉ gửi ô có đổi: không đụng luật đã hẹn
+  const ks = Object.keys(body);
+  if (!ks.length &amp;&amp; !(s.wait_days &amp;&amp; !s.fixed)) { gdDirty = false; gdRender(); gdSay(&#x27;Bạn chưa đổi ô nào so với luật đang chạy&#x27; + (Object.keys(pend).length ? &#x27; và các luật đã hẹn&#x27; : &#x27;&#x27;) + &#x27;.&#x27;, &#x27;warn&#x27;); return; }
+  if (s.wait_days &amp;&amp; s.fixed &amp;&amp; !confirm(&#x27;Đổi luật 🛡️:\n&#x27; + ks.map(k =&gt; &#x27;• &#x27; + gdChg(k, s.cfg[k], body[k])).join(&#x27;\n&#x27;) + &#x27;\n\nCó hiệu lực từ &#x27; + gdTy(s.day.end + s.wait_days * 86400) + &#x27; (đủ &#x27; + s.wait_days +
+    &#x27; ngày). Tới lúc đó VPS vẫn theo luật cũ.&#x27; + (ks.some(k =&gt; k in pend) ? &#x27;\nLuật đã hẹn trước đó sẽ tính lại &#x27; + s.wait_days + &#x27; ngày từ đầu.&#x27; : &#x27;&#x27;) + &#x27;\n\nHẹn đổi?&#x27;)) return;
   gdBusy = true;
   if (!(await secCheck(&#x27;Đổi Bảo vệ tài khoản&#x27;, gdSay))) { gdBusy = false; return; }
+  await gdSend(c, body);
+}
+// Huỷ một luật đã hẹn đổi: gửi lại đúng mức đang chạy
+async function gdCancel(k) {
+  const c = vpsConn(), s = gdSt;
+  if (!c || gdBusy || !s || !s.pending || !(k in s.pending.cfg)) return;
+  if (!confirm(&#x27;Huỷ hẹn đổi luật?\n• &#x27; + gdChg(k, s.cfg[k], s.pending.cfg[k]) + &#x27;\n\nVPS giữ luật đang chạy. Muốn đổi lại thì phải chờ &#x27; + (s.wait_days || 30) + &#x27; ngày từ đầu.&#x27;)) return;
+  gdBusy = true;
+  await gdSend(c, { [k]: s.cfg[k] });
+}
+async function gdSend(c, body) {
   gdSay(&#x27;Đang lưu lên VPS...&#x27;);
   try {
     const d = await ordPost(c.base, c.token, &#x27;/guard&#x27;, body);
@@ -14026,6 +14063,7 @@ function gdBind() {
     $(id).addEventListener(&#x27;change&#x27;, () =&gt; { gdDirty = true; });
   }
   $(&#x27;gdSave&#x27;).addEventListener(&#x27;click&#x27;, gdSave);
+  $(&#x27;gdStat&#x27;).addEventListener(&#x27;click&#x27;, e =&gt; { const b = e.target.closest(&#x27;[data-gdx]&#x27;); if (b) gdCancel(b.dataset.gdx); });
   $(&#x27;gdBox&#x27;).addEventListener(&#x27;toggle&#x27;, () =&gt; { if ($(&#x27;gdBox&#x27;).open) gdLoad(true); });
   gdRender();
 }
@@ -14382,6 +14420,7 @@ else xkBoot();
     <details class="tr-more tr-trail pos-trail gd-box" id="gdBox">
       <summary>🛡️ Bảo vệ tài khoản <span id="gdSum" class="tr-sum">—</span></summary>
       <div id="gdStat" class="gd-stat"></div>
+      <p class="gd-rule" id="gdWait">🔒 Sửa luật phải chờ đủ 30 ngày mới có hiệu lực.</p>
       <label class="tr-on"><input type="checkbox" id="gdOn" checked> Bật: VPS từ chối lệnh mới vượt luật (lệnh từ app và AI; lúc nóng đầu cũng không vượt được)</label>
       <label class="tr-on"><input type="checkbox" id="gdGoal" checked> 🔒 Khoá gốc khi đạt mục tiêu ngày (% / ngày × vốn bậc Nhật Ký): lãi đã đóng chạm mục tiêu thì khoá số dư đầu ngày, chỉ đánh tiếp bằng phần lãi, lỗ hết lãi là nghỉ hết ngày <em id="gdGoalOld" class="gd-pend" hidden>(cần cập nhật VPS)</em></label>
       <label class="tr-on"><input type="checkbox" id="gdExt" checked> 🚫 Đóng ngay lệnh mở ngoài app: lệnh không đặt từ app AI XIKE (đặt tay trong MT5, web, phần mềm khác) bị VPS đóng trong 1–2 giây, lệnh chờ đặt ngoài app bị huỷ <em id="gdExtOld" class="gd-pend" hidden>(cần cập nhật VPS)</em></label>
@@ -14396,7 +14435,7 @@ else xkBoot();
       </div>
       <div class="tr-row"><button type="button" id="gdSave" class="tr-calc">💾 Lưu lên VPS</button></div>
       <p class="note" id="gdMsg" hidden></p>
-      <p class="note">Ngày giao dịch tính từ 5h sáng tới 5h sáng hôm sau (giờ VN). Lỗ trong ngày tính cả phần có thể mất: lệnh đã đóng, cộng lệnh đang mở và lệnh chờ nếu chạm SL, cộng lệnh mới nếu chạm SL. Vì vậy dù mọi lệnh cùng chạm SL, tổng lỗ cũng không vượt mức đặt. Lỗ đã đóng chạm mức, hoặc thua đủ số lệnh liên tiếp, thì VPS không nhận lệnh mới tới 5h sáng hôm sau và báo về điện thoại. Số lệnh một ngày tính cả lệnh đã vào hôm nay và lệnh chờ đang đặt; đủ số thì VPS không nhận lệnh mới (huỷ bớt lệnh chờ thì đặt được). Nới SL ra xa cũng bị kiểm tra. Siết luật có hiệu lực ngay. Nới luật (tắt, tăng %) chỉ có hiệu lực ngay khi hôm nay chưa thua lệnh nào; nếu không thì phải chờ sang ngày sau. Đặt 0 để tắt từng mức. 🔒 Khoá gốc: mục tiêu ngày lấy từ Nhật Ký (vd Bậc 1 vốn $200, 10% / ngày → +$20); lãi đã đóng hôm nay chạm mục tiêu thì số dư đầu ngày bị khoá, lệnh mới nếu chạm SL không được làm lãi ngày xuống dưới 0, lãi đã đóng về 0 thì VPS không nhận lệnh mới tới 5h sáng hôm sau. Lệnh đang mở giữ nguyên, VPS không tự đóng. Đã khoá gốc thì muốn tắt luật cũng phải chờ sang ngày sau. 🚫 Lệnh mở ngoài app: VPS xem mỗi giây, thấy lệnh không phải của app thì đóng theo giá thị trường (mất phần chênh lệch giá mua / bán), mọi mã; các lệnh này vẫn tính vào số lệnh và lãi / lỗ trong ngày. Lệnh ngoài app có từ trước lúc bật luật thì giữ nguyên. VPS tắt hoặc MT5 mất kết nối thì đóng khi chạy lại. Tắt luật này thì lệnh đặt tay trong app MT5 VPS không chặn được.</p>
+      <p class="note">Ngày giao dịch tính từ 5h sáng tới 5h sáng hôm sau (giờ VN). Lỗ trong ngày tính cả phần có thể mất: lệnh đã đóng, cộng lệnh đang mở và lệnh chờ nếu chạm SL, cộng lệnh mới nếu chạm SL. Vì vậy dù mọi lệnh cùng chạm SL, tổng lỗ cũng không vượt mức đặt. Lỗ đã đóng chạm mức, hoặc thua đủ số lệnh liên tiếp, thì VPS không nhận lệnh mới tới 5h sáng hôm sau và báo về điện thoại. Số lệnh một ngày tính cả lệnh đã vào hôm nay và lệnh chờ đang đặt; đủ số thì VPS không nhận lệnh mới (huỷ bớt lệnh chờ thì đặt được). Nới SL ra xa cũng bị kiểm tra. Sửa luật nào cũng phải chờ đủ 30 ngày, tính từ 5h sáng kế tiếp; hẹn rồi mà đổi ý thì bấm Huỷ hẹn, hẹn lại thì tính 30 ngày từ đầu. Đặt 0 để tắt từng mức. 🔒 Khoá gốc: mục tiêu ngày lấy từ Nhật Ký (vd Bậc 1 vốn $200, 10% / ngày → +$20); lãi đã đóng hôm nay chạm mục tiêu thì số dư đầu ngày bị khoá, lệnh mới nếu chạm SL không được làm lãi ngày xuống dưới 0, lãi đã đóng về 0 thì VPS không nhận lệnh mới tới 5h sáng hôm sau. Lệnh đang mở giữ nguyên, VPS không tự đóng. 🚫 Lệnh mở ngoài app: VPS xem mỗi giây, thấy lệnh không phải của app thì đóng theo giá thị trường (mất phần chênh lệch giá mua / bán), mọi mã; các lệnh này vẫn tính vào số lệnh và lãi / lỗ trong ngày. Lệnh ngoài app có từ trước lúc bật luật thì giữ nguyên. VPS tắt hoặc MT5 mất kết nối thì đóng khi chạy lại.</p>
     </details>
     <details class="tr-more tr-trail pos-trail" id="trBox">
       <summary>🛡️ Tự dời SL <span id="trSum" class="tr-sum">đang tắt</span></summary>

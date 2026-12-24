@@ -1,23 +1,3 @@
-      sg.title = on ? &#x27;Ẩn nhãn BUY / SELL của chỉ báo này&#x27; : &#x27;Hiện nhãn BUY / SELL của chỉ báo này&#x27;;
-      sg.setAttribute(&#x27;aria-pressed&#x27;, on ? &#x27;true&#x27; : &#x27;false&#x27;);
-      sg.addEventListener(&#x27;click&#x27;, () =&gt; {
-        const turnOn = !sigInstOn(inst);
-        for (const t of SIG_TOGGLES[inst.id]) inst.p[t.k] = turnOn ? 1 : 0;
-        legendKey = &#x27;&#x27;;
-        touchInds();
-        renderActive();
-      });
-      acts.append(sg);
-    }
-    acts.append(eye, ed, rm);
-    li.append(sw, body, acts);
-    list.appendChild(li);
-  }
-}
-
-/* ===== Chấm điểm tín hiệu BUY/SELL =====
-   Mỗi tín hiệu: vào ở giá đóng cửa nến có tín hiệu, ĐÚNG nếu giá đi theo hướng tín hiệu k ATR trước khi đi ngược k ATR,
-   SAI nếu đi ngược trước (cùng một nến chạm cả hai mốc thì tính SAI cho chắc), quá H nến chưa chạm mốc nào thì bỏ ra ngoài. */
 const SC_KEY = &#x27;xike-score-v1&#x27;, SC_TFS = [&#x27;M5&#x27;, &#x27;M15&#x27;, &#x27;M30&#x27;, &#x27;H1&#x27;, &#x27;H4&#x27;], SC_MIN_BARS = 150, SC_MIN_SIG = 20;
 let SC = { k: 1, h: 20 }, scSeq = 0, scSel = &#x27;&#x27;;
 try {
@@ -3790,3 +3770,26 @@ function ordNudge(id, dir) {
 const ORD_TP_FIX = 20;              // TP mặc định: 20 giá, không đổi theo SL (bạn chọn 24/12, trước đó gấp đôi SL)
 const ORD_SL_FIX = 20;              // SL mặc định: 20 giá (200 pip vàng)
 const ORD_MIN_GAP = 1;              // SL gần hơn 1 giá (10 pip) thì không tự điền: dễ bị quét ngay
+let ordGap = { sl: 0, tp: 0, slAuto: true, tpAuto: true, volAuto: true };   // khoảng cách tới giá vào (đơn vị giá, 1 giá = 10 pip vàng)
+let ordLot = null;                  // lô tự tính gần nhất: { lot, cap, per, short } (short: lô nhỏ nhất cũng vượt mức rủi ro)
+/* 📓 Lô theo bậc Nhật Ký: bật thì lô tự điền = lô của bậc hiện tại (vốn bậc × % vốn ÷ (TP × 100), giống Nhật Ký),
+   bậc tính theo số dư MT5 (nếu Nhật Ký bật &quot;lấy từ số dư&quot;) hoặc vốn đầu + lãi / lỗ đã ghi. Vẫn giảm lô cho vừa 🛡️ nếu bật. */
+const NK_LS_KEY = &#x27;xike_gold_journal_app_data_10tiers&#x27;, ORD_TIER_KEY = &#x27;xike-ord-tierlot&#x27;;
+let nkPlan = null, nkPlanAt = 0, nkPlanBusy = false;
+function ordTierOn() { const el = $(&#x27;ordTier&#x27;); return !!(el &amp;&amp; el.checked); }
+function nkPlanOf(d) {
+  const pos = (v, f) =&gt; { v = Number(v); return Number.isFinite(v) &amp;&amp; v &gt; 0 ? v : f; };
+  const cap = pos(d.capital, 1000), pct = pos(d.percent, 5), tp = pos(d.tpPrices, 10);
+  let book = cap;
+  for (let t = 1; t &lt;= 60; t++) {
+    const days = (d.tierDays || {})[t], amt = (d.tierDayAmt || {})[t] || [];
+    if (Array.isArray(days)) days.forEach((v, i) =&gt; { if (v === 1 || v === -1) book += Number(amt[i]) || 0; });
+  }
+  return { cap, pct, tp, book, acct: d.acctSync !== false &amp;&amp; pos(d.acctBal, 0) &gt; 0, acctBal: pos(d.acctBal, 0) };
+}
+async function nkLoad(force) {
+  if (nkPlanBusy || (!force &amp;&amp; Date.now() - nkPlanAt &lt; 30000)) return;
+  nkPlanBusy = true;
+  let raw = null;
+  try {
+    try { if (window.parent &amp;&amp; window.parent.api &amp;&amp; window.parent.AndroidBridge) raw = await window.parent.api(&#x27;load&#x27;, { name: &#x27;gapthep&#x27; }); } catch (err) { raw = null; }

@@ -1130,7 +1130,7 @@ def srv_offset_cached():
 def guard():
     """🛡️ Bảo vệ tài khoản. GET: luật + tình hình hôm nay. POST: on, day_pct, streak, risk_pct, max_orders (0 = tắt mức đó),
     goal_lock (khoá gốc khi đạt mục tiêu ngày), ext_close (đóng ngay lệnh mở ngoài app), rsi_side (không vào lệnh ngược Stoch RSI M30).
-    Siết luật có hiệu lực ngay; nới luật khi hôm nay đã thua / đang lỗ thì chờ tới ngày giao dịch sau."""
+    Sửa luật phải chờ đủ 30 ngày mới có hiệu lực (pending: các luật đã hẹn); gửi đúng mức đang chạy là huỷ hẹn."""
     if GUARD is None:
         return err("Bảo vệ tài khoản chỉ có ở chế độ MT5", 501)
     with LOCK:
@@ -1318,6 +1318,7 @@ def backup():
     if GUARD is not None:
         with GUARD.lk:
             data["guard"] = dict(GUARD.cfg)
+            data["guard_pend"] = {k: dict(x) for k, x in GUARD.pending.items()}
     if AI is not None:
         with AI.cfg_lock:
             data["ai"] = {"cfg": dict(AI.cfg), "rules": list(AI.rules)}
@@ -1333,7 +1334,7 @@ def backup():
 @app.post("/restore")
 def restore():
     """Khôi phục cài đặt từ bản sao lưu app gửi lên. Phần nào lỗi thì bỏ qua phần đó, báo lại trong errors.
-    Bảo vệ tài khoản đi đường thường: nới luật khi hôm nay đã thua thì vẫn chờ tới ngày sau. MT5 chưa đăng nhập thì để sau (guard_wait)."""
+    Bảo vệ tài khoản: VPS mới thì có hiệu lực ngay, VPS đang dùng thì chờ 30 ngày như sửa trong app. MT5 chưa đăng nhập thì để sau (guard_wait)."""
     if ALERTS is None:
         return err("Khôi phục chỉ có ở chế độ MT5", 501)
     b = body()
@@ -1377,10 +1378,8 @@ def restore():
             guard_wait = True
         else:
             try:
-                _, msg = GUARD.update(d["guard"])
+                guard_msg = GUARD.restore(d["guard"], d.get("guard_pend"))
                 done.append("guard")
-                if msg != "Đã lưu lên VPS.":
-                    guard_msg = msg
             except (TypeError, ValueError) as e:
                 errs.append("Bảo vệ tài khoản · " + (str(e) or "không hợp lệ"))
             except Exception as e:                       # MT5 trục trặc giữa chừng: để app thử lại sau

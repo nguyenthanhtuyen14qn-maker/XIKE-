@@ -189,7 +189,8 @@ Chỉnh trong app: 💼 Vị thế → 🛡️ **Bảo vệ tài khoản** (ho�
 Cách VPS áp dụng luật:
 - **Ngày giao dịch** tính từ 5h sáng tới 5h sáng hôm sau (giờ VN). Lỗ đã đóng chạm mức ngày (10%), hoặc thua đủ số lệnh liên tiếp, thì VPS không nhận lệnh mới tới 5h sáng hôm sau và báo về điện thoại. Lỗ đã đóng quá 70% mức ngày thì VPS báo trước một lần.
 - **Nới SL ra xa** cũng bị kiểm tra như lệnh mới. Kéo SL về phía an toàn, đóng lệnh, đóng một phần thì luôn được.
-- **Đổi luật:** siết luật có hiệu lực ngay. Nới luật (tắt, tăng %, tăng số lệnh) chỉ có hiệu lực ngay khi hôm nay chưa thua lệnh nào và không có lệnh đang lỗ. Nếu không, phải chờ tới 5h sáng hôm sau. Đặt lại như cũ để huỷ việc nới. Đặt 0 để tắt từng mức.
+- **Sửa luật phải chờ đủ 30 ngày.** Bật, tắt, tăng hay giảm mức nào cũng vậy. Luật mới có hiệu lực từ 5h sáng của ngày giao dịch đầu tiên sau khi đủ 30 ngày; trong lúc chờ VPS vẫn theo luật cũ. Thẻ 🛡️ ghi luật nào đã hẹn đổi, từ ngày nào, và có nút **Huỷ hẹn** (huỷ thì được ngay). Hẹn lại mức khác thì tính 30 ngày từ đầu. Luật mới có hiệu lực thì VPS báo về điện thoại. Đặt 0 để tắt từng mức.
+- Riêng **VPS mới cài** thì lần đặt luật đầu tiên có hiệu lực ngay, sau đó mới phải chờ 30 ngày.
 
 **Khung Đặt lệnh trong app:** SL mặc định cách giá vào **20 giá (200 pip)**, TP cách **20 giá**, cả hai chạy theo giá cho tới lúc gửi. Số lô tự tính để chạm SL mất không quá ô Rủi ro (mặc định 10% số dư) và không quá mức 🛡️ còn cho phép; gõ hoặc bấm −/+ ở ô lô là tự chọn lô. Nút **🛡️ SL 20 giá** trả về mặc định. Ví dụ số dư 224 USD: 10% = 22.4 USD, lô 0.01 với SL 20 giá mất khoảng 20 USD.
 
@@ -496,7 +497,7 @@ Khi đổi VPS:
 3. App thấy VPS mới chưa có cài đặt sẽ hỏi **♻️ Khôi phục cài đặt từ VPS cũ?** → bấm **Khôi phục** → quét vân tay.
 4. Nếu MT5 trên VPS mới chưa đăng nhập, Bảo vệ tài khoản sẽ tự khôi phục sau khi đăng nhập MT5 xong.
 
-Bảo vệ tài khoản khôi phục theo đúng luật thường: nới luật khi hôm nay đã thua thì vẫn chờ tới ngày giao dịch sau. Quy tắc cho AI trên VPS lấy từ tab 📚 Quy tắc của app.
+Bảo vệ tài khoản: khôi phục sang VPS mới thì có hiệu lực ngay, luật đang hẹn đổi vẫn giữ đúng ngày đã hẹn. Khôi phục đè lên VPS đang dùng thì mức nào khác luật đang chạy phải chờ 30 ngày. Quy tắc cho AI trên VPS lấy từ tab 📚 Quy tắc của app.
 
 ## ☁️ Đổi điện thoại: sao lưu toàn bộ lên Supabase
 
