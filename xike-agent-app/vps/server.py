@@ -1319,6 +1319,7 @@ def backup():
         with GUARD.lk:
             data["guard"] = dict(GUARD.cfg)
             data["guard_pend"] = {k: dict(x) for k, x in GUARD.pending.items()}
+            data["guard_days"] = GUARD.wait
     if AI is not None:
         with AI.cfg_lock:
             data["ai"] = {"cfg": dict(AI.cfg), "rules": list(AI.rules)}
@@ -1378,7 +1379,7 @@ def restore():
             guard_wait = True
         else:
             try:
-                guard_msg = GUARD.restore(d["guard"], d.get("guard_pend"))
+                guard_msg = GUARD.restore(d["guard"], d.get("guard_pend"), d.get("guard_days"))
                 done.append("guard")
             except (TypeError, ValueError) as e:
                 errs.append("Bảo vệ tài khoản · " + (str(e) or "không hợp lệ"))

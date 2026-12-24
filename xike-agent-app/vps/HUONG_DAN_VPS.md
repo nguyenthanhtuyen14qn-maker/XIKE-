@@ -190,6 +190,7 @@ Cách VPS áp dụng luật:
 - **Ngày giao dịch** tính từ 5h sáng tới 5h sáng hôm sau (giờ VN). Lỗ đã đóng chạm mức ngày (10%), hoặc thua đủ số lệnh liên tiếp, thì VPS không nhận lệnh mới tới 5h sáng hôm sau và báo về điện thoại. Lỗ đã đóng quá 70% mức ngày thì VPS báo trước một lần.
 - **Nới SL ra xa** cũng bị kiểm tra như lệnh mới. Kéo SL về phía an toàn, đóng lệnh, đóng một phần thì luôn được.
 - **Sửa luật phải chờ đủ 30 ngày.** Bật, tắt, tăng hay giảm mức nào cũng vậy. Luật mới có hiệu lực từ 5h sáng của ngày giao dịch đầu tiên sau khi đủ 30 ngày; trong lúc chờ VPS vẫn theo luật cũ. Thẻ 🛡️ ghi luật nào đã hẹn đổi, từ ngày nào, và có nút **Huỷ hẹn** (huỷ thì được ngay). Hẹn lại mức khác thì tính 30 ngày từ đầu. Luật mới có hiệu lực thì VPS báo về điện thoại. Đặt 0 để tắt từng mức.
+- **Số ngày chờ chỉ tăng, không giảm.** VPS nhớ số ngày lớn nhất từng dùng, bản cập nhật ghi số nhỏ hơn thì không có tác dụng. Tăng số ngày thì các luật đang hẹn đổi cũng phải chờ theo số mới.
 - Riêng **VPS mới cài** thì lần đặt luật đầu tiên có hiệu lực ngay, sau đó mới phải chờ 30 ngày.
 
 **Khung Đặt lệnh trong app:** SL mặc định cách giá vào **20 giá (200 pip)**, TP cách **20 giá**, cả hai chạy theo giá cho tới lúc gửi. Số lô tự tính để chạm SL mất không quá ô Rủi ro (mặc định 10% số dư) và không quá mức 🛡️ còn cho phép; gõ hoặc bấm −/+ ở ô lô là tự chọn lô. Nút **🛡️ SL 20 giá** trả về mặc định. Ví dụ số dư 224 USD: 10% = 22.4 USD, lô 0.01 với SL 20 giá mất khoảng 20 USD.

@@ -24,6 +24,8 @@ Ngày giao dịch: từ 5h sáng giờ VN tới 5h sáng hôm sau (lúc thị tr
 Sửa luật (nới hay siết) phải chờ đủ 30 ngày: có hiệu lực từ 5h sáng của ngày giao dịch đầu tiên sau khi đủ WAIT_DAYS ngày,
 trong lúc chờ vẫn theo luật cũ. Huỷ hẹn (đặt lại như luật đang chạy) thì được ngay. Chỉ lần đặt đầu tiên trên VPS mới
 (chưa có bao_ve.json, hoặc khôi phục sang VPS mới) có hiệu lực ngay.
+Số ngày chờ chỉ tăng, không giảm: VPS nhớ số lớn nhất từng dùng ("wait" trong bao_ve.json), bản cập nhật ghi số nhỏ hơn thì không có
+tác dụng; tăng lên thì các luật đang hẹn cũng phải chờ theo số mới. Xem thêm CLAUDE.md ở gốc dự án.
 Các hàm *_locked: người gọi phải đang giữ khoá MT5 (LOCK của server.py)."""
 import json
 import math
@@ -43,7 +45,7 @@ OLD_DEFAULT = {"day_pct": 5.0, "risk_pct": 2.0}   # mặc định của bản đ
 # Luật bạn chọn (SL 20 giá, mỗi lệnh 10% tài khoản, 1 ngày tối đa 5 lệnh, lỗ ngày chạm 10% thì nghỉ): tệp cũ đổi sang một lần
 RULE3 = {"day_pct": 10.0, "risk_pct": 10.0, "max_orders": 5}
 VER = 3
-WAIT_DAYS = 30                    # sửa luật: chờ đủ số ngày này mới có hiệu lực
+WAIT_DAYS = 30                    # sửa luật: chờ đủ số ngày này mới có hiệu lực. CHỈ ĐƯỢC TĂNG, KHÔNG GIẢM (yêu cầu của chủ tài khoản)
 NAMES = {"on": "Bảo vệ tài khoản", "day_pct": "Lỗ tối đa trong ngày", "risk_pct": "Rủi ro mỗi lệnh", "streak": "Thua liên tiếp thì nghỉ",
          "max_orders": "Số lệnh tối đa một ngày", "goal_lock": "Khoá gốc khi đạt mục tiêu ngày", "ext_close": "Đóng ngay lệnh mở ngoài app",
          "rsi_side": "Không vào lệnh ngược xu hướng RSI M30", "block": "Giờ cấm 18h–22h"}
@@ -68,9 +70,16 @@ def vn_date(ts):
     return vn_text(ts) + "/" + str(time.gmtime(ts + VN).tm_year)
 
 
-def change_at(now=None):
-    """Sửa luật lúc này thì có hiệu lực từ: 5h sáng kế tiếp + 30 ngày (luôn đủ 30 ngày, không đổi luật giữa ngày giao dịch)."""
-    return int(day_bounds(now)[1]) + WAIT_DAYS * 86400
+def change_at(now=None, days=WAIT_DAYS):
+    """Sửa luật lúc này thì có hiệu lực từ: 5h sáng kế tiếp + số ngày chờ (luôn đủ ngày, không đổi luật giữa ngày giao dịch)."""
+    return int(day_bounds(now)[1]) + days * 86400
+
+
+def wait_max(saved):
+    """Số ngày chờ đang dùng: số lớn nhất giữa bản cập nhật này và số VPS đã nhớ."""
+    if isinstance(saved, bool) or not isinstance(saved, (int, float)) or not 0 < saved <= 3650:
+        return WAIT_DAYS
+    return max(WAIT_DAYS, int(saved))
 
 
 def change_text(key, old, new):
@@ -98,6 +107,7 @@ class Guard:
         self.cfg = dict(DEFAULT)
         self.pending = {}                # luật đã hẹn đổi: khoá -> {"v": mức mới, "at": lúc hẹn, "from": lúc có hiệu lực}
         self.fixed = False               # đã đặt luật lần đầu chưa (VPS mới tinh: lần đầu có hiệu lực ngay, sau đó chờ 30 ngày)
+        self.wait = WAIT_DAYS            # số ngày chờ đang dùng: chỉ tăng
         self._news = []                  # luật vừa có hiệu lực, chờ báo về điện thoại
         self.closer = None               # closer(ticket, ghi chú) -> (thành công, chữ): đóng lệnh (server.py gán)
         self.canceller = None            # canceller(ticket) -> (thành công, chữ): huỷ lệnh chờ
@@ -119,6 +129,7 @@ class Guard:
                     if self.cfg.get(k) == v:
                         self.cfg[k] = DEFAULT[k]
             self.fixed = d.get("set") is not False
+            self.wait = wait_max(d.get("wait"))
             p = d.get("pending") if isinstance(d.get("pending"), dict) else {}
             if "items" not in p:                # bản trước (chờ tới hôm sau): phần chưa có hiệu lực cũng phải chờ đủ 30 ngày
                 p = {"items": {k: {"v": v} for k, v in (p.get("cfg") or {}).items() if d.get("ver", 1) >= 3 or k not in RULE3}}
@@ -130,6 +141,7 @@ class Guard:
             if d.get("ver", 1) < 3:
                 self.cfg.update(RULE3)
                 self.cfg["on"] = True
+            if d.get("ver", 1) < 3 or d.get("wait") != self.wait:
                 self._save()
         except (OSError, ValueError, KeyError, TypeError):
             pass
@@ -139,18 +151,19 @@ class Guard:
         tmp = self.path + ".tmp"
         try:
             with open(tmp, "w", encoding="utf-8") as f:
-                json.dump({"ver": VER, "cfg": self.cfg, "set": self.fixed, "pending": self._pend_out(), "state": self.state, "ext": self.ext}, f, ensure_ascii=False)
+                json.dump({"ver": VER, "cfg": self.cfg, "set": self.fixed, "wait": self.wait, "pending": self._pend_out(), "state": self.state, "ext": self.ext}, f, ensure_ascii=False)
             os.replace(tmp, self.path)
         except OSError as e:
             self.last_error = "không lưu được bao_ve.json: " + str(e)[:120]
 
     def _read_pend(self, items):
-        """Đọc các luật đã hẹn (từ tệp hoặc bản sao lưu); phần hỏng thì bỏ, không có giờ hiệu lực thì tính 30 ngày từ bây giờ."""
+        """Đọc các luật đã hẹn (từ tệp hoặc bản sao lưu); phần hỏng thì bỏ. Giờ hiệu lực không bao giờ sớm hơn lúc hẹn + số ngày chờ đang dùng."""
         out = {}
         for k, x in (items if isinstance(items, dict) else {}).items():
             try:
                 v = self._clean({k: x["v"]})[k]
-                at, frm = float(x.get("at") or time.time()), float(x.get("from") or change_at())
+                at = float(x.get("at") or time.time())
+                frm = max(float(x.get("from") or 0), change_at(at, self.wait))
                 if v != self.cfg[k] and k != "block" and math.isfinite(at + frm):
                     out[k] = {"v": v, "at": int(at), "from": int(frm)}
             except (KeyError, TypeError, ValueError, AttributeError):
@@ -220,7 +233,7 @@ class Guard:
         later, off = [], []
         with self.lk:
             self._apply_pending()
-            first, frm = not self.fixed, change_at()
+            first, frm = not self.fixed, change_at(None, self.wait)
             for k, v in new.items():
                 old = self.pending.get(k)
                 if v == self.cfg[k]:
@@ -234,21 +247,22 @@ class Guard:
             self.fixed = True
             self._save()
         if first:
-            msg = f"Đã lưu lên VPS, có hiệu lực ngay. Từ giờ muốn sửa luật phải chờ {WAIT_DAYS} ngày."
+            msg = f"Đã lưu lên VPS, có hiệu lực ngay. Từ giờ muốn sửa luật phải chờ {self.wait} ngày."
         elif later:
-            msg = "Đã hẹn đổi luật: " + "; ".join(later) + f". Có hiệu lực từ {vn_date(frm)} (giờ VN), đủ {WAIT_DAYS} ngày. Tới lúc đó VPS vẫn theo luật cũ."
+            msg = "Đã hẹn đổi luật: " + "; ".join(later) + f". Có hiệu lực từ {vn_date(frm)} (giờ VN), đủ {self.wait} ngày. Tới lúc đó VPS vẫn theo luật cũ."
         elif off:
             msg = "Đã huỷ hẹn: " + ", ".join(off) + ". VPS giữ luật đang chạy."
         else:
             msg = "Không có gì thay đổi."
         return msg
 
-    def restore(self, cfg, pend=None):
+    def restore(self, cfg, pend=None, wait=None):
         """Khôi phục từ bản sao lưu. VPS mới: áp dụng ngay, giữ nguyên ngày của các luật đã hẹn. VPS đang dùng: đi đường thường
         (mức nào khác luật đang chạy thì chờ 30 ngày). Trả câu báo ("" = đã áp dụng đủ)."""
         with self.lk:
             self._apply_pending()
             first = not self.fixed
+            self.wait = max(self.wait, wait_max(wait))
             diff = {k: v for k, v in self._clean(cfg).items() if first or v != self.cfg[k]}
         if not first and not diff:
             return ""
@@ -393,7 +407,7 @@ class Guard:
         risk_cap = cfg["risk_pct"] / 100 * balance if cfg["risk_pct"] else math.inf
         room = limit + worst
         out = {
-            "cfg": cfg, "pending": pending, "wait_days": WAIT_DAYS, "fixed": fixed, "day": {"start": start, "end": end},
+            "cfg": cfg, "pending": pending, "wait_days": self.wait, "fixed": fixed, "day": {"start": start, "end": end},
             "currency": ccy, "goal": g_out, "ext": x_out,
             "balance": round(balance, 2), "start_balance": round(start_bal, 2),
             "realized": round(realized, 2), "open_worst": round(open_worst, 2), "pending_worst": round(pend_worst, 2),
@@ -773,7 +787,7 @@ class Guard:
             news, self._news = self._news, []
         if news and self.push:
             self.push("XIKE 🛡️ Luật mới đã có hiệu lực", "\n".join("• " + x for x in news)
-                      + f"\nBạn đã hẹn đổi từ {WAIT_DAYS} ngày trước. Muốn sửa nữa thì lại chờ {WAIT_DAYS} ngày.", 4, "shield")
+                      + f"\nBạn đã hẹn đổi từ trước. Muốn sửa nữa thì lại chờ {self.wait} ngày.", 4, "shield")
 
     def _tick(self):
         with self.lock:
