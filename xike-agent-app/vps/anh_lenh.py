@@ -1,7 +1,7 @@
 """📸 Ảnh biểu đồ lúc vào lệnh và lúc đóng lệnh (chế độ MT5).
 
-canh_bao.py thấy lệnh mới mở / lệnh vừa đóng thì báo sang đây; một luồng nền chụp biểu đồ XIKE bằng Chrome chạy ngầm
-(chup_bieu_do.trade_shot): giá vào, SL, TP của lệnh, ảnh lúc đóng thêm điểm ra và lãi/lỗ.
+canh_bao.py thấy lệnh mới mở / lệnh vừa đóng thì báo sang đây; một luồng nền vẽ ảnh 8K bằng Chrome chạy ngầm
+(chup_bieu_do.trade_shot): nến, dấu mũi tên tròn chỗ vào / chỗ ra, vạch OP (giá vào), CL (giá đóng), SL, TP và giá bên phải.
 Ảnh lưu trong thư mục anh_lenh cạnh server.py, giữ 45 ngày. App lấy ảnh qua cổng /trade_img để gắn vào
 Nhật Ký (nút ⬇️ Nhập lệnh từ MT5) và trang chi tiết lệnh đã đóng.
 """
@@ -14,7 +14,7 @@ import time
 KEEP_DAYS = 45
 TF_LIST = ("M1", "M5", "M15", "M30", "H1", "H4")
 SEC = {"M1": 60, "M5": 300, "M15": 900, "M30": 1800, "H1": 3600, "H4": 14400, "D1": 86400}
-REASON = {"chạm SL": "chạm SL", "chạm TP": "chạm TP", "bị cắt (stop out)": "stop out", "đóng": "đóng tay"}
+STYLE = 2                        # kiểu ảnh: 2 = nến + dấu mũi tên tròn + vạch giá OP / CL / SL / TP, cỡ 8K
 
 
 class TradeShots:
@@ -35,6 +35,8 @@ class TradeShots:
         except (OSError, ValueError):
             pass
         self._ilock = threading.Lock()
+        self._rlock = threading.Lock()
+        self._bad = {}             # (ticket, kind) -> lúc vẽ lại không được: 10 phút sau mới thử tiếp
 
     # ----- cấu hình, lưu -----
     def _save(self):
@@ -97,35 +99,34 @@ class TradeShots:
                 return tf
         return tfs[-1]
 
-    def _shoot(self, kind, ticket, p, deal):
-        import chup_bieu_do
-        sym, side = p["symbol"], p["side"]
-        t_in = int(p.get("time") or time.time())
-        t_out = int((deal or {}).get("time") or time.time())
-        tf = self.cfg["tf"] if kind == "in" else self._tf_for(t_in, t_out)
-        self.busy = "Đang chụp ảnh lệnh #" + str(ticket)
+    def _bars(self, sym, tf, t_in, t_out):
+        """Các nến hiện trong ảnh: trước lúc vào ít nhất 12 nến, sau lúc đóng tối đa 8 nến, tổng ít nhất 36 nến (nếu có)."""
         m = self.mt5
+        n = int(min(5000, max(60, (time.time() + 14 * 3600 - t_in) / SEC[tf] + 60)))      # giờ server có thể lệch UTC vài giờ
         with self.lock:
-            rates = m.copy_rates_from_pos(sym, getattr(m, "TIMEFRAME_" + tf), 0, 400)
-        if rates is None or len(rates) < 120:
-            raise RuntimeError("chưa đủ nến " + tf)
+            rates = m.copy_rates_from_pos(sym, getattr(m, "TIMEFRAME_" + tf), 0, n)
+            si = m.symbol_info(sym)
         bars = [{"t": int(r["time"]), "o": float(r["open"]), "h": float(r["high"]), "l": float(r["low"]),
-                 "c": float(r["close"]), "v": float(r["tick_volume"])} for r in rates]
-        vol = float(p.get("volume") or 0)
-        pos = {"ticket": ticket, "symbol": sym, "type": side, "volume": vol, "price_open": float(p["price"]),
-               "sl": float(p.get("sl") or 0), "tp": float(p.get("tp") or 0), "profit": 0.0, "price_current": float(p["price"])}
-        mk = {"in": {"t": t_in}, "out": None}
-        name = ("Mua " if side == "BUY" else "Bán ") + f"{vol:g} {sym} #{ticket}"
-        if kind == "in":
-            mk["caption"] = "Lúc vào · " + name + " · " + tf
+                 "c": float(r["close"])} for r in (rates if rates is not None else [])]
+        i_in = max([i for i, b in enumerate(bars) if b["t"] <= t_in] or [-1])
+        if len(bars) < 10 or i_in < 0:
+            raise RuntimeError("chưa đủ nến " + tf)
+        if t_out:
+            i_out = max(i for i, b in enumerate(bars) if b["t"] <= max(t_in, t_out))
+            end = min(len(bars), i_out + 9)
         else:
-            net = float(deal.get("net") or 0)
-            pos["profit"], pos["price_current"] = net, float(deal.get("price") or p["price"])
-            rs = str(deal.get("reason", ""))
-            label = f"{net:+.2f} · " + REASON.get(rs, rs or "đóng")
-            mk["out"] = {"t": t_out, "price": float(deal.get("price") or p["price"]), "net": net, "label": label}
-            mk["caption"] = "Lúc đóng · " + name + " · " + tf + " · " + label
-        jpg = chup_bieu_do.trade_shot(bars, tf, sym, pos, mk)
+            end = i_in + 1                                # ảnh lúc vào: tới nến vào lệnh
+        start = max(0, min(i_in - 12, end - 36))
+        return bars[start:end], int(getattr(si, "digits", 2) or 2) if si else 2
+
+    def _draw(self, kind, ticket, sym, side, t_in, price, sl, tp, t_out=0, price_out=0.0, net=0.0):
+        import chup_bieu_do
+        tf = self.cfg["tf"] if kind == "in" else self._tf_for(t_in, t_out)
+        bars, digits = self._bars(sym, tf, t_in, t_out if kind == "out" else 0)
+        info = {}
+        jpg = chup_bieu_do.trade_shot(bars, {"type": side, "price_open": price, "sl": sl, "tp": tp},
+                                      {"in": {"t": t_in}, "out": {"t": t_out, "price": price_out} if kind == "out" else None},
+                                      digits, info=info)
         os.makedirs(self.dir, exist_ok=True)
         fname = f"{ticket}_{kind}.jpg"
         tmp = os.path.join(self.dir, fname + ".tmp")
@@ -134,10 +135,36 @@ class TradeShots:
         os.replace(tmp, os.path.join(self.dir, fname))
         with self._ilock:
             it = self.index.setdefault(str(ticket), {"symbol": sym, "side": side})
-            it[kind] = {"t": t_out if kind == "out" else t_in, "file": fname, "tf": tf, "at": int(time.time())}
+            at = (it.get(kind) or {}).get("at") or int(time.time())       # vẽ lại ảnh cũ: vẫn tính 45 ngày từ lần chụp đầu
+            it[kind] = {"t": t_out if kind == "out" else t_in, "file": fname, "tf": tf, "at": at, "v": STYLE, "w": info.get("w", 0)}
             if kind == "out":
-                it["out"]["net"] = float(deal.get("net") or 0)
+                it["out"]["net"] = net
         self._save()
+
+    def _shoot(self, kind, ticket, p, deal):
+        self.busy = "Đang chụp ảnh lệnh #" + str(ticket)
+        d = deal or {}
+        self._draw(kind, ticket, p["symbol"], p["side"], int(p.get("time") or time.time()), float(p["price"]),
+                   float(p.get("sl") or 0), float(p.get("tp") or 0),
+                   int(d.get("time") or time.time()), float(d.get("price") or p["price"]), float(d.get("net") or 0))
+
+    # ----- ảnh chụp theo kiểu cũ: vẽ lại kiểu mới khi app hỏi tới -----
+    def is_old(self, ticket, kind):
+        e = (self.index.get(str(ticket)) or {}).get(kind) or {}
+        return bool(e) and e.get("v") != STYLE and time.time() - self._bad.get((ticket, kind), 0) > 600
+
+    def redraw(self, ticket, kind, t):
+        """t: lệnh đã đóng lấy từ lịch sử MT5 {symbol, side, time_in, price_in, sl, tp, time_out, price_out}. Không vẽ được thì giữ ảnh cũ."""
+        with self._rlock:
+            if not self.is_old(ticket, kind):
+                return
+            try:
+                net = float(((self.index.get(str(ticket)) or {}).get("out") or {}).get("net") or 0)
+                self._draw(kind, ticket, t["symbol"], t["side"], int(t["time_in"]), float(t["price_in"]), float(t.get("sl") or 0),
+                           float(t.get("tp") or 0), int(t["time_out"]), float(t["price_out"]), net)
+            except Exception as e:
+                self._bad[(ticket, kind)] = time.time()
+                self.last_error = "Vẽ lại ảnh lệnh #" + str(ticket) + ": " + str(e)[:200]
 
     # ----- đọc ảnh -----
     def image_path(self, ticket, kind):

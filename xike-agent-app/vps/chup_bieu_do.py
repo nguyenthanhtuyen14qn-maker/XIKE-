@@ -46,69 +46,114 @@ SNAP_JS = """
 """
 
 
-# Ảnh lệnh (anh_lenh.py): vẽ giá vào, SL, TP của lệnh; ảnh lúc đóng thêm điểm vào, điểm ra và lãi/lỗ
+# Ảnh lệnh (anh_lenh.py): chỉ có nến, dấu mũi tên tròn chỗ vào / chỗ ra, vạch OP (giá vào), CL (giá đóng), SL, TP
+# và giá ở ô bên phải. Vẽ thẳng ở cỡ 8K (7680 × 4320) nên phóng to vẫn nét. Đơn vị u = 1/1440 bề ngang ảnh.
 TRADE_JS = """
-async ({ bars, tf, name, pos, mk, maxW }) => {
-  setBase(bars, name);
-  S.tf = tf;
-  fitView();
-  acctLast.positions = [pos];
-  acctLast.at = Date.now();
-  resize();
-  const ser = series(S.tf).bars, N = ser.length;
-  const lv = [pos.price_open, pos.sl, pos.tp, mk.out ? mk.out.price : 0].map(Number).filter(x => x > 0);
-  const shot = takeShot({ lo: Math.min(...lv), hi: Math.max(...lv) });
-  if (!shot) return { error: 'Không chụp được biểu đồ' };
-  const r = cv.getBoundingClientRect();
-  const idxAt = t => { let k = -1; for (let i = 0; i < N; i++) { if (ser[i].t <= t) k = i; else break; } return k; };
-  const xs = { in: idxAt(mk.in.t), out: mk.out ? idxAt(mk.out.t) : -1 };
-  const vis = i => { if (i < 0) return null; const x = xOf(i); return x >= 0 && x <= LAY.plotW ? x / r.width : null; };   // ngoài khung nhìn: không vẽ
-  const xIn = vis(xs.in), xOut = vis(xs.out);
-  const img = new Image();
-  await new Promise((ok, bad) => { img.onload = ok; img.onerror = bad; img.src = shot.image; });
-  const k = Math.min(1, maxW / img.width), W = Math.round(img.width * k), H = Math.round(img.height * k), u = W / r.width;
-  const band = Math.round(26 * u), HT = H + band;                 // dải chú thích phía trên, không đè lên biểu đồ
-  const c2 = document.createElement('canvas'); c2.width = W; c2.height = HT;
-  const g = c2.getContext('2d');
-  g.fillStyle = '#101218'; g.fillRect(0, 0, W, band);
-  g.drawImage(img, 0, band, W, H);
-  const ax = shot.axis, yOfP = p => band + (ax[0].y + (p - ax[0].price) * (ax[1].y - ax[0].y) / (ax[1].price - ax[0].price)) / 1000 * H;
-  const buy = pos.type === 'BUY', cIn = buy ? COL.up : COL.down;
-  const yIn = yOfP(Number(pos.price_open));
-  const box = (x, y, text, bg, fg) => {
-    g.font = '600 ' + Math.round(11 * u) + 'px sans-serif';
-    const w = g.measureText(text).width + 10 * u, h = 17 * u;
-    const x0 = Math.max(2 * u, Math.min(W - w - 2 * u, x - w / 2)), y0 = Math.max(band + 2 * u, Math.min(HT - h - 2 * u, y));
-    g.fillStyle = bg; g.fillRect(x0, y0, w, h);
-    g.fillStyle = fg; g.textBaseline = 'middle'; g.fillText(text, x0 + 5 * u, y0 + h / 2);
+({ bars, pos, mk, W, digits }) => {
+  const H = Math.round(W * 9 / 16), u = W / 1440, VH = H / u, VW = 1440;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  if (!g) return { error: 'Trình duyệt không tạo được ảnh ' + W };
+  g.setTransform(u, 0, 0, u, 0, 0);
+  const UP = '#0ea47a', DN = '#ff4459', GRID = '#24262b', DIM = '#7d7f85', TPC = '#8fae9b', SLC = '#d08a92', BG = '#000000';
+  const FONT = 'Consolas, "Roboto Mono", "DejaVu Sans Mono", monospace';
+  const f = p => Number(p).toFixed(digits).replace('.', ',');
+  const N = bars.length, buy = pos.type === 'BUY', pIn = Number(pos.price_open), out = mk.out;
+  const idxAt = t => { let k = -1; for (let i = 0; i < N; i++) { if (bars[i].t <= t) k = i; else break; } return k; };
+  const iIn = idxAt(mk.in.t), iOut = out ? idxAt(out.t) : -1;
+
+  // ----- thang giá: nến, giá vào, giá đóng; SL / TP quá xa thì ghim ô giá ở mép, không ép nhỏ nến -----
+  const PT = 74, PB = 74, padL = 14, tagW = 206, plotR = VW - tagW - 30;
+  let lo = Infinity, hi = -Infinity, iHi = 0, iLo = 0;
+  bars.forEach((b, i) => { if (b.h > hi) { hi = b.h; iHi = i; } if (b.l < lo) { lo = b.l; iLo = i; } });
+  const maxB = hi, minB = lo;
+  for (const p of [pIn, out ? Number(out.price) : pIn]) { lo = Math.min(lo, p); hi = Math.max(hi, p); }
+  const span0 = Math.max(hi - lo, hi * 1e-5);
+  for (const p of [Number(pos.sl), Number(pos.tp)]) if (p > 0 && Math.max(hi, p) - Math.min(lo, p) <= span0 * 3) { lo = Math.min(lo, p); hi = Math.max(hi, p); }
+  if (hi - lo < hi * 1e-5) { hi += hi * 1e-5; lo -= hi * 1e-5; }
+  const y = p => PT + (hi - p) / (hi - lo) * (VH - PT - PB), step = (plotR - padL) / N, x = i => padL + (i + 0.5) * step;
+
+  g.fillStyle = BG; g.fillRect(0, 0, VW, VH);
+  g.textBaseline = 'middle';
+  // ----- lưới và giá mờ bên phải -----
+  g.strokeStyle = GRID; g.lineWidth = 1;
+  for (let k = 1; k <= 3; k++) { const gx = VW * k / 4; g.beginPath(); g.moveTo(gx, 0); g.lineTo(gx, VH); g.stroke(); }
+  const rows = []; for (let k = 0; k < 5; k++) rows.push(PT + (VH - PT - PB) * k / 4);
+  for (const gy of rows) { g.beginPath(); g.moveTo(0, gy); g.lineTo(VW, gy); g.stroke(); }
+
+  // ----- vạch và ô giá -----
+  const cIn = buy ? UP : DN, cOut = buy ? DN : UP, tagH = 62;
+  const tags = [];
+  if (Number(pos.tp) > 0) tags.push({ n: 'TP', p: Number(pos.tp), c: TPC, dash: true });
+  if (Number(pos.sl) > 0) tags.push({ n: 'SL', p: Number(pos.sl), c: SLC, dash: true });
+  tags.push({ n: 'OP', p: pIn, c: cIn, main: true });
+  if (out) tags.push({ n: 'CL', p: Number(out.price), c: cOut, main: true });
+  for (const t of tags) { t.y0 = y(t.p); t.off = t.y0 < 0 || t.y0 > VH; t.y = Math.max(tagH / 2 + 4, Math.min(VH - tagH / 2 - 4, t.y0)); }
+  // Ô giá không đè nhau: xếp theo giá từ trên xuống rồi đẩy ra, vạch vẫn ở đúng giá
+  tags.sort((a, b) => b.p - a.p || (a.main ? 1 : 0) - (b.main ? 1 : 0));
+  const gap = tagH + 6;
+  for (let r = 0; r < 60; r++) for (let i = 1; i < tags.length; i++) {
+    const a = tags[i - 1], b = tags[i], d = gap - (b.y - a.y);
+    if (d > 0.01) { a.y -= d / 2; b.y += d / 2; }
+    a.y = Math.max(tagH / 2 + 4, a.y); b.y = Math.min(VH - tagH / 2 - 4, b.y);
+  }
+  g.font = '34px ' + FONT; g.fillStyle = DIM; g.textAlign = 'right';
+  for (const gy of rows) if (!tags.some(t => Math.abs(t.y - gy) < tagH / 2 + 18)) g.fillText(f(hi - (gy - PT) / (VH - PT - PB) * (hi - lo)), VW - 34, gy);
+  for (const t of tags) if (!t.off) {
+    g.strokeStyle = t.c; g.lineWidth = t.dash ? 2.5 : 3; g.setLineDash(t.dash ? [16, 12] : []);
+    g.beginPath(); g.moveTo(0, t.y0); g.lineTo(VW, t.y0); g.stroke(); g.setLineDash([]);
+  }
+
+  // ----- nến -----
+  const bw = Math.max(3, step * 0.58), ww = Math.max(2, Math.min(6, step * 0.15));
+  bars.forEach((b, i) => {
+    g.fillStyle = b.c >= b.o ? UP : DN;
+    const X = x(i), t = y(Math.max(b.o, b.c)), d = Math.max(2, y(Math.min(b.o, b.c)) - t);
+    g.fillRect(X - ww / 2, y(b.h), ww, Math.max(1, y(b.l) - y(b.h)));
+    g.fillRect(X - bw / 2, t, bw, d);
+  });
+
+  // ----- dấu vào / ra: MUA là mũi tên lên màu xanh dưới nến, BÁN là mũi tên xuống màu đỏ trên nến -----
+  const R0 = 27, marks = [];
+  const mark = (i, up) => {
+    if (i < 0) return;
+    const b = bars[i], X = Math.max(R0 + 4, x(i)), Y = up ? Math.min(VH - R0 - 6, y(b.l) + R0 + 14) : Math.max(R0 + 6, y(b.h) - R0 - 14);
+    marks.push({ X, Y });
+    g.beginPath(); g.arc(X, Y, R0 + 4, 0, Math.PI * 2); g.fillStyle = BG; g.fill();
+    g.beginPath(); g.arc(X, Y, R0, 0, Math.PI * 2); g.fillStyle = up ? UP : DN; g.fill();
+    const s = up ? 1 : -1;
+    g.strokeStyle = BG; g.lineWidth = 6; g.lineCap = 'butt'; g.lineJoin = 'miter';
+    g.beginPath(); g.moveTo(X, Y + 14 * s); g.lineTo(X, Y - 11 * s); g.stroke();
+    g.beginPath(); g.moveTo(X - 12, Y + 1 * s); g.lineTo(X, Y - 12 * s); g.lineTo(X + 12, Y + 1 * s); g.stroke();
   };
-  if (xOut !== null && xIn !== null) {
-    const yOut = yOfP(Number(mk.out.price));
-    g.setLineDash([5 * u, 4 * u]); g.lineWidth = 1.5 * u; g.strokeStyle = mk.out.net >= 0 ? COL.up : COL.down;
-    g.beginPath(); g.moveTo(xIn * W, yIn); g.lineTo(xOut * W, yOut); g.stroke(); g.setLineDash([]);
-    g.fillStyle = '#ffffff'; g.strokeStyle = mk.out.net >= 0 ? COL.up : COL.down; g.lineWidth = 2.5 * u;
-    g.beginPath(); g.arc(xOut * W, yOut, 5 * u, 0, Math.PI * 2); g.fill(); g.stroke();
-    box(xOut * W, yOut + (Number(mk.out.price) > Number(pos.price_open) ? -26 : 9) * u, 'Ra ' + Number(mk.out.price).toFixed(2) + ' · ' + mk.out.label,
-      mk.out.net >= 0 ? COL.up : COL.down, '#ffffff');
-  }
-  if (xIn !== null) {
-    // dấu vào lệnh nằm phía ngược với điểm ra (ảnh lúc vào: Mua ở dưới, Bán ở trên) để nhãn không đè nhau
-    const x = xIn * W, s = 7 * u;
-    const below = mk.out ? Number(mk.out.price) > Number(pos.price_open) : buy;
-    const top = below ? yIn + 4 * u : yIn - 4 * u - 1.5 * s;
-    const apex = buy ? top : top + 1.5 * s, base = buy ? top + 1.5 * s : top;
-    g.fillStyle = cIn; g.strokeStyle = '#ffffff'; g.lineWidth = 1.2 * u;
-    g.beginPath(); g.moveTo(x, apex); g.lineTo(x - s, base); g.lineTo(x + s, base); g.closePath(); g.fill(); g.stroke();
-    box(x, below ? top + 1.5 * s + 4 * u : top - 21 * u, (buy ? 'Mua ' : 'Bán ') + Number(pos.price_open).toFixed(2), cIn, '#ffffff');
-  }
-  // dòng chú thích trong dải trên cùng
-  g.font = '600 ' + Math.round(12 * u) + 'px sans-serif';
-  g.fillStyle = mk.out ? (mk.out.net >= 0 ? COL.up : COL.down) : '#e8e8ea';
-  g.textBaseline = 'middle'; g.textAlign = 'left';
-  g.fillText(mk.caption, 8 * u, band / 2, W - 16 * u);
-  return { image: c2.toDataURL('image/jpeg', 0.85), w: W, h: HT };
+  // ----- giá cao nhất / thấp nhất của các nến -----
+  const ext = (i, p) => {
+    const X = x(i), Y = y(p), right = X < VW / 2, w = 44;
+    g.font = '34px ' + FONT;
+    const tw = g.measureText(f(p)).width, x0 = right ? X + w + 8 : X - w - 8 - tw;
+    if (tags.some(t => !t.off && Math.abs(t.y0 - Y) < 20) || x0 < 100 || x0 + tw > plotR + 10) return;       // đè lên vạch giá: bỏ
+    if (marks.some(m => Math.abs(m.Y - Y) < R0 + 20 && m.X > x0 - R0 - 8 && m.X < x0 + tw + R0 + 8)) return;     // đè lên dấu vào / ra: bỏ
+    g.strokeStyle = DIM; g.lineWidth = 2; g.beginPath(); g.moveTo(X, Y); g.lineTo(right ? X + w : X - w, Y); g.stroke();
+    g.fillStyle = DIM; g.textAlign = 'left'; g.fillText(f(p), x0, Y);
+  };
+  mark(iIn, buy);
+  if (out) mark(iOut, !buy);
+  ext(iHi, maxB); ext(iLo, minB);
+
+  const tag = (X, w, t, text) => {
+    const r = 14, Y = t.y - tagH / 2;
+    g.beginPath(); g.moveTo(X + r, Y); g.arcTo(X + w, Y, X + w, Y + tagH, r); g.arcTo(X + w, Y + tagH, X, Y + tagH, r); g.arcTo(X, Y + tagH, X, Y, r); g.arcTo(X, Y, X + w, Y, r); g.closePath();
+    g.fillStyle = BG; g.fill(); g.strokeStyle = t.c; g.lineWidth = 3; g.stroke();
+    g.fillStyle = t.c; g.textAlign = 'center'; g.font = '40px ' + FONT;
+    g.fillText(text, X + w / 2, t.y + 2, w - 14);
+  };
+  for (const t of tags) { tag(22, 84, t, t.n); tag(VW - tagW - 14, tagW, t, f(t.p)); }
+  const image = c.toDataURL('image/jpeg', 0.9);
+  if (image.length < 5000) return { error: 'Không xuất được ảnh cỡ ' + W };
+  return { image, w: W, h: H, at: { in: iIn, out: iOut, n: N }, tags: tags.map(t => ({ n: t.n, p: t.p, y: t.y / VH, y0: t.y0 / VH })), marks: marks.map(m => ({ x: m.X / VW, y: m.Y / VH })) };
 }
 """
+SHOT_W = (7680, 3840)                               # bề ngang ảnh lệnh: 8K; máy yếu không vẽ nổi 8K thì 4K
 
 _SHOT_LOCK = threading.Lock()                       # mỗi lúc chỉ mở một Chrome (AI và ảnh lệnh dùng chung)
 
@@ -179,23 +224,35 @@ def snapshot(bars, tf, symbol, positions, timeout_ms=45000, htf=None, news=None)
     return out
 
 
-def trade_shot(bars, tf, symbol, pos, mk, timeout_ms=45000):
-    """Ảnh lệnh. pos: {ticket, symbol, type BUY/SELL, volume, price_open, sl, tp, profit}.
-    mk: {in: {t}, out: {t, price, net, label} hoặc None, caption}. Trả bytes JPEG."""
+def trade_shot(bars, pos, mk, digits=2, timeout_ms=60000, info=None):
+    """Ảnh lệnh. bars: các nến hiện trong ảnh, cũ -> mới. pos: {type BUY/SELL, price_open, sl, tp}.
+    mk: {in: {t}, out: {t, price} hoặc None}. info (dict): nhận thêm cỡ ảnh, vị trí các ô giá. Trả bytes JPEG.
+    Tự vẽ trên trang trống, không cần mở trang XIKE."""
     import base64
-    if not os.path.exists(PAGE):
-        raise ChartError("Thiếu trang biểu đồ " + PAGE + " (chạy lại cai_dat.ps1)")
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
         raise ChartError("Chưa cài playwright (chạy lại cai_dat.ps1)")
+    last = "Biểu đồ không trả ảnh"
     with _SHOT_LOCK, sync_playwright() as p:
-        browser, page, frame = _open(p, 860, timeout_ms)
-        try:
-            out = frame.evaluate(TRADE_JS, {"bars": bars, "tf": tf, "name": "Live Exness/MT5 qua VPS " + symbol,
-                                            "pos": pos, "mk": mk, "maxW": 900})
-        finally:
-            browser.close()
-    if not out or out.get("error"):
-        raise ChartError((out or {}).get("error") or "Biểu đồ không trả ảnh")
-    return base64.b64decode(out["image"].split(",", 1)[1])
+        for w in SHOT_W:
+            browser = None
+            try:
+                browser = _launch(p)
+                page = browser.new_page()
+                page.set_default_timeout(timeout_ms)
+                out = page.evaluate(TRADE_JS, {"bars": bars, "pos": pos, "mk": mk, "W": w, "digits": digits})
+                if out and out.get("image"):
+                    if info is not None:
+                        info.update({k: v for k, v in out.items() if k != "image"})
+                    return base64.b64decode(out["image"].split(",", 1)[1])
+                last = (out or {}).get("error") or last
+            except Exception as e:
+                last = str(e).split("\n")[0][:200]
+            finally:
+                try:
+                    if browser:
+                        browser.close()
+                except Exception:
+                    pass
+    raise ChartError(last)

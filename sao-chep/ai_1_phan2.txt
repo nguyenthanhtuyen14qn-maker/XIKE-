@@ -1,3 +1,11 @@
+    var r = nextMt5(plan, m, opt.fixOdd), L = mt5Lines(r, m);
+    state = r.state;
+    var moved = checkTierCompletion();
+    try {
+      await saveState();
+    } catch(e) {
+      state = JSON.parse(snapshot);
+      renderAll();
       toast('Không lưu được: ' + e.message, 4000, true);
       return;
     }
@@ -31,13 +39,17 @@
   }
   async function vpsShotImg(c, ticket){
     try {
-      var res = await vpsFetch(c, '/trade_img?ticket=' + encodeURIComponent(ticket) + '&amp;kind=out', 20000);
+      var res = await vpsFetch(c, '/trade_img?ticket=' + encodeURIComponent(ticket) + '&amp;kind=out', 60000);     // ảnh kiểu cũ: VPS vẽ lại rồi mới gửi
       if(!res.ok) return null;
       var blob = await res.blob();
       var url = await new Promise(function(ok, bad){ var fr = new FileReader(); fr.onload = function(){ ok(fr.result); }; fr.onerror = bad; fr.readAsDataURL(blob); });
       await loadImage(url);                         // tệp hỏng thì bỏ
       return url;
     } catch(e) { return null; }
+  }
+  // Ảnh lệnh cỡ 8K: ảnh đại diện của ngày thu nhỏ lại cho nhẹ máy
+  async function thumbOf(src){
+    try { return await shrink(src, 1200, 0.85); } catch(e) { return src; }
   }
   function tradesOfDay(trades, d){
     return trades.filter(function(tr){ return tr.img &amp;&amp; tr.img.out &amp;&amp; dayOfSec(Number(tr.time_out)) === d; })
@@ -77,7 +89,7 @@
         if(!stale(x) || !state.tierDayDate[x.t] || state.tierDayDate[x.t][x.idx] !== x.d) continue;
         var oldRef = state.images[imgKey(x.t, x.idx)] || '', oldShots = state.shots[imgKey(x.t, x.idx)] || null;
         var base = 't' + x.t + 'd' + x.idx + '-' + Date.now();
-        ref = await Store.putImage(got[0].data, base);
+        ref = await Store.putImage(await thumbOf(got[0].data), base);
         refs = await putShots(got, base + 's');
         state.images[imgKey(x.t, x.idx)] = ref;
         state.shots[imgKey(x.t, x.idx)] = refs;
@@ -101,7 +113,7 @@
     var ago = Math.ceil((Date.now() - new Date(d + 'T00:00:00').getTime()) / 86400000) + 1;
     if(ago > 90){ toast('VPS chỉ giữ ảnh lệnh 45 ngày gần nhất.', 3500, true); return; }
     var session = currentEditTier + '_' + currentEditDayIdx;
-    $('dlgImgStatus').textContent = 'Đang lấy ảnh từ VPS…';
+    $('dlgImgStatus').textContent = 'Đang lấy ảnh 8K từ VPS…';
     try {
       var res = await vpsFetch(c, '/history?days=' + Math.max(1, ago) + '&amp;limit=2000', 15000);
       var data = await res.json().catch(function(){ return {}; });
@@ -111,8 +123,9 @@
       if(!list.length) throw new Error('Ngày ' + fmtFullDate(d) + ' không có lệnh nào có ảnh lúc đóng trên VPS. VPS chỉ chụp các lệnh đóng sau khi cập nhật cầu nối bản mới.');
       var got = await loadDayShots(c, list);
       if(!got) throw new Error('Không tải được ảnh từ VPS.');
+      var small = await thumbOf(got[0].data);
       if(session !== currentEditTier + '_' + currentEditDayIdx) return;
-      dlgImage.data = got[0].data;
+      dlgImage.data = small;
       dlgImage.removed = false;
       dlgImage.newShots = got;
       toast('Đã lấy ảnh của ' + got.length + ' lệnh' + (got.length > 1 ? ' (chạm 🔍 Xem Lớn rồi vuốt ngang để xem từng lệnh)' : '') + '. Bấm Lưu để giữ.', 5000);
@@ -3813,12 +3826,3 @@ function scAtr(bars) {
     tr[i] = i === 0 ? bars[0].h - bars[0].l
       : Math.max(bars[i].h - bars[i].l, Math.abs(bars[i].h - bars[i - 1].c), Math.abs(bars[i].l - bars[i - 1].c));
   }
-  return rma(tr, 14);
-}
-// Các dòng cần chấm: mỗi chỉ báo có nút BUY/SELL; EMA 34/80 tách 2 loại tín hiệu (cắt nhau, hồi về EMA)
-function scRows() {
-  const rows = [];
-  for (const inst of S.inds) {
-    const tg = SIG_TOGGLES[inst.id], def = IND_BY_ID[inst.id];
-    if (!tg || !inst.p || !def) continue;
-    for (const t of tg) {

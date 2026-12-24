@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-24T07:36:27Z">
+<meta name="xike-build" content="2026-12-24T07:59:56Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1236,7 +1236,7 @@ html:not(.scifi) .hm-ring, html:not(.scifi) .hm-glow { display: none; }
 &lt;html lang="vi">
 &lt;head>
 &lt;meta charset="UTF-8">
-&lt;meta name="xike-build" content="2026-12-24T07:36:01Z">
+&lt;meta name="xike-build" content="2026-12-24T07:59:56Z">
 &lt;meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 &lt;title>Nhật Ký Gấp Thếp Vàng XIKE GOLD&lt;/title>
 &lt;script>
@@ -2880,7 +2880,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
 
       var ref = state.images[imgKey(t, i)];
       if(ref){
-        el.style.backgroundImage = 'url("' + dayItems(state.shots[imgKey(t, i)], refUrl, Store.url(ref))[0].src + '")';
+        el.style.backgroundImage = 'url("' + dayThumb(imgKey(t, i)) + '")';
         var cam = document.createElement('div');
         cam.className = 'cam-ic';
         cam.textContent = '📷';
@@ -3208,7 +3208,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     var vps = !!vpsStored();
     Array.prototype.forEach.call(document.querySelectorAll('.vps-only'), function(el){ el.style.display = vps ? '' : 'none'; });
     if(src){
-      previewImg.src = dlgItems(src)[0].src;        // ngày cũ: xem trước ảnh lệnh đầu, không phải ảnh ghép
+      previewImg.src = dlgImage.newShots !== null ? src : dayThumb(imgKey(currentEditTier, currentEditDayIdx));
       previewWrap.style.display = 'block';
       uploadWrap.style.display = 'none';
       statusText.textContent = 'Đã có ảnh đính kèm';
@@ -3252,6 +3252,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
     canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
     var ctx = canvas.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
@@ -3498,6 +3499,11 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     return out.map(function(x, i){ return { src: src(x), cap: x.cap &amp;&amp; x.cap.n ? Object.assign({}, x.cap, { n: i + 1, of: out.length }) : x.cap }; });
   }
   function refUrl(x){ return Store.url(x.ref); }
+  // Ảnh nhỏ cho ô ngày và ô xem trước. Ngày cũ (còn ảnh lúc vào): ảnh của ngày là ảnh ghép nên dùng ảnh lệnh đầu tiên
+  function dayThumb(key){
+    var list = state.shots[key] || [], main = Store.url(state.images[key]);
+    return list.some(function(x){ return x.cap &amp;&amp; x.cap.k === 'in'; }) ? dayItems(list, refUrl, main)[0].src : main;
+  }
   window.openDayGallery = function(t, idx){
     var key = imgKey(t, idx), ref = state.images[key];
     if(!ref) return;
@@ -3541,7 +3547,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
     var fx = rect.width ? (ev.clientX - rect.left) / rect.width : 0.5;
     var fy = rect.height ? (ev.clientY - rect.top) / rect.height : 0.5;
     box.classList.add('zoom');
-    img.style.width = Math.round(Math.max(img.naturalWidth, box.clientWidth * 2.2)) + 'px';
+    img.style.width = Math.round(img.naturalWidth > 2600 ? box.clientWidth * 4 : Math.max(img.naturalWidth, box.clientWidth * 2.2)) + 'px';   // ảnh 8K: phóng 4 lần
     // Giữ chỗ vừa chạm ở giữa màn hình
     requestAnimationFrame(function(){
       box.scrollLeft = fx * img.offsetWidth - box.clientWidth / 2;
@@ -4013,11 +4019,3 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
   }
   async function applyMt5(plan, m, c, opt){
     var snapshot = JSON.stringify(state), fromTier = state.currentTier;
-    var r = nextMt5(plan, m, opt.fixOdd), L = mt5Lines(r, m);
-    state = r.state;
-    var moved = checkTierCompletion();
-    try {
-      await saveState();
-    } catch(e) {
-      state = JSON.parse(snapshot);
-      renderAll();

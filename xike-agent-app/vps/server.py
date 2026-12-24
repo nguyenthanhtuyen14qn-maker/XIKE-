@@ -1054,6 +1054,27 @@ def shots_cfg():
         return err(str(e) or "Dữ liệu không hợp lệ")
 
 
+def closed_trade(ticket):
+    """Số liệu một lệnh đã đóng từ lịch sử MT5 (để vẽ lại ảnh). Không đủ thì None."""
+    try:
+        with LOCK:
+            bad, _ = need_account()
+            if bad:
+                return None
+            deals = mt5.history_deals_get(position=ticket) or ()
+            orders = mt5.history_orders_get(position=ticket) or ()
+    except Exception:
+        return None
+    ins = [d for d in deals if d.entry == mt5.DEAL_ENTRY_IN]
+    outs = [d for d in deals if d.entry in (mt5.DEAL_ENTRY_OUT, mt5.DEAL_ENTRY_OUT_BY, mt5.DEAL_ENTRY_INOUT)]
+    if not ins or not outs:
+        return None
+    a, z = min(ins, key=lambda d: d.time), max(outs, key=lambda d: d.time)
+    o = min(orders, key=lambda x: x.time_setup) if orders else None            # SL / TP lúc đặt lệnh
+    return {"symbol": a.symbol, "side": "BUY" if a.type == mt5.DEAL_TYPE_BUY else "SELL", "time_in": a.time, "price_in": a.price,
+            "time_out": z.time, "price_out": z.price, "sl": float(getattr(o, "sl", 0) or 0), "tp": float(getattr(o, "tp", 0) or 0)}
+
+
 @app.get("/trade_img")
 def trade_img():
     """Ảnh biểu đồ của một lệnh: ?ticket=...&kind=in (lúc vào) | out (lúc đóng)."""
@@ -1063,7 +1084,12 @@ def trade_img():
         ticket = int(request.args.get("ticket", "0"))
     except ValueError:
         return err("Ticket không hợp lệ")
-    path = SHOTS.image_path(ticket, str(request.args.get("kind", "out")))
+    kind = str(request.args.get("kind", "out"))
+    if SHOTS.image_path(ticket, kind) and SHOTS.is_old(ticket, kind):      # ảnh chụp kiểu cũ: vẽ lại theo kiểu mới
+        t = closed_trade(ticket)
+        if t:
+            SHOTS.redraw(ticket, kind, t)
+    path = SHOTS.image_path(ticket, kind)
     if not path:
         return err("Lệnh này chưa có ảnh", 404)
     return send_file(path, mimetype="image/jpeg")

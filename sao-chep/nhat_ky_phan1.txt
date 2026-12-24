@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-24T07:36:01Z">
+<meta name="xike-build" content="2026-12-24T07:59:56Z">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Nhật Ký Gấp Thếp Vàng XIKE GOLD</title>
 <script>
@@ -1646,7 +1646,7 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
 
       var ref = state.images[imgKey(t, i)];
       if(ref){
-        el.style.backgroundImage = 'url("' + dayItems(state.shots[imgKey(t, i)], refUrl, Store.url(ref))[0].src + '")';
+        el.style.backgroundImage = 'url("' + dayThumb(imgKey(t, i)) + '")';
         var cam = document.createElement('div');
         cam.className = 'cam-ic';
         cam.textContent = '📷';
@@ -1661,3 +1661,12 @@ html.scifi #xkLock .xl-msg{color:#ff3d6e}
         el.appendChild(cam);
       }
 
+      (function(idx){ el.onclick = function(){ openResultDialog(idx); }; })(i);
+      grid.appendChild(el);
+    }
+  }
+
+  function renderFinance(){
+    var totals = computeTotals();
+    $('finProfit').className = 'fin' + (totals.profit >= 0 ? ' pos' : ' neg');
+    $('finProfit').querySelector('.v').textContent = (totals.profit >= 0 ? '+' : '-') + '$ ' + fmtVND(Math.abs(totals.profit));

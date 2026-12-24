@@ -1,3 +1,12 @@
+  return rma(tr, 14);
+}
+// Các dòng cần chấm: mỗi chỉ báo có nút BUY/SELL; EMA 34/80 tách 2 loại tín hiệu (cắt nhau, hồi về EMA)
+function scRows() {
+  const rows = [];
+  for (const inst of S.inds) {
+    const tg = SIG_TOGGLES[inst.id], def = IND_BY_ID[inst.id];
+    if (!tg || !inst.p || !def) continue;
+    for (const t of tg) {
       const p = Object.assign({}, inst.p);
       for (const x of tg) p[x.k] = x.k === t.k ? 1 : 0;   // bật đúng loại tín hiệu cần chấm, kể cả khi nhãn đang tắt
       rows.push({ uid: inst.uid, key: inst.uid + &#x27;:&#x27; + t.k, id: inst.id, p, color: def.color,
@@ -1653,8 +1662,9 @@ async function posHistShots(t, body) {
   for (const kind of [&#x27;in&#x27;, &#x27;out&#x27;]) {
     if (!t.img[kind]) continue;
     const fig = document.createElement(&#x27;figure&#x27;), cap = document.createElement(&#x27;figcaption&#x27;), img = document.createElement(&#x27;img&#x27;);
-    cap.textContent = kind === &#x27;in&#x27; ? &#x27;Lúc vào lệnh&#x27; : &#x27;Lúc đóng lệnh&#x27;;
-    img.alt = cap.textContent;
+    const name = kind === &#x27;in&#x27; ? &#x27;Lúc vào lệnh&#x27; : &#x27;Lúc đóng lệnh&#x27;;
+    cap.textContent = name + &#x27; · đang tải ảnh…&#x27;;
+    img.alt = name;
     fig.append(cap, img);
     box.appendChild(fig);
     try {
@@ -1663,8 +1673,9 @@ async function posHistShots(t, body) {
       const blob = await res.blob();
       const url = await new Promise((ok, bad) =&gt; { const fr = new FileReader(); fr.onload = () =&gt; ok(fr.result); fr.onerror = bad; fr.readAsDataURL(blob); });
       img.src = url;
+      cap.textContent = name;
       img.addEventListener(&#x27;click&#x27;, () =&gt; { try { window.parent.openViewer(url); } catch (err) { /* bỏ qua */ } });
-    } catch (err) { cap.textContent += &#x27;: không tải được ảnh&#x27;; img.remove(); }
+    } catch (err) { cap.textContent = name + &#x27;: không tải được ảnh&#x27;; img.remove(); }
   }
 }
 // ===== Thống kê giao dịch (Vị thế → Lịch sử): tính trên các lệnh đã đóng trong khoảng đang lọc =====
@@ -3778,9 +3789,3 @@ function nkTierNow() {
   if (!P) return null;
   let real = P.book, src = &#x27;Nhật Ký&#x27;;
   if (P.acct) {
-    const a = acctLast.account || {}, bal = Number((symSpec &amp;&amp; symSpec.balance) || a.balance) || 0;
-    const cent = /^usc$/i.test(String((symSpec &amp;&amp; symSpec.currency) || a.currency || &#x27;&#x27;));
-    real = bal &gt; 0 ? (cent ? bal / 100 : bal) : P.acctBal;
-    src = &#x27;số dư MT5&#x27;;
-  }
-  let t = 1;
