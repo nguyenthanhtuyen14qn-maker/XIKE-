@@ -1,6 +1,3 @@
-function scBarsKey(bars) { const b = bars[bars.length - 1]; return bars.length + &#x27;|&#x27; + (b ? b.t + &#x27;|&#x27; + b.c : &#x27;&#x27;); }
-function scRemember(key, make) {
-  if (scMemo.has(key)) return scMemo.get(key);
   if (scMemo.size &gt; 400) scMemo.clear();
   const v = make();
   scMemo.set(key, v);
@@ -2825,6 +2822,18 @@ function aiSnapshot() {
   return Object.assign({ tf: S.tf, now: last.c, text }, shot);
 }
 
+// Ảnh gửi AI: giữ tối đa 3 điểm ảnh mỗi px, màn hình nét hơn cũng không làm ảnh nặng hơn
+function cvJpeg() {
+  if (DPR &lt;= 3) return cv.toDataURL(&#x27;image/jpeg&#x27;, 0.92);
+  const c = document.createElement(&#x27;canvas&#x27;);
+  c.width = Math.floor(view.w * 3);
+  c.height = Math.floor(view.h * 3);
+  const g = c.getContext(&#x27;2d&#x27;);
+  g.imageSmoothingQuality = &#x27;high&#x27;;
+  g.drawImage(cv, 0, 0, c.width, c.height);
+  return c.toDataURL(&#x27;image/jpeg&#x27;, 0.92);
+}
+
 // Chụp biểu đồ đang xem (kéo về nến mới nhất), kèm thang giá đúng để vẽ chính xác.
 // fit = { lo, hi }: mở rộng thang giá cho đủ các mức cần vẽ.
 function takeShot(fit) {
@@ -2848,7 +2857,7 @@ function takeShot(fit) {
     const p1 = priceAtY(LAY.candleTop + (LAY.candleBottom - LAY.candleTop) * 0.15);
     const p2 = priceAtY(LAY.candleTop + (LAY.candleBottom - LAY.candleTop) * 0.85);
     out = {
-      image: cv.toDataURL(&#x27;image/jpeg&#x27;, 0.92),
+      image: cvJpeg(),
       axis: [{ price: p1, y: yOf(p1) / r.height * 1000 }, { price: p2, y: yOf(p2) / r.height * 1000 }],
       pane: { top: LAY.candleTop / r.height * 1000, bottom: LAY.candleBottom / r.height * 1000 },
       last_x: xOf(N - 1) / r.width * 1000
@@ -3794,9 +3803,3 @@ async function nkLoad(force) {
   ordTierUi();
   if ($(&#x27;ordSum&#x27;)) ordSummary();
 }
-// Bậc và lô của bậc lúc này (null = chưa có Nhật Ký)
-function nkTierNow() {
-  const P = nkPlan;
-  if (!P) return null;
-  let real = P.book, src = &#x27;Nhật Ký&#x27;;
-  if (P.acct) {

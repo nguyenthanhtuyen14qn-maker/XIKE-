@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="xike-build" content="2026-12-24T08:50:00Z">
+<meta name="xike-build" content="2026-12-24T09:05:22Z">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>AI Cloud</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -10685,6 +10685,18 @@ function aiSnapshot() {
   return Object.assign({ tf: S.tf, now: last.c, text }, shot);
 }
 
+// Ảnh gửi AI: giữ tối đa 3 điểm ảnh mỗi px, màn hình nét hơn cũng không làm ảnh nặng hơn
+function cvJpeg() {
+  if (DPR &lt;= 3) return cv.toDataURL(&#x27;image/jpeg&#x27;, 0.92);
+  const c = document.createElement(&#x27;canvas&#x27;);
+  c.width = Math.floor(view.w * 3);
+  c.height = Math.floor(view.h * 3);
+  const g = c.getContext(&#x27;2d&#x27;);
+  g.imageSmoothingQuality = &#x27;high&#x27;;
+  g.drawImage(cv, 0, 0, c.width, c.height);
+  return c.toDataURL(&#x27;image/jpeg&#x27;, 0.92);
+}
+
 // Chụp biểu đồ đang xem (kéo về nến mới nhất), kèm thang giá đúng để vẽ chính xác.
 // fit = { lo, hi }: mở rộng thang giá cho đủ các mức cần vẽ.
 function takeShot(fit) {
@@ -10708,7 +10720,7 @@ function takeShot(fit) {
     const p1 = priceAtY(LAY.candleTop + (LAY.candleBottom - LAY.candleTop) * 0.15);
     const p2 = priceAtY(LAY.candleTop + (LAY.candleBottom - LAY.candleTop) * 0.85);
     out = {
-      image: cv.toDataURL(&#x27;image/jpeg&#x27;, 0.92),
+      image: cvJpeg(),
       axis: [{ price: p1, y: yOf(p1) / r.height * 1000 }, { price: p2, y: yOf(p2) / r.height * 1000 }],
       pane: { top: LAY.candleTop / r.height * 1000, bottom: LAY.candleBottom / r.height * 1000 },
       last_x: xOf(N - 1) / r.width * 1000
@@ -14168,7 +14180,7 @@ function start(st) {
   cx = cv.getContext(&#x27;2d&#x27;);
   wrapEl = $(&#x27;plot&#x27;);
   statusEl = $(&#x27;status&#x27;);
-  DPR = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+  DPR = Math.max(1, Math.min(4, window.devicePixelRatio || 1));   // vẽ đúng số điểm ảnh của màn hình (máy QHD+ là 4)
   readTokens();
   try { SKIN = localStorage.getItem(&#x27;xike-skin-v1&#x27;) === &#x27;classic&#x27; ? &#x27;classic&#x27; : &#x27;scifi&#x27;; } catch (err) { SKIN = &#x27;scifi&#x27;; }
   document.documentElement.classList.toggle(&#x27;scifi&#x27;, SKIN === &#x27;scifi&#x27;);
