@@ -86,6 +86,7 @@ class XikeScene(private val ctx: Context, private val w: Int, private val h: Int
         val want = p.whale
         if (want != (bg.whale != null)) bg.whale = if (want) WhaleLayer(ctx) else null
         if (p.dragons != (bg.dragons != null)) bg.dragons = if (p.dragons) DragonPair() else null
+        showOrb = p.showOrb
     }
 
     /** Lõi đổi màu theo pin (đọc lại mỗi lần gọi). */
@@ -104,6 +105,9 @@ class XikeScene(private val ctx: Context, private val w: Int, private val h: Int
      * homeLayout = true: đặt lõi đúng chỗ lõi trên launcher (màn hình chính).
      * false: lõi ở giữa, hơi thấp (màn hình khoá, ảnh nền tĩnh).
      */
+    /** Lõi XI KE hình tròn có được vẽ không (theo cài đặt của launcher). */
+    var showOrb = true
+
     fun draw(c: Canvas, homeLayout: Boolean = false) {
         var tx = w / 2f; var ty = h * 0.56f; var ts = base.toFloat()
         if (homeLayout && SharedHud.orbSize > 0f) { tx = SharedHud.orbCx - offX; ty = SharedHud.orbCy - offY; ts = SharedHud.orbSize }
@@ -112,6 +116,7 @@ class XikeScene(private val ctx: Context, private val w: Int, private val h: Int
         orb.spin = homeLayout && SharedHud.spin
 
         bg.draw(c)
+        if (!showOrb) return
         c.save()
         c.translate(cx, cy)
         val k = size / base

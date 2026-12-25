@@ -110,6 +110,10 @@ class LauncherPrefs(ctx: Context) {
     var dragons: Boolean
         get() = p.getBoolean("dragons", true)
         set(v) { p.edit().putBoolean("dragons", v).apply() }
+    /** Hiện lõi XI KE hình tròn ở màn hình chính. */
+    var showOrb: Boolean
+        get() = p.getBoolean("showOrb", true)
+        set(v) { p.edit().putBoolean("showOrb", v).apply() }
     var showWallpaper: Boolean
         get() = p.getBoolean("wallpaper", false)
         set(v) { p.edit().putBoolean("wallpaper", v).apply() }
@@ -511,6 +515,8 @@ class LauncherActivity : Activity() {
             addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> publishOrb() }
         }
         col.addView(orb, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dpi(6f); bottomMargin = dpi(6f) })
+        // Tắt lõi: vẫn giữ chỗ trống (cá voi, rồng bay qua), chỉ không vẽ và không nhận chạm
+        if (!prefs.showOrb) orb.visibility = View.INVISIBLE
 
         // Dòng hội thoại của AI
         console = TypewriterView(this).apply {
@@ -1528,7 +1534,7 @@ class LauncherActivity : Activity() {
         console.play(
             "Khởi động lõi XI KE... OK",
             "Đồng bộ $appCount ứng dụng... OK",
-            "$greet Chạm lõi để gặp Claude."
+            if (prefs.showOrb) "$greet Chạm lõi để gặp Claude." else greet
         )
     }
 
@@ -1625,6 +1631,7 @@ class LauncherActivity : Activity() {
             "Tự tiết kiệm pin khi máy bật chế độ tiết kiệm: ${onOff(prefs.autoBattery)}" to {
                 prefs.autoBattery = !prefs.autoBattery; applyPowerMode()
             },
+            "Lõi XI KE hình tròn: ${onOff(prefs.showOrb)}" to { toggleOrb() },
             "Cá voi ánh sao: ${onOff(prefs.whale)}" to {
                 prefs.whale = !prefs.whale
                 if (!wallpaperMode) hudBg.whale = if (prefs.whale) WhaleLayer(this) else null
@@ -1670,6 +1677,7 @@ class LauncherActivity : Activity() {
                 prefs.hologramIcons = !prefs.hologramIcons; adapter.notifyDataSetChanged(); renderDock() },
             "Hiệu ứng chuyển động: ${onOff(prefs.animations)}" to {
                 prefs.animations = !prefs.animations; setAnimating(true); adapter.notifyDataSetChanged(); renderDock() },
+            "Lõi XI KE hình tròn: ${onOff(prefs.showOrb)}" to { toggleOrb() },
             "Cá voi ánh sao: ${onOff(prefs.whale)}" to {
                 prefs.whale = !prefs.whale
                 if (!wallpaperMode) hudBg.whale = if (prefs.whale) WhaleLayer(this) else null },
@@ -1831,6 +1839,13 @@ class LauncherActivity : Activity() {
                 .maxByOrNull { it.refreshRate } ?: return
             window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
         }
+    }
+
+    /** Bật/tắt lõi XI KE hình tròn (cả trên hình nền động). */
+    private fun toggleOrb() {
+        prefs.showOrb = !prefs.showOrb
+        orb.visibility = if (prefs.showOrb) View.VISIBLE else View.INVISIBLE
+        console.append(if (prefs.showOrb) "Lõi XI KE đã bật." else "Đã tắt lõi. Gõ lệnh ở ô tìm trong kho ứng dụng.")
     }
 
     // Các chế độ màn hình: độ phân giải đang dùng, cao nhất, tần số quét đang chạy và cao nhất

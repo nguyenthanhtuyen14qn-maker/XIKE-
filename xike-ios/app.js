@@ -8,7 +8,7 @@
 
 // ---------------- Cài đặt (lưu trong máy) ----------------
 const DEF = {
-  name: "chỉ huy", theme: 0, whale: true, dragons: true, hudIcons: true, anim: true,
+  name: "chỉ huy", theme: 0, whale: true, dragons: true, showOrb: true, hudIcons: true, anim: true,
   aiProvider: "off", aiKeyGemini: "", aiKeyClaude: "",
   aiModelGemini: XikeAgent.DEFAULT_GEMINI, aiModelClaude: XikeAgent.DEFAULT_CLAUDE, aiSpeak: true,
   geminiName: "SOPHIA", holdGemini: false,
@@ -324,6 +324,7 @@ function applyLook() {
   whaleImg.src = prefs.whale ? "whale.webp" : "";
   if (!prefs.whale) whale.start = -1;
   dragonsOn = prefs.dragons;
+  document.getElementById("orbBox").style.visibility = prefs.showOrb ? "" : "hidden";
 }
 
 let drawerOpen = false;
@@ -583,6 +584,7 @@ function showSettings() {
 function showLook() {
   menu("◐  GIAO DIỆN", [
     ["Khung HUD quanh biểu tượng: " + onOff(prefs.hudIcons), () => { prefs.hudIcons = !prefs.hudIcons; applyLook(); showLook(); }],
+    ["Lõi XI KE hình tròn: " + onOff(prefs.showOrb), () => { prefs.showOrb = !prefs.showOrb; applyLook(); showLook(); }],
     ["Cá voi ánh sao: " + onOff(prefs.whale), () => { prefs.whale = !prefs.whale; applyLook(); showLook(); }],
     ["Rồng đôi bay đuổi nhau: " + onOff(prefs.dragons), () => { prefs.dragons = !prefs.dragons; applyLook(); showLook(); }],
     ["Màu giao diện: " + THEMES[prefs.theme][0], () => menu("Màu giao diện", THEMES.map((t, i) => [t[0], () => { prefs.theme = i; applyTheme(); showLook(); }]))],
@@ -681,7 +683,7 @@ addEventListener("resize", resize);
 requestAnimationFrame(frame);
 const hr = new Date().getHours();
 say(`${hr < 11 ? "Chào buổi sáng" : hr < 14 ? "Chào buổi trưa" : hr < 18 ? "Chào buổi chiều" : "Chào buổi tối"}, ${prefs.name}.`);
-say(aiConfig() ? "Nhấn giữ lõi XI KE rồi nói yêu cầu." : "Chạm lõi để mở Claude, nhấn giữ để ra lệnh.");
+if (prefs.showOrb) say(aiConfig() ? "Nhấn giữ lõi XI KE rồi nói yêu cầu." : "Chạm lõi để mở Claude, nhấn giữ để ra lệnh.");
 installHint();
 document.addEventListener("visibilitychange", () => { if (document.hidden) { stopVoice(null); if (claudeTimer) { clearTimeout(claudeTimer); claudeTimer = null; orb.spin = false; } } });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
